@@ -1,4 +1,4 @@
-# VVVion Space Android 3.0.3 (19)
+# VVVion Space Android 3.0.4 (20)
 
 Package: `space.vvvion.app`; Android 7+ (API 24), compile/target SDK 36, Java 17, AGP 8.11.1, Gradle 8.13. Native build versions are pinned in Gradle.
 
@@ -20,6 +20,16 @@ cd android
 Requires Java 17, Android SDK 36 and Build Tools 35.0.0. No npm, web source, production database credentials, Vercel build or database migrations are needed. Android Studio can create ignored `local.properties` for the SDK path. CI starts from a clean checkout and never reads a developer's generated web assets or private configuration.
 
 Workflow: `.github/workflows/android-hybrid.yml`, limited to `uiux-polish-3.0.1`. Each run validates the Gradle Wrapper, runs native unit tests and Android lint, builds debug, verifies APK signatures and uploads named APKs/checksums and reports. TypeScript/web checks remain in the separate website repository. A second job installs the actual APK on an Android 16 emulator and checks launch, rotation, Home/relaunch and a fresh offline launch; it retains screenshots and crash logs. Without signing credentials it also compiles an unsigned release to exercise R8, but does not distribute that file as an installable release.
+
+## Bundled site files (3.0.4)
+
+`android/app/src/main/assets/www` holds the static files the site serves today: content-hashed build output (`/assets/*.js|css|woff2`), sound effects, persona art, icons and the Google Fonts subsets (cyrillic, cyrillic-ext, latin, latin-ext) the site's `<link>` asks for. They are **downloaded from production** by `tools/bundle_live.py` (never copied from a local build: a build of the web repository does not necessarily reproduce production hashes) and listed with size and SHA-256 in `www/manifest.json`.
+
+* A file is served from the APK only for the **exact URL on `https://vvvion.space`** (no sub-domains, no query), GET only, never with `Authorization`. HTML, `/api` and anything personalised stay on the network. The only cross-origin exception is an exact-URL allow-list of the Google Fonts files.
+* The same decision is used for page requests and for the site's service worker (`ServiceWorkerClient`), otherwise the worker would bypass the bundle.
+* Content-hashed files are immutable. Non-hashed files (sounds, persona art, icons) are served from the APK and refreshed into the disk cache in the background.
+* After a site redeploy new hashes are not in the APK: they come from the network and the disk cache, as before. Run `python3 tools/bundle_live.py` to refresh the bundle and `python3 tools/verify_bundle.py` to compare it byte-for-byte with the live site (exit code 1 = a hashed file is stale).
+* `AssetPrefetch` is dormant until the site publishes `/app/assets.json` (see `docs/`), then it caches the listed files on Wi-Fi.
 
 ## Signing and push configuration
 

@@ -512,6 +512,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (wait > 0) { ui.postDelayed(this::onPageReady, wait); return; }
         coldLoaderDone = true;
         hideLoader();
+        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // dormant until the site publishes /app/assets.json
         if (launches >= 2) ui.postDelayed(() -> askNotifications(false), 3000);   // from the 2nd launch on, once
     }
 

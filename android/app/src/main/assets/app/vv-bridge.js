@@ -15,6 +15,10 @@
     /* 3.0.0-beta3: a touch app has no keyboard focus ring; the site's light accent :focus-visible ring showed as a light square around round buttons (play/pause) after programmatic focus */
     + 'html.vv-app button:focus-visible,html.vv-app a:focus-visible,html.vv-app [role=button]:focus-visible,html.vv-app [role=tab]:focus-visible,html.vv-app summary:focus-visible{outline:none!important}'
     + 'html,body{overscroll-behavior:none}'
+    /* 3.0.4: variables for the site's own layout (the native shell already applies the insets, so nothing is padded here) and no image ghost-drag */
+    + ':root{--vv-safe-top:env(safe-area-inset-top,0px);--vv-safe-right:env(safe-area-inset-right,0px);--vv-safe-bottom:env(safe-area-inset-bottom,0px);--vv-safe-left:env(safe-area-inset-left,0px)}'
+    + 'html.vv-app{-webkit-text-size-adjust:100%;text-size-adjust:100%}'
+    + 'html.vv-app img{-webkit-user-drag:none}'
     /* Also protect installed apps while the server still runs an older keyboard bridge. */
     + 'html.vv-app.vv-kb-open .app-root{height:100dvh!important;max-height:100dvh!important}'
     + 'html.vv-app.vv-kb-open aside[data-circle]{bottom:0!important}'
@@ -122,7 +126,8 @@
     keyboard: function () { return safe(function () { return JSON.parse(N.keyboard() || '{}'); }) || { height: 0, visible: false }; },
     /** Feature detection for the site: VvvionApp.has('share'). */
     features: ['notify', 'push', 'haptic', 'perf', 'downloads', 'media', 'back', 'theme', 'keyboard', 'share', 'copy', 'badge', 'debugLog', 'webViewVersion', 'info',
-      'backFallback', 'fileChooser', 'capture', 'deepLinks', 'fullscreenVideo', 'pullToRefresh', 'tablet', 'screen', 'nativePlayer', 'openExternal', 'bundledStatic', 'widgets'],
+      'backFallback', 'fileChooser', 'capture', 'deepLinks', 'fullscreenVideo', 'pullToRefresh', 'tablet', 'screen', 'nativePlayer', 'openExternal', 'bundledStatic', 'widgets',
+      /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   window.VvvionApp = App;

@@ -20,6 +20,8 @@ final class BundleIndex {
     private static final String[] EXT_PREFIXES = {"https://fonts.googleapis.com/css2?", "https://fonts.gstatic.com/s/"};
     private static final Pattern MIME_OK = Pattern.compile("^(text/(javascript|css)|font/woff2|image/(svg\\+xml|png|webp|jpeg|x-icon)|audio/mpeg)$");
 
+    static boolean isHashedPath(String p) { return p != null && !p.contains("..") && HASHED_PATH.matcher(p).matches(); }
+
     static final class Entry {
         final String url, file, mime, kind, sha256; final long size;
         Entry(String url, String file, String mime, String kind, long size, String sha256) {

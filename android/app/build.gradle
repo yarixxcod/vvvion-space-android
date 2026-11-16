@@ -4,12 +4,14 @@ def fcm = file('google-services.json').exists()
 android {
     namespace 'space.vvvion.app'
     compileSdk 36
+    // already-compressed bundled site files are stored as they are (faster to open, no double work)
+    androidResources { noCompress 'woff2', 'mp3', 'png', 'webp', 'jpg' }
     defaultConfig {
         applicationId 'space.vvvion.app'
         minSdk 24
         targetSdk 36
-        versionCode 19
-        versionName '3.0.3'
+        versionCode 20
+        versionName '3.0.4'
         manifestPlaceholders = [pushService: fcm ? '.PushService' : '.PushServiceStub']
     }
     signingConfigs {
