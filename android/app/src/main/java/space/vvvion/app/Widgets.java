@@ -56,12 +56,14 @@ final class Widgets {
     private static void push(Context c, Class<?> provider, RemoteViews rv) {
         try { AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, provider), rv); } catch (Throwable ignored) {}
     }
-    private static String time(long ms) { return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(ms)); }
-    private static String upd(SharedPreferences p, String k) {
-        long t = p.getLong(k + "_at", 0);
-        String s = t == 0 ? "ещё не обновлялось" : "обновлено " + time(t);
-        return p.getBoolean(k + "_err", false) ? s + " · нет сети" : s;
+    private static boolean stale(SharedPreferences p, String k, long maxAge) {
+        return WidgetFormat.freshness(System.currentTimeMillis(), p.getLong(k + "_at", 0), p.getBoolean(k + "_err", false), maxAge) == WidgetFormat.Fresh.STALE;
     }
+    private static String upd(SharedPreferences p, String k, long maxAge) {
+        long now = System.currentTimeMillis(), at = p.getLong(k + "_at", 0); boolean err = p.getBoolean(k + "_err", false);
+        return WidgetFormat.footer(now, at, err, WidgetFormat.freshness(now, at, err, maxAge), java.util.TimeZone.getDefault());
+    }
+    static final int MUTED = 0xFF8A877F, NORMAL = 0xFFF4F2EE;
 
     // ---------------------------------------------------------------- refresh entry points
     /** Fetches and renders the three network widgets that are on a home screen. Blocking: call from a worker thread. */
@@ -70,6 +72,21 @@ final class Widgets {
         if (any(c, WeatherWidget.class)) { fetchWeather(c); renderWeather(c); }
         if (any(c, RatesWidget.class)) { fetchRates(c); renderRates(c); }
         if (any(c, BalanceWidget.class)) { fetchBalance(c); renderBalance(c); }
+    }
+
+    /** The network came back: refresh only the widgets whose last refresh failed (throttled, worker thread). */
+    private static long lastNet = 0;
+    static void refreshOnNetwork(Context c) {
+        final Context a = c.getApplicationContext();
+        long now = System.currentTimeMillis();
+        if (now - lastNet < 60_000) return;
+        SharedPreferences p = sp(a);
+        boolean need = (p.getBoolean("weather_err", false) && any(a, WeatherWidget.class)) || (p.getBoolean("rates_err", false) && any(a, RatesWidget.class))
+            || (p.getBoolean("balance_err", false) && any(a, BalanceWidget.class));
+        if (!need) return;
+        lastNet = now;
+        Thread t = new Thread(() -> { try { refreshNetwork(a); } catch (Throwable ignored) {} }, "vv-widgets-net");
+        t.setDaemon(true); t.start();
     }
 
     static void refreshOnResume(Context c) {
@@ -230,7 +247,8 @@ final class Widgets {
         String shown = have ? p.getString("w_for", city(c)) : city(c);
         rv.setTextViewText(R.id.w_label, "Погода · " + shown);
         if (!have) {
-            rv.setTextViewText(R.id.w_temp, "—"); rv.setTextViewText(R.id.w_cond, "Загружаем погоду…"); rv.setTextViewText(R.id.w_hilo, "");
+            boolean failed = p.getBoolean("weather_err", false);
+            rv.setTextViewText(R.id.w_temp, "—"); rv.setTextViewText(R.id.w_cond, failed ? "Нет сети" : "Загружаем погоду…"); rv.setTextViewText(R.id.w_hilo, failed ? "Откройте приложение, когда появится интернет" : "");
         } else {
             int code = p.getInt("x_code", 122);
             rv.setTextViewText(R.id.w_temp, deg(p.getInt("x_t", 0)));
@@ -238,7 +256,8 @@ final class Widgets {
             String hl = p.getBoolean("x_hasday", false) ? "↑ " + deg(p.getInt("x_hi", 0)) + "  ↓ " + deg(p.getInt("x_lo", 0)) + "  ·  " : "";
             rv.setTextViewText(R.id.w_hilo, hl + "ощущается " + deg(p.getInt("x_feel", 0)));
         }
-        rv.setTextViewText(R.id.w_upd, upd(p, "weather"));
+        rv.setTextViewText(R.id.w_upd, upd(p, "weather", WidgetFormat.SLOW_FRESH_MS));
+        rv.setTextColor(R.id.w_temp, stale(p, "weather", WidgetFormat.SLOW_FRESH_MS) && have ? MUTED : NORMAL);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 11));
         push(c, WeatherWidget.class, rv);
     }
@@ -266,7 +285,9 @@ final class Widgets {
         rv.setTextViewText(R.id.w_usd, have ? num(p.getFloat("r_usd", 0), 1) : "—");
         rv.setTextViewText(R.id.w_eur, have ? num(p.getFloat("r_eur", 0), 1) : "—");
         rv.setTextViewText(R.id.w_rub, have ? num(p.getFloat("r_rub", 0), 2) : "—");
-        rv.setTextViewText(R.id.w_upd, upd(p, "rates"));
+        rv.setTextViewText(R.id.w_upd, upd(p, "rates", WidgetFormat.SLOW_FRESH_MS));
+        int rc = stale(p, "rates", WidgetFormat.SLOW_FRESH_MS) && have ? MUTED : NORMAL;
+        rv.setTextColor(R.id.w_usd, rc); rv.setTextColor(R.id.w_eur, rc); rv.setTextColor(R.id.w_rub, rc);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 12));
         push(c, RatesWidget.class, rv);
     }
@@ -315,10 +336,16 @@ final class Widgets {
         } else if ("noapi".equals(s)) {
             rv.setTextViewText(R.id.w_value, "Скоро"); rv.setTextViewText(R.id.w_sub, "ждём обновление сайта"); rv.setTextViewText(R.id.w_upd, "");
         } else if ("ok".equals(s) && p.getString("b_val", null) != null) {
-            rv.setTextViewText(R.id.w_value, p.getString("b_val", "")); rv.setTextViewText(R.id.w_sub, "вублей на счёте"); rv.setTextViewText(R.id.w_upd, upd(p, "balance"));
+            boolean old = stale(p, "balance", WidgetFormat.BALANCE_FRESH_MS);
+            rv.setTextViewText(R.id.w_value, p.getString("b_val", ""));
+            rv.setTextColor(R.id.w_value, old ? MUTED : NORMAL);
+            rv.setTextViewText(R.id.w_sub, old ? "последнее известное значение" : "вублей на счёте");
+            rv.setTextViewText(R.id.w_upd, upd(p, "balance", WidgetFormat.BALANCE_FRESH_MS));
         } else {
-            rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, "загружаем баланс…"); rv.setTextViewText(R.id.w_upd, p.getBoolean("balance_err", false) ? "нет сети" : "");
+            boolean failed = p.getBoolean("balance_err", false);
+            rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, failed ? "баланс не загружен" : "загружаем баланс…"); rv.setTextViewText(R.id.w_upd, failed ? "нет сети" : "");
         }
+        if (!"ok".equals(s)) rv.setTextColor(R.id.w_value, NORMAL);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 13));
         push(c, BalanceWidget.class, rv);
     }
@@ -372,6 +399,11 @@ final class Widgets {
                 else if (ctl.isPlaying() || ctl.getPlayWhenReady()) ctl.pause();
                 else { if (ctl.getPlaybackState() == androidx.media3.common.Player.STATE_ENDED) ctl.seekToDefaultPosition(0); ctl.play(); }
             });
+        } else if (ACT_PLAY.equals(act) && PlayerStore.load(c).usable() && !MediaPlaybackService.active()) {
+            // The widget button is an explicit user action: bring the saved queue back and play it.
+            final PlayerStore.Saved sv = PlayerStore.load(c);
+            final java.util.List<androidx.media3.common.MediaItem> items = NativePlayerService.items(sv);
+            NativePlayer.exec(c, ctl -> NativePlayer.playQueue(ctl, items, sv.index, sv.positionMs, true, sv.repeat, sv.shuffle));
         } else if (MainActivity.hasWeb() && MediaPlaybackService.active()) {
             MainActivity.mediaCmd(ACT_PREV.equals(act) ? "prev" : ACT_NEXT.equals(act) ? "next" : playing ? "pause" : "play", 0);
         } else {

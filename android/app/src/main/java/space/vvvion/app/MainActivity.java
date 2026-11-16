@@ -1190,7 +1190,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         try {
             ConnectivityManager cm = getSystemService(ConnectivityManager.class);
             netCb = new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network n) { ui.post(MainActivity.this::onNetBack); }
+                @Override public void onAvailable(Network n) { ui.post(MainActivity.this::onNetBack); Widgets.refreshOnNetwork(MainActivity.this); }
             };
             cm.registerDefaultNetworkCallback(netCb);
         } catch (Exception ignored) { netCb = null; }
