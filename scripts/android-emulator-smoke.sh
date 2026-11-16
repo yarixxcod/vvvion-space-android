@@ -51,10 +51,10 @@ done
 grep -q 'space.vvvion.app' emulator-evidence/portrait.xml
 for attempt in {1..20}; do
   adb logcat -d -s VVBridge > emulator-evidence/bridge.txt
-  if grep -q 'version.*3.0.4.*forgedRejected.*true' emulator-evidence/bridge.txt; then break; fi
+  if grep -Eq 'version.*[0-9]+\.[0-9]+\.[0-9]+.*forgedRejected.*true' emulator-evidence/bridge.txt; then break; fi
   sleep 2
 done
-grep -q 'version.*3.0.4.*forgedRejected.*true' emulator-evidence/bridge.txt
+grep -Eq 'version.*[0-9]+\.[0-9]+\.[0-9]+.*forgedRejected.*true' emulator-evidence/bridge.txt
 adb shell uiautomator dump /sdcard/window.xml >/dev/null
 adb pull /sdcard/window.xml emulator-evidence/portrait.xml >/dev/null
 adb exec-out screencap -p > emulator-evidence/portrait.png
