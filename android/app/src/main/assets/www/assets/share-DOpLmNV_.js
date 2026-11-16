@@ -1,1 +1,0 @@
-import{n as e,r as t,t as n}from"./middleware-BlodWwV0.js";var r=e({method:`POST`}).middleware([n]).handler(t(`3634cd4aa7872bae511f68f11f48fd7cb9e2f2d1b8087484835fe35fcdbfea7a`)),i=e({method:`GET`}).handler(t(`be216c32e0df64fcc91fe61c3ac59b3139e3fe4e5d83ec8675242f3de3d44a79`));export{i as n,r as t};
