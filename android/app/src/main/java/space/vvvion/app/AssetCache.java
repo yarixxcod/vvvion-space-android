@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  * Any failure returns null, which makes the WebView do the request itself.
  */
 final class AssetCache {
-    static final long MAX_BYTES = 100L * 1024 * 1024, MAX_FILE = 25L * 1024 * 1024, REVALIDATE_MS = 6L * 3600_000;
+    static final long MAX_BYTES = 100L * 1024 * 1024, MAX_BYTES_LOW = 40L * 1024 * 1024, MAX_FILE = 25L * 1024 * 1024, REVALIDATE_MS = 6L * 3600_000;
     private static final Pattern BUILD_EXT = Pattern.compile("\\.(js|mjs|css|woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico)$");
     private static final Pattern PLAIN_EXT = Pattern.compile("\\.(woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico)$");
     private static final Pattern HASHED = Pattern.compile("-[A-Za-z0-9_-]{8,}\\.[a-z0-9]+$");
@@ -35,12 +35,18 @@ final class AssetCache {
     private final AtomicLong approx = new AtomicLong();
     private final Set<String> revalidating = Collections.synchronizedSet(new HashSet<>());
 
-    AssetCache(Context c) {
+    /** 40 MB on low-RAM devices, 100 MB otherwise. */
+    private final long maxBytes;
+    static long capFor(boolean lowRam) { return lowRam ? MAX_BYTES_LOW : MAX_BYTES; }
+
+    AssetCache(Context c, boolean lowRam) {
+        maxBytes = capFor(lowRam);
         dir = new File(c.getCacheDir(), "vvcache");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         io.execute(this::trim);
     }
+    AssetCache(Context c) { this(c, false); }
 
     /** Public static folders of the site (public/ in the web repo). Only these plain files are cached stale-while-revalidate: any other path
      *  (/d/, /s/, /p/, /disk, user files, share links ...) may be personal and is never kept by the app. */
@@ -251,7 +257,7 @@ final class AssetCache {
             if (!tmp.renameTo(bin)) { //noinspection ResultOfMethodCallIgnored
                 tmp.delete(); return; }
             writeMeta(new File(dir, key + ".meta"), m);
-            if (approx.addAndGet(len) > MAX_BYTES) trim();
+            if (approx.addAndGet(len) > maxBytes) trim();
         } catch (Throwable ignored) {}
     }
 
@@ -275,9 +281,9 @@ final class AssetCache {
                 else if (n.endsWith(".bin")) { bins.add(f); total += f.length(); }
             }
             approx.set(total);
-            if (total <= MAX_BYTES) return;
+            if (total <= maxBytes) return;
             Collections.sort(bins, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
-            long target = (long) (MAX_BYTES * 0.85);
+            long target = (long) (maxBytes * 0.85);
             for (File f : bins) {
                 if (total <= target) break;
                 long l = f.length();

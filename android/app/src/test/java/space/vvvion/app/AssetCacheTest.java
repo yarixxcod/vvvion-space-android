@@ -53,4 +53,9 @@ public class AssetCacheTest {
         assertNull(AssetCache.corsOrigin("null"));
         assertNull(AssetCache.corsOrigin(null));
     }
+
+    @Test public void lowRamDevicesGetASmallerCache() {
+        assertTrue(AssetCache.capFor(true) < AssetCache.capFor(false));
+        assertEquals(40L * 1024 * 1024, AssetCache.capFor(true));
+    }
 }

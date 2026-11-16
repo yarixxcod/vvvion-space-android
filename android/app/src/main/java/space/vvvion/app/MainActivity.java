@@ -99,7 +99,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         inst = this;
         // warm up DNS for the site while the WebView is still being created
         new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
-        cache = new AssetCache(this);
+        cache = new AssetCache(this, lowEnd());
         downloads = new Downloads(this);
         loadIndex();
         loadBridgeJs();
@@ -504,7 +504,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void showLoader(boolean error, String msg) {
-        if (loaderWeb == null) return;
+        if (loaderWeb == null) { if (root == null || isFinishing() || isDestroyed()) return; setupLoader(); }   // re-created after releaseLoaderMemory()
         loaderWeb.animate().cancel();
         if (!loaderVisible) { loaderShownAt = System.currentTimeMillis(); loaderWeb.onResume(); }
         loaderVisible = true; applyBarColors();
@@ -530,9 +530,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (!loaderVisible) return;
         loaderVisible = false; applyBarColors();
         ui.removeCallbacks(loaderTimeout);
-        loaderWeb.animate().alpha(0f).setDuration(280).withEndAction(() -> {
-            if (!loaderVisible) { loaderWeb.setVisibility(View.GONE); loaderWeb.onPause(); }
+        final WebView w = loaderWeb;
+        if (w == null) return;
+        w.animate().alpha(0f).setDuration(280).withEndAction(() -> {
+            if (!loaderVisible && w == loaderWeb) { w.setVisibility(View.GONE); w.onPause(); if (lowEnd()) releaseLoaderMemory(); }
         }).start();
+    }
+
+    /** The launch loader is a whole WebView renderer-side document that is useless once the page is up. Drop it (it is re-created on demand for the error/offline states). */
+    void releaseLoaderMemory() {
+        if (loaderVisible || loaderWeb == null) return;
+        WebView w = loaderWeb; loaderWeb = null;
+        try { w.animate().cancel(); root.removeView(w); } catch (Throwable ignored) {}
+        destroyWeb(w);
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) releaseLoaderMemory();
     }
 
     void onLoaderTimeout() {
