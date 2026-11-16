@@ -19,6 +19,13 @@
     + ':root{--vv-safe-top:env(safe-area-inset-top,0px);--vv-safe-right:env(safe-area-inset-right,0px);--vv-safe-bottom:env(safe-area-inset-bottom,0px);--vv-safe-left:env(safe-area-inset-left,0px)}'
     + 'html.vv-app{-webkit-text-size-adjust:100%;text-size-adjust:100%}'
     + 'html.vv-app img{-webkit-user-drag:none}'
+    /* 3.0.5: chat-history drawer. Each <li class="group relative overflow-hidden rounded-xl"> holds the swipe buttons «Закрепить»/«Удалить» (bg-danger = #e7a19c, 72px each,
+       absolutely positioned at its right edge) UNDER the row. Both are clipped by the same anti-aliased rounded corners, so the pink button leaks through as small
+       triangles at the right corners of every row. The buttons are only needed while the row is dragged (the site sets an inline transform then): hide them otherwise. */
+    + '@supports selector(:has(a)){'
+    + 'html.vv-app aside li.group>div.absolute.inset-y-0.right-0{visibility:hidden}'
+    + 'html.vv-app aside li.group:has(>div[style*="transform"])>div.absolute.inset-y-0.right-0{visibility:visible}'
+    + '}'
     /* Also protect installed apps while the server still runs an older keyboard bridge. */
     + 'html.vv-app.vv-kb-open .app-root{height:100dvh!important;max-height:100dvh!important}'
     + 'html.vv-app.vv-kb-open aside[data-circle]{bottom:0!important}'
