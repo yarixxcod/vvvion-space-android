@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 final class AssetCache {
     static final long MAX_BYTES = 100L * 1024 * 1024, MAX_BYTES_LOW = 40L * 1024 * 1024, MAX_FILE = 25L * 1024 * 1024, REVALIDATE_MS = 6L * 3600_000;
     private static final Pattern BUILD_EXT = Pattern.compile("\\.(js|mjs|css|woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico)$");
-    private static final Pattern PLAIN_EXT = Pattern.compile("\\.(woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico)$");
+    private static final Pattern PLAIN_EXT = Pattern.compile("\\.(woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico|mp3)$");
     private static final Pattern HASHED = Pattern.compile("-[A-Za-z0-9_-]{8,}\\.[a-z0-9]+$");
 
     private final File dir;
@@ -33,6 +33,7 @@ final class AssetCache {
         Thread t = new Thread(r, "vv-cache-io"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t;
     });
     private final AtomicLong approx = new AtomicLong();
+    private final Map<String, Long> lastWarm = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<String> revalidating = Collections.synchronizedSet(new HashSet<>());
 
     /** 40 MB on low-RAM devices, 100 MB otherwise. */
@@ -50,7 +51,7 @@ final class AssetCache {
 
     /** Public static folders of the site (public/ in the web repo). Only these plain files are cached stale-while-revalidate: any other path
      *  (/d/, /s/, /p/, /disk, user files, share links ...) may be personal and is never kept by the app. */
-    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og."};
+    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og.", "/sounds/"};
 
     /** Stops the I/O thread (one per Activity instance, otherwise every recreate() would leak a parked thread). */
     void close() { io.shutdown(); }
@@ -134,6 +135,40 @@ final class AssetCache {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** True when a complete copy of this URL is on disk. */
+    boolean has(String url) {
+        try {
+            String key = key(url);
+            File bin = new File(dir, key + ".bin");
+            Properties m = readMeta(new File(dir, key + ".meta"));
+            return m != null && bin.isFile() && bin.length() == parse(m.getProperty("len"), -1);
+        } catch (Throwable t) { return false; }
+    }
+
+    /** Downloads (once) a static file into the cache in the background; used to replace the bundled copy of non-hashed files. */
+    void warm(String url) {
+        try {
+            if (classify(url) != 2 || has(url)) return;
+            final String key = key(url);
+            long now = System.currentTimeMillis(); Long last = lastWarm.get(key);
+            if (last != null && now - last < 10 * 60_000L) return;   // offline / failing: do not retry on every request
+            lastWarm.put(key, now);
+            if (!revalidating.add(key)) return;
+            io.execute(() -> { try { revalidate(url, key, new Properties(), null); } finally { revalidating.remove(key); } });
+        } catch (Throwable ignored) {}
+    }
+
+    /** Synchronous download for the prefetcher (own thread). @return true if a complete copy is now on disk. */
+    boolean fetchNow(String url) {
+        try {
+            int cls = classify(url);
+            if (cls == 0) return false;
+            if (has(url)) return true;
+            revalidate(url, key(url), new Properties(), null);
+            return has(url);
+        } catch (Throwable t) { return false; }
     }
 
     // ---------- network ----------

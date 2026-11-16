@@ -83,7 +83,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     WebChromeClient.CustomViewCallback customCb;
     ValueCallback<Uri[]> fileCb;
     PermissionRequest pendingPerm;
-    final Map<String, String> bundled = new HashMap<>();
     PullToRefresh ptr;
     Updater updater;
     final Handler ui = new Handler(Looper.getMainLooper());
@@ -101,7 +100,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
         cache = new AssetCache(this, lowEnd());
         downloads = new Downloads(this);
-        loadIndex();
+        installSiteIntercepts();
         loadBridgeJs();
         SharedPreferences ap = getSharedPreferences("app", Context.MODE_PRIVATE);
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
@@ -171,17 +170,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.addJavascriptInterface(new Bridge(this), "VvvionNative");
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                if (!"GET".equals(r.getMethod())) return null;
-                String path = bundled.get(r.getUrl().toString());
-                if (path == null) return cache != null ? cache.get(r) : null;   // disk cache for static site files
-                try {
-                    InputStream in = getAssets().open(path);
-                    Map<String, String> h = new HashMap<>();
-                    h.put("Access-Control-Allow-Origin", "*");
-                    // content-hashed build files and Google font files never change under the same name; plain files (icons, persona art) may
-                    h.put("Cache-Control", path.startsWith("www/assets/") ? "public, max-age=31536000, immutable" : "public, max-age=3600");
-                    return new WebResourceResponse(mime(path), mime(path).startsWith("text") || path.endsWith(".js") || path.endsWith(".mjs") || path.endsWith(".svg") ? "utf-8" : null, 200, "OK", h, in);
-                } catch (IOException e) { return null; }
+                return SiteIntercept.handle(MainActivity.this, cache, r);   // bundled file -> disk cache -> network (see SiteIntercept)
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 // Subframe navigations must not launch external apps or change top-level trust.
@@ -558,6 +547,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                showLoader(true, "Сайт долго не отвечает. Проверь интернет и попробуй ещё раз."); }
     }
 
+    /** The site registers a service worker whose fetches never reach the WebViewClient: give it the same bundle/cache decisions. */
+    private void installSiteIntercepts() {
+        SiteIntercept.cache = cache;
+        final Context app = getApplicationContext();
+        new Thread(() -> BundledAssets.index(app), "vv-bundle-index").start();   // parse the manifest off the UI thread
+        try {
+            android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(new android.webkit.ServiceWorkerClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return SiteIntercept.handle(app, SiteIntercept.cache, r); }
+            });
+        } catch (Throwable ignored) { /* no service-worker support: the page requests still go through the WebViewClient */ }
+    }
+
     void retryLoad() {
         if (web == null) return;
         String u = failedUrl != null ? failedUrl : (web.getUrl() != null ? web.getUrl() : HOME);
@@ -566,33 +567,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         hideOfflineScreen();
         showLoader(false, null);
         web.loadUrl(u);
-    }
-
-    void loadIndex() {
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open("index.txt"), "UTF-8"))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                int t = line.indexOf('\t');
-                if (t > 0) bundled.put(line.substring(0, t), line.substring(t + 1));
-            }
-        } catch (IOException ignored) {}
-    }
-
-    static String mime(String p) {
-        if (p.endsWith(".js") || p.endsWith(".mjs")) return "application/javascript";
-        if (p.endsWith(".ttf")) return "font/ttf";
-        if (p.endsWith(".ico")) return "image/x-icon";
-        if (p.endsWith(".gif")) return "image/gif";
-        if (p.endsWith(".avif")) return "image/avif";
-        if (p.endsWith(".css")) return "text/css";
-        if (p.endsWith(".woff2")) return "font/woff2";
-        if (p.endsWith(".woff")) return "font/woff";
-        if (p.endsWith(".svg")) return "image/svg+xml";
-        if (p.endsWith(".png")) return "image/png";
-        if (p.endsWith(".webp")) return "image/webp";
-        if (p.endsWith(".jpg")) return "image/jpeg";
-        if (p.endsWith(".html")) return "text/html";
-        return "application/octet-stream";
     }
 
     void showOffline() {
@@ -765,6 +739,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         bridgeCapability.rotate();
         MediaPlaybackService.stop(this);
         if (downloads != null) downloads.close();
+        if (SiteIntercept.cache == cache) SiteIntercept.cache = null;
         if (cache != null) cache.close();
         // answer every callback the WebView is still waiting for, exactly once
         if (fileCb != null) { try { fileCb.onReceiveValue(null); } catch (Throwable ignored) {} fileCb = null; }

@@ -18,7 +18,7 @@ final class Diag {
     private Diag() {}
     private static final String PREFS = "diag";
     private static final String[] COUNTERS = {"renderCrash", "renderKilled", "serverError", "loadError", "offlineShown", "dlOk", "dlFail", "dlCancel",
-        "audioError", "pushShown", "pushDuplicate"};
+        "audioError", "pushShown", "pushDuplicate", "bundledHit", "bundleMiss"};
     private static long startedAt = 0, pageStart = 0;
     private static boolean firstFinish = true;
     private static volatile Context app;   // application context only
