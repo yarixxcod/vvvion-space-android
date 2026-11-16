@@ -111,8 +111,9 @@ final class NativePlayer {
     static void stopAll(MediaController c) {
         try { c.stop(); c.clearMediaItems(); } catch (Throwable ignored) {}
         live = false;
+        if (app != null) PlayerStore.clear(app);   // an explicit stop forgets the queue: nothing to "resume" later
         NativePlayerService s = NativePlayerService.inst;
-        if (s != null) s.shutdown();
+        if (s != null) { s.explicitStop = true; s.shutdown(); }
         MediaController old = ctl; ctl = null; fut = null; pending.clear();
         if (old != null) { try { old.release(); } catch (Throwable ignored) {} }
         snap = new Snap();

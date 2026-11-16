@@ -172,6 +172,17 @@
   App.updateMeta = function (o) { var j = o && plJson(o); if (j) safe(function () { N.plMeta(j); }); };
   /** {available, active, playing, playWhenReady, buffering, state:'idle'|'buffering'|'ready'|'ended', index, count, id, url, title, artist, album, positionMs, durationMs, bufferedMs, repeat, shuffle, updatedAt} */
   App.getState = function () { return safe(function () { return JSON.parse(N.plState() || '{}'); }) || { available: false, active: false }; };
+  /** 3.0.3: savedQueue() -> {has, count, index, id, title, artist, positionMs, savedAt}: the queue the native player had before the app/service was killed. */
+  App.savedQueue = function () { return safe(function () { return JSON.parse(N.plSaved() || '{}'); }) || { has: false }; };
+  /** 3.0.3: restoreQueue() -> boolean. Loads that queue into the native player PAUSED at the saved position; call App.play() only on a user tap. */
+  App.restoreQueue = function () { return !!plCall('plRestore'); };
+  /** 3.0.3: native settings sheet (notifications, update check, cache, diagnostics) and a manual update check. */
+  App.openAppSettings = function () { safe(function () { N.openAppSettings(); }); };
+  App.checkForUpdates = function () { safe(function () { N.checkForUpdates(); }); };
+  /** 3.0.3: anonymous counters (start time, crashes, downloads, memory). No URLs, tokens or messages. */
+  App.diagnostics = function () { return safe(function () { return JSON.parse(N.diagnostics() || '{}'); }) || {}; };
+  /** 3.0.3: call after login / logout so the home-screen balance widget updates at once. */
+  App.widgetSessionChanged = function () { safe(function () { N.widgetSessionChanged(); }); };
   /** openExternal(url) -> boolean. https/http/tg/mailto/tel; t.me and tg: go to the Telegram app (browser if it is missing). */
   App.openExternal = function (url) { return !!plCall('openExternal', String(url == null ? '' : url)); };
 

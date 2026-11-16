@@ -206,6 +206,19 @@ final class Bridge {
     /** 3.0.0-beta3: the page tells the weather widget which city to show (the user's first saved city). Same validation as the site's cleanCity(). */
     @JavascriptInterface public void setWidgetCity(String capability, String city) { if (ok(capability) && city != null && city.length() <= 200) Widgets.setCity(a, city); }
 
+    /** 3.0.3: summary of the queue saved before the player was killed: {has, count, index, id, title, artist, positionMs, savedAt}. */
+    @JavascriptInterface public String plSaved(String capability) { return ok(capability) ? PlayerStore.summary(PlayerStore.load(a)) : "{}"; }
+    /** 3.0.3: loads the saved queue into the native player PAUSED at the saved position (never starts playback by itself). false = nothing saved. */
+    @JavascriptInterface public boolean plRestore(String capability) {
+        if (!ok(capability)) return false;
+        final PlayerStore.Saved sv = PlayerStore.load(a);
+        if (!sv.usable() || NativePlayer.active()) return false;
+        final java.util.List<androidx.media3.common.MediaItem> items = NativePlayerService.items(sv);
+        a.ui.post(() -> MediaPlaybackService.stop(a));
+        NativePlayer.exec(a, c -> NativePlayer.playQueue(c, items, sv.index, sv.positionMs, false, sv.repeat, sv.shuffle));
+        return true;
+    }
+
     @JavascriptInterface public String plState(String capability) { return ok(capability) ? NativePlayer.stateJson() : "{}"; }
 
     /** http(s), tg:, mailto:, tel: only. Opens in another app / the browser (t.me and tg: prefer the Telegram app). Waits for the result (max 1.5 s). */
