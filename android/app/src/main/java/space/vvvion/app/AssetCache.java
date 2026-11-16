@@ -42,18 +42,67 @@ final class AssetCache {
         io.execute(this::trim);
     }
 
-    /** 0 = not cacheable, 1 = hashed immutable, 2 = static stale-while-revalidate. */
-    static int classify(Uri u) {
-        if (!"https".equals(u.getScheme())) return 0;
-        String h = u.getHost();
-        if (h == null || !(h.equals("vvvion.space") || h.endsWith(".vvvion.space"))) return 0;
+    /** Public static folders of the site (public/ in the web repo). Only these plain files are cached stale-while-revalidate: any other path
+     *  (/d/, /s/, /p/, /disk, user files, share links ...) may be personal and is never kept by the app. */
+    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og."};
+
+    /** Stops the I/O thread (one per Activity instance, otherwise every recreate() would leak a parked thread). */
+    void close() { io.shutdown(); }
+
+    /** Settings: total size of the cache directory in bytes. */
+    long sizeBytes() {
+        long t = 0; File[] all = dir.listFiles();
+        if (all != null) for (File f : all) t += f.length();
+        return t;
+    }
+
+    /** Settings: remove every cached file. */
+    void clear() {
+        File[] all = dir.listFiles();
+        if (all != null) for (File f : all) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        approx.set(0);
+    }
+
+    /** 0 = not cacheable, 1 = hashed immutable, 2 = static stale-while-revalidate. Only the canonical origin https://vvvion.space (no subdomains). */
+    static int classify(Uri u) { return u == null ? 0 : classify(u.toString()); }
+
+    /** Pure-Java variant (unit-tested on the JVM). */
+    static int classify(String url) {
+        if (!NativeUrlPolicy.isTrusted(url)) return 0;   // same trust boundary as the JS bridge: exactly vvvion.space, https, no user-info, no foreign port
+        java.net.URI u;
+        try { u = new java.net.URI(url); } catch (Exception e) { return 0; }
         String p = u.getPath();
-        if (p == null) return 0;
+        if (p == null || p.isEmpty()) return 0;
         String lp = p.toLowerCase(Locale.ROOT);
-        if (lp.startsWith("/api/") || lp.startsWith("/_serverfn") || lp.startsWith("/auth") || lp.startsWith("/app/")) return 0;
+        if (lp.contains("..") || lp.contains("//")) return 0;
+        if (lp.startsWith("/api/") || lp.equals("/api") || lp.startsWith("/_serverfn") || lp.startsWith("/auth") || lp.startsWith("/app/")) return 0;
         if (lp.startsWith("/assets/") && BUILD_EXT.matcher(lp).find() && HASHED.matcher(p).find()) return 1;
-        if (u.getQuery() == null && PLAIN_EXT.matcher(lp).find()) return 2;
+        if (u.getRawQuery() == null && PLAIN_EXT.matcher(lp).find()) {
+            for (String pre : STATIC_PREFIXES) if (lp.startsWith(pre)) return 2;
+        }
         return 0;
+    }
+
+    /** Never cache anything private or personalised: no-store / private / no-cache(+cookie) / Vary on cookies, Set-Cookie, HTML or JSON bodies, oversized files, off-origin finals. */
+    static boolean storable(String cacheControl, String vary, boolean setCookie, String mime, long len, String finalUrl) {
+        if (cacheControl != null) {
+            String l = cacheControl.toLowerCase(Locale.ROOT);
+            if (l.contains("no-store") || l.contains("private")) return false;
+        }
+        if (vary != null) {
+            String v = vary.toLowerCase(Locale.ROOT);
+            if (v.contains("cookie") || v.contains("authorization") || v.trim().equals("*")) return false;
+        }
+        if (setCookie) return false;
+        if (mime == null || mime.startsWith("text/html") || mime.startsWith("application/json") || mime.startsWith("application/xhtml")) return false;
+        if (len > MAX_FILE) return false;
+        return NativeUrlPolicy.isTrusted(finalUrl);
+    }
+
+    /** CORS: only the app's own origin is echoed (static files are public, but a foreign page must not get a permissive header from us). */
+    static String corsOrigin(String origin) {
+        return origin != null && (origin.equals("https://vvvion.space") || origin.equals("https://vvvion.space:443")) ? "https://vvvion.space" : null;
     }
 
     WebResourceResponse get(WebResourceRequest r) {
@@ -67,7 +116,7 @@ final class AssetCache {
             String url = u.toString(), key = key(url);
             File bin = new File(dir, key + ".bin"), meta = new File(dir, key + ".meta");
             Properties m = readMeta(meta);
-            String origin = rh == null ? null : (rh.get("Origin") != null ? rh.get("Origin") : rh.get("origin"));
+            String origin = rh == null ? null : corsOrigin(rh.get("Origin") != null ? rh.get("Origin") : rh.get("origin"));
             if (m != null && bin.isFile() && bin.length() == parse(m.getProperty("len"), -1)) {
                 //noinspection ResultOfMethodCallIgnored
                 bin.setLastModified(System.currentTimeMillis());
@@ -84,7 +133,9 @@ final class AssetCache {
     // ---------- network ----------
     private HttpURLConnection open(String url, Map<String, String> rh) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(10_000); c.setReadTimeout(20_000); c.setInstanceFollowRedirects(true);
+        c.setConnectTimeout(10_000); c.setReadTimeout(20_000);
+        c.setInstanceFollowRedirects(false);   // a redirect is never followed in the app: the WebView performs (and policy-checks) it itself
+        c.setUseCaches(false);
         if (rh != null) for (String k : new String[]{"User-Agent", "Accept", "Accept-Language"}) {
             String v = rh.get(k); if (v == null) v = rh.get(k.toLowerCase(Locale.ROOT));
             if (v != null) c.setRequestProperty(k, v);
@@ -93,20 +144,15 @@ final class AssetCache {
     }
 
     private static boolean storable(HttpURLConnection c, String mime, int cls) {
-        String cc = c.getHeaderField("Cache-Control");
-        if (cc != null) { String l = cc.toLowerCase(Locale.ROOT); if (l.contains("no-store") || l.contains("private")) return false; }
-        if (c.getHeaderField("Set-Cookie") != null) return false;
-        if (mime == null || mime.startsWith("text/html") || mime.startsWith("application/json") || mime.startsWith("application/xhtml")) return false;
-        long len = c.getContentLengthLong();
-        if (len > MAX_FILE) return false;
-        return MainActivity.isTrusted(c.getURL().toString());   // after redirects
+        return storable(c.getHeaderField("Cache-Control"), c.getHeaderField("Vary"), c.getHeaderField("Set-Cookie") != null, mime,
+            c.getContentLengthLong(), c.getURL().toString());
     }
 
     private WebResourceResponse fetch(String url, String key, int cls, Map<String, String> rh, String origin) throws IOException {
         HttpURLConnection c = open(url, rh);
         int code;
         try { code = c.getResponseCode(); } catch (IOException e) { c.disconnect(); return null; }
-        if (code != 200) { c.disconnect(); return null; }
+        if (code != 200) { c.disconnect(); return null; }   // 3xx / 4xx / 5xx: let the WebView do the request itself
         String ct = c.getContentType();
         String mime = mimeOf(ct), charset = charsetOf(ct);
         InputStream in = c.getInputStream();
