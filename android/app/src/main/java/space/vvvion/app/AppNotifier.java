@@ -62,6 +62,7 @@ final class AppNotifier {
         if (title == null || title.trim().isEmpty()) return false;
         if (onlyWhenBackground && MainActivity.isForeground()) return false;
         if (!canNotify(c)) return false;
+        if (!PushDedupe.INSTANCE.shouldShow(PushDedupe.key(id, title, body, url), System.currentTimeMillis())) { Diag.count("pushDuplicate"); return false; }
         ensureChannels(c);
         if (id == null || id.isEmpty()) id = String.valueOf(System.nanoTime());
         if (id.length() > 80) id = id.substring(0, 80);
@@ -82,7 +83,7 @@ final class AppNotifier {
             .setVisibility(Notification.VISIBILITY_PRIVATE);
         if (Build.VERSION.SDK_INT < 26) b.setPriority(CH_MESSAGES.equals(channel) || CH_SECURITY.equals(channel) ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        try { nm.notify("vv:" + id, 2001, b.build()); return true; } catch (Exception e) { return false; }
+        try { nm.notify("vv:" + id, 2001, b.build()); Diag.count("pushShown"); return true; } catch (Exception e) { return false; }
     }
 
     private static int lastBadge = -1;

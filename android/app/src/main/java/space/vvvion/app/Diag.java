@@ -21,12 +21,15 @@ final class Diag {
         "audioError", "pushShown", "pushDuplicate"};
     private static long startedAt = 0, pageStart = 0;
     private static boolean firstFinish = true;
-    private static Context app;
+    private static volatile Context app;   // application context only
 
     static void onCreate(Context c) {
-        app = c.getApplicationContext();
+        init(c);
         if (startedAt == 0) startedAt = SystemClock.elapsedRealtime();
     }
+
+    /** Safe from any process entry point (Activity, FCM service, receiver). */
+    static void init(Context c) { if (app == null) app = c.getApplicationContext(); }
 
     private static SharedPreferences sp() { return app == null ? null : app.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
@@ -42,7 +45,7 @@ final class Diag {
         if (!firstFinish) return;
         firstFinish = false;
         SharedPreferences p = sp(); if (p == null) return;
-        long ms = SystemClock.elapsedRealtime() - (Build.VERSION.SDK_INT >= 24 ? Process.getStartElapsedRealtime() : startedAt);
+        long ms = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime();
         if (ms <= 0 || ms > 10 * 60_000) return;
         JSONArray arr;
         try { arr = new JSONArray(p.getString("startMs", "[]")); } catch (Exception e) { arr = new JSONArray(); }

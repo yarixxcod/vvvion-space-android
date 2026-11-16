@@ -13,6 +13,7 @@ public class PushService extends FirebaseMessagingService {
     @Override public void onNewToken(String token) { PushStore.setToken(this, token); }
 
     @Override public void onMessageReceived(RemoteMessage m) {
+        Diag.init(this);
         Map<String, String> d = m.getData();
         String title = d.get("title"), body = d.get("body");
         if (title == null && m.getNotification() != null) { title = m.getNotification().getTitle(); body = m.getNotification().getBody(); }
