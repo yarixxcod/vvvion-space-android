@@ -82,6 +82,29 @@ final class Widgets {
         t.setDaemon(true); t.start();
     }
 
+    /** True when the WebView holds any cookie for the site: the only signal of a logged-in session that costs no network. */
+    static boolean hasSession() {
+        try { String ck = CookieManager.getInstance().getCookie(SITE); return ck != null && !ck.trim().isEmpty(); } catch (Throwable t) { return false; }
+    }
+
+    /** Logout (or cleared site data) must wipe the account widgets at once, not at the next 30-minute refresh. Cheap: no network. */
+    static void onSessionMaybeChanged(Context c) {
+        final Context a = c.getApplicationContext();
+        if (hasSession()) return;
+        SharedPreferences p = sp(a);
+        if ("login".equals(p.getString("b_state", "")) && !p.contains("b_val")) return;
+        p.edit().putString("b_state", "login").remove("b_val").remove("balance_at").remove("balance_err").apply();
+        if (any(a, BalanceWidget.class)) renderBalance(a);
+    }
+
+    /** After a login: fetch the balance right away (worker thread). */
+    static void refreshAccountNow(Context c) {
+        final Context a = c.getApplicationContext();
+        if (!any(a, BalanceWidget.class)) return;
+        Thread t = new Thread(() -> { try { lastAccount = 0; fetchBalance(a); renderBalance(a); } catch (Throwable ignored) {} }, "vv-widget-login");
+        t.setDaemon(true); t.start();
+    }
+
     // ---------------------------------------------------------------- HTTP
     private static String get(String url, String cookie, int[] status) throws Exception { return get(url, cookie, status, "VVVionSpace-Widget/3.0 (Android)", 256 * 1024); }
 

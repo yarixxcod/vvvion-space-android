@@ -44,4 +44,6 @@
     <string name="wn_rates">Курс тенге</string>
     <string name="wn_balance">Баланс вублей</string>
     <string name="wn_player">Сейчас играет</string>
+    <string name="sc_settings_short">Настройки</string>
+    <string name="sc_settings_long">Настройки приложения</string>
 </resources>

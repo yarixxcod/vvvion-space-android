@@ -50,6 +50,14 @@ final class VvDialog {
     /** Receives the typed text when the primary button of an input dialog is pressed. */
     interface Text { void got(String s); }
     Text onInput;
+    /** Tappable settings row (title + live subtitle). The dialog stays open; the action may call {@link Row#sub}. */
+    static final class Row {
+        final String title; String sub; final Runnable action; TextView subView;
+        Row(String title, String sub, Runnable action) { this.title = title; this.sub = sub; this.action = action; }
+        void sub(String s) { sub = s; if (subView != null) subView.setText(s); }
+    }
+    final List<Row> rows = new ArrayList<>();
+    VvDialog row(Row r) { rows.add(r); return this; }
     Dialog dlg;
     /** The dialog currently on screen (null if none): callers that are not urgent (update check) wait for it. */
     static VvDialog active;
@@ -149,6 +157,31 @@ final class VvDialog {
             TextView s = text(sub, 13.5f, muted, false);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2); sp.topMargin = dp(6);
             col.addView(s, sp);
+        }
+
+        if (!rows.isEmpty()) {
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            for (final Row r : rows) {
+                LinearLayout item = new LinearLayout(a);
+                item.setOrientation(LinearLayout.VERTICAL);
+                item.setMinimumHeight(dp(56));
+                item.setPadding(dp(14), dp(10), dp(14), dp(10));
+                item.setClickable(true); item.setFocusable(true);
+                item.setBackground(new RippleDrawable(ColorStateList.valueOf(light ? 0x1A1C1B19 : 0x1FF4F2EE), null, round(Color.WHITE, 14)));
+                TextView tt = text(r.title, 15.5f, fg, true); item.addView(tt, new LinearLayout.LayoutParams(-1, -2));
+                r.subView = text(r.sub == null ? "" : r.sub, 13f, muted, false);
+                r.subView.setLineSpacing(0, 1.15f);
+                LinearLayout.LayoutParams sp2 = new LinearLayout.LayoutParams(-1, -2); sp2.topMargin = dp(3);
+                item.addView(r.subView, sp2);
+                item.setOnClickListener(x -> { if (r.action != null) r.action.run(); });
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2); ip.topMargin = dp(box.getChildCount() == 0 ? 0 : 2);
+                box.addView(item, ip);
+            }
+            MaxScroll rs = new MaxScroll(a, Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.62f));
+            rs.addView(box, new FrameLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams rp0 = new LinearLayout.LayoutParams(-1, -2); rp0.topMargin = dp(14);
+            col.addView(rs, rp0);
         }
 
         boolean hasList = !lines.isEmpty(), hasMsg = message != null && !message.isEmpty();

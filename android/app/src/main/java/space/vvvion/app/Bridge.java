@@ -113,6 +113,19 @@ final class Bridge {
     /** Last 50 console.error entries of the page: [{t, msg, src, line}] */
     @JavascriptInterface public String debugLog(String capability) { return ok(capability) ? MainActivity.consoleLogJson() : "[]"; }
 
+    /** 3.0.3: opens the native «Настройки» sheet (notifications, update check, cache, diagnostics). The site can call it from its own settings page. */
+    @JavascriptInterface public void openAppSettings(String capability) { if (ok(capability)) a.ui.post(() -> AppSettings.show(a)); }
+    /** 3.0.3: manual update check (always answers with a dialog). */
+    @JavascriptInterface public void checkForUpdates(String capability) { if (ok(capability)) a.ui.post(() -> { if (a.updater != null) a.updater.checkNow(); }); }
+    /** 3.0.3: anonymous counters and memory figures (no URLs, tokens or messages) as JSON. */
+    @JavascriptInterface public String diagnostics(String capability) { return ok(capability) ? Diag.json(a) : "{}"; }
+    /** 3.0.3: the site tells the app that the user logged in or out: account widgets are refreshed / cleared at once. */
+    @JavascriptInterface public void widgetSessionChanged(String capability) {
+        if (!ok(capability)) return;
+        Widgets.onSessionMaybeChanged(a);
+        if (Widgets.hasSession()) { Widgets.refreshAccountNow(a); }
+    }
+
     @JavascriptInterface public String webViewVersion(String capability) { return ok(capability) ? a.wvVersion : ""; }
 
     /** 2.9.2: true on tablets (shorter display side >= 600 dp). The user agent carries the token "VvvionTablet" too. */

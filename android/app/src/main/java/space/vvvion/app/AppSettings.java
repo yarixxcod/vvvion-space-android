@@ -1,0 +1,65 @@
+package space.vvvion.app;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.provider.Settings;
+import java.util.Locale;
+
+/**
+ * Native «Настройки приложения»: notifications, update check, cache, diagnostics. Opened from the launcher shortcut, the system
+ * «App settings» entry (APPLICATION_PREFERENCES) and VvvionApp.openAppSettings(). Nothing here changes the account or the site.
+ */
+final class AppSettings {
+    private AppSettings() {}
+
+    static void show(MainActivity a) {
+        if (a == null || a.isFinishing() || a.isDestroyed() || VvDialog.showing()) return;
+        VvDialog d = new VvDialog(a).title("Настройки").chip(a.updater.currentName()).cancelable(true);
+        d.row(new VvDialog.Row("Версия приложения", a.updater.currentLabel() + "\nНажмите, чтобы проверить обновления", () -> {
+            VvDialog.dismissActive();
+            a.updater.checkNow();
+        }));
+        d.row(new VvDialog.Row("Уведомления", notifState(a), () -> onNotifications(a)));
+        d.row(new VvDialog.Row("Каналы уведомлений", "Сообщения, платежи, плеер, загрузки: звук и важность для каждого — в настройках Android", () -> openChannels(a)));
+        final VvDialog.Row[] cache = new VvDialog.Row[1];
+        cache[0] = new VvDialog.Row("Кэш приложения", cacheText(a), () -> {
+            if (a.cache != null) a.cache.clear();
+            cache[0].sub("Кэш очищен. Файлы сайта загрузятся заново при необходимости");
+        });
+        d.row(cache[0]);
+        d.row(new VvDialog.Row("Скопировать диагностику", "Счётчики сбоев, время запуска, память. Без паролей, ссылок и сообщений", () -> {
+            a.copyText("VVVion Space " + a.updater.currentLabel() + "\n" + Diag.json(a));
+            android.widget.Toast.makeText(a.getApplicationContext(), "Диагностика скопирована", android.widget.Toast.LENGTH_SHORT).show();
+        }));
+        d.primary("Закрыть", null);
+        d.show();
+    }
+
+    static String notifState(MainActivity a) {
+        if (AppNotifier.canNotify(a)) return "Включены. Нажмите, чтобы изменить в настройках Android";
+        if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            return "Выключены: нужно разрешение. Нажмите, чтобы разрешить";
+        return "Выключены в настройках Android. Нажмите, чтобы включить";
+    }
+
+    static void onNotifications(MainActivity a) {
+        boolean needPermission = Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        // Android stops showing the permission dialog after two refusals: then the only way is the system settings page.
+        if (needPermission && a.canAskNotifications()) { VvDialog.dismissActive(); a.askNotifications(true); return; }
+        openChannels(a);
+    }
+
+    static void openChannels(MainActivity a) {
+        try { a.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.getPackageName())); }
+        catch (Exception e) {
+            try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {}
+        }
+    }
+
+    static String cacheText(MainActivity a) {
+        long b = a.cache == null ? 0 : a.cache.sizeBytes();
+        return String.format(Locale.forLanguageTag("ru"), "Файлы сайта на устройстве: %s. Нажмите, чтобы очистить", DownloadNotes.size(b));
+    }
+}
