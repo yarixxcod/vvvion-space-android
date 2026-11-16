@@ -1,0 +1,1274 @@
+{
+ "schema": 1,
+ "origin": "https://vvvion.space",
+ "generated": "2026-11-16T07:35:00Z",
+ "source": "live crawl of https://vvvion.space; each file fetched over HTTP 200",
+ "files": [
+  {
+   "url": "/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
+   "file": "www/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
+   "size": 28076,
+   "sha256": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2",
+   "file": "www/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2",
+   "size": 6912,
+   "sha256": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2",
+   "file": "www/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2",
+   "size": 6908,
+   "sha256": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2",
+   "file": "www/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2",
+   "size": 11348,
+   "sha256": "74444efd593c005e3f4573b44524704c0af0a937fe911cca9e94068d0d140d3f",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2",
+   "file": "www/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2",
+   "size": 11316,
+   "sha256": "51814d270d06ff0255dba0799994fa4d8c84d11f09951d47595f4abb1f3602dc",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Main-Bold-Cx986IdX.woff2",
+   "file": "www/assets/KaTeX_Main-Bold-Cx986IdX.woff2",
+   "size": 25324,
+   "sha256": "0f60d1b897938ec918c8ce073092411baf9438f6739465693ff18b0f9d20b021",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2",
+   "file": "www/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2",
+   "size": 16780,
+   "sha256": "99cd42a3c072d918f2f44984a807cf7aa16e13545fd0875fc07c6c65f99e715b",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2",
+   "file": "www/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2",
+   "size": 16988,
+   "sha256": "97479ca6cce906abc961ecac96faa5f9ca2e61b8e7670d475826bcdee9a7c267",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Main-Regular-B22Nviop.woff2",
+   "file": "www/assets/KaTeX_Main-Regular-B22Nviop.woff2",
+   "size": 26272,
+   "sha256": "c2342cd8b869e01752a9321dc17213fc40d4d04c79688c1d43f2cf316abd7866",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2",
+   "file": "www/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2",
+   "size": 16400,
+   "sha256": "dc47344dbb6cb5b655c8460d561f4df5f501b90c804ad3c6cec65fe322351ab1",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Math-Italic-t53AETM-.woff2",
+   "file": "www/assets/KaTeX_Math-Italic-t53AETM-.woff2",
+   "size": 16440,
+   "sha256": "7af58c5ec8f132a2ddde9027c6d7814decce4d3b822a11192a42a20e2e973264",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2",
+   "file": "www/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2",
+   "size": 12216,
+   "sha256": "e99ae51144bf1232efcc1bfe5add36262c6866b0faab24fa75740e1b98577a62",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2",
+   "file": "www/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2",
+   "size": 12028,
+   "sha256": "00b26ac825e2095056396e0553b8ac26d3f8ad158c3826e28b4c45b385c4714a",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2",
+   "file": "www/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2",
+   "size": 10344,
+   "sha256": "68e8c73ef42afd3ccec58bf0fba302cce448938e7fc020a5e31f8a952eee1342",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Script-Regular-D3wIWfF6.woff2",
+   "file": "www/assets/KaTeX_Script-Regular-D3wIWfF6.woff2",
+   "size": 9644,
+   "sha256": "036d4e95149b69ff9bcc0cd55771efeb25ffa3947293e69acd78d5ac328c684b",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2",
+   "file": "www/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2",
+   "size": 5468,
+   "sha256": "6b47c40166b6dbe21a5dfca7718413f2147fd2399be1ba605d8ad39cedf25dfe",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2",
+   "file": "www/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2",
+   "size": 5208,
+   "sha256": "d04c54219f9eaec6d4d4fd42dfb28785975a4794d6b2fc71e566b9cd6db842dd",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2",
+   "file": "www/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2",
+   "size": 4928,
+   "sha256": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2",
+   "file": "www/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2",
+   "size": 13568,
+   "sha256": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b",
+   "mime": "font/woff2",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_code-CSi0bH2I.js",
+   "file": "www/assets/_code-CSi0bH2I.js",
+   "size": 635,
+   "sha256": "13c1c2ed6f613f42fb8a722263330734fa92c3a1d7613374e4482d2a1492992c",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_section-beEjoQx8.js",
+   "file": "www/assets/_section-beEjoQx8.js",
+   "size": 1631,
+   "sha256": "d638b44840791308776d42a6fea0d53065b2eeabf3da238dedb9f410a0427bcd",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-BgymP9e2.js",
+   "file": "www/assets/_token-BgymP9e2.js",
+   "size": 673,
+   "sha256": "c7160e458de1f30e73dfe380670dc5d8f9ebf842333b8f9648ceb9bb02e74b07",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-C4z9UN4i.js",
+   "file": "www/assets/_token-C4z9UN4i.js",
+   "size": 2073,
+   "sha256": "5d7b94b91196a61ad0da4266895c6333c9360b3ce30ba90d883108967261e2ae",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-CJhpC8_x.js",
+   "file": "www/assets/_token-CJhpC8_x.js",
+   "size": 1578,
+   "sha256": "39ab950b574575f82f060fbec31a6948d5a20fc85e24f4ebb1432c6670a06c16",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-CgofUG0G.js",
+   "file": "www/assets/_token-CgofUG0G.js",
+   "size": 2784,
+   "sha256": "c72198b034f5b3b26d3890103e5c1ede3b09078c3a1819a78da7105e36b804bc",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-CnvVeVo3.js",
+   "file": "www/assets/_token-CnvVeVo3.js",
+   "size": 1759,
+   "sha256": "e3dfc87b7f25e36ae926f2c19638c90a4c1a28ed4e1386544757162083560c3f",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-DJIwQ-M_.js",
+   "file": "www/assets/_token-DJIwQ-M_.js",
+   "size": 218,
+   "sha256": "ed81903926951b1d6b12ac974e9aba3ed9b96d6ed8efbd4775da9188b45d958e",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/_token-GYEaH8Sv.js",
+   "file": "www/assets/_token-GYEaH8Sv.js",
+   "size": 660,
+   "sha256": "85a926a0cc12986c975c47b95b49b17fce0fe110923eb1886be39f8c8fa1b3f9",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/about-Bx1RNxij.js",
+   "file": "www/assets/about-Bx1RNxij.js",
+   "size": 379,
+   "sha256": "c95ac64f0ccd4718e21bfbcf157b6463e6a42ff1d513f98d7d64425cb43225e3",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/altcha-DhBB9ppM.js",
+   "file": "www/assets/altcha-DhBB9ppM.js",
+   "size": 116435,
+   "sha256": "ef1cbc513bd7825775ef0fa9ef6103757fbdb887376da07bf0430a5dfcf286fe",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/app-back-B1pDVgpu.js",
+   "file": "www/assets/app-back-B1pDVgpu.js",
+   "size": 1134,
+   "sha256": "97562ff809c9224d451f56ba236a89cd6ff723c6ea3db22eb453c4651dd5bdb0",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/app-bridge-QQ7uEeCY.js",
+   "file": "www/assets/app-bridge-QQ7uEeCY.js",
+   "size": 3394,
+   "sha256": "2e9ccf9d23d48aa0cd3259a2ed9494c9a5749248ba6ddec7e2218a571aeaeb44",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/auth-form-B-7moTNT.js",
+   "file": "www/assets/auth-form-B-7moTNT.js",
+   "size": 13695,
+   "sha256": "134c21251333231547c676cfe803d67597cce6833fd62a192befbb13e91f8167",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/back-button-2rXqfEgp.js",
+   "file": "www/assets/back-button-2rXqfEgp.js",
+   "size": 516,
+   "sha256": "43bd2d0fa48c45ec2c5640869a25bdad4e1d026d9290f28859aab47a6d9b0414",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/bash-LmRjUKlR.js",
+   "file": "www/assets/bash-LmRjUKlR.js",
+   "size": 2835,
+   "sha256": "4b24548d42038decc460f9900d95725fc2c2668b66d52a9793b2dd1707833cdc",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/c-DBVbJFpC.js",
+   "file": "www/assets/c-DBVbJFpC.js",
+   "size": 4534,
+   "sha256": "1d09f662496e9559847e286a6072c69ded41dce9e119b70c0dd81c2cc6b05b0d",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/catalog-art-DQn8NATf.js",
+   "file": "www/assets/catalog-art-DQn8NATf.js",
+   "size": 1522,
+   "sha256": "1d35bba21efeb1b508610fa4fc194cf8ab5cd691198fba2cca95ca89c3cec544",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/checkin-BpTLz5i1.js",
+   "file": "www/assets/checkin-BpTLz5i1.js",
+   "size": 301,
+   "sha256": "87089a5bf201f0de5eb8b12e307c9d7f45c688a5394f17190937c19a51b2c6e8",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/chevron-down-DcQS2N-u.js",
+   "file": "www/assets/chevron-down-DcQS2N-u.js",
+   "size": 199,
+   "sha256": "9e255aa5ca7f23cdd3d5c441b3ec7f1eee4ee67f57057dbecc56b90920f03132",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/chevron-right-C3iGITuj.js",
+   "file": "www/assets/chevron-right-C3iGITuj.js",
+   "size": 130,
+   "sha256": "33c4f350cd146a8caa7cbd357ac980626b82fa17f15e8c2eae796e94ca218c92",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/circle-BUha6BjF.js",
+   "file": "www/assets/circle-BUha6BjF.js",
+   "size": 245085,
+   "sha256": "fd7ec55f6163afb070372360fef6cd8f87167b8b7e32bea1169138cfc5b01289",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/client-CI9SUXUv.js",
+   "file": "www/assets/client-CI9SUXUv.js",
+   "size": 42997,
+   "sha256": "3c9a4a4c3eb4d1ceb57337cb51e457e42514dbfa4bc421a0330bb5065b4a3c0f",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/codes-BGxf23I9.js",
+   "file": "www/assets/codes-BGxf23I9.js",
+   "size": 1559,
+   "sha256": "37407569a164eb0461f6ffa8498e075bc278d847ce67c7d68018edcef6daf2ec",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/copy-BummMrZ0.js",
+   "file": "www/assets/copy-BummMrZ0.js",
+   "size": 236,
+   "sha256": "0c98b33686e57c0e72daaac2bb53cb51ebd87fc6c52e7e2d256ea67d1f41b192",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/core-CoH-zJTQ.js",
+   "file": "www/assets/core-CoH-zJTQ.js",
+   "size": 20433,
+   "sha256": "904045ece0d4a58096d0c1953fdc166331d3c3bd6fcacc523026344c59ff805e",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/cpp-N2d8M7Nc.js",
+   "file": "www/assets/cpp-N2d8M7Nc.js",
+   "size": 5580,
+   "sha256": "4df858cd9ef83b87e9d0f981c9825ec89d825aa4c541f6adbc8355a2e1457687",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/createLucideIcon-YTk6y_hd.js",
+   "file": "www/assets/createLucideIcon-YTk6y_hd.js",
+   "size": 5025,
+   "sha256": "8db69137e9eaa3a0ab75a78e477e010e0143fe72677fbb2f7aa04d14d61c8aee",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/css-D8M8GYaw.js",
+   "file": "www/assets/css-D8M8GYaw.js",
+   "size": 12034,
+   "sha256": "434a86e89db6246a1ed45b4ade5f622a86bcfadfdac8c07a183764bcd92fc287",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/dist-C0toWnN6.js",
+   "file": "www/assets/dist-C0toWnN6.js",
+   "size": 33577,
+   "sha256": "58f757dff7453d261c6f563f1829fdd5935d0fda2f68aaecbb08e17926389fb4",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/download-DHCv6BCr.js",
+   "file": "www/assets/download-DHCv6BCr.js",
+   "size": 262,
+   "sha256": "14c7599b11d3e906723882a6e0edd537dc2da6f99db800a222afbb4fec5e536a",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/en-Dg77OZY-.js",
+   "file": "www/assets/en-Dg77OZY-.js",
+   "size": 1750,
+   "sha256": "877bad6cd8c4491a3191a8482c06f2774eb4a7529a67065a4beabf005c3ff9f2",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/eye-Bo3TdCR9.js",
+   "file": "www/assets/eye-Bo3TdCR9.js",
+   "size": 256,
+   "sha256": "fb3d81b1ead702292571cc6a59d3b86258c03e846ea926e27b20bc48abac97e0",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/feed-BU5tTRmq.js",
+   "file": "www/assets/feed-BU5tTRmq.js",
+   "size": 1745,
+   "sha256": "eaf74e2f03ac10f969625fbe658cad55505de7f1127234407ff9c8ddcaaa18dc",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/file-text-CaJWD0Hz.js",
+   "file": "www/assets/file-text-CaJWD0Hz.js",
+   "size": 333,
+   "sha256": "89aa2c269c810fa31c1da8bdc9312534b214f9af58ab66901c2a74b1bd46dcaa",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/go-CYstVVJV.js",
+   "file": "www/assets/go-CYstVVJV.js",
+   "size": 1446,
+   "sha256": "62871f26d715ce67940698610fca151648ec6096c7710f4f282c93f476e6d3c9",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/image-Cb3T-i8P.js",
+   "file": "www/assets/image-Cb3T-i8P.js",
+   "size": 269,
+   "sha256": "76615c9074c1a448f457d0b71d6143c8fff00b0058aadeb904883a3e3d2ce9d7",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/index-CyJp18X4.js",
+   "file": "www/assets/index-CyJp18X4.js",
+   "size": 513757,
+   "sha256": "919b925e087cde85150a9e3918fa2ac644e73739f2dfaec244ee14d8d732c1b1",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/index-EiExP_x9.css",
+   "file": "www/assets/index-EiExP_x9.css",
+   "size": 15470,
+   "sha256": "1e18c3be1620509e306824e5231a48d13d5d33e64039d0fba65e6229a95d72ff",
+   "mime": "text/css",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/java-Dde-Wnb4.js",
+   "file": "www/assets/java-Dde-Wnb4.js",
+   "size": 2723,
+   "sha256": "0c086a14073fb088f7ee857cda57df656af3be7e782304d16965e7776e1ce191",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/javascript-DMgQAH-8.js",
+   "file": "www/assets/javascript-DMgQAH-8.js",
+   "size": 6318,
+   "sha256": "912648b841d8d50b1ded78b5859b1e119ef055aa5123c3f77743aae83b8503d2",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/json-PmyKWHmm.js",
+   "file": "www/assets/json-PmyKWHmm.js",
+   "size": 586,
+   "sha256": "08992a6321bfea94f8ac4e5b2139fea03852bdfca31ccda9b59dcce02d26814c",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/jsx-runtime-NZYk81nU.js",
+   "file": "www/assets/jsx-runtime-NZYk81nU.js",
+   "size": 435,
+   "sha256": "04b4ad86a823dc472e06350842efb59a55c23ef910cacc09e44b55fd31c3a08a",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/katex-BpxZyUne.js",
+   "file": "www/assets/katex-BpxZyUne.js",
+   "size": 259144,
+   "sha256": "0479ea2b3a58de7da1910cba7daabbc46844f486488a5af0ff4858e6963a09d5",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/katex-Bv5fr4tV.css",
+   "file": "www/assets/katex-Bv5fr4tV.css",
+   "size": 29802,
+   "sha256": "5f55619c8af4078ea14d38c87508aae338365a5a17294017f6e0aab807b48b2d",
+   "mime": "text/css",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/kk-DYFgB5W4.js",
+   "file": "www/assets/kk-DYFgB5W4.js",
+   "size": 2159,
+   "sha256": "e67d01bef2fdccf5a4de882155f8adb6434678ed21566fde30ac43fe3287ec87",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/lang-gPR9UJty.js",
+   "file": "www/assets/lang-gPR9UJty.js",
+   "size": 57715,
+   "sha256": "e1f2e325413585eefbc93dd16ad8e25672a0c1afe965986f1388f4330af8d510",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/lazyRouteComponent-DbmWomX_.js",
+   "file": "www/assets/lazyRouteComponent-DbmWomX_.js",
+   "size": 3622,
+   "sha256": "d3a793832b5d21a6be3e815e59cc83d55b3de32c297c480d529f61053202cc6e",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/library-If8_V3p2.js",
+   "file": "www/assets/library-If8_V3p2.js",
+   "size": 78102,
+   "sha256": "16349ca4ee2027128fa31bde05c8cdd4298777394da08232f61faadbc93dfbd7",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/link-DLZuzeR-.js",
+   "file": "www/assets/link-DLZuzeR-.js",
+   "size": 6312,
+   "sha256": "37ae00be63a16c949c503cf259df45670e0e74921d1b815dc548c8dd514079eb",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/login-D8mxLz7z.js",
+   "file": "www/assets/login-D8mxLz7z.js",
+   "size": 570,
+   "sha256": "df021746341ff8460995c18b3eed5ff7b64c7fca67a46da9c7c1acd47594ce76",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/mark-D3uxKxec.js",
+   "file": "www/assets/mark-D3uxKxec.js",
+   "size": 521,
+   "sha256": "edb4861a7d871a918b296618b3de5236bd7317549a5d94871a2e99c0a128cf2e",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/markdown-D6FrnlqJ.js",
+   "file": "www/assets/markdown-D6FrnlqJ.js",
+   "size": 2089,
+   "sha256": "89ff10a9419e2b1cf80748ba3d3b9ffd917296c3bd4eca5808f86e9fc1e3dd97",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/messenger-c4v581fm.js",
+   "file": "www/assets/messenger-c4v581fm.js",
+   "size": 96077,
+   "sha256": "5cd974b1ae78f2603e2d6d7b4abb15f7cd9bbab234291615dc90e60e4848ac7e",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/middleware-BlodWwV0.js",
+   "file": "www/assets/middleware-BlodWwV0.js",
+   "size": 37998,
+   "sha256": "0c4ec3e74ec6ea3e1789776ebb7319b41bfe32be9adbc8fda8c671f86a390f95",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/model-face-DtKGw_bK.js",
+   "file": "www/assets/model-face-DtKGw_bK.js",
+   "size": 199117,
+   "sha256": "e5522d939a790a28eb710dbdc20ccb094c5a69eebd7a7e18ff0f8554d54169c9",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/php-DuZl5e-L.js",
+   "file": "www/assets/php-DuZl5e-L.js",
+   "size": 6103,
+   "sha256": "1d7f4ba1453feaf2bf848be62d1a191d9c75ad414f82324684e14273f210cd2e",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/play-CjAkB-Ze.js",
+   "file": "www/assets/play-CjAkB-Ze.js",
+   "size": 380,
+   "sha256": "370ce427e7a926264b828b1b7d11b53abd98364ce76345e3ed9ec00ce4652544",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/post-media-9Z-XqF_v.js",
+   "file": "www/assets/post-media-9Z-XqF_v.js",
+   "size": 4211,
+   "sha256": "9c040222d35a7a76bf6039a3e1b93d395bdb6effbb390d530d2e88d824da5703",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/preload-helper-BLdHbfdN.js",
+   "file": "www/assets/preload-helper-BLdHbfdN.js",
+   "size": 1519,
+   "sha256": "8aec9ff75ffa86a03d51268b63126abadb3754aa5a6b6c5bb16e4e2446a63dee",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/python-gHmu6VPG.js",
+   "file": "www/assets/python-gHmu6VPG.js",
+   "size": 3319,
+   "sha256": "8e959bed56e3c90bc46ca72cd959164d46b0ab19fe2221ea4595919b106ce6a3",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/react-Cvdyeg_0.js",
+   "file": "www/assets/react-Cvdyeg_0.js",
+   "size": 7876,
+   "sha256": "adf02d35457fb7bb4d00a12cba117c972addb3d5e4849d3a2bc0871940270347",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/redirect-DmtLUW0N.js",
+   "file": "www/assets/redirect-DmtLUW0N.js",
+   "size": 388,
+   "sha256": "39062faa94454f9cd33a35b7ab6a4536f35a8f17cfd04361d58538a65783ec8c",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/rolldown-runtime-hePW80VL.js",
+   "file": "www/assets/rolldown-runtime-hePW80VL.js",
+   "size": 716,
+   "sha256": "580ad8c58061a4dde99bde0a56905e382f0568516ee2f5b84dbfb52085709021",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/routes-HiMYem2n.js",
+   "file": "www/assets/routes-HiMYem2n.js",
+   "size": 193497,
+   "sha256": "ce89dded75357616701ef26ca9798eee245e08e3526ba7187ee0febbf05ee87a",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/ru-DeEw5NYR.js",
+   "file": "www/assets/ru-DeEw5NYR.js",
+   "size": 2213,
+   "sha256": "85bdae07ef8c759fb9fcf3684ca90ae8b89ad30cb4f4790c11bd9f67bbeb7d72",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/rust-BIKPVoi6.js",
+   "file": "www/assets/rust-BIKPVoi6.js",
+   "size": 2722,
+   "sha256": "e947f5dd00d2478611ad7a36542e36e1f7757b3c029f7e08ae1581de5f6dfdac",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/screen-clip-B-yHv1oV.js",
+   "file": "www/assets/screen-clip-B-yHv1oV.js",
+   "size": 3311,
+   "sha256": "8ade773ed2e24079f91fcd3a0e7ca627531470ede075777e80dad7d2600c6456",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/seo-DhVhMgri.js",
+   "file": "www/assets/seo-DhVhMgri.js",
+   "size": 41066,
+   "sha256": "ed23facb344ec97ac7e060b82ab8c45865e5f1185de9b644df2a16f035adecf7",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/service-C_LnpfIN.js",
+   "file": "www/assets/service-C_LnpfIN.js",
+   "size": 556,
+   "sha256": "af1f56e20c72eace672cdc983fefa1ee8b22db741047515684ce0b62c1b2c0da",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/share-DOpLmNV_.js",
+   "file": "www/assets/share-DOpLmNV_.js",
+   "size": 300,
+   "sha256": "da5a2e5f67d49f86afe63fb8268ce86788770c3506d683fa3f5c7679794e117d",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/share-download-Dm1aMyvU.js",
+   "file": "www/assets/share-download-Dm1aMyvU.js",
+   "size": 1719,
+   "sha256": "8c98204d7cf4ecf9127aba60b299aeee0fffb42271951348a180e52583c3c6bf",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/shelf-CUCy9aMf.js",
+   "file": "www/assets/shelf-CUCy9aMf.js",
+   "size": 3836,
+   "sha256": "b4c4a61bfca8ece85c316d612cd4a45e9365c5b22dfbb78fca9e33fb4be0b45a",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/sounds-HQYKOv1s.js",
+   "file": "www/assets/sounds-HQYKOv1s.js",
+   "size": 46978,
+   "sha256": "663071a6c4078c13c45e0e4826bd3211e24ba7fa0f5b2460513440ab50598321",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/sql-DWRKyvJ-.js",
+   "file": "www/assets/sql-DWRKyvJ-.js",
+   "size": 5561,
+   "sha256": "2f808a4cd0ee353bcfe43fbc9c98992805e8f464ee58d75fe7110c8523f52e46",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/stickers-B6TEgx6K.js",
+   "file": "www/assets/stickers-B6TEgx6K.js",
+   "size": 3213,
+   "sha256": "a8ccdd4b36b45f1f4f677f6d644d489861e688f8a8f85720604b46be70d3f913",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/styles-C3BmuM19.css",
+   "file": "www/assets/styles-C3BmuM19.css",
+   "size": 103375,
+   "sha256": "76d3849be5ac3a8879e55983a823267306d424f3df39241ede3eb50a8094b88d",
+   "mime": "text/css",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/transcript-CCTqD66F.js",
+   "file": "www/assets/transcript-CCTqD66F.js",
+   "size": 158683,
+   "sha256": "e6cc02527bcecd6562558be7153b8f4f3450253d49d5e86308a5f4c20e392331",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/typescript-Da0fK7fQ.js",
+   "file": "www/assets/typescript-Da0fK7fQ.js",
+   "size": 7575,
+   "sha256": "c1c48d82d3b8e1ec3c575535307f0fbdf57589892595235274b210c410ac41de",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/use-long-press-BOfrbeFy.js",
+   "file": "www/assets/use-long-press-BOfrbeFy.js",
+   "size": 879,
+   "sha256": "bbd376bbb6c0deae13ff443be4469ffc800cab7caccef7b2e545d81d9c8a5e58",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/use-reduced-motion-C8wVNha8.js",
+   "file": "www/assets/use-reduced-motion-C8wVNha8.js",
+   "size": 754,
+   "sha256": "64b3a86e7b779d02d2afc7a3385eb12053c587ae3e1789482c6f2595685e1013",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/use-swipe-DN-ZXoj_.js",
+   "file": "www/assets/use-swipe-DN-ZXoj_.js",
+   "size": 1500,
+   "sha256": "e46926abfc8888798829c18f47f2363fbc5ff0f4577b9b0e310a11cad6ef7143",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/useRouter-DPtb9C5m.js",
+   "file": "www/assets/useRouter-DPtb9C5m.js",
+   "size": 184,
+   "sha256": "ac71090660be6c61023db06719753760bc80352014e4b020a0e2bb970f0b1b57",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/useSearch-BJerUaSn.js",
+   "file": "www/assets/useSearch-BJerUaSn.js",
+   "size": 218,
+   "sha256": "7872363bbf970087f4064492b011f4a0605e7f912187f771d145daec941b47bc",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/useSelector-BPrg1dGM.js",
+   "file": "www/assets/useSelector-BPrg1dGM.js",
+   "size": 5166,
+   "sha256": "cfe6940de873cdce85b5caef37f49b170a3c7ec2db9d93554a3482a5f2508d2d",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/utils-BFkPXsMX.js",
+   "file": "www/assets/utils-BFkPXsMX.js",
+   "size": 27557,
+   "sha256": "25c1d9743d53b3742403dbc872671d9e44f866a103cd1e8d8cb2850195a8f377",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/volume-2-BVLjNrE7.js",
+   "file": "www/assets/volume-2-BVLjNrE7.js",
+   "size": 390,
+   "sha256": "5bfb8df719f39cdb6a6382ae85c9c5b25270f1a52dd81e3932d069ab8e5d5ccb",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/wordmark-DnRzFHZT.js",
+   "file": "www/assets/wordmark-DnRzFHZT.js",
+   "size": 1151,
+   "sha256": "9141f6392aee1e9efb7089c3c65a9f2ac230fa0084d3cf1dcec1ed5f48a36010",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/xml-COl5yFSC.js",
+   "file": "www/assets/xml-COl5yFSC.js",
+   "size": 1869,
+   "sha256": "5545fce89b94c39888edd902003a0041f3f75826b8e26910d5a74bc41511f67f",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/yaml-DjOhhVLG.js",
+   "file": "www/assets/yaml-DjOhhVLG.js",
+   "size": 1836,
+   "sha256": "476fbcc4ed64da75bceb2672677a5224184aa9f9a84ba828de098d647922f92b",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/favicon.ico",
+   "file": "www/static/favicon.ico",
+   "size": 1135,
+   "sha256": "aca753881b1a424dc8c2842a2d5e1ea8344b00d5cb14072a58f3d8d7a77537ea",
+   "mime": "image/x-icon",
+   "kind": "static"
+  },
+  {
+   "url": "/favicon.svg",
+   "file": "www/static/favicon.svg",
+   "size": 27836,
+   "sha256": "c85fe318b06d67361a981a3a38feef7e42977e401ab8aa3bbf2507724c1354c2",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/icon-192.png",
+   "file": "www/static/icon-192.png",
+   "size": 37012,
+   "sha256": "c6f42a6a09e27d60623e118e814b1919609cffbcf2d87732dbda485e85a72eb5",
+   "mime": "image/png",
+   "kind": "static"
+  },
+  {
+   "url": "/icon-512.png",
+   "file": "www/static/icon-512.png",
+   "size": 144249,
+   "sha256": "31cf1199dbe95b9b5c29661dcfd259789ae3a08fdb64d366782fad32ad7f3920",
+   "mime": "image/png",
+   "kind": "static"
+  },
+  {
+   "url": "/icon-maskable-512.png",
+   "file": "www/static/icon-maskable-512.png",
+   "size": 114382,
+   "sha256": "30fd7303d04b361fb5ba83ad2b8afcf1ebb567a0909c8f6ff1c84a989a62311c",
+   "mime": "image/png",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/archivist.svg",
+   "file": "www/static/personas/archivist.svg",
+   "size": 1622,
+   "sha256": "280da41f9f953a937f1c9bfe99503c7bfc9514fd3ba1395700d91097da2e78bf",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/chef.svg",
+   "file": "www/static/personas/chef.svg",
+   "size": 1584,
+   "sha256": "185925716b7de7157d13d7fc4ae618c60b73bbffe4ac0399338fb13fb8d6a5c5",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/coach.svg",
+   "file": "www/static/personas/coach.svg",
+   "size": 1517,
+   "sha256": "e66517d60da557ec73e5590d4ab30c864312ed35b8714b87ed12de008d056b6e",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/detective.svg",
+   "file": "www/static/personas/detective.svg",
+   "size": 1580,
+   "sha256": "2b76b3c05929a7ab5df7721fe37aa85c45f81bca95c78c365556fec84b79fdbf",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/editor.svg",
+   "file": "www/static/personas/editor.svg",
+   "size": 1524,
+   "sha256": "a313f60b7da615dca420236af945a92eb469fa9f66d5fd4f0e51816e99a33d6c",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/gardener.svg",
+   "file": "www/static/personas/gardener.svg",
+   "size": 1560,
+   "sha256": "a8f129d5f0cbd1e498d4ad80c66f8e7cca1d0a4d3c0f27f05f08d5411949ce38",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/historian.svg",
+   "file": "www/static/personas/historian.svg",
+   "size": 1622,
+   "sha256": "a9d807c0be30d598cb5ac111d318af0a1a54eb1f30eb16a67ba8e5214bec9765",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/jungkook.svg",
+   "file": "www/static/personas/jungkook.svg",
+   "size": 1584,
+   "sha256": "0f9f149b75f61aba778654fbd8a450914ebf8753ba67899a551423a5d4ed004d",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/lawyer.svg",
+   "file": "www/static/personas/lawyer.svg",
+   "size": 1493,
+   "sha256": "9a2f30ecb2ab8fc1b0d2f10e8f0f4d527f94887562a8f54ca1ede65042624a0c",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/navigator.svg",
+   "file": "www/static/personas/navigator.svg",
+   "size": 1569,
+   "sha256": "16a585638cbba6d87b349e69c1fa04ee24fc2842b7c3105749783c6d84f99bb4",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/night.svg",
+   "file": "www/static/personas/night.svg",
+   "size": 1657,
+   "sha256": "7d7943ab09e49de6a1faded3ab67b4df0b00e803c31b5c59b670c27fa5e0d2eb",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/poet.svg",
+   "file": "www/static/personas/poet.svg",
+   "size": 1504,
+   "sha256": "8d60baaa37cde5c4df78182951d5dbe67a061f74e218b4c0b059a9513ca6cbd6",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/psych.svg",
+   "file": "www/static/personas/psych.svg",
+   "size": 1618,
+   "sha256": "26f0b41781d95fab6044844a007a79b449a60496b512688e619f4db13274946e",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/socrates.svg",
+   "file": "www/static/personas/socrates.svg",
+   "size": 1521,
+   "sha256": "c1ed26fb71d7fcda524d8bc4e53dcf933185abed28d232e0b9e45c05333b3477",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/stoic.svg",
+   "file": "www/static/personas/stoic.svg",
+   "size": 1695,
+   "sha256": "4e5ca59cebb8f5d2d6c0966fe3410b77ed9b19d921ad288114b783e3391fff22",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/translator.svg",
+   "file": "www/static/personas/translator.svg",
+   "size": 1544,
+   "sha256": "44bcb4f861034b45436b300c910adc9ba1faf7088d5e89d23da8234923e55b4e",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/personas/tutor.svg",
+   "file": "www/static/personas/tutor.svg",
+   "size": 1618,
+   "sha256": "b90145b1e048b5ee29da7e73ff2b1feeaec48c370d5a194ea01444796a5488a6",
+   "mime": "image/svg+xml",
+   "kind": "static"
+  },
+  {
+   "url": "/sounds/fail.mp3",
+   "file": "www/static/sounds/fail.mp3",
+   "size": 63781,
+   "sha256": "53c66e908fcfe406e1e6c696709dc7b2d5212c6f60b787c0ee8bc8d885f6f0c7",
+   "mime": "audio/mpeg",
+   "kind": "static"
+  },
+  {
+   "url": "/sounds/message.mp3",
+   "file": "www/static/sounds/message.mp3",
+   "size": 13059,
+   "sha256": "58ecb2df40864551fd8aa7f770c13646187854df7fe4ca74497997b24f7669cd",
+   "mime": "audio/mpeg",
+   "kind": "static"
+  },
+  {
+   "url": "/sounds/notice.mp3",
+   "file": "www/static/sounds/notice.mp3",
+   "size": 87485,
+   "sha256": "f8ceb17da71129457582aaf169de637f84a63491678d9abaff629f3dc2981608",
+   "mime": "audio/mpeg",
+   "kind": "static"
+  }
+ ],
+ "external": [
+  {
+   "url": "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Outfit:wght@400;500;600&family=Syne:wght@700;800&family=Onest:wght@400;500;600&family=Playfair+Display:wght@400;500&display=swap",
+   "file": "www/ext/gfonts.css",
+   "size": 28537,
+   "sha256": "267408bca4a2a7aa1ba70fefd2e45c20ee354711ef049639ecc240eb9067e424",
+   "mime": "text/css",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1i8q131nj-o.woff2",
+   "file": "www/ext/52de70091213c9ea.woff2",
+   "size": 10016,
+   "sha256": "52de70091213c9eab340e2a7ac59e7b6b2b94e089bf69ef38479b22cfde4274c",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1iEq131nj-otFQ.woff2",
+   "file": "www/ext/e2318e4993a9cd4a.woff2",
+   "size": 8780,
+   "sha256": "e2318e4993a9cd4a2aad0eb1798c41d8bddec6ee7850f627e44653c15712a2b6",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1iIq131nj-otFQ.woff2",
+   "file": "www/ext/c6f09ee0e0a24b7c.woff2",
+   "size": 4348,
+   "sha256": "c6f09ee0e0a24b7c85ecb2a601eb99332f65b1f6b37c31e0bbe73fb307625eca",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1isq131nj-otFQ.woff2",
+   "file": "www/ext/77eabc24c693d98b.woff2",
+   "size": 5472,
+   "sha256": "77eabc24c693d98b54dff97ca5052da0f7a24e69b797193a0b6a1ea094c56c92",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwl1FgsAXHNlYzg.woff2",
+   "file": "www/ext/311098be73eac339.woff2",
+   "size": 4336,
+   "sha256": "311098be73eac339128f0b5a6e33d72645b6f87488541fdf467c402152d297fd",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwl5FgsAXHNlYzg.woff2",
+   "file": "www/ext/ded8ac6ac2369f6c.woff2",
+   "size": 8872,
+   "sha256": "ded8ac6ac2369f6cdc3b8f55b172e02bfcd3ab6b92744e40b477e2a978db03c2",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwlBFgsAXHNk.woff2",
+   "file": "www/ext/f17f51948d10b67d.woff2",
+   "size": 10056,
+   "sha256": "f17f51948d10b67d907393ccbac551912f2c2bd2c5af19be3aabe2f456f8fe54",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwlRFgsAXHNlYzg.woff2",
+   "file": "www/ext/c9507256e987c507.woff2",
+   "size": 5464,
+   "sha256": "c9507256e987c507ba0f36631978e3d898933ecfabc893560fa4473d9ce19b97",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjnTLgNs.woff2",
+   "file": "www/ext/60c06664b5a95c7d.woff2",
+   "size": 15040,
+   "sha256": "60c06664b5a95c7de6cc3e00d1f9034d78bd1e40b564016b241674449a067d4d",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zsTjnTLgNuZ5w.woff2",
+   "file": "www/ext/a8c4bd7cd7073180.woff2",
+   "size": 7828,
+   "sha256": "a8c4bd7cd7073180e740d2d83a616b5cb0845579b73207eeafeae8532e70c901",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zAjgn7Motmp5r61.woff2",
+   "file": "www/ext/a04fc7ed18a80371.woff2",
+   "size": 8444,
+   "sha256": "a04fc7ed18a8037149ce0bfda58076709d8e0840e136ed00abbdc196b7992443",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zAjjH7Motmp5g.woff2",
+   "file": "www/ext/6ee678c33f388dd7.woff2",
+   "size": 15684,
+   "sha256": "6ee678c33f388dd7ba59700ebea635deb98821baafd817b09891f7927177f702",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmR-HYoEoeyxMI.woff2",
+   "file": "www/ext/f72bdc75595bf844.woff2",
+   "size": 28428,
+   "sha256": "f72bdc75595bf844f68b15e18dae7eb4f5829b633c402201c8e036d1dfc5f17b",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmS-HYoEoeyxMI.woff2",
+   "file": "www/ext/8b55db3131aa41d0.woff2",
+   "size": 10504,
+   "sha256": "8b55db3131aa41d0b0f25dd923c9e1494d7c930d4ca5a1b438b0badcc158f55e",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmb-HYoEoeyxMI.woff2",
+   "file": "www/ext/c3f4223046fb9623.woff2",
+   "size": 15828,
+   "sha256": "c3f4223046fb9623a0e92414d2834745cbebb260742e049aff103018b991fd47",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/onest/v11/gNMKW3F-SZuj7xmf-HYoEoey.woff2",
+   "file": "www/ext/cc61cbd632bb677c.woff2",
+   "size": 33808,
+   "sha256": "cc61cbd632bb677cd55f0eec9ebdd3e1525c5f30904cbf0769e2ac50d0fba992",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJtEtqUYLknw.woff2",
+   "file": "www/ext/92684e4acde79ef0.woff2",
+   "size": 32228,
+   "sha256": "92684e4acde79ef07758cd09380b7e01e9824d8b061eddeda046f78c166d7b12",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJuktqUYLkn8BJ.woff2",
+   "file": "www/ext/9e38b3f1575daba3.woff2",
+   "size": 14760,
+   "sha256": "9e38b3f1575daba3435ef09d33a202585ed5bd204bd0a8c744955c750c2b9091",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/playfairdisplay/v40/nuFiD-vYSZviVYUb_rj3ij__anPXDTLYgEM86xRbPQ.woff2",
+   "file": "www/ext/5628567856d60d71.woff2",
+   "size": 20980,
+   "sha256": "5628567856d60d714e7a35bcac9e3de08b336d63b12138f61b970990a1ee9547",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/playfairdisplay/v40/nuFiD-vYSZviVYUb_rj3ij__anPXDTjYgEM86xRbPQ.woff2",
+   "file": "www/ext/d7f9db9b1034978e.woff2",
+   "size": 21144,
+   "sha256": "d7f9db9b1034978ebebdf7312aa4aee55dff3ef6039e7ff71413780bd4a05558",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/playfairdisplay/v40/nuFiD-vYSZviVYUb_rj3ij__anPXDTzYgEM86xQ.woff2",
+   "file": "www/ext/5d91eb5d522a0308.woff2",
+   "size": 38460,
+   "sha256": "5d91eb5d522a03081946c44c8ca17c902230dfed5f0f9b5014262135d47b15b2",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/syne/v24/8vIH7w4qzmVxm25L9G78HEZnMg.woff2",
+   "file": "www/ext/79bc839264c4a3c9.woff2",
+   "size": 14652,
+   "sha256": "79bc839264c4a3c9b988de4acbc0dcf0d9ca4b41e2df523940f81b78e3d6fdb3",
+   "mime": "font/woff2",
+   "kind": "ext"
+  },
+  {
+   "url": "https://fonts.gstatic.com/s/syne/v24/8vIH7w4qzmVxm2BL9G78HEY.woff2",
+   "file": "www/ext/cfff412005eed2f0.woff2",
+   "size": 34560,
+   "sha256": "cfff412005eed2f0152d1c110c78ac564642b943e64322fbd687083177d6fa70",
+   "mime": "font/woff2",
+   "kind": "ext"
+  }
+ ]
+}

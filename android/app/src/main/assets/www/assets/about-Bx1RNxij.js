@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-NZYk81nU.js";import{i as t,m as n,s as r}from"./lang-gPR9UJty.js";import{S as i,b as a,x as o}from"./index-CyJp18X4.js";var s=e();function c(){let e=t(),c=r(e);return(0,s.jsxs)(o,{title:n(e,`about`),path:`/about`,description:c.lead,children:[(0,s.jsx)(i,{path:`/about`,title:c.title,text:c.description}),(0,s.jsx)(a,{})]})}export{c as component};
