@@ -48,14 +48,10 @@ final class Bridge {
         });
     }
 
-    /** JSON: {id, channel, title, body, url, onlyWhenBackground (default true)} */
+    /** JSON: {id, channel, title, body, url, onlyWhenBackground (default true)} plus the optional 3.0.5 fields of {@link NotifySpec}: preview, chat, model, ts, icon, group, actions[{title,url}], kind. */
     @JavascriptInterface public boolean notify(String capability, String json) {
-        if (!ok(capability)) return false;
-        try {
-            JSONObject o = new JSONObject(json);
-            return AppNotifier.show(a, o.optString("id", ""), o.optString("channel", "messages"), o.optString("title", ""),
-                o.optString("body", ""), o.optString("url", ""), o.optBoolean("onlyWhenBackground", true));
-        } catch (Exception e) { return false; }
+        if (!ok(capability) || json == null || json.length() > 20000) return false;
+        try { return AppNotifier.show(a, NotifySpec.fromJson(new JSONObject(json))); } catch (Exception e) { return false; }
     }
 
     @JavascriptInterface public void cancelNotification(String capability, String id) { if (ok(capability)) AppNotifier.cancel(a, id); }

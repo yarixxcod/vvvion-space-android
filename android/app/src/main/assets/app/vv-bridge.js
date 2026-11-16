@@ -89,15 +89,34 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '3.0.2';
+  var VERSION = '3.0.5';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
+
+  /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
+  function lastAnswer() {
+    var n = document.querySelectorAll('.prose-y');
+    for (var i = n.length - 1; i >= 0; i--) {
+      var t = String(n[i].innerText || n[i].textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (t.length > 1) return t.length > 1500 ? t.slice(0, 1499) + '\u2026' : t;
+    }
+    return '';
+  }
+  function withPreview(o) {
+    var r = {}; for (var k in o) r[k] = o[k];
+    if (r.channel === 'ai' && !r.preview && (!r.kind || r.kind === 'ai_ready') && /^\s*\u041e\u0442\u0432\u0435\u0442 \u0433\u043e\u0442\u043e\u0432[.!\s]*$/i.test(String(r.body || '')) && /(^|[?&])chat=/.test(String(r.url || ''))) {
+      var t = safe(lastAnswer); if (t) r.preview = t;
+    }
+    return r;
+  }
 
   /* ---------- window.VvvionApp ---------- */
   var App = {
     isApp: true,
     version: VERSION,
-    /** notify({id, channel:'messages'|'ai'|'subs'|'player', title, body, url, onlyWhenBackground=true}) -> boolean shown */
-    notify: function (o) { return !!safe(function () { return N.notify(JSON.stringify(o || {})); }); },
+    /** notify({id, channel:'messages'|'ai'|'subs'|'money'|'security'|'system', title, body, url, onlyWhenBackground=true,
+     *   3.0.5 optional: preview, chat, model, ts, icon, group, actions:[{title,url}], kind:'ai_ready'|'ai_fail'|'message'|'info'}) -> boolean shown.
+     *  An 'ai' notification with the generic body «Ответ готов» and no preview gets the text of the last answer on the page (best effort). */
+    notify: function (o) { return !!safe(function () { return N.notify(JSON.stringify(withPreview(o || {}))); }); },
     cancelNotification: function (id) { safe(function () { N.cancelNotification(String(id)); }); },
     /** Asks the Android 13+ permission (no-op below 13 / already granted). Result: event 'vvvion-app-notifications'. */
     requestNotificationPermission: function () { safe(function () { N.requestNotificationPermission(); }); },
@@ -134,7 +153,8 @@
     /** Feature detection for the site: VvvionApp.has('share'). */
     features: ['notify', 'push', 'haptic', 'perf', 'downloads', 'media', 'back', 'theme', 'keyboard', 'share', 'copy', 'badge', 'debugLog', 'webViewVersion', 'info',
       'backFallback', 'fileChooser', 'capture', 'deepLinks', 'fullscreenVideo', 'pullToRefresh', 'tablet', 'screen', 'nativePlayer', 'openExternal', 'bundledStatic', 'widgets',
-      /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore'],
+      /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore',
+      /* 3.0.5: notify() accepts preview/chat/model/ts/icon/group/actions/kind */ 'richNotify'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   window.VvvionApp = App;

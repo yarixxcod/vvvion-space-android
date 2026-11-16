@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * Compiled only when app/google-services.json exists.
- * Server sends DATA-ONLY high-priority messages: {title, body, url, channel, id, fg}. Without "fg=1" nothing is shown
+ * Server sends DATA-ONLY high-priority messages: {title, body, url, channel, id, fg} and, since 3.0.5, the optional preview, chat, model, ts, icon, group, actions (JSON array), kind. Without "fg=1" nothing is shown
  * while the app is open (the web UI already shows it).
  */
 public class PushService extends FirebaseMessagingService {
@@ -18,7 +18,6 @@ public class PushService extends FirebaseMessagingService {
         String title = d.get("title"), body = d.get("body");
         if (title == null && m.getNotification() != null) { title = m.getNotification().getTitle(); body = m.getNotification().getBody(); }
         if (title == null) return;
-        boolean fg = "1".equals(d.get("fg"));
-        AppNotifier.show(this, d.get("id"), d.get("channel"), title, body, d.get("url"), !fg);
+        AppNotifier.show(this, NotifySpec.fromMap(d, title, body));   // fg=1 inside fromMap -> onlyWhenBackground=false
     }
 }

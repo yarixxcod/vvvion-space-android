@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">VVVion Space</string>
     <string name="ch_messages">Сообщения</string>
-    <string name="ch_ai">Чат с ИИ</string>
+    <string name="ch_ai">Ответы ИИ</string>
     <string name="ch_subs">Подписки</string>
     <string name="ch_player">Плеер</string>
     <string name="act_play">Играть</string>
@@ -11,7 +11,7 @@
     <string name="ch_downloads">Загрузки</string>
     <string name="ch_money">Вубли и платежи</string>
     <string name="ch_security">Безопасность аккаунта</string>
-    <string name="ch_system">Новости проекта</string>
+    <string name="ch_system">Система и новости</string>
     <string name="sc_chat_short">Новый чат</string>
     <string name="sc_chat_long">Новый чат с ИИ</string>
     <string name="sc_messages_short">Сообщения</string>
