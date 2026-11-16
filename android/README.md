@@ -1,4 +1,4 @@
-# VVVion Space Android 3.0.2 (18)
+# VVVion Space Android 3.0.3 (19)
 
 Package: `space.vvvion.app`; Android 7+ (API 24), compile/target SDK 36, Java 17, AGP 8.11.1, Gradle 8.13. Native build versions are pinned in Gradle.
 

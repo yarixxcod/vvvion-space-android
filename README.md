@@ -2,7 +2,7 @@
 
 Самостоятельный Gradle-проект приложения `space.vvvion.app`. Рабочая ветка: **`uiux-polish-3.0.1`**. Исходники находятся в [`android/`](android/).
 
-Android 7+ · compile/target SDK 36 · Java 17 · Gradle 8.13 · AGP 8.11.1 · версия 3.0.2 (18).
+Android 7+ · compile/target SDK 36 · Java 17 · Gradle 8.13 · AGP 8.11.1 · версия 3.0.3 (19).
 
 ## Сборка и установка
 
