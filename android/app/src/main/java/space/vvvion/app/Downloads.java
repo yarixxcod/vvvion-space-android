@@ -29,10 +29,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * File downloads.
- *  - http(s) links  -> system DownloadManager (progress notification, public Downloads, cookies + User-Agent passed through).
- *  - blob:/data:    -> the injected script reads the blob and streams it to us in chunks; we write it to Downloads
- *                      (MediaStore on Android 10+, plain file + DownloadManager entry on older versions). Max 200 MB.
+ * File downloads (3.0.3).
+ *  - https://vvvion.space/... (Диск, Мегадиск, any site file) -> {@link HttpDownload}: streamed natively to Downloads with a progress notification,
+ *    cancel, automatic resume and cleanup of partial files; cookies only for the canonical host.
+ *  - other https links -> system DownloadManager (no cookies of ours are attached).
+ *  - blob:/data:   -> the injected script reads the blob and streams it to us in chunks ({@link FileSink}, MediaStore on Android 10+, plain file on 7-9). Max 200 MB.
  */
 final class Downloads {
     static final long MAX_BLOB = 200L * 1024 * 1024;
@@ -41,8 +42,13 @@ final class Downloads {
     private Runnable afterPermission;
     private final Map<String, Sink> sinks = new HashMap<>();
     private int seq = 0;
+    static volatile Downloads current;
 
-    Downloads(MainActivity a) { this.a = a; }
+    Downloads(MainActivity a) {
+        this.a = a; current = this;
+        final android.content.Context app = a.getApplicationContext();
+        new Thread(() -> { try { FileSink.Pending.sweep(app); } catch (Throwable ignored) {} }, "vv-dl-sweep").start();   // leftovers of a process that died mid-download
+    }
 
     // ---------- WebView DownloadListener ----------
     void onDownloadStart(String url, String ua, String cd, String mime, long len) {
@@ -52,8 +58,10 @@ final class Downloads {
         if (low.startsWith("data:")) { saveDataUrl(url, cd, mime); return; }
         if (!low.startsWith("https://")) { toast(a.getString(R.string.dl_failed)); return; }
         if (MainActivity.isTrusted(url)) {
-            // Fetch with the browser cookie policy; do not forward session cookies through DownloadManager redirects.
-            ensureStorage(() -> a.runBlobSave(url, fileName(url, cd, mime), mime));
+            final String name = fileName(url, cd, mime);
+            ensureStorage(() -> {
+                if (!HttpDownload.start(a, url, ua, name, mime, this::toast)) toast("Слишком много загрузок одновременно. Подождите или отмените одну.");
+            });
         } else ensureStorage(() -> enqueue(url, ua, cd, mime));
     }
 
@@ -64,11 +72,9 @@ final class Downloads {
             if (mt == null || mt.isEmpty() || "application/octet-stream".equals(mt)) {
                 String g = mimeByName(name); if (g != null) mt = g;
             }
-            DownloadManager.Request rq = new DownloadManager.Request(Uri.parse(url));
+            DownloadManager.Request rq = new DownloadManager.Request(Uri.parse(url));   // third-party host: never any cookie of ours
             if (mt != null && !mt.isEmpty()) rq.setMimeType(mt);
             if (ua != null && !ua.isEmpty()) rq.addRequestHeader("User-Agent", ua);
-            String page = a.web != null ? a.web.getUrl() : null;
-            if (page != null && MainActivity.isTrusted(url)) rq.addRequestHeader("Referer", MainActivity.HOME);
             rq.setTitle(name).setDescription("VVVion Space");
             rq.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             rq.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
@@ -94,7 +100,14 @@ final class Downloads {
 
     // ---------- blob / data via chunks from the page ----------
     private static final class Sink {
-        OutputStream out; Uri uri; File file; String name, mime; long written, expected;
+        FileSink fs; int nid; long expected; volatile boolean cancelled; long lastNote;
+    }
+
+    /** "Отмена" in the notification of a blob save. */
+    static void cancelBlob(int nid) {
+        Downloads d = current;
+        if (d == null) return;
+        synchronized (d) { for (Sink s : d.sinks.values()) if (s.nid == nid) s.cancelled = true; }
     }
 
     /** @return an id for dlChunk/dlEnd, or "" if refused. */
@@ -107,24 +120,8 @@ final class Downloads {
         String mt = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
         String nm = sanitize(name == null || name.isEmpty() ? "download" : name);
         if (nm.indexOf('.') < 0) { String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mt); if (ext != null) nm = nm + "." + ext; }
-        Sink s = new Sink(); s.name = nm; s.mime = mt; s.expected = size;
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.Downloads.DISPLAY_NAME, nm); v.put(MediaStore.Downloads.MIME_TYPE, mt);
-                v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS); v.put(MediaStore.Downloads.IS_PENDING, 1);
-                s.uri = a.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-                if (s.uri == null) throw new IOException("insert failed");
-                s.out = new BufferedOutputStream(a.getContentResolver().openOutputStream(s.uri));
-            } else {
-                File d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                //noinspection ResultOfMethodCallIgnored
-                d.mkdirs();
-                s.file = unique(d, nm);
-                s.name = s.file.getName();
-                s.out = new BufferedOutputStream(new FileOutputStream(s.file));
-            }
-        } catch (Exception e) { cleanup(s); toast(a.getString(R.string.dl_failed)); return ""; }
+        Sink s = new Sink(); s.expected = size; s.nid = 700 + (seq % 100);
+        try { s.fs = FileSink.open(a, nm, mt); } catch (Exception e) { toast(a.getString(R.string.dl_failed)); return ""; }
         String id = "d" + (++seq);
         sinks.put(id, s);
         return id;
@@ -134,78 +131,53 @@ final class Downloads {
         Sink s = sinks.get(id);
         if (s == null) return false;
         try {
+            if (s.cancelled) throw new CancellationException();
             if (b64 == null || b64.length() > 512 * 1024) throw new IOException("chunk too big");
             byte[] b = Base64.decode(b64, Base64.DEFAULT);
-            s.written += b.length;
-            if (s.written > MAX_BLOB) throw new IOException("too big");
-            s.out.write(b);
+            if (s.fs.written + b.length > MAX_BLOB) throw new IOException("too big");
+            s.fs.write(b, 0, b.length);
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - s.lastNote > 500) { s.lastNote = now; DownloadNotes.progress(a, s.nid, s.fs.name, s.fs.written, s.expected); }
             return true;
+        } catch (CancellationException e) {
+            sinks.remove(id); s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlCancel");
+            toast("Загрузка отменена");
+            return false;
         } catch (Exception e) {
-            sinks.remove(id); cleanup(s);
-            toast(a.getString(s.written > MAX_BLOB ? R.string.dl_too_big : R.string.dl_failed));
+            sinks.remove(id); boolean big = s.fs.written + 1 > MAX_BLOB; s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlFail");
+            toast(a.getString(big ? R.string.dl_too_big : R.string.dl_failed));
             return false;
         }
     }
+
+    private static final class CancellationException extends Exception {}
 
     synchronized void end(String id) {
         Sink s = sinks.remove(id);
         if (s == null) return;
         try {
-            if (s.written != s.expected) throw new IOException("incomplete download");
-            s.out.flush(); s.out.close(); s.out = null;
-            Uri open;
-            if (s.uri != null) {
-                ContentValues v = new ContentValues(); v.put(MediaStore.Downloads.IS_PENDING, 0);
-                a.getContentResolver().update(s.uri, v, null, null);
-                open = s.uri;
-            } else {
-                try {
-                    DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
-                    //noinspection deprecation
-                    dm.addCompletedDownload(s.name, "VVVion Space", true, s.mime, s.file.getAbsolutePath(), s.written, true);
-                } catch (Exception ignored) {}
-                MediaScannerConnection.scanFile(a, new String[]{s.file.getAbsolutePath()}, new String[]{s.mime}, null);
-                open = null;
-            }
-            toast(a.getString(R.string.dl_saved, s.name));
-            if (open != null) notifyDone(s, open);
+            if (s.fs.written != s.expected) throw new IOException("incomplete download");
+            String name = s.fs.name, mime = s.fs.mime;
+            Uri open = s.fs.finish();
+            DownloadNotes.done(a, s.nid, name, mime, open); Diag.count("dlOk");
+            toast(a.getString(R.string.dl_saved, name));
         } catch (Exception e) {
-            cleanup(s); toast(a.getString(R.string.dl_failed));
+            s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlFail"); toast(a.getString(R.string.dl_failed));
         }
     }
 
     synchronized void fail(String id) {
         Sink s = sinks.remove(id);
-        if (s != null) { cleanup(s); }
+        if (s != null) { s.fs.abort(); DownloadNotes.clear(a, s.nid); }
+        Diag.count("dlFail");
         toast(a.getString(R.string.dl_failed));
     }
 
+    /** Activity gone: unfinished blob saves can no longer be completed (their data comes from the page) -> remove the partial files. Native HTTP downloads keep running. */
     synchronized void close() {
-        for (Sink sink : sinks.values()) cleanup(sink);
+        for (Sink sink : sinks.values()) { sink.fs.abort(); DownloadNotes.clear(a, sink.nid); }
         sinks.clear();
-    }
-
-    private void cleanup(Sink s) {
-        try { if (s.out != null) s.out.close(); } catch (IOException ignored) {}
-        try {
-            if (s.uri != null) a.getContentResolver().delete(s.uri, null, null);
-            if (s.file != null) //noinspection ResultOfMethodCallIgnored
-                s.file.delete();
-        } catch (Exception ignored) {}
-    }
-
-    private void notifyDone(Sink s, Uri uri) {
-        try {
-            if (!AppNotifier.canNotify(a)) return;
-            AppNotifier.ensureChannels(a);
-            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, s.mime)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            PendingIntent pi = PendingIntent.getActivity(a, s.name.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(a, AppNotifier.CH_DOWNLOADS) : new Notification.Builder(a);
-            b.setSmallIcon(android.R.drawable.stat_sys_download_done).setColor(Color.parseColor("#c4b5e8"))
-                .setContentTitle(s.name).setContentText("Загрузка завершена").setContentIntent(pi).setAutoCancel(true);
-            a.getSystemService(NotificationManager.class).notify("dl:" + s.name, 3001, b.build());
-        } catch (Exception ignored) {}
+        if (current == this) current = null;
     }
 
     private void saveDataUrl(String url, String cd, String mime) {
@@ -220,11 +192,10 @@ final class Downloads {
             if (data.length > MAX_BLOB) { toast(a.getString(R.string.dl_too_big)); return; }
             String id = begin(fileName(null, cd, mt), mt, data.length);
             if (id.isEmpty()) return;
-            // feed through the same sink path
-            synchronized (this) {
+            synchronized (this) {   // feed through the same sink path
                 Sink s = sinks.get(id);
                 if (s == null) return;
-                try { s.out.write(data); s.written = data.length; } catch (IOException e) { fail(id); return; }
+                try { s.fs.write(data, 0, data.length); } catch (IOException e) { fail(id); return; }
             }
             end(id);
         } catch (Exception e) { toast(a.getString(R.string.dl_failed)); }
@@ -317,14 +288,5 @@ final class Downloads {
         return d < 0 ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(d + 1).toLowerCase(Locale.ROOT));
     }
 
-    private static File unique(File dir, String name) {
-        File f = new File(dir, name);
-        if (!f.exists()) return f;
-        int dot = name.lastIndexOf('.');
-        String base = dot > 0 ? name.substring(0, dot) : name, ext = dot > 0 ? name.substring(dot) : "";
-        for (int i = 1; i < 1000; i++) { f = new File(dir, base + " (" + i + ")" + ext); if (!f.exists()) return f; }
-        return new File(dir, base + "-" + System.currentTimeMillis() + ext);
-    }
-
-    private void toast(String msg) { a.ui.post(() -> Toast.makeText(a, msg, Toast.LENGTH_SHORT).show()); }
+    private void toast(String msg) { a.ui.post(() -> Toast.makeText(a.getApplicationContext(), msg, Toast.LENGTH_SHORT).show()); }
 }
