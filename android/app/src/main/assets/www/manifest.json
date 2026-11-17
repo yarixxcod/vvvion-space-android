@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "origin": "https://vvvion.space",
- "generated": "2026-11-16T17:20:18Z",
+ "generated": "2026-11-17T18:50:17Z",
  "source": "live crawl of https://vvvion.space; each file fetched over HTTP 200",
  "files": [
   {
@@ -157,26 +157,26 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/_code-CJuGzQOI.js",
-   "file": "www/assets/_code-CJuGzQOI.js",
+   "url": "/assets/_code-BJi9g8hr.js",
+   "file": "www/assets/_code-BJi9g8hr.js",
    "size": 635,
-   "sha256": "7ed7bc7940b9297a698ec4adc7813ae49ebb200ecf034380847067cd77673135",
+   "sha256": "14588fe448678793c35ed418c43874be08420cbcc11b39b83eb8f8edaaea4337",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/_section-q1vu7QLV.js",
-   "file": "www/assets/_section-q1vu7QLV.js",
+   "url": "/assets/_section-ei4wqaiv.js",
+   "file": "www/assets/_section-ei4wqaiv.js",
    "size": 1625,
-   "sha256": "3fa1f68c3f874b1ba59b497eba5ac6c8de981e4b942d9bd563f681bbdac25c0b",
+   "sha256": "c739ca2edf466be8414a44c0350236605660cf2ea261bcb8acb9fc752f707405",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/_token-B-0sQ6Nb.js",
-   "file": "www/assets/_token-B-0sQ6Nb.js",
+   "url": "/assets/_token-B9s-eU05.js",
+   "file": "www/assets/_token-B9s-eU05.js",
    "size": 2784,
-   "sha256": "f1bf7dc23bd0fb6b0441c60f790e6fa1ff2c499c1e63187df38af5b50e67fcf1",
+   "sha256": "c332f14fba64c6702c7d858ee04d60afbd59de23e5d5948429164cd668c3fe5a",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -189,34 +189,26 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/_token-C6YfHU5e.js",
-   "file": "www/assets/_token-C6YfHU5e.js",
+   "url": "/assets/_token-Ckr9s-g1.js",
+   "file": "www/assets/_token-Ckr9s-g1.js",
    "size": 1578,
-   "sha256": "39c0bed286ac2c6a4667423ac5674773758607110b034e662d07f471e775fb10",
+   "sha256": "3c6caf25ce3c025a9a4f0980cf0adb85843a94faa0b1d48ab53dbf870506671c",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/_token-CGRzmxf6.js",
-   "file": "www/assets/_token-CGRzmxf6.js",
+   "url": "/assets/_token-Dbvv3NGo.js",
+   "file": "www/assets/_token-Dbvv3NGo.js",
    "size": 218,
-   "sha256": "effa3a5fd28e1899274df0f7a6f9fa74999f3e6fb5c0fded5ce8cb05a9c6c26e",
+   "sha256": "06e025fa6abbb301b41e0d46750ae43e6a395590959a5db6907736290fc34dcc",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/_token-D-s0jLXY.js",
-   "file": "www/assets/_token-D-s0jLXY.js",
+   "url": "/assets/_token-Dnij35dr.js",
+   "file": "www/assets/_token-Dnij35dr.js",
    "size": 2073,
-   "sha256": "5cb3351dc60a1094e2c01e32674a557791d23bdcf06ff41acea0f1da4285aa18",
-   "mime": "text/javascript",
-   "kind": "hashed"
-  },
-  {
-   "url": "/assets/_token-D4P0LSCV.js",
-   "file": "www/assets/_token-D4P0LSCV.js",
-   "size": 1759,
-   "sha256": "44366c9e1ab66715606fd1727b49b8611aa09270dc56cb17c79f50d9bff7a036",
+   "sha256": "fe3c9eb224b12a91325756779954a7d623a9d37fd148f10a8d644f7e31e699ba",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -229,10 +221,18 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/about-FxcEy6gV.js",
-   "file": "www/assets/about-FxcEy6gV.js",
+   "url": "/assets/_token-_qME3-LH.js",
+   "file": "www/assets/_token-_qME3-LH.js",
+   "size": 1759,
+   "sha256": "b87099152208713a53ac76e0727b09ca846287cbef8a01b36c9db3d8e5af0839",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
+   "url": "/assets/about-ChnQbA5f.js",
+   "file": "www/assets/about-ChnQbA5f.js",
    "size": 379,
-   "sha256": "a1d10e4775ccb841ff0ac9e45c82bb074933bafa4560d5666d4e57f32dd128fe",
+   "sha256": "d04c7ddfb617d537499f1c971710d48793ba90d74054ab9962d35edc66af8e50",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -253,18 +253,18 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/app-bridge-ChJLoVhu.js",
-   "file": "www/assets/app-bridge-ChJLoVhu.js",
-   "size": 4177,
-   "sha256": "f4d75d17ee81bc4dca36a128410eb555ad8648e7a04cb223b31f31a4b7ed6abd",
+   "url": "/assets/app-bridge-Cz9pQaKe.js",
+   "file": "www/assets/app-bridge-Cz9pQaKe.js",
+   "size": 5122,
+   "sha256": "89ac9add61e0204aa6fe61510d705da294c6db88e05888785664efa68c9d98a6",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/auth-form-Dw7nznNB.js",
-   "file": "www/assets/auth-form-Dw7nznNB.js",
+   "url": "/assets/auth-form-Bc-vH7Ka.js",
+   "file": "www/assets/auth-form-Bc-vH7Ka.js",
    "size": 14186,
-   "sha256": "03ed9793a33a18f6be54102a65250aa9e731f014695eb7990da49f84ca7f5e57",
+   "sha256": "0506e56c6e25f9b8adcfaea7bd9240346cb58df5beeb540f4d86d25c057108e4",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -301,10 +301,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/checkin-ODsaYRL5.js",
-   "file": "www/assets/checkin-ODsaYRL5.js",
+   "url": "/assets/checkin-BzWmdJsj.js",
+   "file": "www/assets/checkin-BzWmdJsj.js",
    "size": 301,
-   "sha256": "37bdfd1d2260f37217352ff5382486b66aa73a2291c728f07917c9c4cbb2adb3",
+   "sha256": "0ba99195a652b734425a9bf73ed62492bd7fbdcbb02ef0f3ccd8bd2d19f4d519",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -325,26 +325,26 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/circle-R25Az-Qy.js",
-   "file": "www/assets/circle-R25Az-Qy.js",
-   "size": 274442,
-   "sha256": "685df06509e10ed5faaa941c58a1f993ddc1cb8cbed223b68d25af41ac499fbc",
+   "url": "/assets/circle-CUuXJPnW.js",
+   "file": "www/assets/circle-CUuXJPnW.js",
+   "size": 290133,
+   "sha256": "28b44952e898ac2bfe40068d62e90755af00aae72dfff61c64f4d68eb41e74ed",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/client-BZbx2tS7.js",
-   "file": "www/assets/client-BZbx2tS7.js",
+   "url": "/assets/client-Cu-WXSeD.js",
+   "file": "www/assets/client-Cu-WXSeD.js",
    "size": 43079,
-   "sha256": "2845e77ee16a6888737719b3326da6ee9e926c1af6dac82fec6b86b42afea4e9",
+   "sha256": "f1b7656c26132998a0d3ecd51b7b762745e0e3ca2838e59dcc8801f1c452a0c2",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/codes-Cz6Wom75.js",
-   "file": "www/assets/codes-Cz6Wom75.js",
+   "url": "/assets/codes-B9No5dGP.js",
+   "file": "www/assets/codes-B9No5dGP.js",
    "size": 1559,
-   "sha256": "33c1129656f51ca1513eec2c16599285bfe935285d2d4f6665a2d16b89599719",
+   "sha256": "14302be1f9a8c427deb04e18c0950dc7116ebe4451797f0f9c2adcfe506b2628",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -389,10 +389,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/disk.fn-BkjYl4TR.js",
-   "file": "www/assets/disk.fn-BkjYl4TR.js",
+   "url": "/assets/disk.fn-D4RwtxqO.js",
+   "file": "www/assets/disk.fn-D4RwtxqO.js",
    "size": 4019,
-   "sha256": "de48492e45f50992b2c9532a1ba7c8639dd9620bfdee31b9095f94c5117c2f00",
+   "sha256": "d5f3d77a0dc202833ebd65ff99bd189bcba0340fc0d7051dee2447632fc0f95c",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -421,10 +421,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/feed-CuMQnqhm.js",
-   "file": "www/assets/feed-CuMQnqhm.js",
+   "url": "/assets/feed-BReAW0Vy.js",
+   "file": "www/assets/feed-BReAW0Vy.js",
    "size": 1745,
-   "sha256": "091af65769eb5ac9e29a04ad7f058bc5128941ea3f4488da562a14fb24416ff9",
+   "sha256": "5ce9cc363254e8ea0e115b8f7976a30750fdacf23058960db66e5dc4134b6d95",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -461,19 +461,19 @@
    "kind": "hashed"
   },
   {
+   "url": "/assets/index-22uq_H2u.js",
+   "file": "www/assets/index-22uq_H2u.js",
+   "size": 507237,
+   "sha256": "f6794f27b0fff783b4e9a8d02fde84e896f0496ae44aae6e28b9b4a19e262df0",
+   "mime": "text/javascript",
+   "kind": "hashed"
+  },
+  {
    "url": "/assets/index-EiExP_x9.css",
    "file": "www/assets/index-EiExP_x9.css",
    "size": 15470,
    "sha256": "1e18c3be1620509e306824e5231a48d13d5d33e64039d0fba65e6229a95d72ff",
    "mime": "text/css",
-   "kind": "hashed"
-  },
-  {
-   "url": "/assets/index-dl8Mzuhh.js",
-   "file": "www/assets/index-dl8Mzuhh.js",
-   "size": 507237,
-   "sha256": "f2947666547e81da9e86a863184bbd86baeba4a32d8a6c3bce02219638b69be9",
-   "mime": "text/javascript",
    "kind": "hashed"
   },
   {
@@ -549,10 +549,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/library-AFUriHm2.js",
-   "file": "www/assets/library-AFUriHm2.js",
+   "url": "/assets/library-bJMzVPxK.js",
+   "file": "www/assets/library-bJMzVPxK.js",
    "size": 85194,
-   "sha256": "2d337988a9d380e927861263e123984972359c9a31cc9960ac633fdc0a5a9ec4",
+   "sha256": "a9238f6fb74bd5ad6488a749ebb9f3daa7b8c7fae9dc961bfc60c474620db106",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -573,10 +573,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/login-DCAqCX3X.js",
-   "file": "www/assets/login-DCAqCX3X.js",
+   "url": "/assets/login-CCtb_Ibf.js",
+   "file": "www/assets/login-CCtb_Ibf.js",
    "size": 570,
-   "sha256": "104d372399ec1258a9938c8701dca0f0c4f020503ec912529e3d1bce64a04038",
+   "sha256": "1cc1d3087b5630db5842648ba83c2bd156dbda6710cd03b0d5cb12a350df9c4d",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -597,18 +597,18 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/messenger-BKDeX1LP.js",
-   "file": "www/assets/messenger-BKDeX1LP.js",
-   "size": 95405,
-   "sha256": "90cd706795d76667e6a059cd564e17084b796f6d38de4ad923bca2b73ba16e21",
+   "url": "/assets/messenger-DO9DsWw7.js",
+   "file": "www/assets/messenger-DO9DsWw7.js",
+   "size": 95365,
+   "sha256": "1fc346ae1a6c25381103804d52d894ee91d41532e2f7a448c173db9bb4d0bb9b",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/middleware-DAUqpUeB.js",
-   "file": "www/assets/middleware-DAUqpUeB.js",
+   "url": "/assets/middleware-DcJZGmBd.js",
+   "file": "www/assets/middleware-DcJZGmBd.js",
    "size": 37998,
-   "sha256": "2e42510b2c87af8ad82675289fa88cab4311bb270683bb60528a0fd8afa775ae",
+   "sha256": "654da659237d9aeeaaefa4291f3e9ccb5fb9ff0687e97375bc7d35beeba1240e",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -685,10 +685,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/routes-C5yKcv6V.js",
-   "file": "www/assets/routes-C5yKcv6V.js",
-   "size": 197062,
-   "sha256": "e7af56fdecd65fac0728ff639518338ef69c00abd764291163cdfce1bd43b63b",
+   "url": "/assets/routes-D6hKNFN0.js",
+   "file": "www/assets/routes-D6hKNFN0.js",
+   "size": 197530,
+   "sha256": "8827bd65eb16880c68cae558cf0c139fba1f873897466ca1a007cf8e116da9f7",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -709,10 +709,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/screen-clip-DUS7Lmck.js",
-   "file": "www/assets/screen-clip-DUS7Lmck.js",
+   "url": "/assets/screen-clip-BBc1XYsV.js",
+   "file": "www/assets/screen-clip-BBc1XYsV.js",
    "size": 3311,
-   "sha256": "ad01af5b7e03ed69b90f4caf568755c3852680aa86a1c7d3b947ff12ed11ced0",
+   "sha256": "3d953a1159684bbaaccb383b31ab560c3dda0f4def11eff347f2d8afe4da0968",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -725,10 +725,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/service-By_R0Pd5.js",
-   "file": "www/assets/service-By_R0Pd5.js",
+   "url": "/assets/service-4SWshf-5.js",
+   "file": "www/assets/service-4SWshf-5.js",
    "size": 556,
-   "sha256": "4cef72d9b0e9ed43680ea77549d70ce4b5a90a83435c3717166b52a71bfcace8",
+   "sha256": "b0617df9129ec71496ff8ff92a715276c8c98dcb269b5b819972327bb9f8f2b2",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -741,26 +741,26 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/share-mB0RkYcx.js",
-   "file": "www/assets/share-mB0RkYcx.js",
+   "url": "/assets/share-gCAoAqJ3.js",
+   "file": "www/assets/share-gCAoAqJ3.js",
    "size": 300,
-   "sha256": "0c1de9e4adbdc9f2ca6125a2d89399f5ec2f972c5a157f066dda530a9ed3fbf1",
+   "sha256": "0d044c2ca1064fe119cf100a1f8a88f35b48a12e5c48554dcf32d37b5a98a5d9",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/shelf-BjekL_8G.js",
-   "file": "www/assets/shelf-BjekL_8G.js",
+   "url": "/assets/shelf-CtjEGZ3H.js",
+   "file": "www/assets/shelf-CtjEGZ3H.js",
    "size": 3836,
-   "sha256": "4431f0c157b8ee82b3b453a0fbeb650931f0ebfad763fbfe4f5a44b982ea6a94",
+   "sha256": "cfc673ad039f75ae7cecfa487d22fc284a8780035c2460f94442a3b458128cf3",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/sounds-CV1HOn4G.js",
-   "file": "www/assets/sounds-CV1HOn4G.js",
-   "size": 48829,
-   "sha256": "4046308658d0eeb685d70b0671a1ab9e3930629193d1b949b563497b993ca23b",
+   "url": "/assets/sounds-C-UiL-s8.js",
+   "file": "www/assets/sounds-C-UiL-s8.js",
+   "size": 49257,
+   "sha256": "4e799d199e8b78ab853d61f30deddad0a368313d0b43e942bb5c862205557c93",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -773,26 +773,26 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/stickers-UbCTDTbh.js",
-   "file": "www/assets/stickers-UbCTDTbh.js",
+   "url": "/assets/stickers-CBdF-Dhq.js",
+   "file": "www/assets/stickers-CBdF-Dhq.js",
    "size": 3097,
-   "sha256": "8aaf975cb0054d07387b9ead09c8adaf5e3f596959190a29529433f24d3c5b16",
+   "sha256": "e8b0952d0e9180a302478f7b451722b9131673587bd0b17e9d6ca561370b90bc",
    "mime": "text/javascript",
    "kind": "hashed"
   },
   {
-   "url": "/assets/styles-yXx3V7pQ.css",
-   "file": "www/assets/styles-yXx3V7pQ.css",
-   "size": 106071,
-   "sha256": "937e54732ad8846c05c9d960e3149248802bb49ddce30cdbc9ae8394d205fb97",
+   "url": "/assets/styles-CP8lIzAf.css",
+   "file": "www/assets/styles-CP8lIzAf.css",
+   "size": 106203,
+   "sha256": "17781b1111e8f2f15b26c920ec9fd6dca0fe996f9f7b575921f61b3ee873355b",
    "mime": "text/css",
    "kind": "hashed"
   },
   {
-   "url": "/assets/transcript-C3ruij2B.js",
-   "file": "www/assets/transcript-C3ruij2B.js",
-   "size": 163655,
-   "sha256": "3f2ad2b4eee09a48b105c97545cfed837538e76295bef53beaddefe3af28d0ed",
+   "url": "/assets/transcript-BoIZr-gx.js",
+   "file": "www/assets/transcript-BoIZr-gx.js",
+   "size": 164513,
+   "sha256": "f24dc1fdc367a04070dd58b4162f18f69d7520c189ecb2135cd21a0a97c68f47",
    "mime": "text/javascript",
    "kind": "hashed"
   },
@@ -805,10 +805,10 @@
    "kind": "hashed"
   },
   {
-   "url": "/assets/use-long-press-CdmftV3l.js",
-   "file": "www/assets/use-long-press-CdmftV3l.js",
+   "url": "/assets/use-long-press-DAgHS_SP.js",
+   "file": "www/assets/use-long-press-DAgHS_SP.js",
    "size": 195439,
-   "sha256": "47dfab8f6ed6a54ea76ffab3b83da85c57c111656ed4249482c504c05d97f385",
+   "sha256": "e0393550082c2252cdbf5f595d9176d80abb458bc76cd10c6b55cacbe1fa25ae",
    "mime": "text/javascript",
    "kind": "hashed"
   },
