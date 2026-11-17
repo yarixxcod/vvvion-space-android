@@ -30,6 +30,9 @@ final class PlayerStore {
         boolean usable() { return !items.isEmpty() && index >= 0 && index < items.size(); }
     }
 
+    /** 3.0.6: the track the saved queue would resume, or null when nothing usable is stored. */
+    static Entry current(Saved s) { return s != null && s.usable() ? s.items.get(s.index) : null; }
+
     static boolean httpsUrl(String u) {
         if (u == null || u.length() > 4096 || !u.startsWith("https://")) return false;
         try { java.net.URI x = new java.net.URI(u); return x.getHost() != null && x.getRawUserInfo() == null; } catch (Exception e) { return false; }

@@ -210,7 +210,9 @@ final class Bridge {
         final PlayerStore.Saved sv = PlayerStore.load(a);
         if (!sv.usable() || NativePlayer.active()) return false;
         final java.util.List<androidx.media3.common.MediaItem> items = NativePlayerService.items(sv);
+        if (items.isEmpty()) return false;
         a.ui.post(() -> MediaPlaybackService.stop(a));
+        NativePlayer.provisional(sv);   // 3.0.6: getState() is active immediately (the site checks it synchronously)
         NativePlayer.exec(a, c -> NativePlayer.playQueue(c, items, sv.index, sv.positionMs, false, sv.repeat, sv.shuffle));
         return true;
     }

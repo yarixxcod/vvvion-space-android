@@ -83,13 +83,29 @@ final class NativePlayer {
                     for (Op o : todo) { try { o.run(c); } catch (Throwable t) { error("op", t.toString()); } }
                     refresh("ready");
                 } catch (Throwable t) {
-                    fut = null; pending.clear(); live = false; error("connect", String.valueOf(t));
+                    fut = null; pending.clear(); live = false; snap = new Snap(); error("connect", String.valueOf(t));
                 }
             }, ContextCompat.getMainExecutor(a));
-        } catch (Throwable t) { fut = null; pending.clear(); live = false; error("connect", String.valueOf(t)); }
+        } catch (Throwable t) { fut = null; pending.clear(); live = false; snap = new Snap(); error("connect", String.valueOf(t)); }
     }
 
     static String stateJson() { return json(snap, "state").toString(); }
+
+    /**
+     * 3.0.6: Bridge.plRestore() hands the saved queue to the controller asynchronously (bind + connect take 50-500 ms), but the site's «Продолжить: …»
+     * button reads getState() synchronously right after restoreQueue() and gave up when it was not active yet: the tap did nothing and the bar never went
+     * away. Publish the restored track as a paused, active snapshot at once; the first real refresh() replaces it (or gone()/error() clear it).
+     */
+    static void provisional(PlayerStore.Saved sv) {
+        PlayerStore.Entry e = PlayerStore.current(sv);
+        if (e == null) return;
+        Snap s = new Snap();
+        s.active = true; s.state = "buffering"; s.count = sv.items.size(); s.index = sv.index;
+        s.id = e.id.isEmpty() ? e.url : e.id; s.url = e.url; s.title = e.title; s.artist = e.artist; s.album = e.album;
+        s.pos = Math.max(0, sv.positionMs); s.repeat = repeatOf(sv.repeat); s.shuffle = sv.shuffle;
+        snap = s;
+        live = true;
+    }
 
     // ---------------- commands (main thread, via exec) ----------------
     static void playQueue(MediaController c, List<MediaItem> items, int start, long posMs, boolean autoplay, String repeat, Boolean shuffle) {
