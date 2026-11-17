@@ -30,6 +30,10 @@
     + 'html.vv-app.vv-kb-open .app-root{height:100dvh!important;max-height:100dvh!important}'
     + 'html.vv-app.vv-kb-open aside[data-circle]{bottom:0!important}'
     + 'button,a,[role=button]{-webkit-user-select:none;user-select:none}'
+    /* 3.0.6: the site's «Продолжить» bar (marked by the bridge): room for the × button, one line, hidden while typing */
+    + 'html.vv-app [data-vv-resume]{padding-right:46px!important;touch-action:pan-y;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}'
+    + 'html.vv-app [data-vv-resume] .vv-resume-x{position:absolute;right:6px;top:50%;width:34px;height:34px;margin-top:-17px;display:flex;align-items:center;justify-content:center;border-radius:999px;font-size:22px;line-height:1;opacity:.65}'
+    + 'html.vv-app.vv-kb-open [data-vv-resume]{visibility:hidden}'
     /* no 300 ms / double-tap-zoom heuristics on anything tappable: a tap is a tap, a drag is a scroll */
     + 'a,button,[role=button],[role=tab],[role=menuitem],[role=switch],summary,label,input,select,textarea{touch-action:manipulation}'
     /* low-end devices / "remove animations": switch off decorative infinite animations that keep the main thread busy 24/7 */
@@ -89,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '3.0.5';
+  var VERSION = '3.0.6';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -205,9 +209,17 @@
   /** {available, active, playing, playWhenReady, buffering, state:'idle'|'buffering'|'ready'|'ended', index, count, id, url, title, artist, album, positionMs, durationMs, bufferedMs, repeat, shuffle, updatedAt} */
   App.getState = function () { return safe(function () { return JSON.parse(N.plState() || '{}'); }) || { available: false, active: false }; };
   /** 3.0.3: savedQueue() -> {has, count, index, id, title, artist, positionMs, savedAt}: the queue the native player had before the app/service was killed. */
-  App.savedQueue = function () { return safe(function () { return JSON.parse(N.plSaved() || '{}'); }) || { has: false }; };
+  function rawSaved() { return safe(function () { return JSON.parse(N.plSaved() || '{}'); }) || { has: false }; }
+  /*  3.0.6: {has:false} when the site's «Продолжить» bar must not appear (see RS below: shown already this launch, dismissed for this track,
+      the native player already plays, offline, login screen). Unchanged data otherwise. */
+  App.savedQueue = function () { var s = rawSaved(); if (!s || s.has !== true) return { has: false }; return safe(function () { return rsGate(s); }) === false ? { has: false } : s; };
   /** 3.0.3: restoreQueue() -> boolean. Loads that queue into the native player PAUSED at the saved position; call App.play() only on a user tap. */
-  App.restoreQueue = function () { return !!plCall('plRestore'); };
+  /*  3.0.6: when the restore comes from a tap on the «Продолжить» bar (an explicit user action) the track also starts playing. */
+  App.restoreQueue = function () {
+    var ok = !!plCall('plRestore');
+    if (ok && rsTapAt && Date.now() - rsTapAt < 2000) { rsTapAt = 0; App.play(); }
+    return ok;
+  };
   /** 3.0.3: native settings sheet (notifications, update check, cache, diagnostics) and a manual update check. */
   App.openAppSettings = function () { safe(function () { N.openAppSettings(); }); };
   App.checkForUpdates = function () { safe(function () { N.checkForUpdates(); }); };
@@ -217,6 +229,135 @@
   App.widgetSessionChanged = function () { safe(function () { N.widgetSessionChanged(); }); };
   /** openExternal(url) -> boolean. https/http/tg/mailto/tel; t.me and tg: go to the Telegram app (browser if it is missing). */
   App.openExternal = function (url) { return !!plCall('openExternal', String(url == null ? '' : url)); };
+
+  /* ---------- 3.0.6: the site's «Продолжить: <трек>» bar ----------
+     The site (player bar, messenger chunk) renders a fixed button over the bottom of the page when savedQueue().has. Its handler calls
+     restoreQueue() and then reads getState() synchronously; the native restore used to be asynchronous, so the handler gave up: the tap did
+     nothing and the bar stayed forever (it only re-checks on remount), covering the chat composer. Native now publishes the restored track at once
+     (NativePlayer.provisional); here the bar gets: a × button, swipe-to-dismiss, auto-hide after 8 s, at most once per app launch, never again for a
+     dismissed track, a position above the composer/keyboard, and it goes away as soon as anything plays. */
+  /* RESUME-POLICY-BEGIN (pure functions; ResumeBarTest runs them with node) */
+  var RS = {
+    AUTO_HIDE_MS: 8000,
+    PREFIX: /^\s*(\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c|Continue|\u0416\u0430\u043b\u0493\u0430\u0441\u0442\u044b\u0440\u0443):\s*/,
+    NO_SCREEN: /^\/(login|signin|sign-in|signup|sign-up|register|auth|reset|verify|onboarding)(\/|$)/i,
+    /** identity of one saved track (a newer save of the same track counts as new) */
+    key: function (s) { return s && s.has === true ? String(s.id || s.title || '') + '|' + String(s.savedAt || 0) : ''; },
+    /** may the bar be shown? s: savedQueue summary, st: native getState(), c: {shownThisLaunch, dismissedKey, path, online} */
+    allowed: function (s, st, c) {
+      c = c || {};
+      if (!s || s.has !== true || !String(s.title || '').trim() || !(s.id || s.count > 0)) return false;   // nothing valid to resume
+      if (st && (st.active === true || st.playing === true)) return false;                                // something is loaded / playing already
+      if (c.shownThisLaunch) return false;
+      if (c.dismissedKey && c.dismissedKey === RS.key(s)) return false;
+      if (c.online === false) return false;                                                               // the track streams from the site
+      if (RS.NO_SCREEN.test(String(c.path || ''))) return false;                                          // no session there: restore cannot play
+      return true;
+    },
+    /** is this text the site's resume bar? */
+    isBar: function (text) { return RS.PREFIX.test(String(text || '')); },
+    /** a horizontal swipe that dismisses */
+    swipeOut: function (dx, dy, width) { dx = Math.abs(+dx || 0); return dx > Math.max(64, (+width || 0) * 0.3) && dx > Math.abs(+dy || 0) * 1.5; },
+    /** CSS bottom (px) so the bar sits above the composer (its top edge, 0 = none) and the keyboard */
+    bottom: function (viewportH, composerTop, keyboardH, gap) {
+      gap = gap || 8;
+      var b = composerTop > 0 && composerTop < viewportH ? viewportH - composerTop + gap : 0;
+      return Math.max(b, (keyboardH > 0 ? keyboardH : 0) + gap, 12);
+    }
+  };
+  /* RESUME-POLICY-END */
+  var RS_DISMISSED = 'vv.resume.dismissed', RS_SHOWN = 'vv.resume.shown';
+  var rsTapAt = 0, rsBar = null, rsTimer = 0, rsLayoutTimer = 0, rsFind = 0;
+  function rsCtx() {
+    var c = { path: location.pathname, online: navigator.onLine !== false };
+    try { c.shownThisLaunch = sessionStorage.getItem(RS_SHOWN) === '1'; } catch (e) { c.shownThisLaunch = !!window.__vvResumeShown; }
+    try { c.dismissedKey = localStorage.getItem(RS_DISMISSED) || ''; } catch (e) {}
+    return c;
+  }
+  function rsGate(s) {
+    var ok = RS.allowed(s, App.getState(), rsCtx());
+    if (ok && !rsFind) rsLookFor(s);   // the site renders its bar right after this call
+    return ok;
+  }
+  function rsCompTop() {
+    var vh = window.innerHeight || 0, best = 0;
+    var els = document.querySelectorAll('textarea,[contenteditable="true"],input[type="text"],input[type="search"],input:not([type])');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom < vh * 0.5 || r.top > vh) continue;
+      var top = r.top, p = el.parentElement;
+      for (var k = 0; p && k < 4; k++, p = p.parentElement) {   // the composer box around the field (attach/send buttons), not the whole page
+        var q = p.getBoundingClientRect();
+        if (q.height > vh * 0.4 || q.top < vh * 0.4) break;
+        top = Math.min(top, q.top);
+      }
+      if (!best || top < best) best = top;
+    }
+    return best;
+  }
+  function rsLayout() {
+    var b = rsBar; if (!b || !b.isConnected) return;
+    var kb = safe(function () { return JSON.parse(N.keyboard() || '{}').height; }) || 0;
+    b.style.bottom = RS.bottom(window.innerHeight || 0, rsCompTop(), kb, 8) + 'px';
+  }
+  function rsHide(dismiss) {
+    var b = rsBar; rsBar = null;
+    clearTimeout(rsTimer); clearInterval(rsLayoutTimer);
+    window.removeEventListener('vvvion-app-player', rsOnPlayer); window.removeEventListener('resize', rsLayout); window.removeEventListener('vvvion-app-keyboard', rsLayout);
+    document.removeEventListener('play', rsOnPlay, true);
+    if (dismiss) { var k = RS.key(rawSaved()); if (k) try { localStorage.setItem(RS_DISMISSED, k); } catch (e) {} }
+    if (!b) return;
+    b.style.transition = 'opacity .18s ease,transform .18s ease'; b.style.opacity = '0';
+    setTimeout(function () { b.style.display = 'none'; b.setAttribute('aria-hidden', 'true'); }, 190);   // React keeps its node; it is just not shown
+  }
+  function rsOnPlayer(e) { var d = e && e.detail; if (d && (d.playing || d.event === 'play' || d.event === 'stop' || d.event === 'error')) rsHide(false); }
+  function rsOnPlay(e) { var t = e && e.target; if (t && t.tagName === 'AUDIO' || t && t.tagName === 'VIDEO') rsHide(false); }
+  function rsLookFor(s) {
+    var n = 0;
+    rsFind = setInterval(function () {
+      var bs = document.querySelectorAll('button.fixed'), hit = null;
+      for (var i = 0; i < bs.length; i++) if (!bs[i].hasAttribute('data-vv-resume') && RS.isBar(bs[i].textContent)) { hit = bs[i]; break; }
+      if (hit || ++n > 40) { clearInterval(rsFind); rsFind = 0; }
+      if (hit) safe(function () { rsEnhance(hit, s); });
+    }, 75);
+  }
+  function rsEnhance(b, s) {
+    b.setAttribute('data-vv-resume', '1');
+    try { sessionStorage.setItem(RS_SHOWN, '1'); } catch (e) { window.__vvResumeShown = true; }
+    rsBar = b;
+    var x = document.createElement('span');
+    x.className = 'vv-resume-x'; x.setAttribute('role', 'button'); x.setAttribute('aria-label', '\u0417\u0430\u043a\u0440\u044b\u0442\u044c'); x.textContent = '\u00d7';
+    b.appendChild(x);
+    var sx = 0, sy = 0, dx = 0, dy = 0, drag = false, swiped = false;
+    b.addEventListener('touchstart', function (e) { var t = e.touches[0]; sx = t.clientX; sy = t.clientY; dx = dy = 0; drag = true; swiped = false; b.style.transition = 'none'; }, { passive: true });
+    b.addEventListener('touchmove', function (e) {
+      if (!drag) return; var t = e.touches[0]; dx = t.clientX - sx; dy = t.clientY - sy;
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { swiped = true; b.style.transform = 'translateX(' + dx + 'px)'; b.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 260)); }
+    }, { passive: true });
+    function end() {
+      if (!drag) return; drag = false;
+      if (swiped && RS.swipeOut(dx, dy, b.getBoundingClientRect().width)) { b.style.transition = 'transform .18s ease,opacity .18s ease'; b.style.transform = 'translateX(' + (dx > 0 ? 120 : -120) + '%)'; rsHide(true); return; }
+      b.style.transition = 'transform .18s ease,opacity .18s ease'; b.style.transform = ''; b.style.opacity = '';
+    }
+    b.addEventListener('touchend', end, { passive: true }); b.addEventListener('touchcancel', end, { passive: true });
+    /* capture on the button itself runs before React's root listener: the × and a swipe never reach the site's handler */
+    b.addEventListener('click', function (e) {
+      if (swiped || e.target === x) { e.stopPropagation(); e.preventDefault(); swiped = false; if (e.target === x) rsHide(true); return; }
+      rsTapAt = Date.now();
+      setTimeout(function () {
+        /* the site's handler restored and switched to its mini player (App.restoreQueue plays it). If it did not (older/changed site code), do it here. */
+        var st = App.getState();
+        if (!st.active) { rsTapAt = Date.now(); App.restoreQueue(); }
+        rsTapAt = 0; rsHide(false);
+      }, 350);
+    }, true);
+    window.addEventListener('vvvion-app-player', rsOnPlayer);
+    window.addEventListener('resize', rsLayout); window.addEventListener('vvvion-app-keyboard', rsLayout);
+    document.addEventListener('play', rsOnPlay, true);
+    rsLayout(); rsLayoutTimer = setInterval(rsLayout, 500);
+    rsTimer = setTimeout(function () { rsHide(false); }, RS.AUTO_HIDE_MS);
+    if (!RS.allowed(rawSaved(), App.getState(), { path: location.pathname, online: navigator.onLine !== false })) rsHide(false);   // state went invalid meanwhile
+  }
 
   /* ---------- saving blob:/data: files (a[download], FileSaver-style clicks) ---------- */
   var CHUNK = 196608;   // 192 KB, divisible by 3 -> every chunk is standalone base64
