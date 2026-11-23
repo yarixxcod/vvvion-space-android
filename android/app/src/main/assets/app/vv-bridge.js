@@ -93,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '3.0.6';
+  var VERSION = '3.0.7';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -415,6 +415,8 @@
   function srcOf(el) { return (el && (el.currentSrc || el.src)) || ''; }
   function isMusic(el) {
     if (!el || el.tagName !== 'AUDIO') return false;
+    // 3.0.7: site-side mark for voice messages, disk previews, TTS (see docs/WEB-3.0.7-RU.md)
+    if (el.hasAttribute && (el.hasAttribute('data-vv-not-music') || (el.dataset && el.dataset.vvNotMusic))) return false;
     var s = srcOf(el);
     if (s.indexOf('data:') === 0) return false;       // Howler's "empty" placeholder between tracks
     if (s.indexOf('/sounds/') >= 0) return false;      // UI sounds (message/notice/fail)

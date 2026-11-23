@@ -4,10 +4,15 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -50,13 +55,15 @@ public class NativePlayerService extends MediaSessionService {
     @Override public void onCreate() {
         super.onCreate();
         inst = this;
+        Diag.init(this);
         AppNotifier.ensureChannels(this);
         String ua;
         try { ua = WebSettings.getDefaultUserAgent(this); } catch (Throwable t) { ua = "Mozilla/5.0 (Linux; Android) VVVionSpace"; }
         okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
-            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-            .followSslRedirects(false)
+            .connectTimeout(PlayerRetryPolicy.CONNECT_TIMEOUT_SEC, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(PlayerRetryPolicy.READ_TIMEOUT_SEC, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)   // 3.0.7: HTTPS hops (slash, CDN) are followed; cookies still only on vvvion.space/api/*
             .addNetworkInterceptor(chain -> {
                 okhttp3.Request request = chain.request();
                 if (!request.url().isHttps()) throw new java.io.IOException("HTTPS media required");
@@ -69,22 +76,29 @@ public class NativePlayerService extends MediaSessionService {
                 return chain.proceed(clean.build());
             }).build();
         DataSource.Factory df = new androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client)
-            .setUserAgent(ua + " vvvionApp/3.0.3");
+            .setUserAgent(ua + " vvvionApp/3.0.7");
         player = new ExoPlayer.Builder(this)
-            .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(df))
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(this)
+                .setDataSourceFactory(df)
+                .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(5)))
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build();
         player.addListener(new Player.Listener() {
-            @Override public void onIsPlayingChanged(boolean playing) { rearm(); saveSoon(); if (playing) h.postDelayed(tick, SAVE_EVERY_MS); else h.removeCallbacks(tick); }
-            @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) { rearm(); saveSoon(); }
-            @Override public void onMediaItemTransition(MediaItem item, int reason) { saveSoon(); }
-            @Override public void onPlaybackStateChanged(int st) { saveSoon(); }
+            @Override public void onIsPlayingChanged(boolean playing) {
+                if (playing) { clearRetry("playing"); skipsThisCycle = 0; rememberPosition(); }
+                rearm(); saveSoon(); updateLocks();
+                if (playing) h.postDelayed(tick, SAVE_EVERY_MS); else h.removeCallbacks(tick);
+            }
+            @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) { rearm(); saveSoon(); updateLocks(); }
+            @Override public void onMediaItemTransition(MediaItem item, int reason) { rememberPosition(); saveSoon(); }
+            @Override public void onPlaybackStateChanged(int st) { if (st == Player.STATE_BUFFERING || st == Player.STATE_READY) rememberPosition(); saveSoon(); updateLocks(); }
             @Override public void onRepeatModeChanged(int m) { saveSoon(); }
             @Override public void onShuffleModeEnabledChanged(boolean on) { saveSoon(); }
             @Override public void onTimelineChanged(androidx.media3.common.Timeline t, int reason) { saveSoon(); }
-            @Override public void onPositionDiscontinuity(Player.PositionInfo o, Player.PositionInfo n, int reason) { if (reason == Player.DISCONTINUITY_REASON_SEEK) saveSoon(); }
+            @Override public void onPositionDiscontinuity(Player.PositionInfo o, Player.PositionInfo n, int reason) { rememberPosition(); if (reason == Player.DISCONTINUITY_REASON_SEEK) saveSoon(); }
+            @Override public void onPlayerError(PlaybackException e) { consumeError(e); }
         });
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -149,30 +163,185 @@ public class NativePlayerService extends MediaSessionService {
 
     @Nullable @Override public MediaSession onGetSession(MediaSession.ControllerInfo controllerInfo) { return session; }
 
-    /** Swipe from recents: keep playing if music is playing, otherwise leave. */
+    /** Swipe from recents: keep playing (or retrying / buffering) if music is in progress, otherwise leave. */
     @Override public void onTaskRemoved(@Nullable Intent rootIntent) {
         saveNow();
-        Player p = player;
-        if (p == null || !p.getPlayWhenReady() || p.getMediaItemCount() == 0 || p.getPlaybackState() == Player.STATE_ENDED || p.getPlaybackState() == Player.STATE_IDLE) shutdown();
+        if (!shouldKeepAlive()) shutdown();
     }
+
+    /** True while we must stay in the foreground: playing, intending to play, buffering, or mid-retry. */
+    boolean shouldKeepAlive() {
+        if (retrying) return true;
+        Player p = player;
+        if (p == null || p.getMediaItemCount() == 0) return false;
+        int st = p.getPlaybackState();
+        if (st == Player.STATE_ENDED) return false;
+        return p.getPlayWhenReady() || p.isPlaying() || st == Player.STATE_BUFFERING;
+    }
+
+    static boolean isRetrying() { NativePlayerService s = inst; return s != null && s.retrying; }
 
     /** True when the page / user stopped playback on purpose: then nothing is kept to resume. */
     volatile boolean explicitStop = false;
 
     void shutdown() {
+        clearRetry("shutdown");
         h.removeCallbacks(idleStop);
         if (!explicitStop) saveNow();
         try { if (player != null) { player.stop(); player.clearMediaItems(); } } catch (Throwable ignored) {}
+        releaseLocks();
         try { pauseAllPlayersAndStopSelf(); } catch (Throwable t) { stopSelf(); }
     }
 
     @Override public void onDestroy() {
+        clearRetry("destroy");
         h.removeCallbacksAndMessages(null);
         if (!explicitStop) saveNow();
         inst = null;
         if (session != null) { session.release(); session = null; }
         if (player != null) { player.release(); player = null; }
+        releaseLocks();
         super.onDestroy();
         NativePlayer.onServiceGone();
+    }
+
+    // ---------- 3.0.7: retry network / IO errors in-process, do not hand them to a paused WebView ----------
+    private boolean retrying;
+    private int retryAttempt, retryItemIndex = -1, skipsThisCycle;
+    private long lastPositionMs;
+    private PowerManager.WakeLock wake;
+    private WifiManager.WifiLock wifi;
+    private final Runnable retryR = this::runRetry;
+
+    /**
+     * @return true when the service is handling the error (retry, skip, or a background give-up).
+     *         The page-facing listener must not emit {@code event:error} in that case: the site would
+     *         call nativeStop() and start Howler, which cannot play while the WebView is paused.
+     */
+    boolean consumeError(PlaybackException e) {
+        Player p = player;
+        if (p == null || e == null) return false;
+        rememberPosition();
+        int index = p.getCurrentMediaItemIndex();
+        int http = httpStatus(e);
+        if (index != retryItemIndex) { retryItemIndex = index; retryAttempt = 0; }
+        boolean retryable = PlayerRetryPolicy.isRetryable(e.errorCode, http);
+        if (retryable && retryAttempt < PlayerRetryPolicy.MAX_RETRIES) {
+            retryAttempt++;
+            retrying = true;
+            Diag.count("exoRetry");
+            h.removeCallbacks(retryR);
+            h.postDelayed(retryR, PlayerRetryPolicy.delayMs(retryAttempt));
+            rearm();
+            updateLocks();
+            return true;
+        }
+        retryAttempt = 0;
+        boolean canSkip = PlayerRetryPolicy.shouldSkipToNext(p.getMediaItemCount(), index, p.getRepeatMode(), p.hasNextMediaItem());
+        if (canSkip && skipsThisCycle < Math.max(1, p.getMediaItemCount())) {
+            skipsThisCycle++;
+            Diag.count("exoSkip");
+            lastPositionMs = 0;
+            retryItemIndex = -1;
+            retrying = true;
+            try {
+                if (p.hasNextMediaItem()) p.seekToNextMediaItem();
+                else if (p.getMediaItemCount() > 0) p.seekTo(0, 0);
+                if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
+                p.setPlayWhenReady(true);
+            } catch (Throwable t) {
+                giveUp(e.errorCode, e.getErrorCodeName(), String.valueOf(t));
+                return true;
+            }
+            rearm();
+            updateLocks();
+            return true;
+        }
+        giveUp(e.errorCode, e.getErrorCodeName(), e.getMessage());
+        return true;
+    }
+
+    private void runRetry() {
+        Player p = player;
+        if (p == null) { retrying = false; updateLocks(); return; }
+        try {
+            if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
+            if (lastPositionMs > 0) p.seekTo(lastPositionMs);
+            p.setPlayWhenReady(true);
+        } catch (Throwable t) {
+            giveUp(-1, "retry", String.valueOf(t));
+            return;
+        }
+        rearm();
+        updateLocks();
+    }
+
+    /** Last item failed (or the whole queue did): stay paused, notify the site only if the app is in the foreground. */
+    private void giveUp(int errorCode, String errorName, String message) {
+        retrying = false;
+        h.removeCallbacks(retryR);
+        Player p = player;
+        try { if (p != null) p.setPlayWhenReady(false); } catch (Throwable ignored) {}
+        updateLocks();
+        rearm();
+        Diag.count("exoGiveUp");
+        MainActivity a = MainActivity.inst;
+        if (a != null && a.resumed) NativePlayer.reportError(errorCode, errorName, message);
+        // In the background we keep the queue and the notification; a Howler fallback would be silent.
+    }
+
+    private void clearRetry(String reason) {
+        retrying = false;
+        h.removeCallbacks(retryR);
+        if ("playing".equals(reason)) { retryAttempt = 0; retryItemIndex = -1; }
+    }
+
+    private void rememberPosition() {
+        Player p = player;
+        if (p == null) return;
+        long pos = p.getCurrentPosition();
+        if (pos > 0 && pos != androidx.media3.common.C.TIME_UNSET) lastPositionMs = pos;
+    }
+
+    /** Walk the cause chain for an HTTP status without logging the URL. */
+    static int httpStatus(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof HttpDataSource.InvalidResponseCodeException)
+                return ((HttpDataSource.InvalidResponseCodeException) t).responseCode;
+        }
+        return 0;
+    }
+
+    // Locks in addition to ExoPlayer's WAKE_MODE_NETWORK: that one is released in STATE_IDLE, which is exactly
+    // the window of a retry backoff. Held only while playing, buffering, or retrying; WAKE_LOCK is already declared.
+    @SuppressWarnings("deprecation")
+    private void updateLocks() {
+        Player p = player;
+        boolean hold = retrying
+            || (p != null && p.getMediaItemCount() > 0
+                && (p.isPlaying() || p.getPlaybackState() == Player.STATE_BUFFERING
+                    || (p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED && p.getPlaybackState() != Player.STATE_IDLE)));
+        if (hold) acquireLocks(); else releaseLocks();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void acquireLocks() {
+        try {
+            if (wake == null) {
+                PowerManager pm = getSystemService(PowerManager.class);
+                if (pm != null) { wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vvvion:native"); wake.setReferenceCounted(false); }
+            }
+            if (wake != null && !wake.isHeld()) wake.acquire(6 * 60 * 60_000L);
+            if (wifi == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) { wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vvvion:native"); wifi.setReferenceCounted(false); }
+            }
+            if (wifi != null && !wifi.isHeld()) wifi.acquire();
+        } catch (Exception ignored) {}
+    }
+
+    private void releaseLocks() {
+        try { if (wake != null && wake.isHeld()) wake.release(); } catch (Exception ignored) {}
+        try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (Exception ignored) {}
     }
 }

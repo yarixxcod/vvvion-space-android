@@ -23,6 +23,7 @@ final class AppSettings {
         }));
         d.row(new VvDialog.Row("Уведомления", notifState(a), () -> onNotifications(a)));
         d.row(new VvDialog.Row("Каналы уведомлений", "Сообщения, платежи, плеер, загрузки: звук и важность для каждого — в настройках Android", () -> openChannels(a)));
+        d.row(new VvDialog.Row("Фон и батарея", "Если музыка замолкает в фоне, в списке Android отключите оптимизацию батареи для VVVion Space", () -> openBattery(a)));
         final VvDialog.Row[] cache = new VvDialog.Row[1];
         cache[0] = new VvDialog.Row("Кэш приложения", cacheText(a), () -> {
             if (a.cache != null) a.cache.clear();
@@ -53,6 +54,14 @@ final class AppSettings {
 
     static void openChannels(MainActivity a) {
         try { a.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.getPackageName())); }
+        catch (Exception e) {
+            try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Opens the system list of apps; does not request an exemption and needs no extra permission. */
+    static void openBattery(MainActivity a) {
+        try { a.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
         catch (Exception e) {
             try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {}
         }

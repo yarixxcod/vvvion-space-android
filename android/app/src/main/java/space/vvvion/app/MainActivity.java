@@ -720,8 +720,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String recoveryUrl;
     @Override protected void onPause() {
         super.onPause(); resumed = false;
-        // While the music service is alive the WebView must keep running, otherwise the stream is throttled/stopped.
-        if (web != null && !MediaPlaybackService.active()) { web.onPause(); webPaused = true; }
+        // While either player needs the page (Howler keepalive, or native play/retry), the WebView must keep running.
+        if (web != null && !keepWebViewAlive()) { web.onPause(); webPaused = true; }
         CookieManager.getInstance().flush();
         Widgets.onSessionMaybeChanged(this);
     }
@@ -973,13 +973,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         });
     }
 
+    /** Howler path needs the WebView; the native path needs it only while playing / buffering / retrying. */
+    static boolean keepWebViewAlive() { return MediaPlaybackService.active() || NativePlayer.holdsWebView(); }
+
     /** Service started/stopped: keep the WebView running while the service lives, pause it again once it is gone in background. */
     static void onMediaServiceState() {
         final MainActivity a = inst;
         if (a == null) return;
         a.ui.post(() -> {
             if (a.web == null) return;
-            if (MediaPlaybackService.active()) { if (a.webPaused) { a.web.onResume(); a.webPaused = false; } }
+            if (keepWebViewAlive()) { if (a.webPaused) { a.web.onResume(); a.webPaused = false; } }
             else if (!a.resumed && !a.webPaused) { a.web.onPause(); a.webPaused = true; }
         });
     }

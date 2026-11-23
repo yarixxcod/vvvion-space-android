@@ -61,9 +61,11 @@ final class Bridge {
         if (!ok(capability)) return;
         try {
             JSONObject o = new JSONObject(json);
-            if (NativePlayer.active()) {   // 3.0.0: the native player owns playback; web audio that starts anyway takes over (native stops), silence is ignored
-                if (!o.optBoolean("playing")) return;
-                NativePlayer.exec(a, NativePlayer::stopAll);
+            if (NativePlayer.active()) {
+                // 3.0.7: a voice message, disk preview or TTS must not tear down the native queue.
+                // Audio focus already ducks/pauses ExoPlayer and resumes when the other audio ends.
+                if (o.optBoolean("playing")) Diag.count("mediaIgnored");
+                return;
             }
             MediaPlaybackService.State s = new MediaPlaybackService.State();
             s.playing = o.optBoolean("playing"); s.hasPlayer = o.optBoolean("hasPlayer", true); s.buffering = o.optBoolean("buffering");

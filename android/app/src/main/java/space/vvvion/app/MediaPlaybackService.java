@@ -168,7 +168,12 @@ public class MediaPlaybackService extends Service {
         stopSelf();
     }
 
-    @Override public void onTaskRemoved(Intent rootIntent) { shutdown(); super.onTaskRemoved(rootIntent); }
+    /** 3.0.7: swiping the task away must not kill Howler playback while a track is actually playing. */
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        if (state != null && state.playing) return;
+        shutdown();
+        super.onTaskRemoved(rootIntent);
+    }
 
     @Override public void onDestroy() {
         inst = null;

@@ -56,6 +56,16 @@ final class NativePlayer {
     /** True while the native player owns playback (loaded queue or start in flight). Used to keep the old WebView-audio path quiet. */
     static boolean active() { return live; }
 
+    /**
+     * 3.0.7: keep the WebView running only while native playback actually needs JS
+     * (playing, about to play, buffering, or mid-retry). A paused saved queue does not hold it.
+     */
+    static boolean holdsWebView() {
+        if (NativePlayerService.isRetrying()) return true;
+        Snap s = snap;
+        return live && (s.playing || s.playWhenReady || s.buffering);
+    }
+
     // ---------------- entry points (any thread) ----------------
     static void exec(Context c, Op op) {
         final Context a = c.getApplicationContext();
@@ -220,10 +230,10 @@ final class NativePlayer {
             refresh(ev);
         }
         @Override public void onPlayerError(PlaybackException e) {
-            refresh("state");
-            JSONObject o = json(snap, "error");
-            try { o.put("errorCode", e.errorCode).put("errorName", e.getErrorCodeName()).put("message", clip(String.valueOf(e.getMessage()), 300)); } catch (Exception ignored) {}
-            push(o);
+            // 3.0.7: NativePlayerService.consumeError already ran on the player listener.
+            // Calling it again would double-count retries. If the service is gone, report once.
+            if (NativePlayerService.inst != null) return;
+            reportError(e.errorCode, e.getErrorCodeName(), e.getMessage());
         }
     }
 
@@ -292,6 +302,17 @@ final class NativePlayer {
     private static void emit(String ev) { push(json(snap, ev)); }
     private static void error(String where, String msg) {
         try { push(json(snap, "error").put("errorName", where).put("message", clip(msg, 300))); } catch (Exception ignored) {}
+    }
+
+    /** Called from the service after retries (and a skip around the queue) have been exhausted, and only when the activity is in the foreground. */
+    static void reportError(int errorCode, String errorName, String message) {
+        main.post(() -> {
+            MediaController c = ctl;
+            if (c != null && c.isConnected()) refresh("state");
+            JSONObject o = json(snap, "error");
+            try { o.put("errorCode", errorCode).put("errorName", errorName == null ? "" : errorName).put("message", clip(String.valueOf(message), 300)); } catch (Exception ignored) {}
+            push(o);
+        });
     }
     private static void push(JSONObject o) { MainActivity.emitToPage(EVENT, o.toString()); }
 
