@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-NZYk81nU.js";import{a as t,i as n}from"./index-22uq_H2u.js";var r=e();function i(){let{token:e}=n.useParams();return(0,r.jsx)(t,{token:e,data:n.useLoaderData()})}export{i as component};
