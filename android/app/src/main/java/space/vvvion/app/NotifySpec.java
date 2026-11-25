@@ -143,7 +143,7 @@ final class NotifySpec {
 
     static String normalizeChannel(String ch) {
         if (AppNotifier.CH_AI.equals(ch) || AppNotifier.CH_SUBS.equals(ch) || AppNotifier.CH_PLAYER.equals(ch) || AppNotifier.CH_MONEY.equals(ch)
-            || AppNotifier.CH_SECURITY.equals(ch) || AppNotifier.CH_SYSTEM.equals(ch)) return ch;
+            || AppNotifier.CH_CALENDAR.equals(ch) || AppNotifier.CH_SECURITY.equals(ch) || AppNotifier.CH_SYSTEM.equals(ch)) return ch;
         return AppNotifier.CH_MESSAGES;
     }
 
@@ -159,3 +159,4 @@ final class NotifySpec {
         } catch (Exception e) { return false; }
     }
 }
+

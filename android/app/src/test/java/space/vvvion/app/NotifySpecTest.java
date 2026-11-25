@@ -86,4 +86,32 @@ public class NotifySpecTest {
         assertEquals("уведомление", NotifySpec.plural(1)); assertEquals("уведомления", NotifySpec.plural(3)); assertEquals("уведомлений", NotifySpec.plural(5));
         assertEquals("уведомлений", NotifySpec.plural(11)); assertEquals("уведомление", NotifySpec.plural(21)); assertEquals("уведомлений", NotifySpec.plural(14));
     }
+    @Test public void calendarReminderKeepsChannelTitleBodyAndDeepLink() throws Exception {
+        String url = "/?place=services&svc=calendar&event=AbCd1234";
+        JSONObject payload = new JSONObject();
+        payload.put("id", "cal:AbCd1234:1795600000000"); payload.put("channel", "calendar");
+        payload.put("kind", "info"); payload.put("title", "Встреча");
+        payload.put("body", "через 15 мин · сегодня 15:00"); payload.put("url", url);
+        NotifySpec s = NotifySpec.fromJson(payload);
+        assertEquals("calendar", s.channel); assertEquals("info", s.kind);
+        assertEquals("Встреча", s.displayTitle());
+        assertEquals("через 15 мин · сегодня 15:00", s.displayText());
+        assertEquals(url, s.url); assertEquals("vv.group.calendar", s.groupKey());
+    }
+
+    @Test public void calendarFcmMapPreservesActionTimestampAndPayload() {
+        Map<String, String> data = new HashMap<>();
+        String url = "/?place=services&svc=calendar&event=AbCd1234";
+        data.put("id", "cal:AbCd1234:1795600000000"); data.put("channel", "calendar");
+        data.put("kind", "info"); data.put("title", "Встреча"); data.put("body", "через 15 мин");
+        data.put("url", url); data.put("ts", "1795600000000");
+        data.put("actions", "[{\"title\":\"Открыть\",\"url\":\"" + url + "\"}]");
+        NotifySpec s = NotifySpec.fromMap(data, null, null);
+        assertEquals("calendar", s.channel); assertEquals("Встреча", s.displayTitle());
+        assertEquals("через 15 мин", s.displayText()); assertEquals(url, s.url);
+        assertEquals(1795600000000L, s.whenMs); assertEquals(url, s.actions.get(0)[1]);
+        assertEquals("messages", NotifySpec.normalizeChannel("unknown"));
+    }
+
 }
+

@@ -15,7 +15,7 @@ import android.graphics.Color;
 /** Notification channels + "show a notification that opens vvvion.space/<url>" (used by the JS bridge and by FCM). */
 final class AppNotifier {
     static final String CH_MESSAGES = "messages", CH_AI = "ai", CH_SUBS = "subs", CH_PLAYER = "player", CH_DOWNLOADS = "downloads",
-        CH_MONEY = "money", CH_SECURITY = "security", CH_SYSTEM = "system", CH_BADGE = "badge";
+        CH_MONEY = "money", CH_CALENDAR = "calendar", CH_SECURITY = "security", CH_SYSTEM = "system", CH_BADGE = "badge";
     private AppNotifier() {}
 
     static void ensureChannels(Context c) {
@@ -25,6 +25,9 @@ final class AppNotifier {
         nm.createNotificationChannel(channel(c, CH_MESSAGES, R.string.ch_messages, NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(channel(c, CH_AI, R.string.ch_ai, NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(channel(c, CH_SUBS, R.string.ch_subs, NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel calendar = channel(c, CH_CALENDAR, R.string.ch_calendar, NotificationManager.IMPORTANCE_HIGH);
+        calendar.setDescription(c.getString(R.string.ch_calendar_description));
+        nm.createNotificationChannel(calendar);
         NotificationChannel p = channel(c, CH_PLAYER, R.string.ch_player, NotificationManager.IMPORTANCE_LOW);
         p.setShowBadge(false);
         nm.createNotificationChannel(p);
@@ -131,7 +134,7 @@ final class AppNotifier {
             .setContentIntent(open(c, s.id + "|o", s.url)).setAutoCancel(true)
             .setWhen(s.whenMs > 0 ? s.whenMs : System.currentTimeMillis()).setShowWhen(true)
             .setGroup(s.groupKey()).setOnlyAlertOnce(quiet)
-            .setCategory(CH_SUBS.equals(s.channel) ? Notification.CATEGORY_REMINDER
+            .setCategory((CH_SUBS.equals(s.channel) || CH_CALENDAR.equals(s.channel)) ? Notification.CATEGORY_REMINDER
                 : (CH_MONEY.equals(s.channel) || CH_SECURITY.equals(s.channel) || CH_SYSTEM.equals(s.channel)) ? Notification.CATEGORY_STATUS : Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PRIVATE);
         if (!s.subText().isEmpty()) b.setSubText(s.subText());
@@ -148,7 +151,7 @@ final class AppNotifier {
             b.addAction(action(c, "Скопировать", PendingIntent.getBroadcast(c, (s.id + "|copy").hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))); n++;
         }
         for (int k = 0; k < s.actions.size() && n < 3; k++, n++) b.addAction(action(c, s.actions.get(k)[0], open(c, s.id + "|x" + k, s.actions.get(k)[1])));
-        if (Build.VERSION.SDK_INT < 26) b.setPriority(CH_MESSAGES.equals(s.channel) || CH_SECURITY.equals(s.channel) ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(CH_MESSAGES.equals(s.channel) || CH_SECURITY.equals(s.channel) || CH_CALENDAR.equals(s.channel) ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
         return b.build();
     }
 
@@ -190,7 +193,7 @@ final class AppNotifier {
     static String plural(int n) { return NotifySpec.plural(n); }
 
     static int channelName(String ch) {
-        return CH_AI.equals(ch) ? R.string.ch_ai : CH_SUBS.equals(ch) ? R.string.ch_subs : CH_PLAYER.equals(ch) ? R.string.ch_player : CH_MONEY.equals(ch) ? R.string.ch_money
+        return CH_CALENDAR.equals(ch) ? R.string.ch_calendar : CH_AI.equals(ch) ? R.string.ch_ai : CH_SUBS.equals(ch) ? R.string.ch_subs : CH_PLAYER.equals(ch) ? R.string.ch_player : CH_MONEY.equals(ch) ? R.string.ch_money
             : CH_SECURITY.equals(ch) ? R.string.ch_security : CH_SYSTEM.equals(ch) ? R.string.ch_system : R.string.ch_messages;
     }
 
@@ -225,3 +228,4 @@ final class AppNotifier {
 
     static String clip(String s, int n) { return s.length() <= n ? s : s.substring(0, n - 1) + "…"; }
 }
+
