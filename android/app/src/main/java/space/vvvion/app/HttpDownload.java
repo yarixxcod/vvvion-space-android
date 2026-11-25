@@ -132,7 +132,7 @@ final class HttpDownload implements Runnable {
             } else if (ok && sink != null) {
                 Uri u = sink.finish();
                 DownloadNotes.done(app, id, sink.name, sink.mime, u); Diag.count("dlOk");
-                ui.toast(app.getString(R.string.dl_saved, sink.name));
+                ui.toast(Downloads.savedText(app, sink));
             } else {
                 if (sink != null) sink.abort();
                 if (failure == null) failure = app.getString(R.string.dl_failed);

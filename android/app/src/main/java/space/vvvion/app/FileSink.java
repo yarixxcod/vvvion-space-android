@@ -26,9 +26,25 @@ final class FileSink {
 
     private FileSink(Context app, String name, String mime) { this.app = app; this.name = name; this.mime = mime; }
 
+    /** 3.0.8: photos (image/*) go to the gallery (Pictures/VVVion), videos to Movies/VVVion, everything else to Downloads. */
+    static String galleryDir(String mime) {
+        if (mime == null) return null;
+        String m = mime.toLowerCase(java.util.Locale.ROOT);
+        if (m.startsWith("image/")) return Environment.DIRECTORY_PICTURES;
+        if (m.startsWith("video/")) return Environment.DIRECTORY_MOVIES;
+        return null;
+    }
+
+    /** true when the file went to the gallery (Pictures/Movies) instead of Downloads. */
+    boolean gallery;
+
     static FileSink open(Context app, String name, String mime) throws IOException {
         FileSink s = new FileSink(app.getApplicationContext(), name, mime);
+        String gdir = galleryDir(mime);
         if (Build.VERSION.SDK_INT >= 29) {
+            if (gdir != null) {
+                try { openMedia(s, gdir); s.gallery = true; return s; } catch (Exception e) { s.abort(); s.uri = null; }   // fall back to Downloads
+            }
             ContentValues v = new ContentValues();
             v.put(MediaStore.Downloads.DISPLAY_NAME, name); v.put(MediaStore.Downloads.MIME_TYPE, mime);
             v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS); v.put(MediaStore.Downloads.IS_PENDING, 1);
@@ -39,9 +55,12 @@ final class FileSink {
             s.out = new BufferedOutputStream(o, 64 * 1024);
             Pending.add(s.app, "u:" + s.uri);
         } else {
-            File d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            File d = gdir != null ? new File(Environment.getExternalStoragePublicDirectory(gdir), ALBUM) : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
             //noinspection ResultOfMethodCallIgnored
             d.mkdirs();
+            if (gdir != null && !d.isDirectory()) { d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS); //noinspection ResultOfMethodCallIgnored
+                d.mkdirs(); gdir = null; }
+            s.gallery = gdir != null;
             s.finalFile = unique(d, name);
             s.name = s.finalFile.getName();
             s.file = new File(d, s.name + ".part");
@@ -49,6 +68,42 @@ final class FileSink {
             Pending.add(s.app, "f:" + s.file.getAbsolutePath());
         }
         return s;
+    }
+
+    static final String ALBUM = "VVVion";
+
+    /** 3.0.8: a temporary copy in cacheDir/captures for the share sheet (served by {@link CaptureProvider}, removed after a day). */
+    boolean share;
+    static FileSink openShare(Context app, String name, String mime) throws IOException {
+        FileSink s = new FileSink(app.getApplicationContext(), name, mime);
+        s.share = true;
+        s.file = unique(CaptureProvider.dir(s.app), name);
+        s.name = s.file.getName();
+        s.out = new BufferedOutputStream(new FileOutputStream(s.file), 64 * 1024);
+        return s;
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private static void openMedia(FileSink s, String dir) throws IOException {
+        boolean video = Environment.DIRECTORY_MOVIES.equals(dir);
+        Uri coll = video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, s.name); v.put(MediaStore.MediaColumns.MIME_TYPE, s.mime);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, dir + "/" + ALBUM); v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        s.uri = s.app.getContentResolver().insert(coll, v);
+        if (s.uri == null) throw new IOException("insert failed");
+        Pending.add(s.app, "u:" + s.uri);
+        OutputStream o = s.app.getContentResolver().openOutputStream(s.uri, "wt");
+        if (o == null) throw new IOException("no stream");
+        s.out = new BufferedOutputStream(o, 64 * 1024);
+    }
+
+    /** The name MediaStore really gave the file (it appends " (1)" when the name is taken). */
+    private void refreshName() {
+        if (uri == null) return;
+        try (android.database.Cursor c = app.getContentResolver().query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) { String n = c.getString(0); if (n != null && !n.isEmpty()) name = n; }
+        } catch (Exception ignored) {}
     }
 
     /** Start over (the server ignored a Range request). */
@@ -67,10 +122,12 @@ final class FileSink {
     /** Makes the file visible. @return its content:// URI (Android 10+) or null. */
     Uri finish() throws IOException {
         out.flush(); out.close(); out = null;
+        if (share) return CaptureProvider.uriFor(app, file);
         try {
             if (uri != null) {
-                ContentValues v = new ContentValues(); v.put(MediaStore.Downloads.IS_PENDING, 0);
+                ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 app.getContentResolver().update(uri, v, null, null);
+                refreshName();
                 Pending.remove(app, "u:" + uri);
                 return uri;
             }
@@ -79,7 +136,7 @@ final class FileSink {
             try {
                 android.media.MediaScannerConnection.scanFile(app, new String[]{finalFile.getAbsolutePath()}, new String[]{mime}, null);
                 //noinspection deprecation
-                ((android.app.DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE)).addCompletedDownload(finalFile.getName(), "VVVion Space", true, mime, finalFile.getAbsolutePath(), written, true);
+                if (!gallery) ((android.app.DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE)).addCompletedDownload(finalFile.getName(), "VVVion Space", true, mime, finalFile.getAbsolutePath(), written, true);
             } catch (Exception ignored) {}
             return null;
         } catch (IOException e) { abort(); throw e; }

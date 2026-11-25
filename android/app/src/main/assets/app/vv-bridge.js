@@ -93,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '3.0.7';
+  var VERSION = '3.0.8';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -158,7 +158,8 @@
     features: ['notify', 'push', 'haptic', 'perf', 'downloads', 'media', 'back', 'theme', 'keyboard', 'share', 'copy', 'badge', 'debugLog', 'webViewVersion', 'info',
       'backFallback', 'fileChooser', 'capture', 'deepLinks', 'fullscreenVideo', 'pullToRefresh', 'tablet', 'screen', 'nativePlayer', 'openExternal', 'bundledStatic', 'widgets',
       /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore',
-      /* 3.0.5: notify() accepts preview/chat/model/ts/icon/group/actions/kind */ 'richNotify'],
+      /* 3.0.5: notify() accepts preview/chat/model/ts/icon/group/actions/kind */ 'richNotify',
+      /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   window.VvvionApp = App;
@@ -221,6 +222,13 @@
     return ok;
   };
   /** 3.0.3: native settings sheet (notifications, update check, cache, diagnostics) and a manual update check. */
+  /** 3.0.8: local calendar reminders that work with the app closed and without FCM.
+   *  scheduleReminder({id, at (ms), title, body?, url? ('/?place=services&svc=calendar&event=<id>'), channel? (default 'calendar'), actions?, onlyWhenBackground? (default false)}) -> boolean.
+   *  Same id = replace. Delivery: ~2 min early to ~8 min late (no exact-alarm permission); missed ones are shown on the next app start (< 6 h). */
+  App.scheduleReminder = function (o) { var j = o && plJson(o); return !!(j && safe(function () { return N.schedule(j); })); };
+  App.cancelReminder = function (id) { safe(function () { N.unschedule(String(id)); }); };
+  /** [{id, at}] of the reminders still waiting on this phone. */
+  App.scheduledReminders = function () { return safe(function () { return JSON.parse(N.scheduled() || '[]'); }) || []; };
   App.openAppSettings = function () { safe(function () { N.openAppSettings(); }); };
   App.checkForUpdates = function () { safe(function () { N.checkForUpdates(); }); };
   /** 3.0.3: anonymous counters (start time, crashes, downloads, memory). No URLs, tokens or messages. */
@@ -369,17 +377,95 @@
       fr.readAsDataURL(blob);
     });
   }
-  window.__vvSaveBlob = function (href, name, mime) {
-    var id = '';
-    fetch(href).then(function (r) { return r.blob(); }).then(function (b) {
-      id = N.dlBegin(name || '', mime || b.type || '', b.size);
+  /* 3.0.8: the site's Content-Security-Policy (connect-src 'self' ...) has no blob:/data:, so fetch(blob:...) was REFUSED and every in-page save
+     (chat photos, Диск, AI pictures, exports) ended with «Не удалось сохранить файл». The bridge now keeps its own map url -> Blob (no network, no CSP)
+     and decodes data: URLs itself. fetch() stays only as a last resort for blobs created before the bridge was injected. */
+  var BLOBS = {};
+  safe(function () {
+    var U = window.URL; if (!U || U.__vvBlobReg) return;
+    var oc = U.createObjectURL, orv = U.revokeObjectURL;
+    U.createObjectURL = function (o) {
+      var u = oc.call(U, o);
+      try { if (o && typeof o.size === 'number' && typeof o.slice === 'function' && typeof u === 'string') BLOBS[u] = o; } catch (e) {}
+      return u;
+    };
+    U.revokeObjectURL = function (u) {
+      var r = orv.call(U, u);
+      if (BLOBS[u]) setTimeout(function () { delete BLOBS[u]; }, 60000);   // sites revoke right after a.click(); our read is async
+      return r;
+    };
+    try { Object.defineProperty(U, '__vvBlobReg', { value: true }); } catch (e) { U.__vvBlobReg = true; }
+  });
+  function dataToBlob(h) {
+    var c = h.indexOf(','); if (c < 0) throw new Error('bad data url');
+    var head = h.slice(5, c), body = h.slice(c + 1), mt = head.split(';')[0] || 'text/plain';
+    if (/;base64/i.test(head)) {
+      var bin = atob(body.replace(/\s+/g, '')), n = bin.length, u8 = new Uint8Array(n);
+      for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+      return new Blob([u8], { type: mt });
+    }
+    return new Blob([decodeURIComponent(body)], { type: mt });
+  }
+  function imgByUrl(h) {
+    var all = document.images;
+    for (var i = 0; i < all.length; i++) if (all[i].src === h || all[i].currentSrc === h) return all[i];
+    return null;
+  }
+  /* A picture already on screen can be re-encoded through a canvas (same-origin blob/data images do not taint it). */
+  function imgToBlob(h, mime) {
+    return new Promise(function (res, rej) {
+      var im = imgByUrl(h);
+      if (!im || !im.complete || !im.naturalWidth) { rej(new Error('no image')); return; }
+      var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      cv.getContext('2d').drawImage(im, 0, 0);
+      var t = /^image\/(png|jpeg|webp)$/.test(mime || '') ? mime : 'image/png';
+      cv.toBlob(function (b) { b ? res(b) : rej(new Error('encode')); }, t, 0.95);
+    });
+  }
+  function getBlob(h, mime) {
+    if (h.indexOf('data:') === 0) return Promise.resolve().then(function () { return dataToBlob(h); });
+    if (BLOBS[h]) return Promise.resolve(BLOBS[h]);
+    return fetch(h).then(function (r) { return r.blob(); }).catch(function (e) { return imgToBlob(h, mime).catch(function () { throw e; }); });
+  }
+  function nameFor(h, name, b) {
+    if (name) return name;
+    var im = imgByUrl(h), alt = im && String(im.alt || '').trim();
+    if (alt && /\.[a-z0-9]{2,5}$/i.test(alt) && alt.length < 120) return alt;
+    var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return 'VVVion_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());   // the app adds the extension from the type
+  }
+  var saving = {};
+  window.__vvSaveBlob = function (href, name, mime, share) {
+    var id = '', key = (share ? 's|' : 'd|') + href;
+    if (saving[key] && Date.now() - saving[key] < 1500) return;   // the same click reached us twice (capture listener + patched click)
+    saving[key] = Date.now();
+    getBlob(href, mime).then(function (b) {
+      id = share ? N.shareBegin(nameFor(href, name, b), mime || b.type || '', b.size) : N.dlBegin(nameFor(href, name, b), mime || b.type || '', b.size);
       if (!id) return;
       var p = Promise.resolve(), ok = true;
       for (var o = 0; o < b.size; o += CHUNK) (function (o) {
         p = p.then(function () { return ok ? readB64(b.slice(o, o + CHUNK)).then(function (s) { ok = N.dlChunk(id, s) !== false && ok; }) : 0; });
       })(o);
       return p.then(function () { if (ok) N.dlEnd(id); });
-    }).catch(function () { safe(function () { N.dlFail(id || ''); }); });
+    }).catch(function () { safe(function () { N.dlFail(id || ''); }); })
+      .then(function () { delete saving[key]; });
+  };
+  /** 3.0.8: VvvionApp.shareFile(blobOrUrl, name?) -> system share sheet with the file itself (photo to Telegram, PDF to mail...). Up to 50 MB. */
+  App.shareFile = function (x, name) {
+    try {
+      if (x && typeof x === 'object' && typeof x.slice === 'function') { var u = URL.createObjectURL(x); window.__vvSaveBlob(u, name || '', x.type || '', true); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); return true; }
+      if (typeof x === 'string' && x) { window.__vvSaveBlob(blobLike(x) ? x : new URL(x, location.href).href, name || '', '', true); return true; }
+    } catch (e) {}
+    return false;
+  };
+  /** 3.0.8: VvvionApp.saveFile(blobOrUrl, name?) -> saves a Blob / blob: / data: / https URL natively (photos -> Галерея, rest -> Загрузки). */
+  App.saveFile = function (x, name) {
+    try {
+      if (x && typeof x === 'object' && typeof x.slice === 'function') { var u = URL.createObjectURL(x); window.__vvSaveBlob(u, name || '', x.type || ''); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); return true; }
+      if (typeof x === 'string' && blobLike(x)) { window.__vvSaveBlob(x, name || '', ''); return true; }
+      if (typeof x === 'string') return !!safe(function () { return N.saveUrl(new URL(x, location.href).href, name || ''); });
+    } catch (e) {}
+    return false;
   };
   function blobLike(h) { return typeof h === 'string' && (h.indexOf('blob:') === 0 || h.indexOf('data:') === 0); }
   function saveAnchor(a) { window.__vvSaveBlob(a.href, a.getAttribute('download') || '', a.type || ''); }

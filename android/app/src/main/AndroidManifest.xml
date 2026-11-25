@@ -83,6 +83,8 @@
         <receiver android:name=".WidgetActions" android:exported="false"/>
         <receiver android:name=".DownloadActions" android:exported="false"/>
         <receiver android:name=".NotifyActionReceiver" android:exported="false"/>
+        <!-- 3.0.8: local calendar reminders (inexact alarms, no extra permission) -->
+        <receiver android:name=".Reminders$Receiver" android:exported="false"/>
         <!-- Resolves to the real FCM service when app/google-services.json exists, otherwise to an inert stub -->
         <service android:name="${pushService}" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>

@@ -47,7 +47,13 @@ final class DownloadNotes {
                 ? PendingIntent.getActivity(c, BASE + id, new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
                 : PendingIntent.getActivity(c, BASE + id, new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification.Builder b = builder(c).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(name)
-                .setContentText("Загрузка завершена").setContentIntent(pi).setAutoCancel(true).setOngoing(false).setProgress(0, 0, false);
+                .setContentText(mime != null && (mime.startsWith("image/") || mime.startsWith("video/")) ? "Сохранено в Галерею · нажмите, чтобы открыть" : "Загрузка завершена · нажмите, чтобы открыть")
+                .setContentIntent(pi).setAutoCancel(true).setOngoing(false).setProgress(0, 0, false);
+            if (uri != null) {   // 3.0.8: share the saved file straight from the notification
+                Intent send = new Intent(Intent.ACTION_SEND).setType(mime == null || mime.isEmpty() ? "*/*" : mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent ch = Intent.createChooser(send, "Поделиться").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                b.addAction(new Notification.Action.Builder(null, "Поделиться", PendingIntent.getActivity(c, BASE + 500 + id, ch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            }
             nm.notify("dl", BASE + id, b.build());
         } catch (Exception ignored) {}
     }

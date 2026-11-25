@@ -21,7 +21,8 @@ final class BridgeScript {
         "plPlay:0", "plPause:0", "plNext:0", "plPrev:0", "plSeek:1", "plStop:0",
         "plRepeat:1", "plShuffle:1", "plMeta:1", "setWidgetCity:1", "plState:0", "openExternal:1",
         "dlBegin:3", "dlChunk:2", "dlEnd:1", "dlFail:1", "openAppSettings:0", "checkForUpdates:0",
-        "diagnostics:0", "widgetSessionChanged:0", "plSaved:0", "plRestore:0"
+        "diagnostics:0", "widgetSessionChanged:0", "plSaved:0", "plRestore:0",
+        "saveUrl:2", "schedule:1", "unschedule:1", "scheduled:0", "shareBegin:3"
     };
 
     static Map<String, Integer> methods() {

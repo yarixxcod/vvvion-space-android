@@ -25,6 +25,7 @@
     <string name="offline_retry">Повторить</string>
     <string name="dl_started">Загрузка начата</string>
     <string name="dl_saved">Сохранено в «Загрузки»: %1$s</string>
+    <string name="dl_saved_gallery">Сохранено в Галерею (альбом VVVion): %1$s</string>
     <string name="dl_too_big">Файл больше 200 МБ — слишком большой для сохранения из приложения</string>
     <string name="dl_failed">Не удалось сохранить файл</string>
     <string name="dl_need_storage">Разрешите доступ к файлам и повторите загрузку</string>
@@ -44,6 +45,8 @@
     <string name="wn_rates">Курс тенге</string>
     <string name="wn_balance">Баланс вублей</string>
     <string name="wn_player">Сейчас играет</string>
+    <string name="sc_calendar_short">Календарь</string>
+    <string name="sc_calendar_long">Календарь</string>
     <string name="sc_settings_short">Настройки</string>
     <string name="sc_settings_long">Настройки приложения</string>
     <string name="ch_calendar">Календарь</string>

@@ -232,8 +232,22 @@ final class Bridge {
         try { return f.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (Throwable e) { return true; }
     }
 
+    // ----- 3.0.8 -----
+    /** Saves an https file natively (cookies only for vvvion.space): photos to the gallery, the rest to Downloads. blob:/data: go through the page. */
+    @JavascriptInterface public boolean saveUrl(String capability, String url, String name) {
+        if (!ok(capability) || url == null || url.length() > 8192) return false;
+        a.ui.post(() -> a.saveUrl(url, name));
+        return true;
+    }
+    /** Calendar reminder that fires without FCM: JSON = notify() fields + at (ms). @return false on bad input. */
+    @JavascriptInterface public boolean schedule(String capability, String json) { return ok(capability) && json != null && json.length() <= 20000 && Reminders.schedule(a, json); }
+    @JavascriptInterface public void unschedule(String capability, String id) { if (ok(capability)) Reminders.cancel(a, id); }
+    @JavascriptInterface public String scheduled(String capability) { return ok(capability) ? Reminders.list(a) : "[]"; }
+
     // ----- saving blob:/data: files (called by the injected script, in chunks) -----
     @JavascriptInterface public String dlBegin(String capability, String name, String mime, double size) { return ok(capability) ? a.downloads.begin(name, mime, (long) size) : ""; }
+    /** 3.0.8: like dlBegin, but the file goes to the system share sheet (dlChunk/dlEnd as usual). */
+    @JavascriptInterface public String shareBegin(String capability, String name, String mime, double size) { return ok(capability) ? a.downloads.begin(name, mime, (long) size, true) : ""; }
     @JavascriptInterface public boolean dlChunk(String capability, String id, String base64) { return ok(capability) && a.downloads.chunk(id, base64); }
     @JavascriptInterface public void dlEnd(String capability, String id) { if (ok(capability)) a.downloads.end(id); }
     @JavascriptInterface public void dlFail(String capability, String id) { if (ok(capability)) a.downloads.fail(id); }

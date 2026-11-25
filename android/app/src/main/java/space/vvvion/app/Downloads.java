@@ -100,7 +100,7 @@ final class Downloads {
 
     // ---------- blob / data via chunks from the page ----------
     private static final class Sink {
-        FileSink fs; int nid; long expected; volatile boolean cancelled; long lastNote;
+        FileSink fs; int nid; long expected; volatile boolean cancelled; long lastNote; boolean share;
     }
 
     /** "Отмена" in the notification of a blob save. */
@@ -111,17 +111,22 @@ final class Downloads {
     }
 
     /** @return an id for dlChunk/dlEnd, or "" if refused. */
-    synchronized String begin(String name, String mime, long size) {
-        if (size < 0 || size > MAX_BLOB || sinks.size() >= 4) { toast(a.getString(R.string.dl_too_big)); return ""; }
-        if (Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+    synchronized String begin(String name, String mime, long size) { return begin(name, mime, size, false); }
+
+    static final long MAX_SHARE = 50L * 1024 * 1024;
+
+    /** @param share true: write a temporary copy and open the system share sheet instead of saving (3.0.8). */
+    synchronized String begin(String name, String mime, long size, boolean share) {
+        if (size < 0 || size > (share ? MAX_SHARE : MAX_BLOB) || sinks.size() >= 4) { toast(share ? "Файл слишком большой, чтобы поделиться им" : a.getString(R.string.dl_too_big)); return ""; }
+        if (!share && Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             a.ui.post(() -> a.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE));
             toast(a.getString(R.string.dl_need_storage)); return "";
         }
         String mt = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
         String nm = sanitize(name == null || name.isEmpty() ? "download" : name);
         if (nm.indexOf('.') < 0) { String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mt); if (ext != null) nm = nm + "." + ext; }
-        Sink s = new Sink(); s.expected = size; s.nid = 700 + (seq % 100);
-        try { s.fs = FileSink.open(a, nm, mt); } catch (Exception e) { toast(a.getString(R.string.dl_failed)); return ""; }
+        Sink s = new Sink(); s.expected = size; s.nid = 700 + (seq % 100); s.share = share;
+        try { s.fs = share ? FileSink.openShare(a, nm, mt) : FileSink.open(a, nm, mt); } catch (Exception e) { toast(a.getString(R.string.dl_failed)); return ""; }
         String id = "d" + (++seq);
         sinks.put(id, s);
         return id;
@@ -137,7 +142,7 @@ final class Downloads {
             if (s.fs.written + b.length > MAX_BLOB) throw new IOException("too big");
             s.fs.write(b, 0, b.length);
             long now = android.os.SystemClock.uptimeMillis();
-            if (now - s.lastNote > 500) { s.lastNote = now; DownloadNotes.progress(a, s.nid, s.fs.name, s.fs.written, s.expected); }
+            if (!s.share && now - s.lastNote > 500) { s.lastNote = now; DownloadNotes.progress(a, s.nid, s.fs.name, s.fs.written, s.expected); }
             return true;
         } catch (CancellationException e) {
             sinks.remove(id); s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlCancel");
@@ -157,10 +162,11 @@ final class Downloads {
         if (s == null) return;
         try {
             if (s.fs.written != s.expected) throw new IOException("incomplete download");
-            String name = s.fs.name, mime = s.fs.mime;
             Uri open = s.fs.finish();
+            String name = s.fs.name, mime = s.fs.mime;
+            if (s.share) { DownloadNotes.clear(a, s.nid); final Uri u = open; a.ui.post(() -> a.shareFile(u, mime)); return; }
             DownloadNotes.done(a, s.nid, name, mime, open); Diag.count("dlOk");
-            toast(a.getString(R.string.dl_saved, name));
+            toast(savedText(a, s.fs));
         } catch (Exception e) {
             s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlFail"); toast(a.getString(R.string.dl_failed));
         }
@@ -199,6 +205,11 @@ final class Downloads {
             }
             end(id);
         } catch (Exception e) { toast(a.getString(R.string.dl_failed)); }
+    }
+
+    /** «Сохранено в Галерею (VVVion): x.jpg» for photos/videos, «Сохранено в «Загрузки»: x.pdf» otherwise. */
+    static String savedText(Context c, FileSink fs) {
+        return c.getString(fs.gallery ? R.string.dl_saved_gallery : R.string.dl_saved, fs.name);
     }
 
     // ---------- file names ----------

@@ -19,6 +19,11 @@
         <intent android:action="android.intent.action.VIEW" android:data="https://vvvion.space/c/disk"
             android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
     </shortcut>
+    <shortcut android:shortcutId="calendar" android:enabled="true" android:icon="@drawable/ic_sc_calendar"
+        android:shortcutShortLabel="@string/sc_calendar_short" android:shortcutLongLabel="@string/sc_calendar_long">
+        <intent android:action="android.intent.action.VIEW" android:data="https://vvvion.space/?place=services&amp;svc=calendar"
+            android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
+    </shortcut>
     <shortcut android:shortcutId="settings" android:enabled="true" android:icon="@drawable/ic_sc_settings"
         android:shortcutShortLabel="@string/sc_settings_short" android:shortcutLongLabel="@string/sc_settings_long">
         <intent android:action="space.vvvion.app.action.SETTINGS"

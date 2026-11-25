@@ -62,7 +62,10 @@ public class BackgroundPlaybackTest {
         String fn = js.substring(i, j);
         assertTrue(fn.contains("data-vv-not-music"));
         assertTrue(fn.contains("vvNotMusic"));
-        assertTrue(js.contains("var VERSION = '3.0.7'"));
+        String gradle = new String(Files.readAllBytes(Paths.get("build.gradle")), StandardCharsets.UTF_8);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("versionName '([^']+)'").matcher(gradle);
+        assertTrue(m.find());
+        assertTrue("vv-bridge.js VERSION must equal versionName", js.contains("var VERSION = '" + m.group(1) + "'"));
     }
 
     @Test public void settingsOpenBatteryListWithoutExemptionPermission() throws Exception {

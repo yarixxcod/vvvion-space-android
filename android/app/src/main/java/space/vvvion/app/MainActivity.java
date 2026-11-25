@@ -106,7 +106,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
         AppNotifier.ensureChannels(this);
         themeColor = ap.getInt("themeColor", BG); themeLight = ap.getBoolean("themeLight", false);   // last site theme, applied once the launch loader is gone (no flash)
-        new Thread(() -> { try { CaptureProvider.cleanup(this); } catch (Exception ignored) {} }, "vv-clean").start();
+        new Thread(() -> { try { CaptureProvider.cleanup(this); } catch (Exception ignored) {} try { Reminders.rearm(getApplicationContext()); } catch (Exception ignored) {} }, "vv-clean").start();
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.getOverlay().add(topScrim);
@@ -152,7 +152,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         s.setDisplayZoomControls(false);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        s.setUserAgentString(s.getUserAgentString() + " vvvionApp/3.0" + (isTablet() ? " VvvionTablet" : ""));
+        s.setUserAgentString(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""));   // 3.0.8: exact version, like VVVionDesktop/<ver>
         if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(!lowEnd());   // pre-raster costs RAM: not on 4 GB-class devices
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         if (Build.VERSION.SDK_INT >= 26) { web.setDefaultFocusHighlightEnabled(false); if (loaderWeb != null) loaderWeb.setDefaultFocusHighlightEnabled(false); }
@@ -189,7 +189,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 trustedPage = isTrusted(url); inject(v);
                 navStart();
             }
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { trustedPage = isTrusted(url); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { trustedPage = isTrusted(url); rememberSection(url); }
             @Override public void onPageCommitVisible(WebView v, String url) {
                 inject(v);
                 if (loaderVisible && !mainFailed) v.evaluateJavascript(READY_JS, null);
@@ -311,11 +311,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             }
         });
         web.setDownloadListener((url, ua, cd, mt, len) -> downloads.onDownloadStart(url, ua, cd, mt, len));
+        // 3.0.8: long press on a picture -> «Сохранить в Галерею». Only reached when the page did not handle the long press itself (contextmenu not prevented).
+        web.setOnLongClickListener(v -> onWebLongPress());
 
         if (state == null || web.restoreState(state) == null) {
             Uri data = getIntent().getData();
             String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
-            web.loadUrl(data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : HOME));
+            String start = data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
+            web.loadUrl(start);
         }
         PushStore.init(this);
         registerNet();
@@ -731,7 +734,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         NativePlayer.onAppResumed();
         Widgets.refreshOnResume(this);
     }
-    @Override protected void onStop() { super.onStop(); CookieManager.getInstance().flush(); }
+    @Override protected void onStop() {
+        super.onStop(); CookieManager.getInstance().flush();
+        if (!lastSaved.isEmpty()) getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("lastAt", System.currentTimeMillis()).apply();   // "left the app at" for the 12 h limit
+    }
     @Override protected void onDestroy() {
         VvDialog.dismissActive();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
@@ -1220,6 +1226,82 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             web.evaluateJavascript("window.__vvSaveBlob&&window.__vvSaveBlob(" + org.json.JSONObject.quote(url) + ","
                 + org.json.JSONObject.quote(name == null ? "" : name) + "," + org.json.JSONObject.quote(mime == null ? "" : mime) + ")", null);
         });
+    }
+
+    // ---------- 3.0.8: reopen the last section on a cold start (as the desktop app does) ----------
+    private String lastSaved = "";
+    void rememberSection(String url) {
+        if (url == null || url.equals(lastSaved) || !LastSection.allowed(url)) return;
+        lastSaved = url;
+        getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("lastUrl", url).putLong("lastAt", System.currentTimeMillis()).apply();
+    }
+    String lastSection() {
+        SharedPreferences p = getSharedPreferences("app", Context.MODE_PRIVATE);
+        String u = p.getString("lastUrl", null);
+        return u != null && LastSection.allowed(u) && LastSection.fresh(p.getLong("lastAt", 0), System.currentTimeMillis()) ? u : HOME;
+    }
+
+    // ---------- 3.0.8: saving pictures / files ----------
+    String appVersion() {
+        try { String n = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; return n == null ? "0" : n; } catch (Exception e) { return "0"; }
+    }
+
+    /** From VvvionApp.saveFile(url) and the long-press menu. */
+    void saveUrl(String url, String name) {
+        if (url == null || web == null) return;
+        String low = url.toLowerCase(java.util.Locale.ROOT);
+        if (low.startsWith("blob:") || low.startsWith("data:")) { runBlobSave(url, name, ""); return; }
+        if (!low.startsWith("https://")) { android.widget.Toast.makeText(this, R.string.dl_failed, android.widget.Toast.LENGTH_SHORT).show(); return; }
+        String cd = name == null || name.trim().isEmpty() ? null : "attachment; filename*=UTF-8''" + Uri.encode(name.trim());
+        downloads.onDownloadStart(url, web.getSettings().getUserAgentString(), cd, null, 0);
+    }
+
+    void shareFile(Uri u, String mime) {
+        if (u == null || isFinishing()) return;
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND).setType(mime == null || mime.isEmpty() ? "*/*" : mime).putExtra(Intent.EXTRA_STREAM, u)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(android.content.ClipData.newRawUri("", u));
+            startActivity(Intent.createChooser(send, "Поделиться").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (Exception e) { android.widget.Toast.makeText(this, "Не удалось открыть «Поделиться»", android.widget.Toast.LENGTH_SHORT).show(); }
+    }
+
+    boolean onWebLongPress() {
+        if (web == null || !trustedPage || isFinishing()) return false;
+        WebView.HitTestResult h = web.getHitTestResult();
+        if (h == null) return false;
+        int t = h.getType();
+        if (t == WebView.HitTestResult.IMAGE_TYPE) { String u = h.getExtra(); if (u == null || u.isEmpty()) return false; showImageMenu(u); return true; }
+        if (t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+            android.os.Message m = ui.obtainMessage();
+            m.setTarget(new android.os.Handler(android.os.Looper.getMainLooper()) {
+                @Override public void handleMessage(android.os.Message msg) {
+                    String u = msg.getData() == null ? null : msg.getData().getString("src");
+                    if (u == null || u.isEmpty()) u = msg.getData() == null ? null : msg.getData().getString("url");
+                    if (u != null && !u.isEmpty()) showImageMenu(u);
+                }
+            });
+            web.requestImageRef(m);
+            return true;
+        }
+        return false;
+    }
+
+    void showImageMenu(String url) {
+        if (isFinishing() || isDestroyed() || VvDialog.showing() || url == null) return;
+        String low = url.toLowerCase(java.util.Locale.ROOT);
+        if (!(low.startsWith("blob:") || low.startsWith("data:") || low.startsWith("https://"))) return;
+        haptic("medium");
+        VvDialog d = new VvDialog(this).title("Изображение").cancelable(true);
+        d.row(new VvDialog.Row("Сохранить в Галерею", "Альбом VVVion", () -> { VvDialog.dismissActive(); saveUrl(url, null); }));
+        if (!low.startsWith("https://") || isTrusted(url)) d.row(new VvDialog.Row("Поделиться", "Отправить в другое приложение", () -> { VvDialog.dismissActive(); runBlobShare(url); }));
+        if (low.startsWith("https://") && !isTrusted(url)) d.row(new VvDialog.Row("Открыть в браузере", url.length() > 60 ? url.substring(0, 59) + "…" : url, () -> { VvDialog.dismissActive(); openExternal(Uri.parse(url)); }));
+        d.secondary("Отмена", null);
+        d.show();
+    }
+
+    void runBlobShare(String url) {
+        ui.post(() -> { if (web != null) web.evaluateJavascript("window.__vvSaveBlob&&window.__vvSaveBlob(" + org.json.JSONObject.quote(url) + ",'','',true)", null); });
     }
 
     // ---------- haptics (VvvionApp.haptic) ----------
