@@ -70,12 +70,15 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
 
     public enum State { OFF, STARTING, ON, RECONNECTING, ERROR }
     private static volatile State state = State.OFF;
+    private static volatile boolean alwaysOn;
+    private static volatile boolean lockdown;
     private volatile int generation;
     private volatile boolean destroyed;
     private volatile Network upstream;
     private volatile LinkProperties upstreamLinks;
     private volatile InterfaceUpdateListener monitor;
     private volatile Call probe;
+    private final Call[] subscriptionCall = new Call[1];
     private ParcelFileDescriptor tun;
     private CommandServer core;
     private ConnectivityManager networkManager;
@@ -85,6 +88,8 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private int attempts;
 
     public static State state() { return state; }
+    static boolean alwaysOn() { return alwaysOn; }
+    static boolean lockdown() { return lockdown; }
 
     public static void connect(Context context) {
         Intent request = new Intent(context, VvVpnService.class).setAction(CONNECT);
@@ -152,11 +157,26 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         try {
             if (task != generation) return;
             if (prepare(this) != null) throw new IOException("VPN permission required");
-            JSONObject saved = new VpnStore(this).read();
+            VpnStore storage = new VpnStore(this);
+            JSONObject saved = storage.read();
             String url = saved.optString("url");
             if (!VpnProfile.validUrl(url)) throw new IOException("Missing profile");
             VpnProfile profile = VpnScreen.cachedProfile(saved);
-            if (profile.nodes.isEmpty()) profile = VpnProfile.fetch(url, null);
+            boolean stale = System.currentTimeMillis() - saved.optLong("updated", 0) > 300_000;
+            if (profile.nodes.isEmpty() || stale) {
+                try {
+                    VpnProfile refreshed = VpnProfile.fetch(url, subscriptionCall);
+                    if (!refreshed.nodes.isEmpty() && task == generation) {
+                        storage.edit(latest -> {
+                            if (url.equals(latest.optString("url"))) VpnScreen.cacheProfile(latest, url, refreshed, false);
+                        });
+                        saved = storage.read();
+                        profile = VpnScreen.cachedProfile(saved);
+                    }
+                } catch (Exception refreshFailure) {
+                    if (profile.nodes.isEmpty()) throw refreshFailure;
+                }
+            }
             if (task != generation) return;
             packages = saved.optJSONArray("packages");
             allowList = saved.optBoolean("allowList");
@@ -238,6 +258,11 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         ++generation;
         Call active = probe;
         if (active != null) active.cancel();
+        synchronized (subscriptionCall) {
+            if (subscriptionCall[0] != null) subscriptionCall[0].cancel();
+        }
+        alwaysOn = false;
+        lockdown = false;
         if (state != State.ERROR) state = State.OFF;
         stopForeground(STOP_FOREGROUND_REMOVE);
         WORK.execute(this::release);
@@ -273,7 +298,11 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         builder.addRoute("0.0.0.0", 0).addRoute("::", 0);
         StringIterator dns = options.getDNSServerAddress();
         while (dns.hasNext()) builder.addDnsServer(dns.next());
-        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false);
+        if (Build.VERSION.SDK_INT >= 29) {
+            builder.setMetered(false);
+            alwaysOn = isAlwaysOn();
+            lockdown = isLockdownEnabled();
+        }
         Network current = upstream;
         if (current != null) builder.setUnderlyingNetworks(new Network[]{current});
         if (allowList) builder.addAllowedApplication(getPackageName());
@@ -317,11 +346,14 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), networks);
     }
 
-    private synchronized void updateNetwork(ConnectivityManager.NetworkCallback source, Network network,
-                                            LinkProperties info) {
-        if (destroyed || source != networks || monitor == null) return;
-        upstream = network;
-        upstreamLinks = info;
+    private void updateNetwork(ConnectivityManager.NetworkCallback source, Network network, LinkProperties info) {
+        InterfaceUpdateListener listener;
+        synchronized (this) {
+            if (destroyed || source != networks || monitor == null) return;
+            upstream = network;
+            upstreamLinks = info;
+            listener = monitor;
+        }
         setUnderlyingNetworks(network == null ? null : new Network[]{network});
         String name = info == null ? null : info.getInterfaceName();
         int index = -1;
@@ -329,9 +361,10 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             java.net.NetworkInterface iface = java.net.NetworkInterface.getByName(name);
             if (iface != null) index = iface.getIndex();
         } catch (java.net.SocketException ignored) { }
-        monitor.updateDefaultInterface(name == null ? "" : name, index, false, false);
+        listener.updateDefaultInterface(name == null ? "" : name, index, false, false);
         // A new path needs a fresh probe. Cancel in-flight I/O on the obsolete route.
-        if (state == State.ON) publish(State.RECONNECTING);
+        if (!destroyed && state == State.ON) publish(State.RECONNECTING);
+        PROBE.connectionPool().evictAll();
         Call active = probe;
         if (active != null) active.cancel();
     }

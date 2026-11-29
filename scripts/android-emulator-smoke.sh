@@ -134,6 +134,20 @@ grep -q 'Повторить' emulator-evidence/offline.xml
 adb exec-out screencap -p > emulator-evidence/offline.png
 adb shell svc wifi enable
 adb shell svc data enable
+# The VPN entry is native and available from its launcher shortcut without a profile.
+adb shell cmd package query-services -a android.net.VpnService -p space.vvvion.app > emulator-evidence/vpn-service.txt
+adb shell cmd package query-services -a android.service.quicksettings.action.QS_TILE -p space.vvvion.app > emulator-evidence/vpn-tile.txt
+grep -q 'VvVpnService' emulator-evidence/vpn-service.txt
+grep -q 'VpnTile' emulator-evidence/vpn-tile.txt
+adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.VPN > emulator-evidence/vpn-launch.txt
+for attempt in {1..8}; do
+  adb shell uiautomator dump /sdcard/vpn.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/vpn.xml emulator-evidence/vpn.xml >/dev/null 2>&1 || true
+  if [[ -f emulator-evidence/vpn.xml ]] && grep -q 'VVVion Connect' emulator-evidence/vpn.xml; then break; fi
+  sleep 2
+done
+grep -q 'VVVion Connect' emulator-evidence/vpn.xml
+adb exec-out screencap -p > emulator-evidence/vpn.png
 adb logcat -d -b crash > emulator-evidence/crash.txt
 if grep -q 'Process: space.vvvion.app' emulator-evidence/crash.txt; then
   echo 'VVVion crashed during emulator smoke test'

@@ -43,6 +43,15 @@ public class VpnProfileTest {
         assertTrue(hy.getJSONObject("tls").getBoolean("insecure"));
     }
 
+    @Test public void hysteriaPortRangesSurviveImport() throws Exception {
+        VpnProfile profile = VpnProfile.parse("hysteria2://sample-password@example.org:2200-2300,8443#Test", null);
+        assertEquals(1, profile.nodes.size());
+        JSONObject outbound = profile.nodes.get(0).outbound();
+        assertFalse(outbound.has("server_port"));
+        assertEquals("2200:2300", outbound.getJSONArray("server_ports").getString(0));
+        assertEquals("8443:8443", outbound.getJSONArray("server_ports").getString(1));
+    }
+
     @Test public void jsonImportCopiesOnlyKnownFields() throws Exception {
         String source = """
                 {"outbounds":[{"type":"vless","server":"example.org","server_port":443,

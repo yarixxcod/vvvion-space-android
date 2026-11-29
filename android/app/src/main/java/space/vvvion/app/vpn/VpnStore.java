@@ -69,8 +69,18 @@ final class VpnStore {
         }
     }
 
-    void delete() {
-        synchronized (VpnStore.class) { file.delete(); }
+    interface Edit { void apply(JSONObject profile) throws Exception; }
+
+    void edit(Edit edit) throws Exception {
+        synchronized (VpnStore.class) {
+            JSONObject profile = read();
+            edit.apply(profile);
+            write(profile);
+        }
+    }
+
+    boolean hasProfile() {
+        return file.getBaseFile().isFile();
     }
 
     private SecretKey key() throws Exception {

@@ -35,4 +35,8 @@
     <string name="vpn_split_exclude">Exclude selected apps</string>
     <string name="vpn_split_include">Selected apps and VVVion Space only</string>
     <string name="vpn_applies_next">Changes apply after reconnecting</string>
+    <string name="vpn_expires">Expires %1$s</string>
+    <string name="vpn_diagnostics">Diagnostics</string>
+    <string name="vpn_profile_present">Subscription saved</string>
+    <string name="vpn_lockdown">Android blocks connections without VPN</string>
 </resources>

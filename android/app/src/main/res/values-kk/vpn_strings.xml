@@ -35,4 +35,8 @@
     <string name="vpn_split_exclude">Таңдалған қолданбаларды шығару</string>
     <string name="vpn_split_include">Тек таңдалған қолданбалар және VVVion Space</string>
     <string name="vpn_applies_next">Өзгерістер қайта қосылғаннан кейін күшіне енеді</string>
+    <string name="vpn_expires">Жарамдылық мерзімі %1$s</string>
+    <string name="vpn_diagnostics">Диагностика</string>
+    <string name="vpn_profile_present">Жазылым сақталды</string>
+    <string name="vpn_lockdown">Android VPN-сіз қосылымдарды бұғаттайды</string>
 </resources>

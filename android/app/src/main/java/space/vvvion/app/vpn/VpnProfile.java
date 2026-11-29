@@ -24,7 +24,7 @@ final class VpnProfile {
     private static final int MAX_BODY = 2 * 1024 * 1024;
     private static final int MAX_NODES = 500;
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
-            .followRedirects(false).followSslRedirects(false)
+            .proxy(java.net.Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
             .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build();
 
     record Node(String label, JSONObject outbound) {}
@@ -108,10 +108,28 @@ final class VpnProfile {
     private static Node readLink(String input) throws JSONException {
         if (input.length() > 8192) return null;
         try {
-            URI uri = URI.create(input);
-            String kind = normalize(uri.getScheme());
-            if (kind == null || uri.getHost() == null || uri.getRawUserInfo() == null) return null;
+            int separator = input.indexOf("://");
+            if (separator < 0) return null;
+            String kind = normalize(input.substring(0, separator));
+            if (kind == null) return null;
             Map<String, String> fields = new HashMap<>();
+            if (kind.equals("hysteria2")) {
+                int authorityEnd = separator + 3;
+                while (authorityEnd < input.length() && "/?#".indexOf(input.charAt(authorityEnd)) < 0) {
+                    authorityEnd++;
+                }
+                String authority = input.substring(0, authorityEnd);
+                int portStart = authority.lastIndexOf(':');
+                if (portStart > authority.lastIndexOf('@') && portStart > authority.lastIndexOf(']')) {
+                    String ports = authority.substring(portStart + 1);
+                    if (ports.matches("[0-9,\\-:]+") && (ports.contains(",") || ports.contains("-"))) {
+                        fields.put("mport", ports);
+                        input = authority.substring(0, portStart + 1) + "443" + input.substring(authorityEnd);
+                    }
+                }
+            }
+            URI uri = URI.create(input);
+            if (uri.getHost() == null || uri.getRawUserInfo() == null) return null;
             if (uri.getRawQuery() != null) {
                 for (String pair : uri.getRawQuery().split("&")) {
                     String[] parts = pair.split("=", 2);
@@ -161,6 +179,14 @@ final class VpnProfile {
         fields.put("obfs", value(obfs, "type", obfs == null ? item.optString("obfs") : ""));
         fields.put("obfs-password", value(obfs, "password", item.optString("obfs-password")));
         fields.put("pinSHA256", item.optString("pinSHA256"));
+        JSONArray ports = item.optJSONArray("server_ports");
+        if (ports != null && ports.length() > 0) {
+            var ranges = new java.util.StringJoiner(",");
+            for (int i = 0; i < ports.length(); i++) ranges.add(ports.optString(i));
+            fields.put("mport", ranges.toString());
+        } else {
+            fields.put("mport", item.optString("ports"));
+        }
         fields.put("up", item.optString("up_mbps", item.optString("up")));
         fields.put("down", item.optString("down_mbps", item.optString("down")));
         String credential = kind.equals("vless") ? item.optString("uuid") : item.optString("password");

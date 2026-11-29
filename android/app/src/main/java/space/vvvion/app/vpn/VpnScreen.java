@@ -57,7 +57,8 @@ public final class VpnScreen {
     public void connect() {
         load(saved -> {
             if (!VpnProfile.validUrl(saved.optString("url"))) {
-                show();
+                if (panel != null) panel.dismiss();
+                enterLink();
                 return;
             }
             Intent intent = VpnService.prepare(activity);
@@ -97,13 +98,19 @@ public final class VpnScreen {
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
         TextView quota = new TextView(activity);
-        quota.setText(quotaText(profile.quota));
+        String quotaLabel = quotaText(profile.quota).toString();
+        if (profile.quota.expire() != null && profile.quota.expire() <= Long.MAX_VALUE / 1000) {
+            String date = java.text.DateFormat.getDateInstance()
+                    .format(new java.util.Date(profile.quota.expire() * 1000));
+            quotaLabel += "\n" + activity.getString(R.string.vpn_expires, date);
+        }
+        quota.setText(quotaLabel);
         layout.addView(quota);
 
         String[] actions = {
                 text(R.string.vpn_import), text(R.string.vpn_refresh), text(R.string.vpn_server),
                 text(R.string.vpn_routing), text(R.string.vpn_dns), text(R.string.vpn_split),
-                text(R.string.vpn_system), text(R.string.vpn_licenses)
+                text(R.string.vpn_system), text(R.string.vpn_diagnostics), text(R.string.vpn_licenses)
         };
         panel = new AlertDialog.Builder(activity).setTitle("VVVion Connect")
                 .setView(layout).setItems(actions, (dialog, item) -> {
@@ -115,7 +122,8 @@ public final class VpnScreen {
                         case 4: dns(saved); break;
                         case 5: split(saved); break;
                         case 6: activity.startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)); break;
-                        case 7: showLicenses(); break;
+                        case 7: diagnostics(saved); break;
+                        case 8: showLicenses(); break;
                         default: break;
                     }
                 }).setNegativeButton(android.R.string.cancel, null)
@@ -137,6 +145,17 @@ public final class VpnScreen {
             if (isActive(VvVpnService.state())) disconnect();
             else connect();
         });
+    }
+
+    private void diagnostics(JSONObject saved) {
+        VvVpnService.State state = VvVpnService.state();
+        String config = VpnProfile.validUrl(saved.optString("url"))
+                ? text(R.string.vpn_profile_present) : text(R.string.vpn_bad_link);
+        String message = text(stateText(state)) + "\n" + config;
+        if (VvVpnService.alwaysOn()) message += "\nAlways-on VPN";
+        if (VvVpnService.lockdown()) message += "\n" + text(R.string.vpn_lockdown);
+        new AlertDialog.Builder(activity).setTitle(R.string.vpn_diagnostics).setMessage(message)
+                .setPositiveButton(android.R.string.ok, null).show();
     }
 
     public void showLicenses() {
@@ -208,15 +227,26 @@ public final class VpnScreen {
 
     private void saveProfile(String url, VpnProfile profile, boolean replace) {
         change(saved -> {
-            saved.put("url", url);
-            JSONArray nodes = new JSONArray();
-            for (var node : profile.nodes) nodes.put(VpnProfile.json("label", node.label(), "outbound", node.outbound()));
-            saved.put("cache", nodes);
-            var quota = profile.quota;
-            saved.put("quota", VpnProfile.json("upload", quota.upload(), "download", quota.download(),
-                    "total", quota.total(), "expire", quota.expire()));
-            if (replace) saved.put("selected", -1);
+            if (replace || url.equals(saved.optString("url"))) cacheProfile(saved, url, profile, replace);
         });
+    }
+
+    static void cacheProfile(JSONObject saved, String url, VpnProfile profile, boolean replace) throws JSONException {
+        int selection = saved.optInt("selected", -1);
+        VpnProfile previous = cachedProfile(saved);
+        String selectedNode = !replace && selection >= 0 && selection < previous.nodes.size()
+                ? previous.nodes.get(selection).outbound().toString() : null;
+        JSONArray nodes = new JSONArray();
+        int nextSelection = -1;
+        for (var node : profile.nodes) {
+            if (selectedNode != null && selectedNode.equals(node.outbound().toString())) nextSelection = nodes.length();
+            nodes.put(VpnProfile.json("label", node.label(), "outbound", node.outbound()));
+        }
+        saved.put("url", url).put("cache", nodes).put("selected", nextSelection)
+                .put("updated", System.currentTimeMillis());
+        var quota = profile.quota;
+        saved.put("quota", VpnProfile.json("upload", quota.upload(), "download", quota.download(),
+                "total", quota.total(), "expire", quota.expire()));
     }
 
     static VpnProfile cachedProfile(JSONObject saved) throws JSONException {
@@ -288,7 +318,7 @@ public final class VpnScreen {
             var manager = activity.getPackageManager();
             var launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
             var activities = new ArrayList<>(manager.queryIntentActivities(launcher, 0));
-            activities.sort(Comparator.comparing(info -> info.loadLabel(manager).toString(),
+            activities.sort(Comparator.comparing((ResolveInfo info) -> info.loadLabel(manager).toString(),
                     java.text.Collator.getInstance()));
             var apps = new LinkedHashMap<String, CharSequence>();
             for (ResolveInfo info : activities) {
@@ -339,14 +369,10 @@ public final class VpnScreen {
         });
     }
 
-    private interface Edit { void apply(JSONObject saved) throws Exception; }
-
-    private void change(Edit edit) {
+    private void change(VpnStore.Edit edit) {
         IO.execute(() -> {
             try {
-                JSONObject saved = store.read();
-                edit.apply(saved);
-                store.write(saved);
+                store.edit(edit);
                 main.post(() -> {
                     if (!alive()) return;
                     if (isActive(VvVpnService.state())) message(R.string.vpn_applies_next);

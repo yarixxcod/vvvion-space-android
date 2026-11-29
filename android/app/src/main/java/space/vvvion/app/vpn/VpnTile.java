@@ -22,7 +22,7 @@ public final class VpnTile extends TileService {
     private void toggle() {
         if (VpnScreen.isActive(VvVpnService.state())) {
             VvVpnService.disconnect(this);
-        } else if (VpnService.prepare(this) != null) {
+        } else if (!new VpnStore(this).hasProfile() || VpnService.prepare(this) != null) {
             open();
         } else {
             try { VvVpnService.connect(this); }
