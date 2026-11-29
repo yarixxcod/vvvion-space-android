@@ -470,6 +470,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Rotation / split-screen / fold: the manifest keeps the activity alive (no recreate, no WebView reload); tell the page. */
     @Override public void onConfigurationChanged(android.content.res.Configuration nc) {
         super.onConfigurationChanged(nc);
+        if (vpnScreen != null) vpnScreen.onConfigurationChanged();
         if (web != null) applyTextZoom(web.getSettings());
         if (web != null && trustedPage) web.evaluateJavascript("window.__vvScreen&&window.__vvScreen(" + screenJson() + ")", null);
         applySystemBars();

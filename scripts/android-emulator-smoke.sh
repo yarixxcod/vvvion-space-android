@@ -160,12 +160,19 @@ vpn_hook disconnect
 sleep 2
 adb shell dumpsys activity services space.vvvion.app > emulator-evidence/vpn-idle-stop.txt
 if grep -q 'isForeground=true' emulator-evidence/vpn-idle-stop.txt; then echo 'STOP started a foreground service'; exit 1; fi
+# The native VVVion Connect screen with a saved profile; it stays open and follows the state.
+adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.VPN >/dev/null
+sleep 4
+adb exec-out screencap -p > emulator-evidence/vpn-screen-profile.png
 vpn_hook connect
 for attempt in {1..20}; do tun_up && break; sleep 1; done
 adb shell ls /sys/class/net > emulator-evidence/vpn-net-connected.txt
 adb shell dumpsys connectivity > emulator-evidence/vpn-connectivity-connected.txt
 tun_up
 adb exec-out screencap -p > emulator-evidence/vpn-connected.png
+adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.VPN >/dev/null
+sleep 3
+adb exec-out screencap -p > emulator-evidence/vpn-screen-connected.png
 vpn_hook disconnect
 for attempt in {1..15}; do tun_up || break; sleep 1; done
 adb shell ls /sys/class/net > emulator-evidence/vpn-net-disconnected.txt
