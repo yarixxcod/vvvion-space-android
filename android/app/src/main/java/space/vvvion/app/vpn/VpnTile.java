@@ -8,15 +8,23 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
 public final class VpnTile extends TileService {
-    @Override public void onStartListening() {
-        super.onStartListening();
-        refresh();
-    }
-
     @Override public void onClick() {
         super.onClick();
         if (isLocked()) unlockAndRun(this::toggle);
         else toggle();
+    }
+
+    private final VpnSession.Listener listener = state -> refresh();
+
+    @Override public void onStartListening() {
+        super.onStartListening();
+        VvVpnService.addListener(listener);
+        refresh();
+    }
+
+    @Override public void onStopListening() {
+        VvVpnService.removeListener(listener);
+        super.onStopListening();
     }
 
     private void toggle() {
@@ -28,7 +36,7 @@ public final class VpnTile extends TileService {
             try { VvVpnService.connect(this); }
             catch (RuntimeException unavailable) { open(); }
         }
-        new android.os.Handler(getMainLooper()).postDelayed(this::refresh, 800);
+        refresh();
     }
 
     // PendingIntent is required on Android 14+ and the Intent overload is needed on older APIs.

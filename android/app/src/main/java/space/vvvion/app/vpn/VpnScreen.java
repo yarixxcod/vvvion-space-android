@@ -148,7 +148,7 @@ public final class VpnScreen {
     }
 
     private void diagnostics(JSONObject saved) {
-        VvVpnService.State state = VvVpnService.state();
+        VpnSession.State state = VvVpnService.state();
         String config = VpnProfile.validUrl(saved.optString("url"))
                 ? text(R.string.vpn_profile_present) : text(R.string.vpn_bad_link);
         String message = text(stateText(state)) + "\n" + config;
@@ -390,12 +390,12 @@ public final class VpnScreen {
         if (alive()) Toast.makeText(activity, id, Toast.LENGTH_SHORT).show();
     }
 
-    static boolean isActive(VvVpnService.State state) {
+    static boolean isActive(VpnSession.State state) {
         return state == VvVpnService.State.STARTING || state == VvVpnService.State.ON
                 || state == VvVpnService.State.RECONNECTING;
     }
 
-    static int stateText(VvVpnService.State state) {
+    static int stateText(VpnSession.State state) {
         return switch (state) {
             case OFF -> R.string.vpn_off;
             case STARTING -> R.string.vpn_starting;

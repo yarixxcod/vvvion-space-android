@@ -68,12 +68,28 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             .followRedirects(false).followSslRedirects(false)
             .proxy(java.net.Proxy.NO_PROXY).callTimeout(6, TimeUnit.SECONDS).build();
 
-    public enum State { OFF, STARTING, ON, RECONNECTING, ERROR }
-    private static volatile State state = State.OFF;
+    /** Kept as an alias so callers read VvVpnService.State; transitions live in VpnSession. */
+    public static final class State {
+        public static final VpnSession.State OFF = VpnSession.State.OFF;
+        public static final VpnSession.State STARTING = VpnSession.State.STARTING;
+        public static final VpnSession.State ON = VpnSession.State.ON;
+        public static final VpnSession.State RECONNECTING = VpnSession.State.RECONNECTING;
+        public static final VpnSession.State ERROR = VpnSession.State.ERROR;
+        private State() { }
+    }
+    private static final VpnSession session = VpnSession.SHARED;
+    static {
+        // UI listeners (screen, tile, bridge) always run on the main thread.
+        session.deliverOn(new android.os.Handler(android.os.Looper.getMainLooper())::post);
+    }
+
+    public static void addListener(VpnSession.Listener listener) { session.addListener(listener); }
+    public static void removeListener(VpnSession.Listener listener) { session.removeListener(listener); }
+    public static VpnSession.Problem problem() { return session.problem(); }
     private static volatile boolean alwaysOn;
     private static volatile boolean lockdown;
-    private volatile int generation;
     private volatile boolean destroyed;
+    private final Object resources = new Object();
     private volatile Network upstream;
     private volatile LinkProperties upstreamLinks;
     private volatile InterfaceUpdateListener monitor;
@@ -81,13 +97,14 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private final Call[] subscriptionCall = new Call[1];
     private ParcelFileDescriptor tun;
     private CommandServer core;
+    private int owner = -1;
     private ConnectivityManager networkManager;
     private ConnectivityManager.NetworkCallback networks;
     private JSONArray packages;
     private boolean allowList;
     private int attempts;
 
-    public static State state() { return state; }
+    public static VpnSession.State state() { return session.state(); }
     static boolean alwaysOn() { return alwaysOn; }
     static boolean lockdown() { return lockdown; }
 
@@ -97,28 +114,89 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         else context.startService(request);
     }
 
+    /**
+     * Disconnect goes through the running service so the TUN descriptor is closed by its owner.
+     * stopService() alone is not enough: Android keeps an established VpnService bound, so
+     * onDestroy() never ran and the tunnel stayed up. The tile and the notification use the same
+     * STOP action. If Android refuses the start (no service, app in background), nothing is running
+     * that could hold a tunnel, and the shared state is reset directly.
+     */
     public static void disconnect(Context context) {
-        context.stopService(new Intent(context, VvVpnService.class));
+        session.stop();
+        try {
+            context.startService(new Intent(context, VvVpnService.class).setAction(STOP));
+        } catch (IllegalStateException | SecurityException notRunning) {
+            // Background start limits apply only when no foreground VPN service exists.
+        }
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (STOP.equals(action)) {
-            stopSelfResult(startId);
+            teardown();
             return START_NOT_STICKY;
         }
-        if (state == State.STARTING || state == State.ON || state == State.RECONNECTING) return START_STICKY;
-        int task = ++generation;
+        int task = session.start();
+        if (task < 0) return START_STICKY;
+        destroyed = false;
         try {
             foreground();
-            publish(State.STARTING);
             WORK.execute(() -> startTunnel(task));
             return START_STICKY;
         } catch (RuntimeException failure) {
-            state = State.ERROR;
-            stopSelfResult(startId);
+            session.fail(task, VpnSession.Problem.ENGINE);
+            teardown();
             return START_NOT_STICKY;
         }
+    }
+
+    /**
+     * Stops the connection now. Runs on the main thread, never waits for the worker executor
+     * (a hung engine start must not block Disconnect), and is safe to call repeatedly and on a
+     * service that was created only to receive STOP: no startForeground() happens here.
+     */
+    private void teardown() {
+        session.stop();
+        cancelCalls();
+        alwaysOn = false;
+        lockdown = false;
+        ParcelFileDescriptor descriptor;
+        CommandServer engine;
+        synchronized (resources) {
+            descriptor = tun;
+            engine = core;
+            tun = null;
+            core = null;
+            owner = -1;
+        }
+        // Closing the descriptor removes the system VPN immediately; Android then unbinds the service.
+        closeQuietly(descriptor);
+        unregisterMonitor();
+        if (engine != null) {
+            Thread closer = new Thread(() -> closeEngine(engine), "vpn-teardown");
+            closer.setDaemon(true);
+            closer.start();
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    private void cancelCalls() {
+        Call active = probe;
+        if (active != null) active.cancel();
+        synchronized (subscriptionCall) {
+            if (subscriptionCall[0] != null) subscriptionCall[0].cancel();
+        }
+    }
+
+    private static void closeEngine(CommandServer engine) {
+        try { engine.closeService(); } catch (Exception ignored) { }
+        try { engine.close(); } catch (Exception ignored) { }
+    }
+
+    private static void closeQuietly(ParcelFileDescriptor descriptor) {
+        if (descriptor == null) return;
+        try { descriptor.close(); } catch (IOException ignored) { }
     }
 
     private void foreground() {
@@ -134,7 +212,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         }
     }
 
-    private Notification notification(State value) {
+    private Notification notification(VpnSession.State value) {
         var open = new Intent(OPEN).setClassName(getPackageName(), getPackageName() + ".MainActivity");
         var stop = new Intent(this, VvVpnService.class).setAction(STOP);
         PendingIntent settings = PendingIntent.getActivity(this, NOTICE, open, PendingIntent.FLAG_IMMUTABLE);
@@ -148,25 +226,33 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                         disconnect).build()).build();
     }
 
-    private void publish(State value) {
-        state = value;
-        getSystemService(NotificationManager.class).notify(NOTICE, notification(value));
+    private void publish(int task, VpnSession.State value) {
+        if (session.publish(task, value) && session.current(task)) {
+            getSystemService(NotificationManager.class).notify(NOTICE, notification(value));
+        }
     }
 
     private void startTunnel(int task) {
+        VpnSession.Problem reason = VpnSession.Problem.ENGINE;
         try {
-            if (task != generation) return;
-            if (prepare(this) != null) throw new IOException("VPN permission required");
+            if (!session.current(task)) return;
+            if (prepare(this) != null) {
+                reason = VpnSession.Problem.PERMISSION;
+                throw new IOException("VPN permission required");
+            }
             VpnStore storage = new VpnStore(this);
             JSONObject saved = storage.read();
             String url = saved.optString("url");
-            if (!VpnProfile.validUrl(url)) throw new IOException("Missing profile");
+            if (!VpnProfile.validUrl(url)) {
+                reason = VpnSession.Problem.NO_PROFILE;
+                throw new IOException("Missing profile");
+            }
             VpnProfile profile = VpnScreen.cachedProfile(saved);
             boolean stale = System.currentTimeMillis() - saved.optLong("updated", 0) > 300_000;
             if (profile.nodes.isEmpty() || stale) {
                 try {
                     VpnProfile refreshed = VpnProfile.fetch(url, subscriptionCall);
-                    if (!refreshed.nodes.isEmpty() && task == generation) {
+                    if (!refreshed.nodes.isEmpty() && session.current(task)) {
                         storage.edit(latest -> {
                             if (url.equals(latest.optString("url"))) VpnScreen.cacheProfile(latest, url, refreshed, false);
                         });
@@ -174,10 +260,18 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                         profile = VpnScreen.cachedProfile(saved);
                     }
                 } catch (Exception refreshFailure) {
-                    if (profile.nodes.isEmpty()) throw refreshFailure;
+                    if (profile.nodes.isEmpty()) {
+                        reason = refreshFailure instanceof IOException
+                                ? VpnSession.Problem.NETWORK : VpnSession.Problem.EMPTY_PROFILE;
+                        throw refreshFailure;
+                    }
                 }
             }
-            if (task != generation) return;
+            if (profile.nodes.isEmpty()) {
+                reason = VpnSession.Problem.EMPTY_PROFILE;
+                throw new IOException("No supported servers");
+            }
+            if (!session.current(task)) return;
             packages = saved.optJSONArray("packages");
             allowList = saved.optBoolean("allowList");
             File base = new File(getNoBackupFilesDir(), "libbox");
@@ -193,16 +287,27 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                     VpnConfig.Mode.valueOf(saved.optString("mode", VpnConfig.Mode.ALL.name())),
                     saved.optInt("selected", -1), saved.optString("doh", VpnConfig.DEFAULT_DOH), rules).toString();
             Libbox.checkConfig(config);
-            core = Libbox.newCommandServer(this, this);
-            core.start();
-            core.startOrReloadService(config, new OverrideOptions());
-            if (task == generation) {
-                attempts = 0;
-                probeTunnel(task);
+            CommandServer engine = Libbox.newCommandServer(this, this);
+            synchronized (resources) {
+                if (!session.current(task)) {
+                    closeEngine(engine);
+                    return;
+                }
+                core = engine;
+                owner = task;
             }
+            engine.start();
+            engine.startOrReloadService(config, new OverrideOptions());
+            // Disconnect may have happened while the engine was starting; close what it opened.
+            if (!session.current(task)) {
+                releaseTask(task);
+                return;
+            }
+            attempts = 0;
+            probeTunnel(task);
         } catch (Exception | LinkageError failure) {
-            release();
-            finishFailed(task);
+            releaseTask(task);
+            finishFailed(task, reason);
         }
     }
 
@@ -223,7 +328,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     }
 
     private void probeTunnel(int task) {
-        if (task != generation || core == null) return;
+        if (!session.current(task) || core == null) return;
         boolean connected = false;
         if (upstream != null) {
             Call call = PROBE.newCall(new Request.Builder().url(VpnConfig.CHECK_URL).build());
@@ -236,50 +341,66 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                 probe = null;
             }
         }
-        if (task != generation) return;
-        State target = connected ? State.ON : State.RECONNECTING;
-        if (state != target) publish(target);
+        if (!session.current(task)) return;
+        publish(task, connected ? State.ON : State.RECONNECTING);
         attempts = connected ? 0 : Math.min(attempts + 1, 5);
         WORK.schedule(() -> probeTunnel(task), connected ? 30 : (1L << attempts), TimeUnit.SECONDS);
     }
 
-    private void finishFailed(int task) {
-        if (task != generation) return;
-        state = State.ERROR;
+    private void finishFailed(int task, VpnSession.Problem reason) {
+        if (!session.fail(task, reason)) return;
         new android.os.Handler(getMainLooper()).post(() -> {
-            if (task == generation) stopSelf();
+            if (session.state() != State.ERROR) return;
+            alwaysOn = false;
+            lockdown = false;
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
         });
     }
 
-    @Override public void onRevoke() { stopSelf(); }
+    @Override public void onRevoke() { teardown(); }
 
     @Override public void onDestroy() {
         destroyed = true;
-        ++generation;
-        Call active = probe;
-        if (active != null) active.cancel();
-        synchronized (subscriptionCall) {
-            if (subscriptionCall[0] != null) subscriptionCall[0].cancel();
+        if (session.state() == State.ERROR) {
+            releaseAll();
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } else {
+            teardown();
         }
-        alwaysOn = false;
-        lockdown = false;
-        if (state != State.ERROR) state = State.OFF;
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        WORK.execute(this::release);
         super.onDestroy();
     }
 
-    private void release() {
-        if (core != null) {
-            try { core.closeService(); } catch (Exception ignored) { }
-            core.close();
-            core = null;
-        }
-        unregisterMonitor();
-        if (tun != null) {
-            try { tun.close(); } catch (IOException ignored) { }
+    /** Closes the engine and TUN opened by this task only, on the calling thread. */
+    private void releaseTask(int task) {
+        ParcelFileDescriptor descriptor;
+        CommandServer engine;
+        synchronized (resources) {
+            if (owner != task && owner != -1) return;
+            descriptor = tun;
+            engine = core;
             tun = null;
+            core = null;
+            owner = -1;
         }
+        if (engine != null) closeEngine(engine);
+        unregisterMonitor();
+        closeQuietly(descriptor);
+    }
+
+    private void releaseAll() {
+        ParcelFileDescriptor descriptor;
+        CommandServer engine;
+        synchronized (resources) {
+            descriptor = tun;
+            engine = core;
+            tun = null;
+            core = null;
+            owner = -1;
+        }
+        closeQuietly(descriptor);
+        unregisterMonitor();
+        if (engine != null) closeEngine(engine);
     }
 
     @Override public int openTun(TunOptions options) throws Exception {
@@ -318,9 +439,18 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         }
         ParcelFileDescriptor next = builder.establish();
         if (next == null) throw new IOException("Android could not establish TUN");
-        if (tun != null) tun.close();
-        tun = next;
-        return tun.getFd();
+        ParcelFileDescriptor previous;
+        synchronized (resources) {
+            if (owner < 0 || !session.current(owner)) {
+                // Disconnect already happened; do not leave a tunnel nobody will close.
+                closeQuietly(next);
+                throw new IOException("VPN was stopped");
+            }
+            previous = tun;
+            tun = next;
+        }
+        closeQuietly(previous);
+        return next.getFd();
     }
 
     @Override public boolean usePlatformAutoDetectInterfaceControl() { return true; }
@@ -363,7 +493,9 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         } catch (java.net.SocketException ignored) { }
         listener.updateDefaultInterface(name == null ? "" : name, index, false, false);
         // A new path needs a fresh probe. Cancel in-flight I/O on the obsolete route.
-        if (!destroyed && state == State.ON) publish(State.RECONNECTING);
+        int task;
+        synchronized (resources) { task = owner; }
+        if (!destroyed && task >= 0 && session.state() == State.ON) publish(task, State.RECONNECTING);
         PROBE.connectionPool().evictAll();
         Call active = probe;
         if (active != null) active.cancel();
@@ -448,7 +580,9 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         throw unavailable();
     }
 
-    @Override public void serviceStop() { stopSelf(); }
+    @Override public void serviceStop() {
+        new android.os.Handler(getMainLooper()).post(this::teardown);
+    }
     @Override public void serviceReload() throws IOException { throw unavailable(); }
     @Override public SystemProxyStatus getSystemProxyStatus() { return null; }
     @Override public void setSystemProxyEnabled(boolean enabled) throws IOException { throw unavailable(); }
