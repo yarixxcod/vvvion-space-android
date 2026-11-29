@@ -1,6 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Background music: foreground service of type mediaPlayback + visible media notification -->
@@ -16,6 +19,10 @@
     <supports-screens android:smallScreens="true" android:normalScreens="true" android:largeScreens="true" android:xlargeScreens="true" android:resizeable="true" android:anyDensity="true"/>
     <!-- system camera / recorder used by the file chooser (no CAMERA permission: capture goes through the camera app) -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent>
         <intent><action android:name="android.media.action.VIDEO_CAPTURE"/></intent>
         <intent><action android:name="android.provider.MediaStore.RECORD_SOUND"/></intent>
@@ -88,6 +95,22 @@
         <!-- Resolves to the real FCM service when app/google-services.json exists, otherwise to an inert stub -->
         <service android:name="${pushService}" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+        </service>
+        <!-- Android authorizes systemExempted for configured VPNs without exact-alarm permissions. -->
+        <service android:name=".vpn.VvVpnService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="systemExempted"
+            tools:ignore="ForegroundServicePermission">
+            <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
+        </service>
+        <service android:name=".vpn.VpnTile"
+            android:exported="true"
+            android:label="VVVion Connect"
+            android:icon="@drawable/ic_vpn"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
         </service>
     </application>
 </manifest>

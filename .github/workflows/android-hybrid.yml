@@ -3,7 +3,7 @@ name: Android hybrid APK
 on:
   workflow_dispatch:
   push:
-    branches: [uiux-polish-3.0.1]
+    branches: [uiux-polish-3.0.1, feat/vpn]
     paths: ['android/**', 'scripts/**', '.github/workflows/android-hybrid.yml']
   pull_request:
     branches: [uiux-polish-3.0.1]
@@ -12,13 +12,13 @@ permissions:
   contents: read
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feat/vpn' }}
 
 jobs:
   build-android:
-    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.base_ref == 'uiux-polish-3.0.1'
+    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.base_ref == 'uiux-polish-3.0.1'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: gradle/actions/wrapper-validation@v4
@@ -32,7 +32,45 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      - name: Read pinned toolchain versions
+        id: vpn
+        run: |
+          echo "go=$(jq -r .go android/libbox.lock.json)" >> "$GITHUB_OUTPUT"
+          echo "ndk=$(jq -r .ndk android/libbox.lock.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.vpn.outputs.go }}
+          cache: false
+      - name: Restore libbox
+        id: libbox
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: libbox-${{ runner.os }}-${{ hashFiles('android/libbox.lock.json', 'scripts/build-android-libbox.sh') }}
+      - name: Compile libbox from pinned sources
+        if: steps.libbox.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager "ndk;${{ steps.vpn.outputs.ndk }}"
+          bash scripts/build-android-libbox.sh
+      - name: Save compiled libbox
+        if: github.event_name == 'push' && steps.libbox.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: ${{ steps.libbox.outputs.cache-primary-key }}
+      - name: Verify cached library and routing assets
+        run: |
+          (cd android/app/build/vpn && sha256sum --check libbox.sha256)
+          bash scripts/prepare-android-vpn-rules.sh
+          bash scripts/check-android-vpn-build.sh elf
       - name: Configure optional Firebase and signing
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/uiux-polish-3.0.1' 
         id: config
         env:
           VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
@@ -55,11 +93,15 @@ jobs:
           fi
       - name: Android tests, lint and debug APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: |
+          VV_VPN_RULES="$PWD/app/build/vpn/assets/vpn-rules" VV_VPN_CONFIGS="$RUNNER_TEMP/vpn-configs" \
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify generated VPN configurations with the pinned core
+        run: bash scripts/check-android-vpn-build.sh "$RUNNER_TEMP/vpn-configs"
       - name: Verify release code and resource shrinking without publishing
         if: steps.config.outputs.signed != 'true'
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease
       - name: Build signed release APK and AAB
         if: steps.config.outputs.signed == 'true'
         working-directory: android
@@ -68,7 +110,7 @@ jobs:
           VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
           VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
           VV_KEY_PASS: ${{ secrets.VV_KEY_PASS }}
-        run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+        run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease :app:bundleRelease
       - name: Name and verify installable APKs
         shell: bash
         env:
@@ -78,13 +120,23 @@ jobs:
           mkdir -p artifacts
           cp android/app/build/outputs/apk/debug/*.apk "artifacts/vvvion-space-${VERSION}-debug.apk"
           if [[ "$SIGNED" == true ]]; then
-            cp android/app/build/outputs/apk/release/*.apk "artifacts/vvvion-space-${VERSION}-release.apk"
+            for apk in android/app/build/outputs/apk/release/*.apk; do
+              name="$(basename "$apk")"
+              abi="${name#app-}"
+              abi="${abi%-release.apk}"
+              cp "$apk" "artifacts/vvvion-space-${VERSION}-release-${abi}.apk"
+            done
             cp android/app/build/outputs/bundle/release/*.aab "artifacts/vvvion-space-${VERSION}-release.aab"
           fi
           for apk in artifacts/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
           done
-          sha256sum artifacts/* > artifacts/SHA256SUMS.txt
+          cp android/app/build/vpn/libbox.{lock.json,sha256} artifacts/
+          (cd artifacts && sha256sum *.apk *.json *.sha256 > SHA256SUMS.txt)
+          if compgen -G "artifacts/*.aab" >/dev/null; then
+            (cd artifacts && sha256sum *.aab >> SHA256SUMS.txt)
+          fi
       - name: Upload APKs and checksums
         uses: actions/upload-artifact@v4
         with:

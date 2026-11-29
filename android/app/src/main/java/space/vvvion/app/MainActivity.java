@@ -75,6 +75,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean coldLoaderDone = false;
     static final long COLD_LOADER_MIN_MS = 1100;
     String bridgeJs;
+    space.vvvion.app.vpn.VpnScreen vpnScreen;
     final BridgeCapability bridgeCapability = new BridgeCapability();
     WebView web;
     WebChromeClient chrome;
@@ -95,6 +96,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        vpnScreen = new space.vvvion.app.vpn.VpnScreen(this);
         inst = this;
         // warm up DNS for the site while the WebView is still being created
         new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
@@ -168,6 +170,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             @JavascriptInterface public void ready() { if (trustedPage) ui.post(MainActivity.this::onPageReady); }
         }, "VVLoad");
         web.addJavascriptInterface(new Bridge(this), "VvvionNative");
+        new VpnBridge().install(this, web);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return SiteIntercept.handle(MainActivity.this, cache, r);   // bundled file -> disk cache -> network (see SiteIntercept)
@@ -631,6 +634,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean handleSettingsIntent(Intent intent) {
         if (intent == null) return false;
         String act = intent.getAction();
+        if (space.vvvion.app.vpn.VvVpnService.OPEN.equals(act)) {
+            intent.setAction(Intent.ACTION_MAIN);
+            vpnScreen.show();
+            return true;
+        }
         if (ACTION_SETTINGS.equals(act) || Intent.ACTION_APPLICATION_PREFERENCES.equals(act)) {
             intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not show the sheet again
             ui.postDelayed(() -> AppSettings.show(this), 350);

@@ -4,6 +4,11 @@
         <intent android:action="android.intent.action.VIEW" android:data="https://vvvion.space/?new=1"
             android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
     </shortcut>
+    <shortcut android:shortcutId="vpn" android:enabled="true" android:icon="@drawable/ic_vpn"
+        android:shortcutShortLabel="@string/vpn_shortcut">
+        <intent android:action="space.vvvion.app.action.VPN"
+            android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
+    </shortcut>
     <shortcut android:shortcutId="messages" android:enabled="true" android:icon="@drawable/ic_sc_messages"
         android:shortcutShortLabel="@string/sc_messages_short" android:shortcutLongLabel="@string/sc_messages_long">
         <intent android:action="android.intent.action.VIEW" android:data="https://vvvion.space/c/messages"

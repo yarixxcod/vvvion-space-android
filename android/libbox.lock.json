@@ -1,0 +1,9 @@
+{
+  "tag": "v1.14.5",
+  "commit": "a6844a780ba173e189a018d0ac62df67cd50b8e9",
+  "go": "1.27.4",
+  "ndk": "28.0.13004108",
+  "gomobile": "v0.1.13",
+  "platforms": "android/arm64,android/arm,android/amd64",
+  "linux_amd64_sha256": "ca57e405be6b7dc79a0efa91823a0cc4d81138cbe4a9aacbfd749c65e6fca3b2"
+}

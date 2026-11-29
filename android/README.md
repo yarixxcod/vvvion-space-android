@@ -1,6 +1,6 @@
 # VVVion Space Android 3.0.4 (20)
 
-Package: `space.vvvion.app`; Android 7+ (API 24), compile/target SDK 36, Java 17, AGP 8.11.1, Gradle 8.13. Native build versions are pinned in Gradle.
+Package: `space.vvvion.app`; Android 7+ (API 24), compile/target SDK 36, Java 17, AGP 8.11.1, Gradle 8.13. The 3.1.0 (25) VPN build uses a pinned libbox toolchain. See [build](docs/BUILD-LIBBOX-RU.md) and [VPN behavior](docs/VPN-ANDROID-RU.md).
 
 ## Architecture
 
