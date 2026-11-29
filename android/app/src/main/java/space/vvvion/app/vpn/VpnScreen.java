@@ -13,6 +13,7 @@ import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -62,6 +63,16 @@ import space.vvvion.app.R;
 public final class VpnScreen {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final int MAX_SKIPPED_ROWS = 8;
+    /** VVVion Connect in the site's cabinet, the same page VVVion Desktop opens. */
+    public static final String CABINET = "?place=services&svc=vpn";
+
+    /** What the screen needs from the WebView around it. */
+    public interface Host {
+        /** Asks the loaded vvvion.space page for the account's VVVion Connect status; false when no trusted page is loaded. */
+        boolean requestAccount(String challenge);
+        /** Opens a vvvion.space path in the app's WebView. */
+        void openSite(String path);
+    }
 
     private final ComponentActivity activity;
     private final ActivityResultLauncher<Intent> permission;
@@ -86,12 +97,16 @@ public final class VpnScreen {
     private boolean busy;
     private boolean reconnectPending;
     private String notice;
+    private Host host;
+    private VpnAccount account;
+    private String accountChallenge;
+    private long accountAskedAt = -60_000;
 
     // Views refreshed in place.
     private TextView statusText, statusDetail, actionButton, updatedText, refreshButton;
     private View statusDot;
     private ProgressBar statusSpinner;
-    private LinearLayout noticeBox, serverList, subscriptionBox, moreBox;
+    private LinearLayout accountBox, noticeBox, serverList, subscriptionBox, moreBox;
     private TextView serverValue, moreHeader;
     private View serverCard;
 
@@ -115,6 +130,8 @@ public final class VpnScreen {
 
     public boolean isShowing() { return overlay != null; }
 
+    public void setHost(Host host) { this.host = host; }
+
     public void show() {
         if (!alive()) return;
         if (overlay == null) {
@@ -131,6 +148,7 @@ public final class VpnScreen {
         // The saved copy is shown at once; a copy older than 60 s is refreshed in the background.
         VpnSubscription.refresh(activity, false);
         reload();
+        askAccount();
     }
 
     public void hide() {
@@ -184,16 +202,51 @@ public final class VpnScreen {
         VvVpnService.disconnect(activity);
     }
 
-    /** Import requested by the site: preview first, the user confirms in native UI. */
-    public void requestImport(String url, java.util.function.BooleanSupplier policyCheck) {
-        if (!alive() || busy || !VpnProfile.validUrl(url)) return;
+    /**
+     * Import from the site button, a vvvion://vpn/import deep link or a tapped subscription URL.
+     * The subscription is fetched first and the user confirms one native preview («Подключить»),
+     * which saves it and connects. When the link is the one already saved, the screen opens and,
+     * for the site's own button ({@code oneTap}), connects straight away.
+     */
+    public boolean requestImport(String url, java.util.function.BooleanSupplier policyCheck, boolean oneTap) {
+        if (!alive() || busy || !VpnProfile.validUrl(url)) return false;
         show();
-        dialog().setTitle(R.string.vpn_import)
-                .setMessage(R.string.vpn_import_site)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, which) -> {
-                    if (policyCheck.getAsBoolean()) fetch(url, true);
-                }).show();
+        load(current -> {
+            if (!alive()) return;
+            if (url.equals(current.optString("url"))) {
+                if (oneTap && policyCheck.getAsBoolean() && VvVpnService.state() == VpnSession.State.OFF) connect();
+                return;
+            }
+            if (policyCheck.getAsBoolean()) fetch(url, true, true);
+        });
+        return true;
+    }
+
+    /** Account status from the page (see vv-bridge.js __vvVpnAccount); only the latest challenge, for 26 s. */
+    public void onAccount(String challenge, JSONObject response) {
+        if (accountChallenge == null || !accountChallenge.equals(challenge)
+                || SystemClock.elapsedRealtime() - accountAskedAt > 26_000) return;
+        accountChallenge = null;
+        account = VpnAccount.parse(response, System.currentTimeMillis());
+        renderAccount();
+    }
+
+    private void askAccount() {
+        long now = SystemClock.elapsedRealtime();
+        if (host == null || now - accountAskedAt < 5_000) return;
+        byte[] random = new byte[16];
+        new java.security.SecureRandom().nextBytes(random);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : random) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
+        accountAskedAt = now;
+        accountChallenge = hex.toString();
+        if (!host.requestAccount(accountChallenge)) accountChallenge = null;
+    }
+
+    private void openSite(String path) {
+        if (host == null) return;
+        hide();
+        host.openSite(path);
     }
 
     public void showLicenses() {
@@ -299,6 +352,9 @@ public final class VpnScreen {
 
         column.addView(topBar());
         column.addView(statusCard(), blockParams(8));
+        accountBox = new LinearLayout(activity);
+        accountBox.setOrientation(LinearLayout.VERTICAL);
+        column.addView(accountBox, blockParams(0));
         noticeBox = new LinearLayout(activity);
         noticeBox.setOrientation(LinearLayout.VERTICAL);
         column.addView(noticeBox, blockParams(0));
@@ -413,6 +469,7 @@ public final class VpnScreen {
     private void render() {
         if (overlay == null) return;
         renderStatus();
+        renderAccount();
         renderNotices();
         renderServers();
         renderSubscription();
@@ -480,6 +537,44 @@ public final class VpnScreen {
             noticeBox.addView(noticeView(refresh, revoked || reason == null && profile.nodes.isEmpty(),
                     text(R.string.vpn_refresh_now), () -> VpnSubscription.refresh(activity, true)), blockParams(12));
         }
+    }
+
+    /** The account signed in on the site, like VVVion Desktop's account panel: one tap to use its subscription. */
+    private void renderAccount() {
+        if (accountBox == null) return;
+        accountBox.removeAllViews();
+        if (account == null) return;
+        String savedUrl = saved.optString("url");
+        String message;
+        String action = text(R.string.vpn_open_cabinet);
+        Runnable run = () -> openSite(CABINET);
+        boolean danger = false;
+        switch (account.state) {
+            case READY -> {
+                if (account.url.equals(savedUrl)) return;
+                message = text(hasLink() ? R.string.vpn_account_new_link : R.string.vpn_account_ready);
+                action = text(hasLink() ? R.string.vpn_account_replace : R.string.vpn_account_use);
+                String url = account.url;
+                run = () -> fetch(url, true, true);
+            }
+            case EXPIRED -> { message = text(R.string.vpn_account_expired); danger = true; }
+            case BLOCKED -> { message = text(R.string.vpn_account_blocked); danger = true; }
+            case EXHAUSTED -> { message = text(R.string.vpn_account_exhausted); danger = true; }
+            case NONE -> {
+                if (hasLink()) return;
+                message = text(R.string.vpn_account_none);
+            }
+            case GUEST -> {
+                if (hasLink()) return;
+                message = text(R.string.vpn_account_guest);
+                action = text(R.string.vpn_open_site);
+                run = () -> openSite("");
+            }
+            default -> { return; }
+        }
+        boolean siteAction = account.state != VpnAccount.State.READY;
+        if (host == null && siteAction) { action = null; run = null; }
+        accountBox.addView(noticeView(message, danger, action, run), blockParams(12));
     }
 
     private View noticeView(String message, boolean danger, String actionLabel, Runnable action) {
@@ -605,6 +700,7 @@ public final class VpnScreen {
             empty.setLineSpacing(0, 1.15f);
             subscriptionBox.addView(empty, blockParams(6));
             subscriptionBox.addView(outlinedButton(text(R.string.vpn_paste_link), this::enterLink), blockParams(14));
+            if (host != null) subscriptionBox.addView(textButton(text(R.string.vpn_open_cabinet), () -> openSite(CABINET)), blockParams(4));
             return;
         }
         long now = System.currentTimeMillis();
@@ -742,10 +838,10 @@ public final class VpnScreen {
         wrap.addView(input);
         dialog().setTitle(R.string.vpn_import).setView(wrap)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, which) -> fetch(input.getText().toString().trim(), true)).show();
+                .setPositiveButton(android.R.string.ok, (d, which) -> fetch(input.getText().toString().trim(), true, false)).show();
     }
 
-    private void fetch(String url, boolean confirm) {
+    private void fetch(String url, boolean confirm, boolean connectAfter) {
         if (busy) return;
         if (!VpnProfile.validUrl(url)) { message(R.string.vpn_bad_link); return; }
         busy = true;
@@ -757,17 +853,20 @@ public final class VpnScreen {
                     busy = false;
                     if (!alive()) return;
                     if (!confirm) {
-                        saveProfile(url, fetched, false);
+                        saveProfile(url, fetched, false, null);
                         return;
                     }
                     String reason = VpnText.status(activity, fetched, System.currentTimeMillis());
                     String skipped = fetched.skipped.isEmpty() ? ""
                             : "\n" + activity.getString(R.string.vpn_skipped_count, fetched.skipped.size());
+                    // Connect right away only when the subscription has servers this app can use.
+                    boolean andConnect = connectAfter && reason == null && !fetched.nodes.isEmpty();
                     dialog().setTitle(R.string.vpn_import)
-                            .setMessage(activity.getString(R.string.vpn_import_confirm, fetched.nodes.size())
-                                    + skipped + (reason == null ? "" : "\n" + reason))
+                            .setMessage(activity.getString(andConnect ? R.string.vpn_import_preview : R.string.vpn_import_confirm,
+                                    fetched.nodes.size()) + skipped + (reason == null ? "" : "\n" + reason))
                             .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(android.R.string.ok, (d, which) -> saveProfile(url, fetched, true))
+                            .setPositiveButton(andConnect ? R.string.vpn_connect : android.R.string.ok,
+                                    (d, which) -> saveProfile(url, fetched, true, andConnect ? this::connect : null))
                             .show();
                 });
             } catch (Exception failure) {
@@ -783,12 +882,12 @@ public final class VpnScreen {
         });
     }
 
-    private void saveProfile(String url, VpnProfile fetched, boolean replace) {
+    private void saveProfile(String url, VpnProfile fetched, boolean replace, Runnable after) {
         change(current -> {
             if (replace || url.equals(current.optString("url"))) {
                 VpnCache.apply(current, url, fetched, replace, System.currentTimeMillis());
             }
-        }, null);
+        }, after);
     }
 
     static void cacheProfile(JSONObject saved, String url, VpnProfile profile, boolean replace) throws JSONException {
@@ -1067,7 +1166,7 @@ public final class VpnScreen {
 
     static boolean isActive(VpnSession.State state) { return VpnSession.active(state); }
 
-    static int stateText(VpnSession.State state) {
+    public static int stateText(VpnSession.State state) {
         return switch (state) {
             case OFF -> R.string.vpn_off;
             case STARTING -> R.string.vpn_starting;

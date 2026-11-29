@@ -179,6 +179,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 // Subframe navigations must not launch external apps or change top-level trust.
                 if (!r.isForMainFrame()) return false;
                 Uri u = r.getUrl();
+                // A tapped subscription link or vvvion://vpn link opens VVVion Connect instead of raw text / another app.
+                if (vpnLink(u)) return true;
                 if (isTrusted(u.toString())) return false;
                 String up = NativeUrlPolicy.upgradeHttp(u.toString());
                 if (!up.equals(u.toString())) { ui.post(() -> { if (web != null) web.loadUrl(up); }); return true; }   // http://vvvion.space/... -> https inside the app
@@ -320,9 +322,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (state == null || web.restoreState(state) == null) {
             Uri data = getIntent().getData();
             String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
+            if (isVpnLink(data)) data = null;   // handled by handleSettingsIntent below
             String start = data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
             web.loadUrl(start);
         }
+        vpnScreen.setHost(new space.vvvion.app.vpn.VpnScreen.Host() {
+            @Override public boolean requestAccount(String challenge) {
+                if (web == null || !trustedPage || !isTrusted(web.getUrl())) return false;
+                web.evaluateJavascript("window.__vvVpnAccount&&window.__vvVpnAccount(" + org.json.JSONObject.quote(challenge) + ")", null);
+                return true;
+            }
+            @Override public void openSite(String path) { navigateTo(Uri.parse(HOME + path)); }
+        });
         PushStore.init(this);
         registerNet();
         handleSettingsIntent(getIntent());
@@ -640,12 +651,37 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vpnScreen.show();
             return true;
         }
+        if (Intent.ACTION_VIEW.equals(act) && isVpnLink(intent.getData())) {
+            Uri link = intent.getData();
+            intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not import again
+            intent.setData(null);
+            vpnLink(link);
+            return true;
+        }
         if (ACTION_SETTINGS.equals(act) || Intent.ACTION_APPLICATION_PREFERENCES.equals(act)) {
             intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not show the sheet again
             ui.postDelayed(() -> AppSettings.show(this), 350);
             return true;
         }
         return false;
+    }
+
+    static boolean isVpnLink(Uri u) {
+        if (u == null) return false;
+        String s = u.toString();
+        return space.vvvion.app.vpn.VpnLinks.subscription(s) != null || space.vvvion.app.vpn.VpnLinks.opensScreen(s);
+    }
+
+    /** vvvion://vpn, vvvion://vpn/import?url=…&name=… (as on VVVion Desktop) and https://vvvion.space/api/vpn/<token>. */
+    private boolean vpnLink(Uri u) {
+        if (!isVpnLink(u)) return false;
+        String url = space.vvvion.app.vpn.VpnLinks.subscription(u.toString());
+        ui.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            // Opened from outside: always a native preview, never a silent connect.
+            if (url == null || !vpnScreen.requestImport(url, () -> true, false)) vpnScreen.show();
+        });
+        return true;
     }
 
     @Override protected void onNewIntent(Intent intent) {

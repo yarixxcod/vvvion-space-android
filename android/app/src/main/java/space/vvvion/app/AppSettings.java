@@ -17,7 +17,8 @@ final class AppSettings {
     static void show(MainActivity a) {
         if (a == null || a.isFinishing() || a.isDestroyed() || VvDialog.showing()) return;
         VvDialog d = new VvDialog(a).title("Настройки").chip(a.updater.currentName()).cancelable(true);
-        d.row(new VvDialog.Row("VVVion Connect", a.getString(R.string.vpn_settings_description), () -> {
+        d.row(new VvDialog.Row("VVVion Connect", a.getString(R.string.vpn_settings_state,
+                a.getString(space.vvvion.app.vpn.VpnScreen.stateText(space.vvvion.app.vpn.VvVpnService.state()))), () -> {
             VvDialog.dismissActive();
             a.vpnScreen.show();
         }));

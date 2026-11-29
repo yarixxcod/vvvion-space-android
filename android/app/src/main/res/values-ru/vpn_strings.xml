@@ -96,4 +96,16 @@
     <string name="vpn_open">Открыть VVVion Connect</string>
     <string name="vpn_connect_hint">Включает VPN для всего устройства</string>
     <string name="vpn_disconnect_hint">Сразу выключает VPN</string>
+    <string name="vpn_account_ready">В аккаунте vvvion.space есть VVVion Connect. Подключите его здесь в один шаг.</string>
+    <string name="vpn_account_use">Подключить из аккаунта</string>
+    <string name="vpn_account_new_link">В аккаунте другая ссылка подписки, например после выпуска нового ключа.</string>
+    <string name="vpn_account_replace">Взять ссылку из аккаунта</string>
+    <string name="vpn_account_expired">Тариф VVVion Connect в аккаунте истёк.</string>
+    <string name="vpn_account_blocked">Доступ VVVion Connect в аккаунте приостановлен.</string>
+    <string name="vpn_account_exhausted">Трафик VVVion Connect в аккаунте исчерпан.</string>
+    <string name="vpn_account_none">В аккаунте пока нет VVVion Connect.</string>
+    <string name="vpn_account_guest">Войдите на vvvion.space, чтобы подключить подписку из аккаунта.</string>
+    <string name="vpn_open_site">Открыть сайт</string>
+    <string name="vpn_import_preview">vvvion.space · серверов: %1$d. Подключить VVVion Connect в этом приложении?</string>
+    <string name="vpn_settings_state">%1$s · VPN, подписка и маршрутизация</string>
 </resources>

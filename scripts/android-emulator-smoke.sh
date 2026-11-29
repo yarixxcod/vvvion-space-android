@@ -194,6 +194,14 @@ adb logcat -d -s VVVpnTest > emulator-evidence/vpn-lifecycle.txt
 grep -q 'op=connect' emulator-evidence/vpn-lifecycle.txt
 grep -q 'op=disconnect state=OFF' emulator-evidence/vpn-lifecycle.txt
 echo 'VPN connect -> disconnect: TUN removed, service stopped'
+# In-app path, as on VVVion Desktop: the vvvion://vpn deep link opens the native screen.
+adb shell input keyevent 4 || true
+adb shell am start -W -a android.intent.action.VIEW -d 'vvvion://vpn' >/dev/null
+sleep 3
+adb shell uiautomator dump /sdcard/vpn-deeplink.xml >/dev/null 2>&1 || true
+adb pull /sdcard/vpn-deeplink.xml emulator-evidence/vpn-deeplink.xml >/dev/null 2>&1 || true
+grep -q 'VVVion Connect' emulator-evidence/vpn-deeplink.xml
+adb exec-out screencap -p > emulator-evidence/vpn-deeplink.png
 cat emulator-evidence/vpn-lifecycle.txt
 adb logcat -d -b crash > emulator-evidence/crash.txt
 if grep -q 'Process: space.vvvion.app' emulator-evidence/crash.txt; then

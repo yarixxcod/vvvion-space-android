@@ -96,4 +96,16 @@
     <string name="vpn_open">Open VVVion Connect</string>
     <string name="vpn_connect_hint">Turns on the VPN for the whole device</string>
     <string name="vpn_disconnect_hint">Turns off the VPN now</string>
+    <string name="vpn_account_ready">Your vvvion.space account has VVVion Connect. Connect it here in one step.</string>
+    <string name="vpn_account_use">Connect from account</string>
+    <string name="vpn_account_new_link">Your account has a different subscription link, for example after a new key was issued.</string>
+    <string name="vpn_account_replace">Use account link</string>
+    <string name="vpn_account_expired">The VVVion Connect plan in your account has expired.</string>
+    <string name="vpn_account_blocked">VVVion Connect access in your account is suspended.</string>
+    <string name="vpn_account_exhausted">The VVVion Connect traffic in your account is used up.</string>
+    <string name="vpn_account_none">Your account has no VVVion Connect plan yet.</string>
+    <string name="vpn_account_guest">Sign in on vvvion.space to connect the subscription from your account.</string>
+    <string name="vpn_open_site">Open the site</string>
+    <string name="vpn_import_preview">vvvion.space · servers: %1$d. Connect VVVion Connect in this app?</string>
+    <string name="vpn_settings_state">%1$s · VPN, subscription and routing</string>
 </resources>

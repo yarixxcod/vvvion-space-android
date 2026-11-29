@@ -194,6 +194,112 @@
   App.vpnImport = function (url) { return vpnCall('import', String(url || '').slice(0, 150)); };
   App.vpnConnect = function () { return vpnCall('connect'); };
   App.vpnDisconnect = function () { return vpnCall('disconnect'); };
+  /* Same entry points as VVVion Desktop (window.VvvionDesktop.importVpn / openVpn): resolve to a boolean.
+     importVpn: the app fetches the subscription, shows one native preview and, after «Подключить», saves it and connects. */
+  var VPN_LINK = /^https:\/\/vvvion\.space\/api\/vpn\/[A-Za-z0-9_-]{20,80}$/;
+  App.importVpn = function (url) {
+    if (typeof url !== 'string' || !VPN_LINK.test(url)) return Promise.resolve(false);
+    return vpnCall('import', url).then(function (r) { return !!(r && r.accepted); });
+  };
+  App.openVpn = function () { return vpnCall('open').then(function (r) { return !!(r && r.accepted); }); };
+  if (App.vpnAvailable()) App.features.push('importVpn', 'openVpn');
+
+  /* Account status for the native VVVion Connect screen, read with the site's own read-only server function — a copy of
+     VVVion Desktop's src-tauri/src/vpn/account.js. Called by the app with a one-time challenge; only the fields the screen needs go back. */
+  var VPN_RPC = '3b12d5a40329d89e076d9b8889542cf5089490fd39943fb26666f27924464b73';
+  window.__vvVpnAccount = function (challenge) {
+    if (!App.vpnAvailable() || typeof challenge !== 'string' || !/^[0-9a-f]{32}$/.test(challenge)) return;
+    if (location.origin !== 'https://vvvion.space') return;
+    function send(account) {
+      try { vpnNative.postMessage(JSON.stringify({id: 0, method: 'account', challenge: challenge, account: account, capability: cap})); } catch (e) {}
+    }
+    var client = null;
+    var links = document.querySelectorAll('link[rel="modulepreload"][href]');
+    for (var i = 0; i < links.length && !client; i++) {
+      var u = safe(function () { return new URL(links[i].getAttribute('href'), location.href); });
+      if (u && u.origin === location.origin && /^\/assets\/createServerFn-[A-Za-z0-9_-]+\.js$/.test(u.pathname)) client = u.href;
+    }
+    if (!client) { send({state: 'unavailable'}); return; }
+    import(client).then(function (module) {
+      var factory = module.createClientRpc || module.n;
+      if (typeof factory !== 'function') throw new Error('transport');
+      var rpc = factory(VPN_RPC);
+      if (typeof rpc !== 'function' || rpc.url !== '/_serverFn/' + VPN_RPC) throw new Error('rpc');
+      return rpc({method: 'GET', signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined});
+    }).then(function (request) {
+      var response = {state: 'unavailable'};
+      if (request && request.error && request.error.message === 'Unauthorized') response = {state: 'guest'};
+      else if (request && !request.error && request.result && typeof request.result.active === 'boolean'
+        && typeof request.result.blocked === 'boolean') {
+        var plan = request.result;
+        var bytes = function (v) { return Number.isSafeInteger(v) && v >= 0 ? v : null; };
+        var expires = typeof plan.until === 'string' ? Date.parse(plan.until) : NaN;
+        if (plan.token === null && !plan.active && !plan.blocked && plan.until === null) response = {state: 'none'};
+        else if ((plan.token === null && !plan.active) || (typeof plan.token === 'string' && /^[A-Za-z0-9_-]{20,80}$/.test(plan.token))) {
+          response = {state: 'plan', token: plan.token, active: plan.active, blocked: plan.blocked,
+            quota: {upload: bytes(plan.uploadBytes), download: bytes(plan.downloadBytes), total: bytes(plan.trafficBytes),
+              expire: isFinite(expires) && expires > 0 ? Math.floor(expires / 1000) : null}};
+        }
+      }
+      send(response);
+    }).catch(function (error) {
+      send({state: error && error.message === 'Unauthorized' ? 'guest' : 'unavailable'});
+    });
+  };
+
+  /* Cabinet (/?place=services&svc=vpn): the site shows the subscription link; offer it to this app in one tap,
+     above the «Открыть в …» client cards that are meant for other devices. */
+  function vpnCabinetCard() {
+    var nodes = document.querySelectorAll('p.font-mono');
+    var url = null, link = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var t = (nodes[i].textContent || '').trim();
+      if (VPN_LINK.test(t)) { url = t; link = nodes[i]; break; }
+    }
+    var card = document.getElementById('vv-vpn-connect');
+    if (!url) { if (card) card.remove(); return; }
+    if (card && card.getAttribute('data-url') === url && card.isConnected) return;
+    if (card) card.remove();
+    var section = link.closest('details') || link;
+    var top = section;
+    while (top.parentElement && top.parentElement !== document.body && !top.parentElement.querySelector(':scope > * article')
+      && top.parentElement.parentElement) top = top.parentElement;
+    var parent = top.parentElement || section.parentElement;
+    var before = null;
+    for (var c = parent.firstElementChild; c; c = c.nextElementSibling) { if (c.querySelector('article a[href]')) { before = c; break; } }
+    card = document.createElement('section');
+    card.id = 'vv-vpn-connect';
+    card.setAttribute('data-url', url);
+    card.setAttribute('style', 'margin:16px 0;padding:16px;border-radius:16px;border:1px solid var(--line,rgba(127,127,127,.3));'
+      + 'background:var(--elev,var(--card,transparent));color:inherit');
+    var title = document.createElement('p');
+    title.textContent = 'VVVion Connect в этом приложении';
+    title.setAttribute('style', 'margin:0;font-weight:600;font-size:16px');
+    var body = document.createElement('p');
+    body.textContent = 'Подписка подключится здесь в один шаг, без сторонних клиентов.';
+    body.setAttribute('style', 'margin:6px 0 12px;font-size:14px;opacity:.75');
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Подключить в приложении';
+    button.setAttribute('style', 'min-height:48px;padding:0 20px;border:0;border-radius:12px;font:inherit;font-weight:600;'
+      + 'background:var(--accent,#c4b5e8);color:var(--accent-fg,#1b1526)');
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      App.importVpn(url).then(function (ok) {
+        button.disabled = false;
+        if (!ok) body.textContent = 'Не получилось открыть VVVion Connect. Попробуйте ещё раз через полминуты.';
+      });
+    });
+    card.appendChild(title); card.appendChild(body); card.appendChild(button);
+    if (before) parent.insertBefore(card, before);
+    else section.parentNode.insertBefore(card, section);
+  }
+  if (App.vpnAvailable() && !window.__vvVpnCabinet) {
+    window.__vvVpnCabinet = setInterval(function () {
+      if (document.visibilityState === 'visible' && /[?&]svc=vpn\b/.test(location.search)) safe(vpnCabinetCard);
+      else { var old = document.getElementById('vv-vpn-connect'); if (old) old.remove(); }
+    }, 1000);
+  }
   window.VvvionApp = App;
 
   /* ---------- 3.0.0: native player (Media3 foreground service) + external links ---------- */

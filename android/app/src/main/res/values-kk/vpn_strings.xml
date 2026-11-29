@@ -96,4 +96,16 @@
     <string name="vpn_open">VVVion Connect ашу</string>
     <string name="vpn_connect_hint">Бүкіл құрылғы үшін VPN қосады</string>
     <string name="vpn_disconnect_hint">VPN-ді бірден өшіреді</string>
+    <string name="vpn_account_ready">vvvion.space аккаунтында VVVion Connect бар. Оны осында бір қадамда қосыңыз.</string>
+    <string name="vpn_account_use">Аккаунттан қосу</string>
+    <string name="vpn_account_new_link">Аккаунтта басқа жазылым сілтемесі бар, мысалы жаңа кілт шығарылғаннан кейін.</string>
+    <string name="vpn_account_replace">Аккаунт сілтемесін алу</string>
+    <string name="vpn_account_expired">Аккаунттағы VVVion Connect тарифінің мерзімі аяқталды.</string>
+    <string name="vpn_account_blocked">Аккаунттағы VVVion Connect қолжетімділігі тоқтатылған.</string>
+    <string name="vpn_account_exhausted">Аккаунттағы VVVion Connect трафигі таусылды.</string>
+    <string name="vpn_account_none">Аккаунтта әзірге VVVion Connect жоқ.</string>
+    <string name="vpn_account_guest">Аккаунттағы жазылымды қосу үшін vvvion.space сайтына кіріңіз.</string>
+    <string name="vpn_open_site">Сайтты ашу</string>
+    <string name="vpn_import_preview">vvvion.space · серверлер: %1$d. VVVion Connect-ті осы қолданбада қосу керек пе?</string>
+    <string name="vpn_settings_state">%1$s · VPN, жазылым және бағыттау</string>
 </resources>
