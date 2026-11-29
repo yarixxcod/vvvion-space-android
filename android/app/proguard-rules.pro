@@ -5,3 +5,7 @@
 -dontwarn org.checkerframework.**
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.annotations.**
+
+# Gomobile binds the generated Java names from JNI.
+-keep class io.nekohasekai.libbox.** { *; }
+-keep class go.** { *; }
