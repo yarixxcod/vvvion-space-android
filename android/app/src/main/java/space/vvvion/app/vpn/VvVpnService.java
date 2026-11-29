@@ -247,25 +247,22 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                 reason = VpnSession.Problem.NO_PROFILE;
                 throw new IOException("Missing profile");
             }
-            VpnProfile profile = VpnScreen.cachedProfile(saved);
-            boolean stale = System.currentTimeMillis() - saved.optLong("updated", 0) > 300_000;
-            if (profile.nodes.isEmpty() || stale) {
-                try {
-                    VpnProfile refreshed = VpnProfile.fetch(url, subscriptionCall);
-                    if (!refreshed.nodes.isEmpty() && session.current(task)) {
-                        storage.edit(latest -> {
-                            if (url.equals(latest.optString("url"))) VpnScreen.cacheProfile(latest, url, refreshed, false);
-                        });
-                        saved = storage.read();
-                        profile = VpnScreen.cachedProfile(saved);
-                    }
-                } catch (Exception refreshFailure) {
-                    if (profile.nodes.isEmpty()) {
-                        reason = refreshFailure instanceof IOException
-                                ? VpnSession.Problem.NETWORK : VpnSession.Problem.EMPTY_PROFILE;
-                        throw refreshFailure;
-                    }
+            VpnCache.migrate(saved);
+            VpnProfile profile = VpnCache.profile(saved);
+            if (profile.nodes.isEmpty()) {
+                // Nothing saved to connect with: wait for the subscription once.
+                VpnSubscription.Result result = VpnSubscription.refreshNow(this, subscriptionCall);
+                if (!session.current(task)) return;
+                saved = storage.read();
+                profile = VpnCache.profile(saved);
+                if (result.outcome() == VpnSubscription.Outcome.FAILED && profile.nodes.isEmpty()) {
+                    reason = VpnSubscription.NETWORK.equals(result.error())
+                            ? VpnSession.Problem.NETWORK : VpnSession.Problem.EMPTY_PROFILE;
+                    throw new IOException("Subscription refresh failed");
                 }
+            } else {
+                // Connect with the saved copy now; a stale copy is refreshed in the background.
+                VpnSubscription.refresh(this, false);
             }
             if (profile.nodes.isEmpty()) {
                 reason = VpnSession.Problem.EMPTY_PROFILE;

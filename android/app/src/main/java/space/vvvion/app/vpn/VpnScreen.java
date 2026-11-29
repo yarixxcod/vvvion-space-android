@@ -49,6 +49,8 @@ public final class VpnScreen {
 
     public void show() {
         if (!alive() || panel != null && panel.isShowing()) return;
+        // A copy older than 60 s is refreshed in the background; the saved copy is shown at once.
+        VpnSubscription.refresh(activity, false);
         load(saved -> {
             if (panel == null || !panel.isShowing()) render(saved);
         });
@@ -106,6 +108,18 @@ public final class VpnScreen {
         }
         quota.setText(quotaLabel);
         layout.addView(quota);
+        long now = System.currentTimeMillis();
+        var details = new StringBuilder(VpnText.updatedAgo(activity, saved.optLong("updated"), now));
+        String problem = VpnText.status(activity, profile, now);
+        if (problem != null) details.append('\n').append(problem);
+        String refresh = VpnText.refreshError(activity, saved.optString("refreshError"));
+        if (refresh != null) details.append('\n').append(refresh);
+        if (!profile.skipped.isEmpty()) {
+            details.append('\n').append(activity.getString(R.string.vpn_skipped_count, profile.skipped.size()));
+        }
+        TextView subscription = new TextView(activity);
+        subscription.setText(details.toString().trim());
+        layout.addView(subscription);
 
         String[] actions = {
                 text(R.string.vpn_import), text(R.string.vpn_refresh), text(R.string.vpn_server),
@@ -116,7 +130,7 @@ public final class VpnScreen {
                 .setView(layout).setItems(actions, (dialog, item) -> {
                     switch (item) {
                         case 0: enterLink(); break;
-                        case 1: fetch(saved.optString("url"), false); break;
+                        case 1: VpnSubscription.refresh(activity, true); message(R.string.vpn_updating); break;
                         case 2: server(saved, profile); break;
                         case 3: routes(saved); break;
                         case 4: dns(saved); break;
@@ -145,6 +159,20 @@ public final class VpnScreen {
             if (isActive(VvVpnService.state())) disconnect();
             else connect();
         });
+        VpnSubscription.Listener refreshed = result -> {
+            if (result == null || !alive()) return;
+            if (result.change() != null && result.change().selectionReset()) {
+                Toast.makeText(activity, activity.getString(R.string.vpn_selection_reset,
+                        result.change().lostLabel()), Toast.LENGTH_LONG).show();
+            }
+            if (current.isShowing() && (result.change() != null && result.change().serversChanged()
+                    || result.outcome() == VpnSubscription.Outcome.FAILED)) {
+                current.dismiss();
+                show();
+            }
+        };
+        VpnSubscription.addListener(refreshed);
+        current.setOnDismissListener(dialog -> VpnSubscription.removeListener(refreshed));
     }
 
     private void diagnostics(JSONObject saved) {
@@ -205,7 +233,6 @@ public final class VpnScreen {
         IO.execute(() -> {
             try {
                 VpnProfile profile = VpnProfile.fetch(url, null);
-                if (profile.nodes.isEmpty()) throw new JSONException("No compatible nodes");
                 main.post(() -> {
                     busy = false;
                     if (!alive()) return;
@@ -213,14 +240,23 @@ public final class VpnScreen {
                         saveProfile(url, profile, false);
                         return;
                     }
+                    String reason = VpnText.status(activity, profile, System.currentTimeMillis());
                     new AlertDialog.Builder(activity).setTitle(R.string.vpn_import)
-                            .setMessage(activity.getString(R.string.vpn_import_confirm, profile.nodes.size()))
+                            .setMessage(activity.getString(R.string.vpn_import_confirm, profile.nodes.size())
+                                    + (reason == null ? "" : "\n" + reason))
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(android.R.string.ok, (dialog, which) -> saveProfile(url, profile, true))
                             .show();
                 });
             } catch (Exception failure) {
-                main.post(() -> { busy = false; message(R.string.vpn_bad_subscription); });
+                String code = VpnSubscription.classify(failure);
+                main.post(() -> {
+                    busy = false;
+                    if (!alive()) return;
+                    if (VpnSubscription.REVOKED.equals(code)) message(R.string.vpn_refresh_revoked);
+                    else if (VpnSubscription.LIMIT.equals(code)) message(R.string.vpn_refresh_limit);
+                    else message(R.string.vpn_bad_subscription);
+                });
             }
         });
     }
@@ -232,37 +268,11 @@ public final class VpnScreen {
     }
 
     static void cacheProfile(JSONObject saved, String url, VpnProfile profile, boolean replace) throws JSONException {
-        int selection = saved.optInt("selected", -1);
-        VpnProfile previous = cachedProfile(saved);
-        String selectedNode = !replace && selection >= 0 && selection < previous.nodes.size()
-                ? previous.nodes.get(selection).outbound().toString() : null;
-        JSONArray nodes = new JSONArray();
-        int nextSelection = -1;
-        for (var node : profile.nodes) {
-            if (selectedNode != null && selectedNode.equals(node.outbound().toString())) nextSelection = nodes.length();
-            nodes.put(VpnProfile.json("label", node.label(), "outbound", node.outbound()));
-        }
-        saved.put("url", url).put("cache", nodes).put("selected", nextSelection)
-                .put("updated", System.currentTimeMillis());
-        var quota = profile.quota;
-        saved.put("quota", VpnProfile.json("upload", quota.upload(), "download", quota.download(),
-                "total", quota.total(), "expire", quota.expire()));
+        VpnCache.apply(saved, url, profile, replace, System.currentTimeMillis());
     }
 
     static VpnProfile cachedProfile(JSONObject saved) throws JSONException {
-        var nodes = new ArrayList<VpnProfile.Node>();
-        JSONArray cache = saved.optJSONArray("cache");
-        for (int i = 0; cache != null && i < cache.length(); i++) {
-            JSONObject node = cache.getJSONObject(i);
-            nodes.add(new VpnProfile.Node(node.getString("label"), node.getJSONObject("outbound")));
-        }
-        JSONObject quota = saved.optJSONObject("quota");
-        return new VpnProfile(nodes, new VpnProfile.Quota(number(quota, "upload"),
-                number(quota, "download"), number(quota, "total"), number(quota, "expire")));
-    }
-
-    private static Long number(JSONObject object, String key) {
-        return object != null && object.has(key) && !object.isNull(key) ? object.optLong(key) : null;
+        return VpnCache.profile(VpnCache.migrate(saved));
     }
 
     private void server(JSONObject saved, VpnProfile profile) {

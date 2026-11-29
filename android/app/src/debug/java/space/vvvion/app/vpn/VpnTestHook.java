@@ -25,7 +25,7 @@ public final class VpnTestHook extends Activity {
                 case "seed": {
                     VpnProfile profile = VpnProfile.parse(NODE, null);
                     JSONObject saved = new JSONObject();
-                    VpnScreen.cacheProfile(saved, URL, profile, true);
+                    VpnCache.apply(saved, URL, profile, true, System.currentTimeMillis());
                     saved.put("updated", System.currentTimeMillis());
                     new VpnStore(this).write(saved);
                     break;
