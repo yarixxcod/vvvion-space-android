@@ -17,6 +17,15 @@ public class BridgeFeaturesTest {
             assertTrue("feature '" + p[1] + "' is not advertised", js.contains("'" + p[1] + "'"));
         }
     }
+    @Test public void vpnUsesTheOriginScopedMessageChannel() throws Exception {
+        String js = Files.readString(new File("src/main/assets/app/vv-bridge.js").toPath());
+        for (String method : new String[]{"vpnAvailable", "vpnState", "vpnImport", "vpnConnect", "vpnDisconnect"}) {
+            assertTrue(js.contains("App." + method + " = "));
+        }
+        assertTrue(js.contains("App.features.push('vpn')"));
+        assertTrue(js.contains("window.VvvionVpnNative"));
+        assertFalse(js.contains("N.vpnImport("));
+    }
     @Test public void appCssNeverPadsTheLayoutOrHidesContent() throws Exception {
         String js = new String(Files.readAllBytes(new File("src/main/assets/app/vv-bridge.js").toPath()), StandardCharsets.UTF_8);
         int a = js.indexOf("var APP_CSS"), b = js.indexOf("function css()");

@@ -59,6 +59,7 @@ jobs:
         run: |
           (cd android/app/build/vpn && sha256sum --check libbox.sha256)
           bash scripts/prepare-android-vpn-rules.sh
+          bash scripts/check-android-vpn-build.sh elf
       - name: Configure optional Firebase and signing
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/uiux-polish-3.0.1' 
         id: config
@@ -83,11 +84,15 @@ jobs:
           fi
       - name: Android tests, lint and debug APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: |
+          VV_VPN_RULES="$PWD/app/build/vpn/assets/vpn-rules" VV_VPN_CONFIGS="$RUNNER_TEMP/vpn-configs" \
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify generated VPN configurations with the pinned core
+        run: bash scripts/check-android-vpn-build.sh "$RUNNER_TEMP/vpn-configs"
       - name: Verify release code and resource shrinking without publishing
         if: steps.config.outputs.signed != 'true'
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease
       - name: Build signed release APK and AAB
         if: steps.config.outputs.signed == 'true'
         working-directory: android
@@ -96,7 +101,7 @@ jobs:
           VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
           VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
           VV_KEY_PASS: ${{ secrets.VV_KEY_PASS }}
-        run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+        run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease :app:bundleRelease
       - name: Name and verify installable APKs
         shell: bash
         env:
@@ -106,7 +111,12 @@ jobs:
           mkdir -p artifacts
           cp android/app/build/outputs/apk/debug/*.apk "artifacts/vvvion-space-${VERSION}-debug.apk"
           if [[ "$SIGNED" == true ]]; then
-            cp android/app/build/outputs/apk/release/*.apk "artifacts/vvvion-space-${VERSION}-release.apk"
+            for apk in android/app/build/outputs/apk/release/*.apk; do
+              name="$(basename "$apk")"
+              abi="${name#app-}"
+              abi="${abi%-release.apk}"
+              cp "$apk" "artifacts/vvvion-space-${VERSION}-release-${abi}.apk"
+            done
             cp android/app/build/outputs/bundle/release/*.aab "artifacts/vvvion-space-${VERSION}-release.aab"
           fi
           for apk in artifacts/*.apk; do

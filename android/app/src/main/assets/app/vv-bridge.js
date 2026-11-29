@@ -162,6 +162,38 @@
       /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
+  // VPN uses the separately origin-scoped WebView message channel.
+  var vpnNative = window.VvvionVpnNative;
+  App.vpnAvailable = function () { return !!(vpnNative && typeof vpnNative.postMessage === 'function'); };
+  var vpnId = 0;
+  var vpnReplies = Object.create(null);
+  if (App.vpnAvailable()) {
+    App.features.push('vpn');
+    vpnNative.onmessage = function (event) {
+      var result = safe(function () { return JSON.parse(event.data); });
+      if (result && vpnReplies[result.id]) vpnReplies[result.id](result);
+    };
+  }
+  function vpnCall(method, url) {
+    if (!App.vpnAvailable()) return Promise.resolve({accepted: false});
+    return new Promise(function (resolve) {
+      var id = ++vpnId;
+      var timer = setTimeout(function () { done({accepted: false}); }, 2000);
+      function done(result) {
+        clearTimeout(timer);
+        delete vpnReplies[id];
+        resolve(result);
+      }
+      vpnReplies[id] = done;
+      try {
+        vpnNative.postMessage(JSON.stringify({id: id, method: method, url: url, capability: cap}));
+      } catch (error) { done({accepted: false}); }
+    });
+  }
+  App.vpnState = function () { return vpnCall('state'); };
+  App.vpnImport = function (url) { return vpnCall('import', String(url || '').slice(0, 150)); };
+  App.vpnConnect = function () { return vpnCall('connect'); };
+  App.vpnDisconnect = function () { return vpnCall('disconnect'); };
   window.VvvionApp = App;
 
   /* ---------- 3.0.0: native player (Media3 foreground service) + external links ---------- */

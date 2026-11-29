@@ -1,0 +1,50 @@
+package space.vvvion.app.vpn;
+
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.Build;
+import android.service.quicksettings.Tile;
+import android.service.quicksettings.TileService;
+
+public final class VpnTile extends TileService {
+    @Override public void onStartListening() {
+        super.onStartListening();
+        refresh();
+    }
+
+    @Override public void onClick() {
+        super.onClick();
+        if (isLocked()) unlockAndRun(this::toggle);
+        else toggle();
+    }
+
+    private void toggle() {
+        if (VpnScreen.isActive(VvVpnService.state())) {
+            VvVpnService.disconnect(this);
+        } else if (VpnService.prepare(this) != null) {
+            open();
+        } else {
+            try { VvVpnService.connect(this); }
+            catch (RuntimeException unavailable) { open(); }
+        }
+        new android.os.Handler(getMainLooper()).postDelayed(this::refresh, 800);
+    }
+
+    private void open() {
+        Intent intent = new Intent(VvVpnService.OPEN).setClassName(getPackageName(), getPackageName() + ".MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE));
+        } else startActivityAndCollapse(intent);
+    }
+
+    private void refresh() {
+        Tile tile = getQsTile();
+        if (tile == null) return;
+        var state = VvVpnService.state();
+        tile.setState(VpnScreen.isActive(state) ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(getString(VpnScreen.stateText(state)));
+        tile.updateTile();
+    }
+}

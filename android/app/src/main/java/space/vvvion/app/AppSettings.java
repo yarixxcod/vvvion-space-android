@@ -17,6 +17,14 @@ final class AppSettings {
     static void show(MainActivity a) {
         if (a == null || a.isFinishing() || a.isDestroyed() || VvDialog.showing()) return;
         VvDialog d = new VvDialog(a).title("Настройки").chip(a.updater.currentName()).cancelable(true);
+        d.row(new VvDialog.Row("VVVion Connect", a.getString(R.string.vpn_settings_description), () -> {
+            VvDialog.dismissActive();
+            a.vpnScreen.show();
+        }));
+        d.row(new VvDialog.Row(a.getString(R.string.vpn_licenses), a.getString(R.string.vpn_source_description), () -> {
+            VvDialog.dismissActive();
+            a.vpnScreen.showLicenses();
+        }));
         d.row(new VvDialog.Row("Версия приложения", a.updater.currentLabel() + "\nНажмите, чтобы проверить обновления", () -> {
             VvDialog.dismissActive();
             a.updater.checkNow();
