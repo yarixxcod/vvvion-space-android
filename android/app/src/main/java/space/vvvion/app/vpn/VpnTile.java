@@ -31,6 +31,8 @@ public final class VpnTile extends TileService {
         new android.os.Handler(getMainLooper()).postDelayed(this::refresh, 800);
     }
 
+    // PendingIntent is required on Android 14+ and the Intent overload is needed on older APIs.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private void open() {
         Intent intent = new Intent(VvVpnService.OPEN).setClassName(getPackageName(), getPackageName() + ".MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
