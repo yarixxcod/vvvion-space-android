@@ -3,7 +3,6 @@ package space.vvvion.app.vpn;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Base64;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -74,8 +73,9 @@ public class VpnProfileTest {
             assertEquals(mode == VpnConfig.Mode.BLOCKED_ONLY ? "direct" : "proxy",
                     config.getJSONObject("route").getString("final"));
             if (output != null) {
-                Files.createDirectories(Path.of(output));
-                Files.writeString(Path.of(output, mode.name() + ".json"), config.toString());
+                Files.createDirectories(new File(output).toPath());
+                Files.write(new File(output, mode.name() + ".json").toPath(),
+                        config.toString().getBytes(StandardCharsets.UTF_8));
             }
         }
     }

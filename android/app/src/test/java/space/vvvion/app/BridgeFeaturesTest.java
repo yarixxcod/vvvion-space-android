@@ -18,7 +18,7 @@ public class BridgeFeaturesTest {
         }
     }
     @Test public void vpnUsesTheOriginScopedMessageChannel() throws Exception {
-        String js = Files.readString(new File("src/main/assets/app/vv-bridge.js").toPath());
+        String js = new String(Files.readAllBytes(new File("src/main/assets/app/vv-bridge.js").toPath()), StandardCharsets.UTF_8);
         for (String method : new String[]{"vpnAvailable", "vpnState", "vpnImport", "vpnConnect", "vpnDisconnect"}) {
             assertTrue(js.contains("App." + method + " = "));
         }
