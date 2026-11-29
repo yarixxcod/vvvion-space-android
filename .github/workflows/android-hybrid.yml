@@ -43,7 +43,7 @@ jobs:
           cache: false
       - name: Restore libbox
         id: libbox
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             android/app/build/vpn/libbox.aar
@@ -55,6 +55,15 @@ jobs:
         run: |
           sdkmanager "ndk;${{ steps.vpn.outputs.ndk }}"
           bash scripts/build-android-libbox.sh
+      - name: Save compiled libbox
+        if: github.event_name == 'push' && steps.libbox.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: ${{ steps.libbox.outputs.cache-primary-key }}
       - name: Verify cached library and routing assets
         run: |
           (cd android/app/build/vpn && sha256sum --check libbox.sha256)

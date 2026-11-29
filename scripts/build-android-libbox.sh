@@ -45,7 +45,7 @@ for name, (old, new) in edits.items():
     if text.count(old) != 1:
         raise SystemExit(f"Unexpected libbox source: {name}")
     if name == "setup.go":
-        text = text.replace('\t"filepath"\n', "")
+        text = text.replace('\t"path/filepath"\n', "")
     file.write_text(text.replace(old, new))
 PYTHON
 (
