@@ -63,6 +63,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private static final String STOP = "space.vvvion.app.action.VPN_STOP";
     private static final String CHANNEL = "vpn";
     private static final int NOTICE = 5321;
+    private static final String TAG = "VVVpn";
     private static final ScheduledExecutorService WORK = Executors.newSingleThreadScheduledExecutor();
     private static final OkHttpClient PROBE = new OkHttpClient.Builder()
             .followRedirects(false).followSslRedirects(false)
@@ -132,6 +133,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        android.util.Log.d(TAG, "start command " + action + " state=" + session.state());
         if (STOP.equals(action)) {
             teardown();
             return START_NOT_STICKY;
@@ -139,15 +141,19 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         int task = session.start();
         if (task < 0) return START_STICKY;
         destroyed = false;
+        // prepare() also makes this app the current VPN app for this boot when the user has
+        // consented before; Android allows the systemExempted foreground type only after that.
+        boolean consented = prepare(this) == null;
         try {
             foreground();
-            WORK.execute(() -> startTunnel(task));
-            return START_STICKY;
         } catch (RuntimeException failure) {
-            session.fail(task, VpnSession.Problem.ENGINE);
-            teardown();
+            android.util.Log.w(TAG, "foreground refused: " + failure);
+            session.fail(task, consented ? VpnSession.Problem.ENGINE : VpnSession.Problem.PERMISSION);
+            stopSelf();
             return START_NOT_STICKY;
         }
+        WORK.execute(() -> startTunnel(task));
+        return START_STICKY;
     }
 
     /**
@@ -156,6 +162,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
      * service that was created only to receive STOP: no startForeground() happens here.
      */
     private void teardown() {
+        if (session.stop()) android.util.Log.i(TAG, "teardown");
         session.stop();
         cancelCalls();
         alwaysOn = false;
@@ -303,6 +310,8 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             attempts = 0;
             probeTunnel(task);
         } catch (Exception | LinkageError failure) {
+            // Class name and reason only: messages may contain server addresses.
+            android.util.Log.w(TAG, "start failed: " + failure.getClass().getSimpleName() + " " + reason);
             releaseTask(task);
             finishFailed(task, reason);
         }
@@ -355,9 +364,13 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         });
     }
 
-    @Override public void onRevoke() { teardown(); }
+    @Override public void onRevoke() {
+        android.util.Log.i(TAG, "revoked");
+        teardown();
+    }
 
     @Override public void onDestroy() {
+        android.util.Log.d(TAG, "destroy state=" + session.state());
         destroyed = true;
         if (session.state() == State.ERROR) {
             releaseAll();
