@@ -13,6 +13,11 @@ public class VpnProfileTest {
             + "?security=reality&flow=xtls-rprx-vision&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0123abcd#Test";
     private static final String HY = "hy2://sample-password@192.0.2.1:8443/"
             + "?insecure=1&sni=example.org&obfs=salamander&obfs-password=sample-obfs#Example";
+    /** Hysteria2 link with a certificate pin, as hysteria/v2rayN export it (test certificate hash). */
+    private static final String PIN_HEX = "e94da2c6044e61a42ea9df2aebc886e84a35eca300b5976b41be4e2d757850c1";
+    private static final String PIN_B64 = "6U2ixgROYaQuqd8q68iG6Eo17KMAtZdrQb5OLXV4UME=";
+    private static final String HY_PINNED = "hy2://sample-password@192.0.2.5:443/?sni=hy.test&insecure=1&pinSHA256="
+            + PIN_HEX.replaceAll("(..)(?!$)", "$1:").toUpperCase() + "#Russia%20%5Bwhitelist%5D";
 
     @Test public void subscriptionOriginAndPathAreExact() {
         String prefix = "https://vvvion.space/api/vpn/";
@@ -62,7 +67,8 @@ public class VpnProfileTest {
     }
 
     @Test public void allModesConfigureTunAndProxiedDoh() throws Exception {
-        VpnProfile profile = VpnProfile.parse(VLESS + "\n" + HY, null);
+        VpnProfile profile = VpnProfile.parse(VLESS + "\n" + HY + "\n" + HY_PINNED, null);
+        assertEquals(3, profile.nodes.size());
         String rules = System.getenv("VV_VPN_RULES");
         String output = System.getenv("VV_VPN_CONFIGS");
         for (VpnConfig.Mode mode : VpnConfig.Mode.values()) {
@@ -78,5 +84,35 @@ public class VpnProfileTest {
                         config.toString().getBytes(StandardCharsets.UTF_8));
             }
         }
+    }
+
+    @Test public void hysteriaCertificatePinMapsToCertificateSha256() throws Exception {
+        VpnProfile profile = VpnProfile.parse(HY_PINNED, null);
+        assertTrue(profile.skipped.isEmpty());
+        assertEquals("Russia [whitelist]", profile.nodes.get(0).label());
+        JSONObject tls = profile.nodes.get(0).outbound().getJSONObject("tls");
+        assertEquals(PIN_B64, tls.getJSONArray("certificate_sha256").getString(0));
+        assertFalse("the pin replaces CA checks; it is never turned into plain insecure", tls.has("insecure"));
+        assertEquals("hy.test", tls.getString("server_name"));
+    }
+
+    @Test public void certificatePinFromClashAndSingBoxFormats() throws Exception {
+        String clash = "{\"proxies\":[{\"name\":\"Clash\",\"type\":\"hysteria2\",\"server\":\"192.0.2.6\",\"port\":443,"
+                + "\"password\":\"p\",\"sni\":\"hy.test\",\"skip-cert-verify\":true,\"fingerprint\":\"" + PIN_HEX + "\"}]}";
+        JSONObject tls = VpnProfile.parse(clash, null).nodes.get(0).outbound().getJSONObject("tls");
+        assertEquals(PIN_B64, tls.getJSONArray("certificate_sha256").getString(0));
+        assertFalse(tls.has("insecure"));
+        String singBox = "{\"outbounds\":[{\"type\":\"hysteria2\",\"tag\":\"SB\",\"server\":\"192.0.2.7\",\"server_port\":443,"
+                + "\"password\":\"p\",\"tls\":{\"enabled\":true,\"server_name\":\"hy.test\",\"certificate_sha256\":[\"" + PIN_B64 + "\"],"
+                + "\"certificate_public_key_sha256\":[\"" + PIN_B64 + "\"]}}]}";
+        tls = VpnProfile.parse(singBox, null).nodes.get(0).outbound().getJSONObject("tls");
+        assertEquals(PIN_B64, tls.getJSONArray("certificate_sha256").getString(0));
+        assertEquals(PIN_B64, tls.getJSONArray("certificate_public_key_sha256").getString(0));
+    }
+
+    @Test public void malformedPinIsReportedNotIgnored() throws Exception {
+        VpnProfile profile = VpnProfile.parse("hy2://p@192.0.2.8:443/?pinSHA256=AB:CD#Bad", null);
+        assertTrue(profile.nodes.isEmpty());
+        assertEquals(VpnProfile.Reason.PINNED_CERT, profile.skipped.get(0).reason());
     }
 }

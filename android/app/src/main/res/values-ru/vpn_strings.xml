@@ -53,7 +53,7 @@
     <string name="vpn_skipped_count">Не поддерживается: %1$d</string>
     <string name="vpn_unsupported">не поддерживается</string>
     <string name="vpn_reason_protocol">протокол %1$s</string>
-    <string name="vpn_reason_pinned">закрепление сертификата</string>
+    <string name="vpn_reason_pinned">неверный отпечаток сертификата</string>
     <string name="vpn_reason_obfs">тип обфускации</string>
     <string name="vpn_reason_transport">транспорт</string>
     <string name="vpn_reason_flow">параметр flow</string>

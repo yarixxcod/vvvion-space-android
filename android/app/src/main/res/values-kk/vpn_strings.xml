@@ -53,7 +53,7 @@
     <string name="vpn_skipped_count">Қолдау көрсетілмейді: %1$d</string>
     <string name="vpn_unsupported">қолдау көрсетілмейді</string>
     <string name="vpn_reason_protocol">%1$s хаттамасы</string>
-    <string name="vpn_reason_pinned">сертификатты бекіту</string>
+    <string name="vpn_reason_pinned">сертификат іздері қате</string>
     <string name="vpn_reason_obfs">обфускация түрі</string>
     <string name="vpn_reason_transport">транспорт</string>
     <string name="vpn_reason_flow">flow параметрі</string>

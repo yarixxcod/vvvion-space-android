@@ -251,9 +251,10 @@ public final class VpnScreen {
 
     public void showLicenses() {
         CharSequence[] sources = {"VVVion Space Android · GPL-3.0-or-later", "sing-box v1.14.5",
-                "Routing rules · russia-v2ray-rules-dat"};
+                "sing-box patch: certificate_sha256 (from 1.15)", "Routing rules · russia-v2ray-rules-dat"};
         String[] urls = {"https://github.com/yarixxcod/vvvion-space-android/tree/feat/vpn",
                 "https://github.com/SagerNet/sing-box/tree/a6844a780ba173e189a018d0ac62df67cd50b8e9",
+                "https://github.com/yarixxcod/vvvion-space-android/blob/fix/vpn-disconnect-ui/scripts/sing-box-certificate-sha256.py",
                 "https://github.com/runetfreedom/russia-v2ray-rules-dat/tree/373e42c9bed681064da09af83977c976f6a85993"};
         dialog().setTitle(R.string.vpn_licenses)
                 .setItems(sources, (d, item) -> {

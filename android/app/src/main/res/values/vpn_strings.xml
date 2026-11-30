@@ -53,7 +53,7 @@
     <string name="vpn_skipped_count">Not supported: %1$d</string>
     <string name="vpn_unsupported">not supported</string>
     <string name="vpn_reason_protocol">protocol %1$s</string>
-    <string name="vpn_reason_pinned">certificate pinning</string>
+    <string name="vpn_reason_pinned">invalid certificate fingerprint</string>
     <string name="vpn_reason_obfs">obfuscation type</string>
     <string name="vpn_reason_transport">transport</string>
     <string name="vpn_reason_flow">flow setting</string>

@@ -30,7 +30,7 @@ final class VpnProfile {
     record Node(String label, JSONObject outbound) {}
     record Quota(Long upload, Long download, Long total, Long expire) {}
 
-    /** Why a server from the subscription cannot be used by this app. */
+    /** Why a server from the subscription cannot be used by this app; PINNED_CERT is a malformed certificate pin. */
     enum Reason { PROTOCOL, PINNED_CERT, OBFS, TRANSPORT, FLOW, SECURITY, INVALID }
     /** A server the subscription listed but this app dropped; {@code detail} is the protocol name for PROTOCOL. */
     record Skipped(String label, Reason reason, String detail) {}
@@ -264,7 +264,17 @@ final class VpnProfile {
         fields.put("serviceName", value(transport, "service_name", value(item.optJSONObject("grpc-opts"), "grpc-service-name", "")));
         fields.put("obfs", value(obfs, "type", obfs == null ? item.optString("obfs") : ""));
         fields.put("obfs-password", value(obfs, "password", item.optString("obfs-password")));
-        fields.put("pinSHA256", item.optString("pinSHA256"));
+        // Hysteria2 certificate pin: hysteria/v2rayN "pinSHA256", mihomo "fingerprint" (hex), sing-box
+        // 1.15 "certificate_sha256" (base64). sing-box "certificate_public_key_sha256" is kept as is.
+        String pin = item.optString("pinSHA256", item.optString("pin-sha256",
+                kind.equals("hysteria2") ? item.optString("fingerprint") : ""));
+        JSONArray certificateHashes = tls == null ? null : tls.optJSONArray("certificate_sha256");
+        for (int i = 0; certificateHashes != null && i < certificateHashes.length(); i++) {
+            pin = pin.isEmpty() ? certificateHashes.optString(i) : pin + "," + certificateHashes.optString(i);
+        }
+        fields.put("pinSHA256", pin);
+        JSONArray keyHashes = tls == null ? null : tls.optJSONArray("certificate_public_key_sha256");
+        if (keyHashes != null) fields.put("publicKeySHA256", keyHashes.join(",").replace("\"", ""));
         JSONArray ports = item.optJSONArray("server_ports");
         if (ports != null && ports.length() > 0) {
             var ranges = new java.util.StringJoiner(",");
@@ -289,7 +299,6 @@ final class VpnProfile {
         String security = get(fields, "security");
         boolean hy = kind.equals("hysteria2");
         if (hy) {
-            if (!get(fields, "pinSHA256").isEmpty()) throw new Skip(Reason.PINNED_CERT);
             output.put("password", credential);
             String obfs = get(fields, "obfs");
             if (!obfs.isEmpty()) {
@@ -359,7 +368,14 @@ final class VpnProfile {
             String sni = get(fields, "sni");
             JSONObject tls = json("enabled", true, "server_name", sni.isEmpty() ? host : sni);
             if (hy) tls.put("alpn", new JSONArray(Arrays.asList("h3")));
-            if (Arrays.asList("1", "true").contains(get(fields, "insecure"))
+            JSONArray pins = hy ? certificatePins(pinField(fields)) : null;
+            JSONArray keyPins = hy ? keyPins(get(fields, "publicKeySHA256")) : null;
+            if (pins != null || keyPins != null) {
+                // Pinned server (usually a self-signed certificate): the pin replaces CA verification,
+                // a certificate that does not match is refused. "insecure" is not needed then.
+                if (pins != null) tls.put("certificate_sha256", pins);
+                if (keyPins != null) tls.put("certificate_public_key_sha256", keyPins);
+            } else if (Arrays.asList("1", "true").contains(get(fields, "insecure"))
                     || get(fields, "allowInsecure").equals("1")) tls.put("insecure", true);
             String fingerprint = get(fields, "fp");
             if (security.equals("reality")) {
@@ -373,6 +389,50 @@ final class VpnProfile {
         }
         String clean = label.replaceAll("[\\p{Cc}\\p{Cf}]", "").trim();
         return new Node(clean.isEmpty() ? host : clean.substring(0, Math.min(100, clean.length())), output);
+    }
+
+    private static String pinField(Map<String, String> fields) {
+        for (String key : Arrays.asList("pinSHA256", "pinsha256", "pin-sha256", "pin_sha256")) {
+            String value = get(fields, key);
+            if (!value.isEmpty()) return value;
+        }
+        return "";
+    }
+
+    /**
+     * Hysteria2 pinSHA256 is the SHA-256 of the whole DER certificate (hex, colons allowed), the value
+     * sing-box takes as tls.certificate_sha256 in base64 (bundled core: backport from 1.15, see
+     * scripts/sing-box-certificate-sha256.py). Several pins may be separated by commas.
+     */
+    private static JSONArray certificatePins(String input) throws Skip {
+        if (input == null || input.isBlank()) return null;
+        JSONArray result = new JSONArray();
+        for (String part : input.split(",")) {
+            String value = part.trim();
+            String hex = value.replaceAll("[:\\s-]", "").toLowerCase(java.util.Locale.ROOT);
+            byte[] hash = null;
+            if (hex.matches("[0-9a-f]{64}")) {
+                hash = new byte[32];
+                for (int i = 0; i < 32; i++) hash[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+            } else if (value.matches("[A-Za-z0-9+/]{43}=")) {
+                ByteString decoded = ByteString.decodeBase64(value);
+                if (decoded != null && decoded.size() == 32) hash = decoded.toByteArray();
+            }
+            if (hash == null) throw new Skip(Reason.PINNED_CERT);
+            result.put(ByteString.of(hash).base64());
+        }
+        return result;
+    }
+
+    private static JSONArray keyPins(String input) throws Skip {
+        if (input == null || input.isBlank()) return null;
+        JSONArray result = new JSONArray();
+        for (String part : input.split(",")) {
+            ByteString decoded = ByteString.decodeBase64(part.trim());
+            if (decoded == null || decoded.size() != 32) throw new Skip(Reason.PINNED_CERT);
+            result.put(decoded.base64());
+        }
+        return result;
     }
 
     static Quota readQuota(String input) {
