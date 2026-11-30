@@ -20,7 +20,7 @@ final class VpnBridge {
                 (view, message, origin, isMainFrame, reply) -> {
                     if (message.getType() != androidx.webkit.WebMessageCompat.TYPE_STRING) return;
                     String data = message.getData();
-                    if (data == null || data.length() > 512 || !isMainFrame
+                    if (data == null || data.length() > 2048 || !isMainFrame
                             || !NativeUrlPolicy.isTrusted(origin.toString())) return;
                     try {
                         JSONObject call = new JSONObject(data);
@@ -36,10 +36,18 @@ final class VpnBridge {
                                 accepted = true;
                                 break;
                             case "import":
-                                accepted = allowImport();
-                                if (accepted) activity.vpnScreen.requestImport(call.optString("url"),
-                                        () -> accepts(activity, view, capability));
+                                // One tap on the site: fetch, one native preview, then save and connect.
+                                accepted = allowImport() && activity.vpnScreen.requestImport(call.optString("url"),
+                                        () -> accepts(activity, view, capability), true);
                                 break;
+                            case "open":
+                                activity.vpnScreen.show();
+                                accepted = true;
+                                break;
+                            case "account":
+                                // Answer to the screen's own challenge; anything else is dropped there.
+                                activity.vpnScreen.onAccount(call.optString("challenge"), call.optJSONObject("account"));
+                                return;
                             case "connect":
                                 activity.vpnScreen.connect();
                                 accepted = true;

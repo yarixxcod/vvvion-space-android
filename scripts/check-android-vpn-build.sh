@@ -26,15 +26,19 @@ if not segments or any(int(alignment, 16) < 16384 for alignment in segments):
 fi
 
 profiles="${1:?pass generated config directory}"
-version="$(jq -er .tag "$lock")"
-version="${version#v}"
-archive="sing-box-$version-linux-amd64.tar.gz"
+# The app ships sing-box with the certificate_sha256 backport, so configs are checked by the
+# same patched source (pinned commit), not by the stock release binary.
+tag="$(jq -er .tag "$lock")"
+revision="$(jq -er .commit "$lock")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-curl --fail --silent --show-error --location --retry 3 \
-    "https://github.com/SagerNet/sing-box/releases/download/v$version/$archive" -o "$work/$archive"
-printf '%s  %s\n' "$(jq -er .linux_amd64_sha256 "$lock")" "$work/$archive" | sha256sum --check
-tar -xzf "$work/$archive" -C "$work"
+git clone -q --depth 1 --branch "$tag" https://github.com/SagerNet/sing-box.git "$work/sing-box"
+test "$(git -C "$work/sing-box" rev-parse HEAD)" = "$revision"
+python3 "$root/scripts/sing-box-certificate-sha256.py" "$work/sing-box"
+(
+    cd "$work/sing-box"
+    CGO_ENABLED=0 go build -trimpath -tags with_quic,with_utls,with_gvisor -o "$work/sing-box-bin" ./cmd/sing-box
+)
 for config in "$profiles/"*.json; do
-    "$work/sing-box-$version-linux-amd64/sing-box" check -c "$config"
+    "$work/sing-box-bin" check -c "$config"
 done

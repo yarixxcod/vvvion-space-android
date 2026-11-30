@@ -148,6 +148,61 @@ for attempt in {1..8}; do
 done
 grep -q 'VVVion Connect' emulator-evidence/vpn.xml
 adb exec-out screencap -p > emulator-evidence/vpn.png
+# Real connect -> disconnect through the service on the emulator. The debug-only hook stores a
+# test profile with an unreachable TEST-NET server; the CI device pre-consents to VPN via appops.
+vpn_hook() { adb shell am start -W -n space.vvvion.app/.vpn.VpnTestHook --es op "$1" >/dev/null; sleep 1; }
+tun_up() { adb shell ls /sys/class/net | tr -d '\r' | grep -Eq '^tun[0-9]+$'; }
+adb shell cmd appops set space.vvvion.app ACTIVATE_VPN allow
+adb logcat -c
+vpn_hook seed
+# STOP without a running service must not crash and must not leave a foreground service.
+vpn_hook disconnect
+sleep 2
+adb shell dumpsys activity services space.vvvion.app > emulator-evidence/vpn-idle-stop.txt
+if grep -q 'isForeground=true' emulator-evidence/vpn-idle-stop.txt; then echo 'STOP started a foreground service'; exit 1; fi
+# The native VVVion Connect screen with a saved profile; it stays open and follows the state.
+adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.VPN >/dev/null
+sleep 4
+adb exec-out screencap -p > emulator-evidence/vpn-screen-profile.png
+vpn_hook connect
+for attempt in {1..20}; do tun_up && break; sleep 1; done
+adb shell ls /sys/class/net > emulator-evidence/vpn-net-connected.txt
+adb shell dumpsys connectivity > emulator-evidence/vpn-connectivity-connected.txt
+tun_up
+adb exec-out screencap -p > emulator-evidence/vpn-connected.png
+adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.VPN >/dev/null
+sleep 3
+adb exec-out screencap -p > emulator-evidence/vpn-screen-connected.png
+vpn_hook disconnect
+for attempt in {1..15}; do tun_up || break; sleep 1; done
+adb shell ls /sys/class/net > emulator-evidence/vpn-net-disconnected.txt
+adb shell dumpsys connectivity > emulator-evidence/vpn-connectivity-disconnected.txt
+if tun_up; then echo 'TUN is still up after Disconnect'; exit 1; fi
+for attempt in {1..10}; do
+  adb shell dumpsys activity services space.vvvion.app > emulator-evidence/vpn-services-after.txt
+  grep -q 'VvVpnService' emulator-evidence/vpn-services-after.txt || break
+  sleep 1
+done
+if grep -q 'VvVpnService' emulator-evidence/vpn-services-after.txt; then echo 'VPN service still running after Disconnect'; exit 1; fi
+# Disconnect while the engine is still starting must not leave a tunnel behind.
+adb shell am start -W -n space.vvvion.app/.vpn.VpnTestHook --es op connect >/dev/null
+adb shell am start -W -n space.vvvion.app/.vpn.VpnTestHook --es op disconnect >/dev/null
+sleep 6
+adb shell ls /sys/class/net > emulator-evidence/vpn-net-stop-while-starting.txt
+if tun_up; then echo 'TUN appeared after Disconnect during STARTING'; exit 1; fi
+adb logcat -d -s VVVpnTest > emulator-evidence/vpn-lifecycle.txt
+grep -q 'op=connect' emulator-evidence/vpn-lifecycle.txt
+grep -q 'op=disconnect state=OFF' emulator-evidence/vpn-lifecycle.txt
+echo 'VPN connect -> disconnect: TUN removed, service stopped'
+# In-app path, as on VVVion Desktop: the vvvion://vpn deep link opens the native screen.
+adb shell input keyevent 4 || true
+adb shell am start -W -a android.intent.action.VIEW -d 'vvvion://vpn' >/dev/null
+sleep 3
+adb shell uiautomator dump /sdcard/vpn-deeplink.xml >/dev/null 2>&1 || true
+adb pull /sdcard/vpn-deeplink.xml emulator-evidence/vpn-deeplink.xml >/dev/null 2>&1 || true
+grep -q 'VVVion Connect' emulator-evidence/vpn-deeplink.xml
+adb exec-out screencap -p > emulator-evidence/vpn-deeplink.png
+cat emulator-evidence/vpn-lifecycle.txt
 adb logcat -d -b crash > emulator-evidence/crash.txt
 if grep -q 'Process: space.vvvion.app' emulator-evidence/crash.txt; then
   echo 'VVVion crashed during emulator smoke test'

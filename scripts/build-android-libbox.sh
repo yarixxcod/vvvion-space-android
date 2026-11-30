@@ -48,6 +48,8 @@ for name, (old, new) in edits.items():
         text = text.replace('\t"path/filepath"\n', "")
     file.write_text(text.replace(old, new))
 PYTHON
+# Hysteria2 pinSHA256 needs tls.certificate_sha256, backported from sing-box 1.15.
+python3 "$root/scripts/sing-box-certificate-sha256.py" "$work/sing-box"
 (
     cd "$work/sing-box"
     go run ./cmd/internal/build_libbox -target android -platform "$platforms"
