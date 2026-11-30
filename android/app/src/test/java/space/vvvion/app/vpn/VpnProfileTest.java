@@ -78,6 +78,14 @@ public class VpnProfileTest {
             assertEquals("proxy", config.getJSONObject("dns").getJSONArray("servers").getJSONObject(1).getString("detour"));
             assertEquals(mode == VpnConfig.Mode.BLOCKED_ONLY ? "direct" : "proxy",
                     config.getJSONObject("route").getString("final"));
+            // No AAAA answers and global IPv6 refused before sniffing: browsers use IPv4 through the server.
+            assertEquals("ipv4_only", config.getJSONObject("dns").getString("strategy"));
+            JSONObject first = config.getJSONObject("route").getJSONArray("rules").getJSONObject(0);
+            assertEquals("reject", first.getString("action"));
+            assertEquals("2000::/3", first.getJSONArray("ip_cidr").getString(0));
+            assertEquals("sniff", config.getJSONObject("route").getJSONArray("rules").getJSONObject(1).getString("action"));
+            JSONObject tun = config.getJSONArray("inbounds").getJSONObject(0);
+            assertEquals(2, tun.getJSONArray("address").length());   // IPv6 stays inside the TUN, no leak
             if (output != null) {
                 Files.createDirectories(new File(output).toPath());
                 Files.write(new File(output, mode.name() + ".json").toPath(),

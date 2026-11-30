@@ -48,6 +48,42 @@ public final class VpnTestHook extends Activity {
                     new VpnStore(this).write(saved);
                     break;
                 }
+                case "seed-link": {
+                    // Local test server only (emulator host 10.0.2.2); the link comes from adb, never from a user.
+                    VpnProfile profile = VpnProfile.parse(String.valueOf(getIntent().getStringExtra("link")), null);
+                    JSONObject saved = new JSONObject();
+                    VpnCache.apply(saved, URL, profile, true, System.currentTimeMillis());
+                    saved.put("updated", System.currentTimeMillis());
+                    new VpnStore(this).write(saved);
+                    Log.i(TAG, "seed-link nodes=" + profile.nodes.size() + " skipped=" + profile.skipped);
+                    break;
+                }
+                case "probe": {
+                    // Fetches a few public sites through the system network (the app is inside the VPN),
+                    // the way a browser resolves and connects; logs only status and address family.
+                    String[] sites = String.valueOf(getIntent().getStringExtra("urls")).split(",");
+                    new Thread(() -> {
+                        for (String site : sites) {
+                            String result;
+                            try {
+                                java.net.InetAddress[] all = java.net.InetAddress.getAllByName(java.net.URI.create(site).getHost());
+                                boolean v6 = false;
+                                for (java.net.InetAddress address : all) v6 |= address instanceof java.net.Inet6Address;
+                                var connection = (java.net.HttpURLConnection) new java.net.URL(site).openConnection();
+                                connection.setConnectTimeout(10_000);
+                                connection.setReadTimeout(10_000);
+                                connection.setInstanceFollowRedirects(false);
+                                result = "code=" + connection.getResponseCode() + " aaaa=" + v6;
+                                connection.disconnect();
+                            } catch (Exception failure) {
+                                result = "failed=" + failure.getClass().getSimpleName() + ": " + failure.getMessage();
+                            }
+                            Log.i(TAG, "probe " + site + " " + result);
+                        }
+                        Log.i(TAG, "probe done");
+                    }, "vpn-probe").start();
+                    break;
+                }
                 case "theme":
                     getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putBoolean("themeLight", getIntent().getBooleanExtra("light", false)).commit();

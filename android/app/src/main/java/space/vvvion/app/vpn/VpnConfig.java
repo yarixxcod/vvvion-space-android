@@ -51,7 +51,13 @@ final class VpnConfig {
                 json("type", "direct", "tag", "direct"));
         for (int i = 0; i < nodes.length(); i++) outbounds.put(nodes.get(i));
 
-        JSONArray rules = array(json("action", "sniff"),
+        // IPv6 is not carried through the servers: many of them have no IPv6 route, and a browser that
+        // got an AAAA answer then sees ERR_CONNECTION_CLOSED / QUIC errors. Global IPv6 is refused
+        // before sniffing, so the TUN answers the SYN with a reset and Happy Eyeballs falls back to
+        // IPv4 at once (also when AAAA comes from Android Private DNS in strict mode). The TUN keeps
+        // its IPv6 route, so IPv6 does not leak around the VPN. NekoBox defaults: IPv6 off.
+        JSONArray rules = array(json("ip_cidr", array("2000::/3"), "action", "reject"),
+                json("action", "sniff"),
                 json("protocol", "dns", "action", "hijack-dns"),
                 json("domain", array("vvvion.space"), "outbound", "direct"),
                 json("domain", array("www.gstatic.com"), "outbound", "proxy"),
@@ -87,7 +93,7 @@ final class VpnConfig {
                 "strict_route", true, "stack", "mixed", "dns_mode", "hijack");
         return json("log", json("disabled", true), "inbounds", array(tun), "outbounds", outbounds,
                 "route", route, "dns", json("servers", array(directDns, proxyDns), "rules", dnsRules,
-                        "final", "dns-vpn", "strategy", "prefer_ipv4"));
+                        "final", "dns-vpn", "strategy", "ipv4_only"));
     }
 
     private static JSONObject ruleSet(File directory, String tag) throws JSONException {
