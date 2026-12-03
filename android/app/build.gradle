@@ -22,6 +22,8 @@ android {
                 universalApk true
             }
         }
+    } else if (providers.gradleProperty('vvVpnBundle').isPresent()) {
+        defaultConfig { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
     } else {
         defaultConfig { ndk { abiFilters 'arm64-v8a', 'x86_64' } }
     }

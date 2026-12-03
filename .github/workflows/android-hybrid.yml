@@ -120,7 +120,21 @@ jobs:
           VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
           VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
           VV_KEY_PASS: ${{ secrets.VV_KEY_PASS }}
-        run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease :app:bundleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/vvvion-release-stage"
+          mkdir -p "$stage/apks" "$stage/debug"
+          cp app/build/outputs/apk/debug/*.apk "$stage/debug/"
+          ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease
+          cp app/build/outputs/apk/release/*.apk "$stage/apks/"
+          # Resource shrinking produces different intermediates for split APKs and the bundle.
+          # Keep the verified core and routing assets across the clean, then build without APK splits.
+          mv app/build/vpn "$stage/vpn"
+          ./gradlew --no-daemon :app:clean
+          mkdir -p app/build
+          mv "$stage/vpn" app/build/vpn
+          ./gradlew --no-daemon -PvvVpnBundle :app:bundleRelease
       - name: Name and verify installable APKs
         shell: bash
         env:
@@ -128,9 +142,13 @@ jobs:
         run: |
           VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" android/app/build.gradle)
           mkdir -p artifacts
-          cp android/app/build/outputs/apk/debug/*.apk "artifacts/vvvion-space-${VERSION}-debug.apk"
           if [[ "$SIGNED" == true ]]; then
-            for apk in android/app/build/outputs/apk/release/*.apk; do
+            cp "$RUNNER_TEMP"/vvvion-release-stage/debug/*.apk "artifacts/vvvion-space-${VERSION}-debug.apk"
+          else
+            cp android/app/build/outputs/apk/debug/*.apk "artifacts/vvvion-space-${VERSION}-debug.apk"
+          fi
+          if [[ "$SIGNED" == true ]]; then
+            for apk in "$RUNNER_TEMP"/vvvion-release-stage/apks/*.apk; do
               name="$(basename "$apk")"
               abi="${name#app-}"
               abi="${abi%-release.apk}"
