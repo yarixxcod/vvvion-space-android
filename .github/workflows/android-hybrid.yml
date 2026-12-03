@@ -3,7 +3,7 @@ name: Android hybrid APK
 on:
   workflow_dispatch:
   push:
-    branches: [uiux-polish-3.0.1, feat/vpn]
+    branches: [uiux-polish-3.0.1, feat/vpn, ci/android-desktop-qr-connect]
     paths: ['android/**', 'scripts/**', '.github/workflows/android-hybrid.yml']
   pull_request:
     branches: [uiux-polish-3.0.1]
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.base_ref == 'uiux-polish-3.0.1'
+    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.ref == 'refs/heads/ci/android-desktop-qr-connect' || github.base_ref == 'uiux-polish-3.0.1'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
