@@ -1,0 +1,5 @@
+<resources>
+    <string name="ns_setting_interface">Нативный интерфейс</string>
+    <string name="ns_setting_interface_on">Включён. Панель появится только в совместимых разделах. Нажмите, чтобы выключить.</string>
+    <string name="ns_setting_interface_off">Выключен. Нажмите, чтобы включить в совместимых разделах.</string>
+</resources>

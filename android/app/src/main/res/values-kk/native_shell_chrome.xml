@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ns_nav_title">VVVion Space</string>
+    <string name="ns_nav_back">Артқа</string>
+    <string name="ns_nav_chat">Чат</string>
+    <string name="ns_nav_feed">Таспа</string>
+    <string name="ns_nav_games">Ойындар</string>
+    <string name="ns_nav_services">Қызметтер</string>
+    <string name="ns_nav_disk">Диск</string>
+    <string name="ns_nav_bank">Банк</string>
+    <string name="ns_nav_shop">Дүкен</string>
+    <string name="ns_nav_more">Тағы</string>
+    <string name="ns_nav_close">Жабу</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="ns_setting_interface">Native interface</string>
+    <string name="ns_setting_interface_on">Enabled. App navigation is shown only on supported pages. Tap to switch off.</string>
+    <string name="ns_setting_interface_off">Off. Tap to enable on supported pages.</string>
+</resources>

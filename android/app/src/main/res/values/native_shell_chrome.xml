@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ns_nav_title">VVVion Space</string>
+    <string name="ns_nav_back">Back</string>
+    <string name="ns_nav_chat">Chat</string>
+    <string name="ns_nav_feed">Feed</string>
+    <string name="ns_nav_games">Games</string>
+    <string name="ns_nav_services">Services</string>
+    <string name="ns_nav_disk">Disk</string>
+    <string name="ns_nav_bank">Bank</string>
+    <string name="ns_nav_shop">Shop</string>
+    <string name="ns_nav_more">More</string>
+    <string name="ns_nav_close">Close</string>
+</resources>

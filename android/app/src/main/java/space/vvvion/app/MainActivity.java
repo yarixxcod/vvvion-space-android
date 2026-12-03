@@ -73,11 +73,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final Runnable splashTimeout = this::onSplashTimeout, showBarR = this::showBar;
     int launches = 0;
     boolean coldLoaderDone = false;
-    String bridgeJs;
+    volatile String bridgeJs;
     final BridgeCapability bridgeCapability = new BridgeCapability();
     WebView web;
     WebChromeClient chrome;
     FrameLayout root;
+    NativeShellController nativeShell;
+    private boolean contentReported;
+    private long navigateSequence;
     View customView;
     WebChromeClient.CustomViewCallback customCb;
     ValueCallback<Uri[]> fileCb;
@@ -95,12 +98,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         inst = this;
-        // warm up DNS for the site while the WebView is still being created
+        // DNS and private bridge asset I/O are not needed for the first frame.
         new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
-        cache = new AssetCache(this, lowEnd());
-        downloads = new Downloads(this);
-        installSiteIntercepts();
-        loadBridgeJs();
         SharedPreferences ap = getSharedPreferences("app", Context.MODE_PRIVATE);
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
         AppNotifier.ensureChannels(this);
@@ -116,7 +115,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         getWindow().getDecorView().setBackgroundColor(BG);
         setupWindowInsets();
-        setupLoader(); // render before constructing the sole WebView
+        setupLoader(); // the first app frame is native, before constructing WebView
         progressBar = new View(this);
         progressBar.setBackgroundColor(0xFFC4B5E8);
         progressBar.setPivotX(0f);
@@ -125,7 +124,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         offline = new OfflineScreen(this, () -> { autoRetries = 0; retryLoad(); });
         root.addView(offline, new FrameLayout.LayoutParams(-1, -1));   // above everything
         updater = new Updater(this);
-        root.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener() {
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { handleBack(); }
+        });
+        final ViewTreeObserver.OnDrawListener first = new ViewTreeObserver.OnDrawListener() {
             private boolean posted;
             @Override public void onDraw() {
                 if (posted) return;
@@ -135,17 +137,32 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     startWeb(state);
                 });
             }
-        });
+        };
+        root.getViewTreeObserver().addOnDrawListener(first);
     }
 
     private void startWeb(Bundle state) {
-        if (web != null || isFinishing() || isDestroyed()) return;
-        web = new WebView(this);
+        if (isFinishing() || isDestroyed() || web != null) return;
+        cache = new AssetCache(this, lowEnd());
+        downloads = new Downloads(this);
+        installSiteIntercepts();
+        new Thread(() -> {
+            loadBridgeJs();
+            ui.post(() -> { if (web != null && !isDestroyed()) inject(web); });
+        }, "vv-bridge-asset").start();
+        nativeShell = new NativeShellController(this);
+        try { web = new WebView(this); }
+        catch (RuntimeException unavailable) {
+            nativeShell.close();
+            nativeShell = null;
+            shownWebUnavailable();
+            return;
+        }
+        root.addView(nativeShell.view, 0, new FrameLayout.LayoutParams(-1, -1));
         web.setBackgroundColor(BG);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
-        ptr = new PullToRefresh(root, web);
-        ptr.spinnerBox.setTranslationZ(0f);
+        nativeShell.content().addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+        ptr = new PullToRefresh(nativeShell.content(), web);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -175,9 +192,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
         detectWebView();
-        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
-            @Override public void handleOnBackPressed() { handleBack(); }
-        });
         ui.postDelayed(this::maybeWebViewHint, 6000);
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void ready() { if (trustedPage) ui.post(MainActivity.this::onPageReady); }
@@ -202,9 +216,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 Diag.pageStarted();
                 bridgeCapability.rotate();
                 trustedPage = isTrusted(url); inject(v);
+                if (nativeShell != null) nativeShell.pageStarted();
                 navStart();
             }
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { trustedPage = isTrusted(url); rememberSection(url); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
+                trustedPage = isTrusted(url);
+                rememberSection(url);
+                if (nativeShell != null) nativeShell.webRouteChanged(url);
+            }
             @Override public void onPageCommitVisible(WebView v, String url) {
                 inject(v);
                 if (loaderVisible && !mainFailed) v.evaluateJavascript(READY_JS, null);
@@ -226,6 +245,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         result -> android.util.Log.i("VVBridge", result));
                 }
                 kbSent = -1; sendKeyboard();   // new document: CSS var --vv-kb / class vv-kb-open start from the real state
+                if (nativeShell != null) nativeShell.webRouteChanged(url);
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
                 // Android can kill the Chromium renderer under memory pressure (or it crashes). A WebView whose renderer is gone cannot be
@@ -338,6 +358,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         PushStore.init(this);
         registerNet();
         handleSettingsIntent(getIntent());
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build());
+        }
+    }
+
+    void reportContentWhenDrawn(View view) {
+        if (contentReported || view == null || !view.isAttachedToWindow()) return;
+        view.postOnAnimation(() -> view.postOnAnimation(() -> {
+            if (!contentReported && !isFinishing() && !isDestroyed() && view.isShown()) {
+                contentReported = true;
+                reportFullyDrawn();
+            }
+        }));
+    }
+
+    void updateWebPause() {
+        if (web == null) return;
+        boolean shouldPause = (!resumed || nativeShell != null && nativeShell.active()) && !keepWebViewAlive();
+        if (webPaused == shouldPause) return;
+        if (shouldPause) web.onPause(); else web.onResume();
+        webPaused = shouldPause;
     }
 
     int imeBottom = 0, cutTop = 0;
@@ -372,6 +414,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         themeColor = c; themeLight = light;
         if (loader != null) loader.setLight(light);
         getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("themeColor", c).putBoolean("themeLight", light).apply();
+        if (nativeShell != null) nativeShell.refreshChrome();
         applyBarColors();
         if (Build.VERSION.SDK_INT < 30) applySystemBars();   // re-sets the legacy system-UI flags including the light-icon bits
     }
@@ -487,6 +530,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override public void onConfigurationChanged(android.content.res.Configuration nc) {
         super.onConfigurationChanged(nc);
         if (web != null) applyTextZoom(web.getSettings());
+        if (nativeShell != null) nativeShell.refreshChrome();
         if (web != null && trustedPage) web.evaluateJavascript("window.__vvScreen&&window.__vvScreen(" + screenJson() + ")", null);
         applySystemBars();
     }
@@ -521,6 +565,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (wait > 0) { ui.postDelayed(readyAfterLoaderMinimum, wait); return; }
         coldLoaderDone = true;
         hideLoader();
+        if (nativeShell != null && web != null) nativeShell.webRouteChanged(web.getUrl());
+        reportContentWhenDrawn(web);
         ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // dormant until the site publishes /app/assets.json
         if (launches >= 2) ui.postDelayed(() -> askNotifications(false), 3000);   // from the 2nd launch on, once
     }
@@ -553,8 +599,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         } catch (Throwable ignored) { /* no service-worker support: the page requests still go through the WebViewClient */ }
     }
 
+    private void shownWebUnavailable() {
+        mainFailed = true;
+        releaseSplash(false);
+        showLoader(true, R.string.native_loader_timeout);
+    }
+
     void retryLoad() {
-        if (web == null) return;
+        if (web == null) {
+            if (isFinishing() || isDestroyed()) return;
+            mainFailed = false;
+            if (cache != null) { cache.close(); cache = null; }
+            if (downloads != null) { downloads.close(); downloads = null; }
+            showLoader(false, 0);
+            startWeb(null);
+            return;
+        }
         String u = failedUrl != null ? failedUrl : (web.getUrl() != null ? web.getUrl() : HOME);
         if (!isTrusted(u)) u = HOME;
         mainFailed = false; failedUrl = null;
@@ -672,6 +732,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void handleBack() {
         if (web == null) { moveTaskToBack(true); return; }   // renderer is being replaced
         if (customView != null) { chrome.onHideCustomView(); return; }
+        if (nativeShell != null && nativeShell.back()) return;
         if (offlineVisible || (loaderVisible && mainFailed)) {
             hideOfflineScreen();
             if (web.canGoBack()) { mainFailed = false; failedUrl = null; hideLoader(); web.goBack(); } else fallbackBack();
@@ -714,12 +775,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override protected void onPause() {
         super.onPause(); resumed = false;
         // While either player needs the page (Howler keepalive, or native play/retry), the WebView must keep running.
-        if (web != null && !keepWebViewAlive()) { web.onPause(); webPaused = true; }
+        updateWebPause();
+        if (nativeShell != null) nativeShell.observe();
         CookieManager.getInstance().flush();
         Widgets.onSessionMaybeChanged(this);
     }
     @Override protected void onResume() {
-        super.onResume(); resumed = true; if (web != null) { web.onResume(); webPaused = false; } applyBarColors(); applySystemBars(); if (updater != null) updater.onResume();
+        super.onResume(); resumed = true;
+        updateWebPause();
+        if (nativeShell != null) nativeShell.observe();
+        applyBarColors(); applySystemBars(); if (updater != null) updater.onResume();
         emitNotificationState();
         NativePlayer.onAppResumed();
         Widgets.refreshOnResume(this);
@@ -730,6 +795,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onDestroy() {
         VvDialog.dismissActive();
+        if (nativeShell != null) nativeShell.close();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
         if (inst == this) inst = null;
         trustedPage = false;
@@ -940,7 +1006,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     /** Opens a link (notification tap, VIEW intent) without reloading the SPA, so music/streams keep running. */
     void navigateTo(Uri target) {
-        if (web == null) return;
+        if (web == null || target == null || !isTrusted(target.toString())) return;
+        if (nativeShell != null) nativeShell.beforeWebNavigation();
+        final WebView current = web;
+        final long sequence = ++navigateSequence;
         final String url = target.toString();
         if (web.getUrl() == null || !isTrusted(web.getUrl()) || loaderVisible || mainFailed || offlineVisible) { hideOfflineScreen(); mainFailed = false; web.loadUrl(url); return; }
         final String q = org.json.JSONObject.quote(url);
@@ -948,14 +1017,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             + "if(window.__vvvionNavigate){window.__vvvionNavigate(p);return 'ok'}"
             + "if(u.pathname+u.search!==location.pathname+location.search){history.pushState(history.state,'',p);"
             + "window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}))}return 'ok'}catch(e){return 'no'}})()";
-        web.evaluateJavascript(js, r -> {
-            if (!"\"ok\"".equals(r)) { web.loadUrl(url); return; }
-            // verify the router really followed; if not, fall back to a normal load
-            ui.postDelayed(() -> web.evaluateJavascript("(location.pathname+location.search)", cur -> {
-                String want = target.getEncodedPath() + (target.getEncodedQuery() != null ? "?" + target.getEncodedQuery() : "");
-                String have = cur == null ? "" : cur.replace("\"", "");
-                if (!want.isEmpty() && !have.equals(want)) web.loadUrl(url);
-            }), 1200);
+        current.evaluateJavascript(js, r -> {
+            if (web != current || sequence != navigateSequence) return;
+            if (!"\"ok\"".equals(r)) { current.loadUrl(url); return; }
+            ui.postDelayed(() -> {
+                if (web != current || sequence != navigateSequence) return;
+                current.evaluateJavascript("(location.pathname+location.search+location.hash)", raw -> {
+                    if (web != current || sequence != navigateSequence) return;
+                    String have = null;
+                    try { have = new org.json.JSONTokener(raw == null ? "null" : raw).nextValue().toString(); }
+                    catch (org.json.JSONException ignored) {}
+                    if (!NativeRoute.sameDestination(url, have)) current.loadUrl(url);
+                    else if (nativeShell != null) nativeShell.webRouteChanged(HOME + have.substring(1));
+                });
+            }, 1200);
         });
     }
 
@@ -977,9 +1052,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final MainActivity a = inst;
         if (a == null) return;
         a.ui.post(() -> {
-            if (a.web == null) return;
-            if (keepWebViewAlive()) { if (a.webPaused) { a.web.onResume(); a.webPaused = false; } }
-            else if (!a.resumed && !a.webPaused) { a.web.onPause(); a.webPaused = true; }
+            a.updateWebPause();
         });
     }
 
