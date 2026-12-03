@@ -2,11 +2,16 @@ name: Android hybrid APK
 
 on:
   workflow_dispatch:
+    inputs:
+      require_release_signing:
+        description: 'Require a signed release APK (fail without signing secrets)'
+        type: boolean
+        default: true
   push:
-    branches: [uiux-polish-3.0.1, feat/vpn]
+    branches: [uiux-polish-3.0.1, feat/vpn, android-4]
     paths: ['android/**', 'scripts/**', '.github/workflows/android-hybrid.yml']
   pull_request:
-    branches: [uiux-polish-3.0.1]
+    branches: [uiux-polish-3.0.1, android-4]
 
 permissions:
   contents: read
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.base_ref == 'uiux-polish-3.0.1'
+    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.ref == 'refs/heads/android-4' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -70,9 +75,10 @@ jobs:
           bash scripts/prepare-android-vpn-rules.sh
           bash scripts/check-android-vpn-build.sh elf
       - name: Configure optional Firebase and signing
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/uiux-polish-3.0.1' 
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/android-4')
         id: config
         env:
+          REQUIRE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.require_release_signing) || github.ref == 'refs/heads/android-4' }}
           VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
           VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
           VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
@@ -88,6 +94,10 @@ jobs:
             printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/vvvion-release.keystore"
             echo 'signed=true' >> "$GITHUB_OUTPUT"
           else
+            if [[ "$REQUIRE_RELEASE" == true ]]; then
+              echo '::error::Release APK was requested, but repository signing secrets are incomplete.'
+              exit 1
+            fi
             echo 'signed=false' >> "$GITHUB_OUTPUT"
             echo 'Release signing is not configured; a debug APK will be available.'
           fi
@@ -129,7 +139,7 @@ jobs:
             cp android/app/build/outputs/bundle/release/*.aab "artifacts/vvvion-space-${VERSION}-release.aab"
           fi
           for apk in artifacts/*.apk; do
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
             "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
           done
           cp android/app/build/vpn/libbox.{lock.json,sha256} artifacts/

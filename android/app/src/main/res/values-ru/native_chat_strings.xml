@@ -1,0 +1,20 @@
+<resources>
+    <string name="native_chat_title">Прототип нативного чата</string>
+    <string name="native_chat_close">Закрыть</string>
+    <string name="native_chat_local">Локальная демонстрация. Сообщения не отправляются.</string>
+    <string name="native_chat_ready">Выбери демонстрацию.</string>
+    <string name="native_chat_play">Проиграть пример потока</string>
+    <string name="native_chat_test_fallback">Проверить переход в веб-чат</string>
+    <string name="native_chat_web">Открыть веб-чат</string>
+    <string name="native_chat_streaming">Поступает текст примера…</string>
+    <string name="native_chat_error">Не удалось показать пример.</string>
+    <string name="native_chat_use_web">Этот материал открывается в веб-чате.</string>
+    <string name="native_chat_done">Пример завершён.</string>
+    <string name="native_chat_question">Покажи заголовок, короткий список и блок кода.</string>
+    <string name="native_chat_table_fixture">| Имя | Значение |\n| --- | --- |\n| Пример | 42 |</string>
+    <string name="native_chat_answer">## Пример ответа\n- **Жирный** текст\n- _Курсив_, `строка кода` и [VVVion Space](https://vvvion.space/)\n\n```java\nString example = \"Длинная строка остаётся в блоке кода и прокручивается горизонтально.\";\n```</string>
+    <string name="native_chat_copy">Копировать</string>
+    <string name="native_chat_share">Поделиться</string>
+    <string name="native_chat_you">Ты</string>
+    <string name="native_chat_assistant">Ассистент</string>
+</resources>

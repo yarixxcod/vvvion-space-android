@@ -1,0 +1,20 @@
+<resources>
+    <string name="native_chat_title">Жергілікті чат прототипі</string>
+    <string name="native_chat_close">Жабу</string>
+    <string name="native_chat_local">Жергілікті демо. Хабар жіберілмейді.</string>
+    <string name="native_chat_ready">Демоны таңда.</string>
+    <string name="native_chat_play">Мәтін ағынын көрсету</string>
+    <string name="native_chat_test_fallback">Веб-чатқа өтуді тексеру</string>
+    <string name="native_chat_web">Веб-чатты ашу</string>
+    <string name="native_chat_streaming">Үлгі мәтіні келіп жатыр…</string>
+    <string name="native_chat_error">Үлгіні көрсету мүмкін болмады.</string>
+    <string name="native_chat_use_web">Бұл материал веб-чатта ашылады.</string>
+    <string name="native_chat_done">Үлгі аяқталды.</string>
+    <string name="native_chat_question">Тақырыпты, қысқа тізімді және код блогын көрсет.</string>
+    <string name="native_chat_table_fixture">| Атау | Мән |\n| --- | --- |\n| Үлгі | 42 |</string>
+    <string name="native_chat_answer">## Жауап үлгісі\n- **Қалың** мәтін\n- _Көлбеу мәтін_, `код жолы` және [VVVion Space](https://vvvion.space/)\n\n```java\nString example = \"Ұзын жол код блогында қалады және оны көлденең айналдыруға болады.\";\n```</string>
+    <string name="native_chat_copy">Көшіру</string>
+    <string name="native_chat_share">Бөлісу</string>
+    <string name="native_chat_you">Сен</string>
+    <string name="native_chat_assistant">Көмекші</string>
+</resources>

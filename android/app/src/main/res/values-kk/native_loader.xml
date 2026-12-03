@@ -1,0 +1,8 @@
+<resources>
+    <string name="native_loader_loading">VVVion Space жүктелуде</string>
+    <string name="native_loader_offline">Байланыс жоқ</string>
+    <string name="native_loader_network">Желі қалпына келгенде vvvion.space ашылады.</string>
+    <string name="native_loader_retry">Қайталау</string>
+    <string name="native_loader_gateway">Сервер уақытша қолжетімсіз. Бір минуттан кейін қайталап көріңіз.</string>
+    <string name="native_loader_timeout">Сайт ұзақ жауап бермей жатыр. Интернет байланысын тексеріп, қайталап көріңіз.</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_cal_title">Календарь</string>
+    <string name="native_cal_prev">Предыдущий день</string>
+    <string name="native_cal_next">Следующий день</string>
+    <string name="native_cal_new">Новое событие</string>
+    <string name="native_cal_free">Свободное время</string>
+    <string name="native_cal_loading">Загружаем события…</string>
+    <string name="native_cal_refreshing">Обновляем события…</string>
+    <string name="native_cal_list">События за день</string>
+    <string name="native_cal_empty">На этот день событий нет</string>
+    <string name="native_cal_none_free">Нет свободных промежутков от часа</string>
+    <string name="native_cal_close">Закрыть</string>
+    <string name="native_cal_name">Название события</string>
+    <string name="native_cal_reminder">Напоминание</string>
+    <string name="native_cal_no_reminder">Без напоминания</string>
+    <string name="native_cal_min_before">За %1$d мин</string>
+    <string name="native_cal_edit">Изменить событие</string>
+    <string name="native_cal_save">Сохранить</string>
+    <string name="native_cal_delete">Удалить</string>
+    <string name="native_cal_need_name">Введите название</string>
+    <string name="native_cal_invalid_time">Окончание должно быть позже начала</string>
+    <string name="native_cal_delete_question">Удалить событие?</string>
+    <string name="native_cal_all_day">Весь день</string>
+    <string name="native_cal_start">Начало: %1$s</string>
+    <string name="native_cal_end">Окончание: %1$s</string>
+    <string name="native_cal_range">%1$s — %2$s</string>
+</resources>

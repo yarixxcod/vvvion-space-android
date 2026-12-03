@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ns_preview_badge">Нативный предпросмотр</string>
+    <string name="ns_preview_title">Календарь</string>
+    <string name="ns_preview_event">Обзор дизайна</string>
+    <string name="ns_preview_detail">14:00 · Пример события без реальных данных</string>
+</resources>

@@ -9,8 +9,8 @@ android {
         applicationId 'space.vvvion.app'
         minSdk 24
         targetSdk 36
-        versionCode 25
-        versionName '3.1.0'
+        versionCode 27
+        versionName '4.0.0'
         manifestPlaceholders = [pushService: fcm ? '.PushService' : '.PushServiceStub']
     }
     if (providers.gradleProperty('vvVpnReleaseSplits').isPresent()) {
@@ -54,6 +54,7 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'   // android.jar's org.json is a stub on the JVM
     implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.recyclerview:recyclerview:1.4.0' // Apache-2.0; reusable rows and DiffUtil
     implementation 'androidx.activity:activity:1.11.0'
     implementation 'androidx.webkit:webkit:1.14.0'
     implementation 'androidx.annotation:annotation:1.9.1'
