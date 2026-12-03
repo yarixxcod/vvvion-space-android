@@ -3,7 +3,7 @@ name: Android hybrid APK
 on:
   workflow_dispatch:
   push:
-    branches: [uiux-polish-3.0.1, feat/vpn]
+    branches: [uiux-polish-3.0.1, feat/vpn, build/android-3.1.1-signed]
     paths: ['android/**', 'scripts/**', '.github/workflows/android-hybrid.yml']
   pull_request:
     branches: [uiux-polish-3.0.1]
@@ -16,11 +16,37 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.base_ref == 'uiux-polish-3.0.1'
+    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/feat/vpn' || github.ref == 'refs/heads/build/android-3.1.1-signed' || github.base_ref == 'uiux-polish-3.0.1'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Configure optional Firebase and signing
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/build/android-3.1.1-signed')
+        id: config
+        env:
+          VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
+          VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
+          VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
+          VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
+          VV_KEY_PASS: ${{ secrets.VV_KEY_PASS }}
+        shell: bash
+        run: |
+          umask 077
+          if [[ "$GITHUB_REF" == "refs/heads/build/android-3.1.1-signed" ]] && [[ -z "$VV_KEYSTORE_B64" || -z "$VV_STORE_PASS" || -z "$VV_KEY_ALIAS" || -z "$VV_KEY_PASS" ]]; then
+            echo '::error::The existing Android release signing credentials are not configured for this repository/ref.'
+            exit 1
+          fi
+          if [[ -n "$VV_FIREBASE_JSON" ]]; then
+            printf '%s' "$VV_FIREBASE_JSON" > android/app/google-services.json
+          fi
+          if [[ -n "$VV_KEYSTORE_B64" && -n "$VV_STORE_PASS" && -n "$VV_KEY_ALIAS" && -n "$VV_KEY_PASS" ]]; then
+            printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/vvvion-release.keystore"
+            echo 'signed=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'signed=false' >> "$GITHUB_OUTPUT"
+            echo 'Release signing is not configured; a debug APK will be available.'
+          fi
       - uses: gradle/actions/wrapper-validation@v4
       - uses: actions/setup-java@v4
         with:
@@ -69,28 +95,6 @@ jobs:
           (cd android/app/build/vpn && sha256sum --check libbox.sha256)
           bash scripts/prepare-android-vpn-rules.sh
           bash scripts/check-android-vpn-build.sh elf
-      - name: Configure optional Firebase and signing
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/uiux-polish-3.0.1' 
-        id: config
-        env:
-          VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
-          VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
-          VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
-          VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
-          VV_KEY_PASS: ${{ secrets.VV_KEY_PASS }}
-        shell: bash
-        run: |
-          umask 077
-          if [[ -n "$VV_FIREBASE_JSON" ]]; then
-            printf '%s' "$VV_FIREBASE_JSON" > android/app/google-services.json
-          fi
-          if [[ -n "$VV_KEYSTORE_B64" && -n "$VV_STORE_PASS" && -n "$VV_KEY_ALIAS" && -n "$VV_KEY_PASS" ]]; then
-            printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/vvvion-release.keystore"
-            echo 'signed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'signed=false' >> "$GITHUB_OUTPUT"
-            echo 'Release signing is not configured; a debug APK will be available.'
-          fi
       - name: Android tests, lint and debug APK
         working-directory: android
         run: |
@@ -142,6 +146,33 @@ jobs:
         with:
           name: vvvion-space-android-${{ github.run_number }}
           path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify release certificate against previous signed Android APK
+        if: github.ref == 'refs/heads/build/android-3.1.1-signed' && steps.config.outputs.signed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          reference="$RUNNER_TEMP/previous-release.apk"
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/811396015" \
+            -H 'Accept: application/octet-stream' > "$reference"
+          tool="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          cert() { "$tool" verify --print-certs "$1" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | sort; }
+          expected="$(cert "$reference")"
+          test -n "$expected"
+          for file in artifacts/*-release-*.apk; do
+            actual="$(cert "$file")"
+            test "$actual" = "$expected"
+          done
+          echo "Release certificate matches previous Android APK (SHA-256: $expected)."
+      - name: Upload verified arm64 release APK
+        if: github.ref == 'refs/heads/build/android-3.1.1-signed' && steps.config.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VVVion-Space-3.1.1-arm64-release
+          path: artifacts/vvvion-space-3.1.1-release-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 30
       - name: Upload Android reports
