@@ -79,6 +79,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     WebChromeClient chrome;
     FrameLayout root;
     NativeShellController nativeShell;
+    private NativeCalendarScreen nativeCalendar;
     private boolean contentReported;
     private long navigateSequence;
     View customView;
@@ -162,6 +163,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setBackgroundColor(BG);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         nativeShell.content().addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+        nativeCalendar = new NativeCalendarScreen(this, nativeShell::openWebCalendar);
+        nativeShell.register(nativeCalendar);
         ptr = new PullToRefresh(nativeShell.content(), web);
 
         WebSettings s = web.getSettings();
@@ -796,6 +799,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override protected void onDestroy() {
         VvDialog.dismissActive();
         if (nativeShell != null) nativeShell.close();
+        if (nativeCalendar != null) nativeCalendar.shutdown();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
         if (inst == this) inst = null;
         trustedPage = false;

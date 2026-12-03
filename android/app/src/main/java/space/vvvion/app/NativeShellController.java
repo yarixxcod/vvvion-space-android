@@ -12,6 +12,7 @@ import java.util.ArrayDeque;
 final class NativeShellController {
     static final String CALENDAR = "/?place=services&svc=calendar";
     private static final String PREF = "nativeInterface";
+    private static final String PREF_CALENDAR = "nativeCalendar";
     // Future opt-in contract, not present in today's web bundle. Fail closed and confirm real DOM chrome.
     private static final String CHECK =
         "(function(){try{var a=window.__vvvionNativeShell;var n=document.querySelectorAll('[data-site-nav=sections]');"
@@ -43,6 +44,12 @@ final class NativeShellController {
     void register(NativeScreen screen) { registry.register(screen); }
 
     boolean enabled() { return prefs.getBoolean(PREF, true); }
+    boolean calendarEnabled() { return prefs.getBoolean(PREF_CALENDAR, true); }
+    void setCalendarEnabled(boolean enabled) {
+        prefs.edit().putBoolean(PREF_CALENDAR, enabled).apply();
+        if (!enabled && NativeRoute.calendar(activeRoute)) openWebCalendar();
+        else if (enabled) failedRoute = null;
+    }
 
     void setEnabled(boolean enabled) {
         prefs.edit().putBoolean(PREF, enabled).apply();
@@ -65,7 +72,6 @@ final class NativeShellController {
     void webRouteChanged(String url) {
         if (url != null && NativeUrlPolicy.isTrusted(url)) webRoute = url;
         else { webRoute = "/"; negotiated = false; }
-        if (failedRoute != null && !NativeRoute.sameDestination(failedRoute, webRoute)) failedRoute = null;
         observe();
     }
 
@@ -84,8 +90,8 @@ final class NativeShellController {
             if (closed || revision != observation || activity.web != web) return;
             negotiated = NativeRoute.negotiated(enabled(), NativeUrlPolicy.isTrusted(web.getUrl()),
                     1, "true".equals(result), false);
-            if (active == null && negotiated && failedRoute == null) {
-                NativeScreen screen = registry.resolve(webRoute, true);
+            if (active == null && negotiated && !NativeRoute.sameDestination(failedRoute, webRoute)) {
+                NativeScreen screen = registry.resolve(webRoute, !NativeRoute.calendar(webRoute) || calendarEnabled());
                 if (screen != null) show(screen, webRoute, false);
             }
             renderChrome();
@@ -96,7 +102,7 @@ final class NativeShellController {
     }
 
     void openCalendar() {
-        NativeScreen screen = registry.resolve(CALENDAR, enabled());
+        NativeScreen screen = registry.resolve(CALENDAR, enabled() && calendarEnabled());
         if (screen == null || !isSiteWebAvailable()) { openWebCalendar(); return; }
         failedRoute = null;
         if (!show(screen, CALENDAR, true)) openWebCalendar();

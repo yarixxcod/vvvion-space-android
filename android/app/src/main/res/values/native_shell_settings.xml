@@ -2,4 +2,8 @@
     <string name="ns_setting_interface">Native interface</string>
     <string name="ns_setting_interface_on">Enabled. App navigation is shown only on supported pages. Tap to switch off.</string>
     <string name="ns_setting_interface_off">Off. Tap to enable on supported pages.</string>
+    <string name="ns_setting_calendar">Native calendar</string>
+    <string name="ns_setting_calendar_on">Enabled. Tap to switch to the website calendar.</string>
+    <string name="ns_setting_calendar_off">Off. Tap to enable the native calendar.</string>
+    <string name="ns_setting_calendar_open">Open your calendar</string>
 </resources>

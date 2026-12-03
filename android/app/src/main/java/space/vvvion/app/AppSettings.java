@@ -30,6 +30,18 @@ final class AppSettings {
                         ? R.string.ns_setting_interface_on : R.string.ns_setting_interface_off));
             });
             d.row(nativeInterface[0]);
+            final VvDialog.Row[] nativeCalendar = new VvDialog.Row[1];
+            nativeCalendar[0] = new VvDialog.Row(a.getString(R.string.ns_setting_calendar),
+                    a.getString(a.nativeShell.calendarEnabled() ? R.string.ns_setting_calendar_on : R.string.ns_setting_calendar_off), () -> {
+                a.nativeShell.setCalendarEnabled(!a.nativeShell.calendarEnabled());
+                nativeCalendar[0].sub(a.getString(a.nativeShell.calendarEnabled()
+                        ? R.string.ns_setting_calendar_on : R.string.ns_setting_calendar_off));
+            });
+            d.row(nativeCalendar[0]);
+            d.row(new VvDialog.Row(a.getString(R.string.native_cal_title), a.getString(R.string.ns_setting_calendar_open), () -> {
+                VvDialog.dismissActive();
+                a.nativeShell.openCalendar();
+            }));
         }
         d.row(new VvDialog.Row("Уведомления", notifState(a), () -> onNotifications(a)));
         d.row(new VvDialog.Row("Каналы уведомлений", "Сообщения, платежи, плеер, загрузки: звук и важность для каждого — в настройках Android", () -> openChannels(a)));
