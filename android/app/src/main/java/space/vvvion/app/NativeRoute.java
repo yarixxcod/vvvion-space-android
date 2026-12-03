@@ -53,6 +53,18 @@ final class NativeRoute {
         } catch (IllegalArgumentException e) { return false; }
     }
 
+    static String shellUserAgent(String current, boolean enabled) {
+        String base = current.replaceAll("(?<!\\S)VVVionShell/1(?!\\S)", "").trim();
+        return enabled ? base + " VVVionShell/1" : base;
+    }
+
+    static String shellReportedRoute(String value) {
+        try {
+            URI path = parse(value);
+            return path != null && !path.isAbsolute() ? value : null;
+        } catch (IllegalArgumentException invalid) { return null; }
+    }
+
     static boolean negotiated(boolean localFlag, boolean trusted, int version, boolean ack, boolean siteNavVisible) {
         return localFlag && trusted && version == 1 && ack && !siteNavVisible;
     }

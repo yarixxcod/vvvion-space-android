@@ -13,11 +13,24 @@ final class NativeShellController {
     static final String CALENDAR = "/?place=services&svc=calendar";
     private static final String PREF = "nativeInterface";
     private static final String PREF_CALENDAR = "nativeCalendar";
-    // Future opt-in contract, not present in today's web bundle. Fail closed and confirm real DOM chrome.
-    private static final String CHECK =
-        "(function(){try{var a=window.__vvvionNativeShell;var n=document.querySelectorAll('[data-site-nav=sections]');"
+    // Web v1 declares readiness via its navigation method and its own HTML shell marker.
+    static final String CHECK =
+        "(function(){try{var root=document.documentElement;var a=window.VvvionApp;"
+        + "if(!root||location.origin!=='https://vvvion.space')return null;"
+        + "if(root.classList.contains('vv-android-shell'))root.dataset.vvShellSeen='1';"
+        + "if(root.dataset.vvShellSeen!=='1'||!a||typeof a.navigate!=='function'){"
+        + "root.classList.remove('vv-android-shell');return null}"
+        + "root.classList.add('vv-android-shell');"
+        + "var n=document.querySelectorAll('[data-site-nav],[data-shell-header]');"
         + "var visible=Array.prototype.some.call(n,function(e){return e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'});"
-        + "return !!a&&a.version===1&&a.siteNavHidden===true&&!visible}catch(e){return false}})()";
+        + "if(visible){root.classList.remove('vv-android-shell');return null}"
+        + "['top','bottom','left','right'].forEach(function(edge){root.style.setProperty('--vv-shell-inset-'+edge,'0px')});"
+        + "return location.pathname+location.search+location.hash}catch(e){return null}})()";
+    private static final String RESTORE =
+        "(function(){var r=document.documentElement;if(!r||location.origin!=='https://vvvion.space')return;"
+        + "if(r.classList.contains('vv-android-shell'))r.dataset.vvShellSeen='1';"
+        + "r.classList.remove('vv-android-shell')})()";
+    private static final int PROBE_ATTEMPTS = 8;
     private final MainActivity activity;
     private final SharedPreferences prefs;
     private final ScreenRegistry registry = new ScreenRegistry();
@@ -29,6 +42,7 @@ final class NativeShellController {
     private boolean explicit, negotiated, closed;
     private String webRoute = "/";
     private long observation;
+    private int pendingProbes = PROBE_ATTEMPTS;
     private final Runnable poll = this::observe;
 
     NativeShellController(MainActivity activity) {
@@ -53,6 +67,8 @@ final class NativeShellController {
 
     void setEnabled(boolean enabled) {
         prefs.edit().putBoolean(PREF, enabled).apply();
+        pendingProbes = PROBE_ATTEMPTS;
+        activity.syncShellUserAgent(enabled);
         if (!enabled) {
             negotiated = false;
             stack.clear();
@@ -64,6 +80,7 @@ final class NativeShellController {
 
     void pageStarted() {
         observation++;
+        pendingProbes = PROBE_ATTEMPTS;
         negotiated = false;
         activity.ui.removeCallbacks(poll);
         renderChrome();
@@ -72,6 +89,7 @@ final class NativeShellController {
     void webRouteChanged(String url) {
         if (url != null && NativeUrlPolicy.isTrusted(url)) webRoute = url;
         else { webRoute = "/"; negotiated = false; }
+        pendingProbes = PROBE_ATTEMPTS;
         observe();
     }
 
@@ -79,6 +97,7 @@ final class NativeShellController {
         activity.ui.removeCallbacks(poll);
         if (closed) return;
         WebView web = activity.web;
+        if (!enabled() && web != null && NativeUrlPolicy.isTrusted(web.getUrl())) web.evaluateJavascript(RESTORE, null);
         if (!enabled() || !activity.resumed || web == null || !NativeUrlPolicy.isTrusted(web.getUrl())
                 || activity.loaderVisible || activity.offlineVisible || activity.customView != null) {
             negotiated = false;
@@ -87,17 +106,24 @@ final class NativeShellController {
         }
         final long revision = ++observation;
         web.evaluateJavascript(CHECK, result -> {
-            if (closed || revision != observation || activity.web != web) return;
+            if (closed || revision != observation || activity.web != web || !activity.resumed) return;
+            String route = null;
+            try {
+                Object decoded = new org.json.JSONTokener(result == null ? "null" : result).nextValue();
+                if (decoded instanceof String) route = NativeRoute.shellReportedRoute((String) decoded);
+            } catch (org.json.JSONException ignored) {}
             negotiated = NativeRoute.negotiated(enabled(), NativeUrlPolicy.isTrusted(web.getUrl()),
-                    1, "true".equals(result), false);
+                    1, route != null, false);
+            if (negotiated) webRoute = route;
+            else if (route == null && !enabled()) web.evaluateJavascript(RESTORE, null);
             if (active == null && negotiated && !NativeRoute.sameDestination(failedRoute, webRoute)) {
                 NativeScreen screen = registry.resolve(webRoute, !NativeRoute.calendar(webRoute) || calendarEnabled());
                 if (screen != null) show(screen, webRoute, false);
             }
             renderChrome();
-            // Unacknowledged sites do not cost a long-running poll. Known sites
-            // can change their native chrome on SPA/layer transitions.
-            if (negotiated && active == null) activity.ui.postDelayed(poll, 900);
+            // A short probe window allows the site router to hydrate. A negotiated page
+            // is sampled for real SPA/layer transitions without adding a JS interface.
+            if (active == null && (negotiated || pendingProbes-- > 0)) activity.ui.postDelayed(poll, negotiated ? 900 : 450);
         });
     }
 

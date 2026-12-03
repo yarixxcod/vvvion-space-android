@@ -187,7 +187,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         s.setDisplayZoomControls(false);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        s.setUserAgentString(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""));   // 3.0.8: exact version, like VVVionDesktop/<ver>
+        s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
         if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(!lowEnd());   // pre-raster costs RAM: not on 4 GB-class devices
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         if (Build.VERSION.SDK_INT >= 26) web.setDefaultFocusHighlightEnabled(false);
@@ -1000,6 +1000,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private String injectCap, injectScript;
+    void syncShellUserAgent(boolean enabled) {
+        if (web == null) return;
+        String current = web.getSettings().getUserAgentString();
+        String next = NativeRoute.shellUserAgent(current, enabled);
+        if (!current.equals(next)) web.getSettings().setUserAgentString(next);
+    }
+
     void inject(WebView v) {
         if (bridgeJs == null || !trustedPage || !isTrusted(v.getUrl())) return;
         // evaluateJavascript executes in the main frame. The capability is never a window property.
@@ -1018,6 +1025,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (web.getUrl() == null || !isTrusted(web.getUrl()) || loaderVisible || mainFailed || offlineVisible) { hideOfflineScreen(); mainFailed = false; web.loadUrl(url); return; }
         final String q = org.json.JSONObject.quote(url);
         String js = "(function(){try{var u=new URL(" + q + ");if(u.origin!==location.origin)return 'no';var p=u.pathname+u.search+u.hash;"
+            + "if(window.VvvionApp&&typeof window.VvvionApp.navigate==='function'&&window.VvvionApp.navigate(p)!==false)return 'ok';"
             + "if(window.__vvvionNavigate){window.__vvvionNavigate(p);return 'ok'}"
             + "if(u.pathname+u.search!==location.pathname+location.search){history.pushState(history.state,'',p);"
             + "window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}))}return 'ok'}catch(e){return 'no'}})()";
