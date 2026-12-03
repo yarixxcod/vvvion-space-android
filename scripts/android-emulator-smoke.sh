@@ -38,6 +38,56 @@ recover_system_overlay
 adb install -r artifacts/*-debug.apk
 # Pregrant this declared runtime permission in the disposable CI device so its first-run dialog does not cover the chat.
 adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS
+# Capture the native shell independently of the current website handshake.
+# It uses private fixture strings only; no WebView, account, or network.
+capture_native_shell() {
+  local name=$1 light=$2 attempt ready=false
+  local xml="emulator-evidence/native-shell-${name}.xml"
+  local png="emulator-evidence/native-shell-${name}.png"
+  local raw
+  adb shell am start -W -S -n space.vvvion.app/.NativeShellPreviewActivity \
+    --ez light "$light" > "emulator-evidence/native-shell-${name}-launch.txt"
+  for attempt in {1..10}; do
+    adb shell uiautomator dump /sdcard/native-shell.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/native-shell.xml "$xml" >/dev/null 2>&1 || true
+    if grep -q 'space.vvvion.app:id/ns_preview_badge' "$xml" 2>/dev/null \
+      && grep -q 'space.vvvion.app:id/ns_preview_title' "$xml" \
+      && grep -Eq 'class="android.widget.Button"[^>]*selected="true"' "$xml"; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  [[ "$ready" == true ]] || { echo "Native-shell fixture did not render for $name"; return 1; }
+  adb exec-out screencap -p > "$png"
+  raw="$(mktemp)"
+  adb exec-out screencap > "$raw"
+  if ! python3 - "$png" "$raw" "$light" <<'PYNATIVE'
+import struct, sys
+from pathlib import Path
+png, raw, light = sys.argv[1:]
+encoded = Path(png).read_bytes()
+assert encoded.startswith(b'\x89PNG\r\n\x1a\n') and len(encoded) > 4096, "Empty shell screenshot"
+data = Path(raw).read_bytes()
+width, height, pixel_format = struct.unpack_from("<3I", data)
+assert width > 100 and height > 100 and pixel_format in (1, 2, 5), "Unexpected screencap format"
+# RGBA/RGBX/BGRA only; color channels are all near white/black in this background,
+# so channel order does not change the check. The footer/header and sample card are above/below this pixel.
+start = len(data) - width * height * 4
+assert start >= 12, "Truncated screenshot"
+pos = start + ((height * 2 // 3) * width + width // 2) * 4
+r, g, b = data[pos:pos+3]
+assert (min(r, g, b) > 185 if light == "true" else max(r, g, b) < 95), (r, g, b, light)
+PYNATIVE
+  then
+    rm -f "$raw"
+    return 1
+  fi
+  rm -f "$raw"
+}
+capture_native_shell dark false
+capture_native_shell light true
+adb shell am force-stop space.vvvion.app
 adb logcat -c
 adb shell am start -W -n space.vvvion.app/.MainActivity > emulator-evidence/launch.txt
 # Wait for the native loader/site rather than capturing the initial system splash.
@@ -126,11 +176,11 @@ adb shell am start -W -n space.vvvion.app/.MainActivity > emulator-evidence/offl
 for attempt in {1..12}; do
   adb shell uiautomator dump /sdcard/offline.xml >/dev/null 2>&1 || true
   adb pull /sdcard/offline.xml emulator-evidence/offline.xml >/dev/null 2>&1 || true
-  if [[ -f emulator-evidence/offline.xml ]] && grep -Eq 'Нет подключения к интернету|Связи нет' emulator-evidence/offline.xml; then break; fi
+  if [[ -f emulator-evidence/offline.xml ]] && grep -q 'space.vvvion.app:id/native_offline_screen' emulator-evidence/offline.xml; then break; fi
   sleep 2
 done
-grep -Eq 'Нет подключения к интернету|Связи нет' emulator-evidence/offline.xml
-grep -q 'Повторить' emulator-evidence/offline.xml
+grep -q 'space.vvvion.app:id/native_offline_screen' emulator-evidence/offline.xml
+grep -q 'space.vvvion.app:id/native_offline_retry' emulator-evidence/offline.xml
 adb exec-out screencap -p > emulator-evidence/offline.png
 adb shell svc wifi enable
 adb shell svc data enable

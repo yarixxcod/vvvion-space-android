@@ -15,6 +15,7 @@ import android.widget.TextView;
 final class OfflineScreen extends FrameLayout {
     OfflineScreen(Context c, Runnable onRetry) {
         super(c);
+        setId(R.id.native_offline_screen);
         setBackgroundColor(MainActivity.BG);
         setClickable(true);          // swallow touches meant for the page below
         float d = c.getResources().getDisplayMetrics().density;
@@ -49,6 +50,7 @@ final class OfflineScreen extends FrameLayout {
         col.addView(sub, sp);
 
         TextView btn = new TextView(c);
+        btn.setId(R.id.native_offline_retry);
         btn.setText(R.string.offline_retry);
         btn.setTextColor(Color.parseColor("#1B1526"));
         btn.setTextSize(16);

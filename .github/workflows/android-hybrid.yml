@@ -2,6 +2,11 @@ name: Android hybrid APK
 
 on:
   workflow_dispatch:
+    inputs:
+      require_release_signing:
+        description: 'Require a signed release APK (fail without signing secrets)'
+        type: boolean
+        default: true
   push:
     branches: [uiux-polish-3.0.1]
     paths: ['android/**', 'scripts/**', '.github/workflows/android-hybrid.yml']
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.base_ref == 'uiux-polish-3.0.1'
+    if: github.ref == 'refs/heads/uiux-polish-3.0.1' || github.base_ref == 'uiux-polish-3.0.1' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/native-shell')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -35,6 +40,7 @@ jobs:
       - name: Configure optional Firebase and signing
         id: config
         env:
+          REQUIRE_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_release_signing }}
           VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
           VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
           VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
@@ -50,6 +56,10 @@ jobs:
             printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/vvvion-release.keystore"
             echo 'signed=true' >> "$GITHUB_OUTPUT"
           else
+            if [[ "$REQUIRE_RELEASE" == true ]]; then
+              echo '::error::Release APK was requested, but repository signing secrets are incomplete.'
+              exit 1
+            fi
             echo 'signed=false' >> "$GITHUB_OUTPUT"
             echo 'Release signing is not configured; a debug APK will be available.'
           fi

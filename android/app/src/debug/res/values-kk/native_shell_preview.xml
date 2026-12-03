@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ns_preview_badge">Алдын ала көрініс</string>
+    <string name="ns_preview_title">Күнтізбе</string>
+    <string name="ns_preview_event">Дизайнды шолу</string>
+    <string name="ns_preview_detail">14:00 · Жеке дерексіз мысал</string>
+</resources>

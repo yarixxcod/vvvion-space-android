@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_cal_title">Күнтізбе</string>
+    <string name="native_cal_prev">Алдыңғы күн</string>
+    <string name="native_cal_next">Келесі күн</string>
+    <string name="native_cal_new">Жаңа оқиға</string>
+    <string name="native_cal_free">Бос уақыт</string>
+    <string name="native_cal_loading">Оқиғалар жүктелуде…</string>
+    <string name="native_cal_refreshing">Оқиғалар жаңартылуда…</string>
+    <string name="native_cal_list">Күннің оқиғалары</string>
+    <string name="native_cal_empty">Бұл күні оқиға жоқ</string>
+    <string name="native_cal_none_free">Кемінде бір сағат бос уақыт жоқ</string>
+    <string name="native_cal_close">Жабу</string>
+    <string name="native_cal_name">Оқиға атауы</string>
+    <string name="native_cal_reminder">Еске салғыш</string>
+    <string name="native_cal_no_reminder">Еске салғышсыз</string>
+    <string name="native_cal_min_before">%1$d мин бұрын</string>
+    <string name="native_cal_edit">Оқиғаны өңдеу</string>
+    <string name="native_cal_save">Сақтау</string>
+    <string name="native_cal_delete">Жою</string>
+    <string name="native_cal_need_name">Атауын енгізіңіз</string>
+    <string name="native_cal_invalid_time">Аяқталуы басталуынан кейін болуға тиіс</string>
+    <string name="native_cal_delete_question">Оқиға жойылсын ба?</string>
+    <string name="native_cal_all_day">Күні бойы</string>
+    <string name="native_cal_start">Басталуы: %1$s</string>
+    <string name="native_cal_end">Аяқталуы: %1$s</string>
+    <string name="native_cal_range">%1$s — %2$s</string>
+</resources>
