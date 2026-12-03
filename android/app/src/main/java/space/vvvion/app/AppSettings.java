@@ -43,6 +43,12 @@ final class AppSettings {
                 a.nativeShell.openCalendar();
             }));
         }
+        if (a.nativeShell != null && NativeChatSpike.available(a)) {
+            d.row(new VvDialog.Row(a.getString(R.string.native_chat_title), a.getString(R.string.native_chat_local), () -> {
+                VvDialog.dismissActive();
+                NativeChatSpike.show(a, a.nativeShell::openWebChat);
+            }));
+        }
         d.row(new VvDialog.Row("Уведомления", notifState(a), () -> onNotifications(a)));
         d.row(new VvDialog.Row("Каналы уведомлений", "Сообщения, платежи, плеер, загрузки: звук и важность для каждого — в настройках Android", () -> openChannels(a)));
         d.row(new VvDialog.Row("Фон и батарея", "Если музыка замолкает в фоне, в списке Android отключите оптимизацию батареи для VVVion Space", () -> openBattery(a)));

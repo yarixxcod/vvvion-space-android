@@ -108,11 +108,6 @@ final class NativeShellController {
         if (!show(screen, CALENDAR, true)) openWebCalendar();
     }
 
-    void openPrototype(NativeScreen screen) {
-        if (!enabled() || !isSiteWebAvailable() || screen == null) return;
-        show(screen, "/", true);
-    }
-
     private boolean isSiteWebAvailable() {
         return activity.web != null && NativeUrlPolicy.isTrusted(activity.web.getUrl())
                 && !activity.offlineVisible && !activity.loaderVisible && activity.customView == null;
