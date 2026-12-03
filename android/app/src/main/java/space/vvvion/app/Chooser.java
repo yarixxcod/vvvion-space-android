@@ -1,5 +1,6 @@
 package space.vvvion.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
@@ -16,12 +17,35 @@ import java.util.List;
 
 /**
  * Builds the system intent for <input type=file> (accept / multiple / capture) and maps the result back to what the WebView wants.
- * Camera and recorder go through the system apps (ACTION_IMAGE_CAPTURE / VIDEO_CAPTURE / RECORD_SOUND_ACTION), so the app needs NO CAMERA permission.
+ * Camera and recorder go through system apps. Android requires the declared CAMERA permission for photo/video intents.
  */
 final class Chooser {
     private Chooser() {}
     static final int REQ = 1;
     private static File pendingImg, pendingVid;
+
+    static final int REQ_CAMERA = 103;
+
+    static boolean captureRequestsCamera(Activity a, FileChooserParams p) {
+        if (!p.isCaptureEnabled() || a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return false;
+        String[] accepted = p.getAcceptTypes();
+        if (accepted == null || accepted.length == 0) return true;
+        boolean specified = false;
+        for (String chunk : accepted) {
+            if (chunk == null) continue;
+            for (String raw : chunk.split(",")) {
+                String type = raw.trim().toLowerCase(java.util.Locale.ROOT);
+                if (type.isEmpty()) continue;
+                specified = true;
+                if (type.startsWith(".")) {
+                    type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(type.substring(1));
+                    if (type == null) continue;
+                }
+                if (type.startsWith("image/") || type.startsWith("video/") || "*/*".equals(type)) return true;
+            }
+        }
+        return !specified;
+    }
 
     /** @return the intent to start for result {@link #REQ}. */
     static Intent build(Activity a, FileChooserParams p) {
@@ -46,8 +70,9 @@ final class Chooser {
         List<Intent> cams = new ArrayList<>();
         boolean cap = p.isCaptureEnabled();
         boolean none = mimes.isEmpty() && !unknown;
-        if (anyImg || (cap && (none || mimes.contains("*/*")))) cams.add(imageIntent(a));
-        if (anyVid) cams.add(videoIntent(a));
+        boolean cameraAllowed = a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        if (cameraAllowed && (anyImg || (cap && (none || mimes.contains("*/*"))))) cams.add(imageIntent(a));
+        if (cameraAllowed && anyVid) cams.add(videoIntent(a));
         if (cap && anyAud && !anyImg && !anyVid) cams.add(new Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION));
 
         if (cap && !cams.isEmpty()) {
