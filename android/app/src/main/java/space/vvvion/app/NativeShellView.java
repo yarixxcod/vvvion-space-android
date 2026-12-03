@@ -29,7 +29,7 @@ final class NativeShellView extends LinearLayout {
             R.string.ns_nav_disk, R.string.ns_nav_bank, R.string.ns_nav_shop
     };
 
-    private final MainActivity activity;
+    private final android.app.Activity activity;
     private final Consumer<String> navigate;
     private final LinearLayout header;
     private final TextView headerTitle;
@@ -49,6 +49,10 @@ final class NativeShellView extends LinearLayout {
     private String selected = "";
 
     NativeShellView(MainActivity activity, Consumer<String> navigate, Runnable back) {
+        this(activity, navigate, back, activity.themeLight);
+    }
+
+    NativeShellView(android.app.Activity activity, Consumer<String> navigate, Runnable back, boolean initialLight) {
         super(activity);
         this.activity = activity;
         this.navigate = navigate;
@@ -110,7 +114,7 @@ final class NativeShellView extends LinearLayout {
         bottom.addView(more, new LayoutParams(-2, -2));
         addView(bottom, new LayoutParams(-1, -2));
 
-        setTheme(activity.themeLight);
+        setTheme(initialLight);
         bind(null, null, false);
     }
 

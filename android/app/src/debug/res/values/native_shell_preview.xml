@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="ns_preview_badge"/>
+    <item type="id" name="ns_preview_title"/>
+    <string name="ns_preview_badge">Native preview</string>
+    <string name="ns_preview_title">Calendar</string>
+    <string name="ns_preview_event">Design review</string>
+    <string name="ns_preview_detail">14:00 · Example event — no real data</string>
+</resources>
