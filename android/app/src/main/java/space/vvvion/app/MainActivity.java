@@ -356,7 +356,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             Uri data = getIntent().getData();
             String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
             String start = data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
-            web.loadUrl(start);
+            if (isOnline()) web.loadUrl(start);
+            else showOfflineScreen(start);
         }
         PushStore.init(this);
         registerNet();

@@ -176,11 +176,11 @@ adb shell am start -W -n space.vvvion.app/.MainActivity > emulator-evidence/offl
 for attempt in {1..12}; do
   adb shell uiautomator dump /sdcard/offline.xml >/dev/null 2>&1 || true
   adb pull /sdcard/offline.xml emulator-evidence/offline.xml >/dev/null 2>&1 || true
-  if [[ -f emulator-evidence/offline.xml ]] && grep -Eq 'Нет подключения к интернету|Связи нет|You.re offline|Интернет байланысы жоқ' emulator-evidence/offline.xml; then break; fi
+  if [[ -f emulator-evidence/offline.xml ]] && grep -q 'space.vvvion.app:id/native_offline_screen' emulator-evidence/offline.xml; then break; fi
   sleep 2
 done
-grep -Eq 'Нет подключения к интернету|Связи нет|You.re offline|Интернет байланысы жоқ' emulator-evidence/offline.xml
-grep -Eq 'Повторить|Try again|Қайталау' emulator-evidence/offline.xml
+grep -q 'space.vvvion.app:id/native_offline_screen' emulator-evidence/offline.xml
+grep -q 'space.vvvion.app:id/native_offline_retry' emulator-evidence/offline.xml
 adb exec-out screencap -p > emulator-evidence/offline.png
 adb shell svc wifi enable
 adb shell svc data enable
