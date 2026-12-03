@@ -1,0 +1,8 @@
+<resources>
+    <string name="native_loader_loading">Loading VVVion Space</string>
+    <string name="native_loader_offline">No connection</string>
+    <string name="native_loader_network">vvvion.space will open once your network returns.</string>
+    <string name="native_loader_retry">Retry</string>
+    <string name="native_loader_gateway">The server is temporarily unavailable. Try again in a minute.</string>
+    <string name="native_loader_timeout">The site is taking too long to respond. Check your connection and try again.</string>
+</resources>
