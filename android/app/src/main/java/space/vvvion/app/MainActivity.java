@@ -83,6 +83,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     View customView;
     WebChromeClient.CustomViewCallback customCb;
     ValueCallback<Uri[]> fileCb;
+    WebChromeClient.FileChooserParams pendingCameraCapture;
     PermissionRequest pendingPerm;
     PullToRefresh ptr;
     Updater updater;
@@ -281,10 +282,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 View v = new View(MainActivity.this); v.setBackgroundColor(Color.TRANSPARENT); return v;
             }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (pendingCameraCapture != null) { cb.onReceiveValue(null); return true; }
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
-                try { startActivityForResult(Chooser.build(MainActivity.this, p), Chooser.REQ); }
-                catch (Exception ex) { fileCb = null; cb.onReceiveValue(null); return true; }
+                if (MainActivity.isTrusted(v.getUrl()) && Chooser.captureRequestsCamera(MainActivity.this, p)) {
+                    pendingCameraCapture = p;
+                    try { requestPermissions(new String[]{Manifest.permission.CAMERA}, Chooser.REQ_CAMERA); }
+                    catch (RuntimeException denied) { pendingCameraCapture = null; launchFileChooser(p); }
+                } else launchFileChooser(p);
                 return true;
             }
             @Override public void onPermissionRequest(PermissionRequest req) { handlePermissionRequest(req); }
@@ -691,6 +696,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (intent.getData() != null) navigateTo(safeUrl(intent.getData()));
     }
 
+    private void launchFileChooser(WebChromeClient.FileChooserParams params) {
+        try { startActivityForResult(Chooser.build(this, params), Chooser.REQ); }
+        catch (Exception ex) {
+            ValueCallback<Uri[]> callback = fileCb;
+            fileCb = null;
+            if (callback != null) callback.onReceiveValue(null);
+        }
+    }
+
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == Chooser.REQ) {
@@ -712,6 +726,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (code == 3) { emitNotificationState(); if (r.length > 0 && r[0] != PackageManager.PERMISSION_GRANTED) android.widget.Toast.makeText(this, "Уведомления выключены. Включить их можно в «Настройки» приложения", android.widget.Toast.LENGTH_LONG).show(); return; }
+        if (code == Chooser.REQ_CAMERA) {
+            WebChromeClient.FileChooserParams params = pendingCameraCapture;
+            pendingCameraCapture = null;
+            if (params != null && fileCb != null) launchFileChooser(params);
+            return;
+        }
         if (code == Downloads.REQ_STORAGE) { downloads.onPermissionResult(r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED); return; }
         if (code == 2 && pendingPerm != null) {
             PermissionRequest pr = pendingPerm; pendingPerm = null;

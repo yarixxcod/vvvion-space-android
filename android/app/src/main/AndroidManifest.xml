@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Background music: foreground service of type mediaPlayback + visible media notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -17,7 +20,7 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
     <!-- 2.9.2: phones and tablets of every size; no restriction in the Play/Store filters -->
     <supports-screens android:smallScreens="true" android:normalScreens="true" android:largeScreens="true" android:xlargeScreens="true" android:resizeable="true" android:anyDensity="true"/>
-    <!-- system camera / recorder used by the file chooser (no CAMERA permission: capture goes through the camera app) -->
+    <!-- System camera / recorder used by the file chooser; the separate QR screen uses the in-app camera. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
@@ -70,6 +73,8 @@
                 <data android:pathPrefix="/r"/>
             </intent-filter>
         </activity>
+        <activity android:name=".DesktopQrActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
         <!-- content:// URIs for the system camera to write into (cacheDir/captures only) -->
         <provider android:name=".CaptureProvider" android:authorities="${applicationId}.captures" android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".MediaPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
