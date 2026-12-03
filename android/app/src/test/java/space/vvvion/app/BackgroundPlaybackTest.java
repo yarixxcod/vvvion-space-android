@@ -28,8 +28,21 @@ public class BackgroundPlaybackTest {
         int pause = src.indexOf("void onPause()");
         int end = src.indexOf("void onResume()", pause);
         String fn = src.substring(pause, end);
-        assertTrue(fn.contains("keepWebViewAlive()"));
-        assertFalse(fn.contains("!MediaPlaybackService.active()"));
+        assertTrue("Activity pause must apply the shared policy", fn.contains("updateWebPause()"));
+        int policy = src.indexOf("void updateWebPause()");
+        assertTrue(policy > 0);
+        String delegate = src.substring(policy, src.indexOf("int imeBottom", policy));
+        assertTrue(delegate.contains("WebPausePolicy.shouldPause"));
+        assertTrue(delegate.contains("keepWebViewAlive()"));
+        assertFalse(delegate.contains("!MediaPlaybackService.active()"));
+    }
+
+    @Test public void sharedPausePolicyKeepsEitherPlayerAlive() {
+        assertFalse(WebPausePolicy.shouldPause(false, false, true));
+        assertFalse(WebPausePolicy.shouldPause(true, true, true));
+        assertFalse(WebPausePolicy.shouldPause(true, false, false));
+        assertTrue(WebPausePolicy.shouldPause(false, false, false));
+        assertTrue(WebPausePolicy.shouldPause(true, true, false));
     }
 
     @Test public void howlerServiceSurvivesTaskRemovedWhilePlaying() throws Exception {

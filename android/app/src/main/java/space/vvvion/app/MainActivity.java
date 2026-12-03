@@ -379,7 +379,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     void updateWebPause() {
         if (web == null) return;
-        boolean shouldPause = (!resumed || nativeShell != null && nativeShell.active()) && !keepWebViewAlive();
+        boolean shouldPause = WebPausePolicy.shouldPause(resumed, nativeShell != null && nativeShell.active(), keepWebViewAlive());
         if (webPaused == shouldPause) return;
         if (shouldPause) web.onPause(); else web.onResume();
         webPaused = shouldPause;
