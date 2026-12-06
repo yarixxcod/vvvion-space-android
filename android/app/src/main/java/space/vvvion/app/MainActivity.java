@@ -1116,7 +1116,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (trustedPage && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     // Non-sensitive emulator evidence: prove authenticated and forged bridge calls reach native code.
                     v.evaluateJavascript("(function(){try{return JSON.stringify({version:window.VvvionApp.info().version,forgedRejected:window.VvvionNative.info('')==='{}'})}catch(e){return 'bridge-not-ready'}})()",
-                        result -> android.util.Log.i("VVBridge", result));
+                        evidence -> android.util.Log.i("VVBridge", evidence));
                 }
             }
         });
