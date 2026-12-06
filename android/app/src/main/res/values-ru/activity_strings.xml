@@ -1,0 +1,15 @@
+<resources>
+    <string name="activity_webview_unavailable">WebView недоступен</string>
+    <string name="activity_webview_repeated_error">Android System WebView завершился несколько раз. Обновите Android System WebView или Chrome и снова откройте VVVion Space.</string>
+    <string name="activity_close">Закрыть</string>
+    <string name="activity_notification_denied">Уведомления выключены. Их можно включить в настройках приложения.</string>
+    <string name="activity_share">Поделиться</string>
+    <string name="activity_share_error">Не удалось открыть меню отправки</string>
+    <string name="activity_image">Изображение</string>
+    <string name="activity_gallery">Сохранить в галерею</string>
+    <string name="activity_album">Альбом VVVion</string>
+    <string name="activity_share_help">Отправить в другое приложение</string>
+    <string name="activity_open_browser">Открыть в браузере</string>
+    <string name="activity_cancel">Отмена</string>
+    <string name="capture_permission_denied">Камера недоступна. Выберите готовый файл или разрешите камеру в настройках приложения.</string>
+</resources>

@@ -108,4 +108,10 @@
     <string name="vpn_open_site">Сайтты ашу</string>
     <string name="vpn_import_preview">vvvion.space · серверлер: %1$d. VVVion Connect-ті осы қолданбада қосу керек пе?</string>
     <string name="vpn_settings_state">%1$s · VPN, жазылым және бағыттау</string>
+    <string name="vpn_server_picker">Серверді таңдау</string>
+    <string name="vpn_server_search">Атауы немесе протоколы бойынша іздеу</string>
+    <string name="vpn_server_no_matches">Серверлер табылмады</string>
+    <string name="vpn_server_other">Басқа серверлер</string>
+    <string name="vpn_server_changed">Серверлер тізімі өзгерді. Қайта таңдаңыз.</string>
+    <string name="vpn_always_on">Android баптауларында тұрақты VPN қосулы</string>
 </resources>

@@ -4,7 +4,7 @@
  * 3) Media: finds audio playback on its own (HTMLMediaElement hooks + navigator.mediaSession + player DOM),
  *    reports it to the native foreground service and executes notification buttons.
  */
-(function () {
+(function (N) {
   'use strict';
   var H = document.documentElement;
   var DECOR = '.orb{display:none!important}'
@@ -50,10 +50,9 @@
     } catch (e) {}
   }
   css();
-  if (window.__vvInit || !H) { return; }   // <html> not created yet: a later injection (page finished) does the full init
-  var N = window.VvvionNative;
-  if (!N) { return; }
-  window.__vvInit = true;
+  if (window.__vvInit) return window.__vvInit === true;
+  if (!N || !H) return false;
+  window.__vvInit = 'installing';
   var PERF = {};
   var TAB = false;   /* 2.9.2: tablet flag (native: shorter display side >= 600 dp) */
   function isTab() { try { TAB = !!N.isTablet(); } catch (e) { TAB = false; } return TAB; }   /* cheap; not cached: a foldable can become a tablet when unfolded */
@@ -94,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.0.0';
+  var VERSION = '4.0.1';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -273,12 +272,63 @@
     if (old) old.removeAttribute('data-vv-connect-center');
     if (action) action.setAttribute('data-vv-connect-center', '');
   }
-  if (App.vpnAvailable() && !window.__vvVpnCabinet) {
-    safe(centerVpnCabinetAction);
-    window.__vvVpnCabinet = setInterval(function () {
-      if (document.visibilityState === 'visible') safe(centerVpnCabinetAction);
-    }, 500);
+  // Only react to changes that can affect shell chrome or the site-owned Connect action.
+  var NAV_CHROME = '[data-site-nav],[data-shell-header]';
+  var CONNECT_CHROME = 'section,details,p.font-mono,button';
+  var chromeTimer = 0, lastShellMarker = H.classList.contains('vv-android-shell');
+  function vpnCabinet() { return /[?&]svc=vpn(?:&|$)/.test(location.search); }
+  function scheduleChromeChange() {
+    if (chromeTimer || document.hidden) return;
+    chromeTimer = setTimeout(function () {
+      chromeTimer = 0;
+      if (document.hidden) return;
+      if (App.vpnAvailable()) safe(centerVpnCabinetAction);
+      safe(function () { N.shellChanged(); });
+    }, 120);
   }
+  function containsMatch(node, selector) {
+    return node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector));
+  }
+  function closestElement(node, selector) {
+    var element = node.nodeType === 1 ? node : node.parentElement;
+    return element && element.closest(selector);
+  }
+  if (typeof MutationObserver === 'function') {
+    var shellObserver = new MutationObserver(function (records) {
+      var vpn = vpnCabinet();
+      var shellMarker = H.classList.contains('vv-android-shell');
+      if (shellMarker && !lastShellMarker) scheduleChromeChange();
+      lastShellMarker = shellMarker;
+      for (var i = 0; i < records.length; i++) {
+        var record = records[i], target = record.target;
+        if ((target.nodeType === 1 && target.matches(NAV_CHROME))
+          || (vpn && closestElement(target, 'details,button'))) {
+          scheduleChromeChange(); break;
+        }
+        if (record.type === 'childList') {
+          var selector = vpn ? NAV_CHROME + ',' + CONNECT_CHROME : NAV_CHROME;
+          if (Array.prototype.some.call(record.addedNodes, function (node) { return containsMatch(node, selector); })
+            || Array.prototype.some.call(record.removedNodes, function (node) { return containsMatch(node, selector); })) {
+            scheduleChromeChange(); break;
+          }
+        }
+      }
+    });
+    shellObserver.observe(H, { attributes: true, attributeFilter: ['class'] });
+    function watchChrome() {
+      if (document.body) shellObserver.observe(document.body, {
+        childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class']
+      });
+      scheduleChromeChange();
+    }
+    if (document.body) watchChrome();
+    else document.addEventListener('DOMContentLoaded', watchChrome, { once: true });
+  }
+  window.addEventListener('popstate', scheduleChromeChange);
+  window.addEventListener('hashchange', scheduleChromeChange);
+  window.addEventListener('vvvion-app-screen', scheduleChromeChange);
+  document.addEventListener('visibilitychange', scheduleChromeChange);
+  scheduleChromeChange();
   window.VvvionApp = App;
 
   /* ---------- 3.0.0: native player (Media3 foreground service) + external links ---------- */
@@ -926,4 +976,6 @@
     window.__vvEmit('vvvion-app-ready', { version: VERSION });
     var t = App.getPushToken(); if (t) window.__vvEmit('vvvion-app-push-token', { token: t });
   }, 0);
-})();
+  window.__vvInit = true;
+  return true;
+})

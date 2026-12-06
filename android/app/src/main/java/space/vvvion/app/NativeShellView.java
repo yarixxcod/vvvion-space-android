@@ -2,10 +2,7 @@ package space.vvvion.app;
 
 import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -19,7 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.view.ViewCompat;
@@ -27,25 +24,28 @@ import java.util.function.Consumer;
 
 /** Presentational native chrome. It never installs a bridge or decides whether the site consents to this mode. */
 final class NativeShellView extends LinearLayout {
-    private static final String[] IDS = {"chat", "feed", "play", "services", "disk", "bank", "shop"};
-    private static final int[] LABELS = {
-            R.string.ns_nav_chat, R.string.ns_nav_feed, R.string.ns_nav_games, R.string.ns_nav_services,
-            R.string.ns_nav_disk, R.string.ns_nav_bank, R.string.ns_nav_shop
+    private static final String[] PRIMARY_IDS = {"chat", "feed", "play", "services"};
+    private static final int[] PRIMARY_LABELS = {
+            R.string.ns_nav_chat, R.string.ns_nav_feed, R.string.ns_nav_games, R.string.ns_nav_services
     };
+    private static final int[] PRIMARY_ICONS = {
+            R.drawable.ns_ic_chat, R.drawable.ns_ic_feed, R.drawable.ns_ic_play, R.drawable.ns_ic_services
+    };
+    private static final String[] MORE_IDS = {"disk", "bank", "shop"};
+    private static final int[] MORE_LABELS = {R.string.ns_nav_disk, R.string.ns_nav_bank, R.string.ns_nav_shop};
 
     private final android.app.Activity activity;
     private final Consumer<String> navigate;
     private final LinearLayout header;
     private final TextView headerTitle;
-    private final Glyph backIcon;
+    private final ImageView backIcon;
     private final FrameLayout backButton;
     private final FrameLayout body;
     private final LinearLayout bottom;
     private final View headerDivider;
     private final View bottomDivider;
-    private final NavButton[] tabs = new NavButton[IDS.length];
+    private final NavButton[] tabs = new NavButton[PRIMARY_IDS.length];
     private final NavButton more;
-    private final HorizontalScrollView scroll;
     private boolean nativeContent;
     private boolean showTabs;
     private boolean titleFallback;
@@ -70,7 +70,7 @@ final class NativeShellView extends LinearLayout {
         header.setPaddingRelative(dp(4), dp(4), dp(12), dp(4));
         backButton = new FrameLayout(activity);
         backButton.setContentDescription(getResources().getText(R.string.ns_nav_back));
-        backIcon = new Glyph("back");
+        backIcon = icon(R.drawable.ns_ic_back);
         backButton.addView(backIcon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         buttonAccessibility(backButton);
         backButton.setOnClickListener(view -> back.run());
@@ -101,24 +101,15 @@ final class NativeShellView extends LinearLayout {
         bottom.setBaselineAligned(false);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setPaddingRelative(dp(4), dp(4), dp(4), dp(4));
-        scroll = new HorizontalScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(HORIZONTAL);
-        row.setBaselineAligned(false);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        for (int i = 0; i < IDS.length; i++) {
-            String id = IDS[i];
-            tabs[i] = new NavButton(id, LABELS[i]);
+        for (int i = 0; i < PRIMARY_IDS.length; i++) {
+            String id = PRIMARY_IDS[i];
+            tabs[i] = new NavButton(PRIMARY_ICONS[i], PRIMARY_LABELS[i]);
             tabs[i].setOnClickListener(v -> navigate.accept(id));
-            row.addView(tabs[i], new LayoutParams(-2, -1, 1f));
+            bottom.addView(tabs[i], new LayoutParams(0, -1, 1f));
         }
-        scroll.addView(row, new FrameLayout.LayoutParams(-2, -2));
-        bottom.addView(scroll, new LayoutParams(0, -2, 1f));
-        more = new NavButton("more", R.string.ns_nav_more);
+        more = new NavButton(R.drawable.ns_ic_more, R.string.ns_nav_more);
         more.setOnClickListener(v -> showMore());
-        bottom.addView(more, new LayoutParams(-2, -2));
+        bottom.addView(more, new LayoutParams(0, -1, 1f));
         addView(bottom, new LayoutParams(-1, -2));
 
         setTheme(initialLight);
@@ -138,9 +129,9 @@ final class NativeShellView extends LinearLayout {
         headerDivider.setBackgroundColor(line);
         bottomDivider.setBackgroundColor(line);
         headerTitle.setTextColor(fg);
-        backIcon.color(fg);
+        backIcon.setImageTintList(ColorStateList.valueOf(fg));
         backButton.setBackground(shape(fg, Color.TRANSPARENT, 16));
-        updateTabs(false, false);
+        updateTabs(false);
     }
 
     /** An explicit native overlay gets a back/title header even if the web page has not negotiated tabs. */
@@ -156,10 +147,9 @@ final class NativeShellView extends LinearLayout {
         titleFallback = title == null || title.length() == 0;
         CharSequence next = titleFallback ? getResources().getText(R.string.ns_nav_title) : title;
         if (!TextUtils.equals(headerTitle.getText(), next)) headerTitle.setText(next);
-        boolean revealTabs = !showTabs && canShowTabs;
         showTabs = canShowTabs;
         updateVisibility();
-        updateTabs(revealTabs, animateSelection);
+        updateTabs(animateSelection);
     }
 
     private void updateVisibility() {
@@ -169,25 +159,24 @@ final class NativeShellView extends LinearLayout {
         bottomDivider.setVisibility(showTabs ? VISIBLE : GONE);
     }
 
-    private void updateTabs(boolean revealTabs, boolean animateSelection) {
+    private void updateTabs(boolean animateSelection) {
         for (int i = 0; i < tabs.length; i++) {
-            boolean active = IDS[i].equals(selected);
+            boolean active = PRIMARY_IDS[i].equals(selected);
             boolean changed = tabs[i].isSelected() != active;
             tabs[i].apply(active);
             if (changed && active && animateSelection) tabs[i].enterSelection();
-            if ((changed || revealTabs) && active && showTabs) {
-                // Initial reveal/rotation/reduced motion is immediate; ordinary tab changes may scroll smoothly.
-                final NavButton tab = tabs[i];
-                tab.post(() -> {
-                    if (tab.isSelected() && scroll.isShown()) {
-                        android.graphics.Rect bounds = new android.graphics.Rect();
-                        tab.getDrawingRect(bounds);
-                        tab.requestRectangleOnScreen(bounds, !animateSelection || !motionEnabled());
-                    }
-                });
-            }
         }
-        more.apply(false);
+        int secondary = secondaryIndex();
+        boolean changed = more.isSelected() != (secondary >= 0);
+        more.apply(secondary >= 0);
+        more.setContentDescription(secondary < 0 ? getResources().getText(R.string.ns_nav_more)
+                : getResources().getString(R.string.ns_nav_more_current, getResources().getText(MORE_LABELS[secondary])));
+        if (changed && secondary >= 0 && animateSelection) more.enterSelection();
+    }
+
+    private int secondaryIndex() {
+        for (int i = 0; i < MORE_IDS.length; i++) if (MORE_IDS[i].equals(selected)) return i;
+        return -1;
     }
 
     private boolean motionEnabled() {
@@ -196,30 +185,35 @@ final class NativeShellView extends LinearLayout {
                 ? ((MainActivity) activity).animationsOn() : !new VvDialog(activity).animationsOff();
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        if (w != oldw && showTabs) updateTabs(true, false);
-    }
-
     @Override protected void onConfigurationChanged(android.content.res.Configuration next) {
         super.onConfigurationChanged(next);
         backButton.setContentDescription(getResources().getText(R.string.ns_nav_back));
         for (NavButton tab : tabs) tab.refreshLabel();
         more.refreshLabel();
+        updateTabs(false);
         if (titleFallback) headerTitle.setText(R.string.ns_nav_title);
     }
 
     private void showMore() {
         if (!showTabs || activity.isFinishing() || VvDialog.showing()) return;
         VvDialog list = new VvDialog(activity).title(getResources().getString(R.string.ns_nav_more));
-        for (int i = 0; i < IDS.length; i++) {
-            String id = IDS[i];
-            list.row(new VvDialog.Row(getResources().getString(LABELS[i]), null, () -> {
+        for (int i = 0; i < MORE_IDS.length; i++) {
+            String id = MORE_IDS[i];
+            boolean current = id.equals(selected);
+            list.row(new VvDialog.Row(getResources().getString(MORE_LABELS[i]),
+                    current ? getResources().getString(R.string.ns_nav_current_section) : null, () -> {
                 VvDialog.dismissActive();
-                navigate.accept(id);
-            }));
+                if (!current) navigate.accept(id);
+            }, current));
         }
         list.primary(getResources().getString(R.string.ns_nav_close), null).show();
+    }
+
+    private ImageView icon(int drawable) {
+        ImageView view = new ImageView(activity);
+        view.setImageResource(drawable);
+        view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return view;
     }
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -256,21 +250,20 @@ final class NativeShellView extends LinearLayout {
 
     private final class NavButton extends LinearLayout {
         private final TextView label;
-        private final Glyph glyph;
+        private final ImageView glyph;
         private final int labelId;
         private boolean painted;
         private boolean lastLight;
 
-        NavButton(String id, int labelId) {
+        NavButton(int drawable, int labelId) {
             super(NativeShellView.this.activity);
             this.labelId = labelId;
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
-            setMinimumWidth(dp("more".equals(id) ? 56 : 64));
             setMinimumHeight(dp(56));
-            setPaddingRelative(dp(8), dp(5), dp(8), dp(5));
+            setPaddingRelative(dp(4), dp(5), dp(4), dp(5));
             buttonAccessibility(this);
-            glyph = new Glyph(id);
+            glyph = icon(drawable);
             addView(glyph, new LayoutParams(dp(22), dp(22)));
             label = new TextView(activity);
             label.setTextSize(12);
@@ -301,7 +294,7 @@ final class NativeShellView extends LinearLayout {
             int activeFg = light ? VvDialog.L_ACCFG : VvDialog.D_ACCFG;
             int accent = light ? VvDialog.L_ACC : VvDialog.D_ACC;
             int fg = active ? activeFg : normal;
-            glyph.color(fg);
+            glyph.setImageTintList(ColorStateList.valueOf(fg));
             label.setTextColor(fg);
             setBackground(shape(fg, active ? accent : Color.TRANSPARENT, 16));
         }
@@ -313,86 +306,4 @@ final class NativeShellView extends LinearLayout {
         }
     }
 
-    private final class Glyph extends View {
-        private final String id;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-
-        Glyph(String id) {
-            super(NativeShellView.this.activity);
-            this.id = id;
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(1.8f);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        void color(int color) { paint.setColor(color); invalidate(); }
-
-        @Override protected void onDraw(Canvas c) {
-            super.onDraw(c);
-            c.save();
-            c.scale(getWidth() / 24f, getHeight() / 24f);
-            paint.setStyle(Paint.Style.STROKE);
-            switch (id) {
-                case "back":
-                    if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) { c.translate(24, 0); c.scale(-1, 1); }
-                    poly(c, 14, 5, 7, 12, 14, 19);
-                    c.drawLine(7, 12, 20, 12, paint);
-                    break;
-                case "chat":
-                    poly(c, 4, 4, 20, 4, 20, 16, 10, 16, 4, 20, 4, 4);
-                    c.drawLine(8, 8, 16, 8, paint);
-                    c.drawLine(8, 12, 13, 12, paint);
-                    break;
-                case "feed":
-                    c.drawRoundRect(4, 4, 20, 20, 3, 3, paint);
-                    c.drawLine(8, 8, 16, 8, paint);
-                    c.drawLine(8, 12, 16, 12, paint);
-                    c.drawLine(8, 16, 13, 16, paint);
-                    break;
-                case "play":
-                    c.drawRoundRect(3, 7, 21, 17, 4, 4, paint);
-                    c.drawLine(7, 12, 11, 12, paint);
-                    c.drawLine(9, 10, 9, 14, paint);
-                    paint.setStyle(Paint.Style.FILL);
-                    c.drawCircle(16, 11, 1, paint);
-                    c.drawCircle(18, 13, 1, paint);
-                    break;
-                case "services":
-                    c.drawRoundRect(4, 4, 10, 10, 1, 1, paint);
-                    c.drawRoundRect(14, 4, 20, 10, 1, 1, paint);
-                    c.drawRoundRect(4, 14, 10, 20, 1, 1, paint);
-                    c.drawRoundRect(14, 14, 20, 20, 1, 1, paint);
-                    break;
-                case "disk":
-                    poly(c, 4, 19, 4, 5, 10, 5, 12, 8, 20, 8, 20, 19, 4, 19);
-                    break;
-                case "bank":
-                    poly(c, 3, 9, 12, 4, 21, 9, 3, 9);
-                    c.drawLine(7, 12, 7, 17, paint);
-                    c.drawLine(12, 12, 12, 17, paint);
-                    c.drawLine(17, 12, 17, 17, paint);
-                    c.drawLine(4, 20, 20, 20, paint);
-                    break;
-                case "shop":
-                    c.drawRoundRect(5, 8, 19, 20, 2, 2, paint);
-                    c.drawArc(9, 4, 15, 12, 180, 180, false, paint);
-                    break;
-                default:
-                    paint.setStyle(Paint.Style.FILL);
-                    c.drawCircle(5, 12, 1.5f, paint);
-                    c.drawCircle(12, 12, 1.5f, paint);
-                    c.drawCircle(19, 12, 1.5f, paint);
-            }
-            c.restore();
-        }
-
-        private void poly(Canvas c, float... points) {
-            path.reset();
-            path.moveTo(points[0], points[1]);
-            for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
-            c.drawPath(path, paint);
-        }
-    }
 }

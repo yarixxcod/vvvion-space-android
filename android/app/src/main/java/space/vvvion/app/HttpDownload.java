@@ -13,18 +13,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Streaming download of a vvvion.space file (Диск, Мегадиск, any https://vvvion.space/... link): bytes go straight from the socket to the Downloads
- * folder, never through JavaScript, so size is limited only by free space. Progress notification with «Отмена», automatic resume (HTTP Range) after a
+ * Streaming download of a vvvion.space file (Disk, MegaDisk, any https://vvvion.space/... link): bytes go straight from the socket to the Downloads
+ * folder, never through JavaScript, so size is limited only by free space. Progress notification with Cancel, automatic resume (HTTP Range) after a
  * network drop, partial file removed on cancel / failure. Session cookies are attached only while the URL host is exactly vvvion.space; redirects are
  * followed by hand and re-checked at every hop (a redirect to another host continues WITHOUT cookies and only over https).
  * Without a foreground service the app process may be killed in the background: then the unfinished file is deleted on the next start (FileSink.Pending).
  */
 final class HttpDownload implements Runnable {
     static final Map<Integer, HttpDownload> ACTIVE = new ConcurrentHashMap<>();
-    private static final AtomicInteger SEQ = new AtomicInteger(1);
     private static final ExecutorService POOL = Executors.newFixedThreadPool(2, r -> { Thread t = new Thread(r, "vv-download"); t.setDaemon(true); return t; });
     static final int MAX_PARALLEL = 3;
 
@@ -35,11 +33,11 @@ final class HttpDownload implements Runnable {
     private long lastNote = 0;
 
     private HttpDownload(Context app, String url, String ua, String name, String mime, Ui ui) {
-        this.app = app.getApplicationContext(); this.url = url; this.ua = ua; this.nameHint = name; this.mimeHint = mime; this.ui = ui; this.id = SEQ.getAndIncrement() % 700;
+        this.app = app.getApplicationContext(); this.url = url; this.ua = ua; this.nameHint = name; this.mimeHint = mime; this.ui = ui; this.id = DownloadIds.next();
     }
 
     /** @return false when too many downloads are already running. */
-    static boolean start(Context app, String url, String ua, String name, String mime, Ui ui) {
+    static synchronized boolean start(Context app, String url, String ua, String name, String mime, Ui ui) {
         if (ACTIVE.size() >= MAX_PARALLEL) return false;
         HttpDownload d = new HttpDownload(app, url, ua, name, mime, ui);
         ACTIVE.put(d.id, d);
@@ -106,7 +104,7 @@ final class HttpDownload implements Runnable {
                         String ct = c.getContentType(); if (ct != null) { int i = ct.indexOf(';'); ct = (i < 0 ? ct : ct.substring(0, i)).trim().toLowerCase(java.util.Locale.ROOT); }
                         if (cd != null && Downloads.cdName(cd) != null) name = Downloads.fileName(r.url, cd, ct != null ? ct : mime);
                         if ((mime.equals("application/octet-stream")) && ct != null && !ct.isEmpty()) mime = ct;
-                        if (total > 0 && freeBytes() < total + 8L * 1024 * 1024) { failure = "Недостаточно свободного места на устройстве."; break; }
+                        if (total > 0 && freeBytes() < total + 8L * 1024 * 1024) { failure = app.getString(R.string.dl_no_space); break; }
                         sink = FileSink.open(app, name, mime); name = sink.name;
                     }
                     try (InputStream in = c.getInputStream()) {
@@ -121,14 +119,14 @@ final class HttpDownload implements Runnable {
                     if (total > 0 && sink.written < total) throw new IOException("short body " + sink.written + "/" + total);
                     ok = true; break;
                 } catch (IOException e) {
-                    if (attempt >= DownloadPolicy.MAX_ATTEMPTS) { failure = "Загрузка прервана: нет связи с сервером."; break; }
-                    DownloadNotes.progress(app, id, name == null ? "Файл" : name, sink == null ? 0 : sink.written, total);
+                    if (attempt >= DownloadPolicy.MAX_ATTEMPTS) { failure = app.getString(R.string.dl_no_connection); break; }
+                    DownloadNotes.progress(app, id, name == null ? app.getString(R.string.dl_file) : name, sink == null ? 0 : sink.written, total);
                     try { Thread.sleep(DownloadPolicy.retryDelayMs(attempt)); } catch (InterruptedException ie) { cancelled = true; }
                 } finally { if (c != null) c.disconnect(); }
             }
             if (cancelled) {
                 if (sink != null) sink.abort();
-                DownloadNotes.clear(app, id); Diag.count("dlCancel"); ui.toast("Загрузка отменена");
+                DownloadNotes.clear(app, id); Diag.count("dlCancel"); ui.toast(app.getString(R.string.dl_cancelled));
             } else if (ok && sink != null) {
                 Uri u = sink.finish();
                 DownloadNotes.done(app, id, sink.name, sink.mime, u); Diag.count("dlOk");
@@ -136,11 +134,11 @@ final class HttpDownload implements Runnable {
             } else {
                 if (sink != null) sink.abort();
                 if (failure == null) failure = app.getString(R.string.dl_failed);
-                DownloadNotes.failed(app, id, name == null ? "Файл" : name, failure); Diag.count("dlFail"); ui.toast(failure);
+                DownloadNotes.failed(app, id, name == null ? app.getString(R.string.dl_file) : name, failure); Diag.count("dlFail"); ui.toast(failure);
             }
         } catch (Throwable t) {
             if (sink != null) sink.abort();
-            DownloadNotes.failed(app, id, name == null ? "Файл" : name, app.getString(R.string.dl_failed)); Diag.count("dlFail"); ui.toast(app.getString(R.string.dl_failed));
+            DownloadNotes.failed(app, id, name == null ? app.getString(R.string.dl_file) : name, app.getString(R.string.dl_failed)); Diag.count("dlFail"); ui.toast(app.getString(R.string.dl_failed));
         } finally { ACTIVE.remove(id); }
     }
 

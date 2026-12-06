@@ -31,10 +31,10 @@ final class DownloadNotes {
             if (!AppNotifier.canNotify(c)) return;
             int pct = DownloadPolicy.percent(done, total);
             Notification.Builder b = builder(c).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(name)
-                .setContentText(pct >= 0 ? pct + "% · " + size(done) + " из " + size(total) : size(done))
+                .setContentText(pct >= 0 ? c.getString(R.string.dl_progress, pct, size(c, done), size(c, total)) : size(c, done))
                 .setProgress(100, Math.max(0, pct), pct < 0).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(openApp(c, 3000));
             Intent cancel = new Intent(c, DownloadActions.class).setAction(ACT_CANCEL).putExtra("id", id);
-            b.addAction(new Notification.Action.Builder(null, "Отмена", PendingIntent.getBroadcast(c, id, cancel, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            b.addAction(new Notification.Action.Builder(null, c.getString(R.string.js_cancel), PendingIntent.getBroadcast(c, id, cancel, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
             c.getSystemService(NotificationManager.class).notify("dl", BASE + id, b.build());
         } catch (Exception ignored) {}
     }
@@ -47,12 +47,12 @@ final class DownloadNotes {
                 ? PendingIntent.getActivity(c, BASE + id, new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
                 : PendingIntent.getActivity(c, BASE + id, new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification.Builder b = builder(c).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(name)
-                .setContentText(mime != null && (mime.startsWith("image/") || mime.startsWith("video/")) ? "Сохранено в Галерею · нажмите, чтобы открыть" : "Загрузка завершена · нажмите, чтобы открыть")
+                .setContentText(mime != null && (mime.startsWith("image/") || mime.startsWith("video/")) ? c.getString(R.string.dl_done_gallery) : c.getString(R.string.dl_done_open))
                 .setContentIntent(pi).setAutoCancel(true).setOngoing(false).setProgress(0, 0, false);
             if (uri != null) {   // 3.0.8: share the saved file straight from the notification
                 Intent send = new Intent(Intent.ACTION_SEND).setType(mime == null || mime.isEmpty() ? "*/*" : mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                Intent ch = Intent.createChooser(send, "Поделиться").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                b.addAction(new Notification.Action.Builder(null, "Поделиться", PendingIntent.getActivity(c, BASE + 500 + id, ch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+                Intent ch = Intent.createChooser(send, c.getString(R.string.dl_share_action)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                b.addAction(new Notification.Action.Builder(null, c.getString(R.string.dl_share_action), PendingIntent.getActivity(c, BASE + 500 + id, ch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
             }
             nm.notify("dl", BASE + id, b.build());
         } catch (Exception ignored) {}
@@ -70,10 +70,7 @@ final class DownloadNotes {
 
     static void clear(Context c, int id) { try { c.getSystemService(NotificationManager.class).cancel("dl", BASE + id); } catch (Exception ignored) {} }
 
-    static String size(long b) {
-        if (b < 1024) return b + " Б";
-        double v = b / 1024.0; String[] u = {"КБ", "МБ", "ГБ", "ТБ"}; int i = 0;
-        while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-        return String.format(java.util.Locale.forLanguageTag("ru"), v >= 100 || i == 0 ? "%.0f %s" : "%.1f %s", v, u[i]);
+    static String size(Context c, long bytes) {
+        return android.text.format.Formatter.formatShortFileSize(c, bytes);
     }
 }

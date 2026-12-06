@@ -13,17 +13,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Locale;
 import org.json.JSONObject;
 
 /**
  * 3.0.0-beta3: home-screen widgets (weather, KZT rates, wuble balance, now playing). No new permissions, no new libraries.
  * Network widgets are refreshed by the system (updatePeriodMillis = 30 min, the platform minimum), when the app comes to the front (throttled)
- * and when the user adds the widget. Every fetch runs on a worker thread with short timeouts; on failure the last cached value stays on screen
- * with a "нет сети" note. Cached values live in the app-private SharedPreferences "widgets". Cookies are only read from CookieManager,
- * only sent to https://vvvion.space, and never logged or stored.
+ * and when the user adds the widget. Time-limited network requests run on worker threads. Weather and rates can keep their last result
+ * on failure; private wallet data is only shown for its own verified session. Cookies are read from CookieManager, sent only to
+ * the canonical site, and never logged or stored.
  */
 final class Widgets {
     private Widgets() {}
@@ -31,8 +29,7 @@ final class Widgets {
     static final String PREFS = "widgets";
     static final String ACT_PLAY = "space.vvvion.app.W_PLAY", ACT_PREV = "space.vvvion.app.W_PREV", ACT_NEXT = "space.vvvion.app.W_NEXT";
     static final String SITE = "https://vvvion.space";
-    /** Expected site endpoint (see CLAUDE-WIDGETS-RU.md): GET -> 200 {"balance": <number>, "weatherCities": ["Алматы", ...]} (newest city first, like the site)
-     *  with the better-auth session cookie; 401/403 when logged out. */
+    /** Canonical private JSON API: the balance field is available only with a verified session. */
     static final String WIDGETS_URL = SITE + "/api/app/widgets";
     static final String DEFAULT_CITY = "Алматы";
     static final long RESUME_THROTTLE_MS = 15 * 60_000;
@@ -45,8 +42,9 @@ final class Widgets {
     }
     private static boolean any(Context c, Class<?> p) { return ids(c, p).length > 0; }
 
-    private static PendingIntent openApp(Context c, int code) {
+    private static PendingIntent openApp(Context c, int code, String route) {
         Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (route != null) i.setData(Uri.parse(SITE + route));
         return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
     private static PendingIntent action(Context c, String act, int code) {
@@ -59,19 +57,34 @@ final class Widgets {
     private static boolean stale(SharedPreferences p, String k, long maxAge) {
         return WidgetFormat.freshness(System.currentTimeMillis(), p.getLong(k + "_at", 0), p.getBoolean(k + "_err", false), maxAge) == WidgetFormat.Fresh.STALE;
     }
-    private static String upd(SharedPreferences p, String k, long maxAge) {
-        long now = System.currentTimeMillis(), at = p.getLong(k + "_at", 0); boolean err = p.getBoolean(k + "_err", false);
-        return WidgetFormat.footer(now, at, err, WidgetFormat.freshness(now, at, err, maxAge), java.util.TimeZone.getDefault());
+    private static String upd(Context c, SharedPreferences p, String k, long maxAge) {
+        long now = System.currentTimeMillis(), at = p.getLong(k + "_at", 0);
+        boolean err = p.getBoolean(k + "_err", false);
+        if (at <= 0) return c.getString(err ? R.string.widget_offline : R.string.widget_loading);
+        long age = now - at;
+        String time = age >= 0 && age < 60_000 ? c.getString(R.string.widget_now)
+            : age >= 0 && age < 3_600_000 ? c.getString(R.string.widget_minutes, age / 60_000)
+            : java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, locale(c)).format(new java.util.Date(at));
+        String value = c.getString(stale(p, k, maxAge) ? R.string.widget_stale : R.string.widget_updated, time);
+        return err ? c.getString(R.string.widget_footer_offline, value) : value;
     }
-    static final int MUTED = 0xFF8A877F, NORMAL = 0xFFF4F2EE;
+
+    private static Locale locale(Context c) {
+        return c.getResources().getConfiguration().getLocales().get(0);
+    }
+
+    private static int valueColor(Context c, boolean stale) {
+        return c.getColor(stale ? R.color.widget_muted : R.color.widget_text);
+    }
 
     // ---------------------------------------------------------------- refresh entry points
     /** Fetches and renders the three network widgets that are on a home screen. Blocking: call from a worker thread. */
     static void refreshNetwork(Context c) {
         c = c.getApplicationContext();
+        onSessionMaybeChanged(c);
+        if (any(c, BalanceWidget.class)) { fetchBalance(c); renderBalance(c); }
         if (any(c, WeatherWidget.class)) { fetchWeather(c); renderWeather(c); }
         if (any(c, RatesWidget.class)) { fetchRates(c); renderRates(c); }
-        if (any(c, BalanceWidget.class)) { fetchBalance(c); renderBalance(c); }
     }
 
     /** The network came back: refresh only the widgets whose last refresh failed (throttled, worker thread). */
@@ -99,26 +112,41 @@ final class Widgets {
         t.setDaemon(true); t.start();
     }
 
-    /** True when the WebView holds any cookie for the site: the only signal of a logged-in session that costs no network. */
-    static boolean hasSession() {
-        try { String ck = CookieManager.getInstance().getCookie(SITE); return ck != null && !ck.trim().isEmpty(); } catch (Throwable t) { return false; }
+    private static String cookieHeader() {
+        try { return CookieManager.getInstance().getCookie(SITE); }
+        catch (RuntimeException unavailable) { return null; }
     }
 
-    /** Logout (or cleared site data) must wipe the account widgets at once, not at the next 30-minute refresh. Cheap: no network. */
+    static boolean hasSession() { return WidgetSession.fingerprint(cookieHeader()) != null; }
+
+    private static final Object BALANCE_LOCK = new Object();
+
+    /** Logout or an account change invalidates both the visible balance and any in-flight result. */
     static void onSessionMaybeChanged(Context c) {
-        final Context a = c.getApplicationContext();
-        if (hasSession()) return;
-        SharedPreferences p = sp(a);
-        if ("login".equals(p.getString("b_state", "")) && !p.contains("b_val")) return;
-        p.edit().putString("b_state", "login").remove("b_val").remove("balance_at").remove("balance_err").apply();
-        if (any(a, BalanceWidget.class)) renderBalance(a);
+        synchronized (BALANCE_LOCK) {
+            SharedPreferences p = sp(c);
+            String session = WidgetSession.fingerprint(cookieHeader());
+            String previous = p.getString("b_session", null);
+            if (WidgetSession.matches(previous, session)) return;
+            if (session == null && previous == null && "login".equals(p.getString("b_state", "")) && !p.contains("b_val")) return;
+            ++sessionGeneration;
+            lastAccount = 0;
+            attemptedSession = null;
+            wipeBalance(p, session == null ? "login" : "");
+            if (any(c, BalanceWidget.class)) renderBalance(c);
+        }
+    }
+
+    private static void wipeBalance(SharedPreferences p, String state) {
+        p.edit().putString("b_state", state).remove("b_session").remove("b_val")
+            .remove("balance_at").remove("balance_err").apply();
     }
 
     /** After a login: fetch the balance right away (worker thread). */
     static void refreshAccountNow(Context c) {
         final Context a = c.getApplicationContext();
         if (!any(a, BalanceWidget.class)) return;
-        Thread t = new Thread(() -> { try { lastAccount = 0; fetchBalance(a); renderBalance(a); } catch (Throwable ignored) {} }, "vv-widget-login");
+        Thread t = new Thread(() -> { try { syncAccount(a, true); renderBalance(a); } catch (Throwable ignored) {} }, "vv-widget-login");
         t.setDaemon(true); t.start();
     }
 
@@ -171,15 +199,12 @@ final class Widgets {
         p.edit().putString("w_city", city).apply();
         if (!any(a, WeatherWidget.class)) return;
         renderWeather(a);
-        Thread t = new Thread(() -> { try { fetchWeather(a, false); renderWeather(a); } catch (Throwable ignored) {} }, "vv-widget-city");
+        Thread t = new Thread(() -> { try { fetchWeather(a); renderWeather(a); } catch (Throwable ignored) {} }, "vv-widget-city");
         t.setDaemon(true); t.start();
     }
 
-    static void fetchWeather(Context c) { fetchWeather(c, true); }
-
-    static void fetchWeather(Context c, boolean syncAccount) {
+    static void fetchWeather(Context c) {
         SharedPreferences p = sp(c);
-        if (syncAccount) syncAccount(c);   // learns the user's first saved city (cookie session); silently skipped when logged out / endpoint missing
         String city = city(c);
         try {
             String body = get("https://wttr.in/" + Uri.encode(city) + "?format=j1", null, null, "curl/8.7.1", 1_500_000);
@@ -207,25 +232,13 @@ final class Widgets {
             return (int) Math.max(-80, Math.min(60, Math.round(d)));
         } catch (Throwable t) { return fallback; }
     }
-    /** parse.ts codeOf(): fallback 122 (Пасмурно). */
+    /** Match the site weather parser; 122 denotes overcast. */
     private static int codeOf(Object v) {
         try { double d = v instanceof Number ? ((Number) v).doubleValue() : Double.parseDouble(String.valueOf(v).trim()); return Double.isNaN(d) ? 122 : (int) Math.round(d); } catch (Throwable t) { return 122; }
     }
 
     private static String deg(int v) { return (v < 0 ? "−" : "") + Math.abs(v) + "°"; }
 
-    private static final java.util.Map<Integer, String> PHRASE = new java.util.HashMap<>();
-    static {
-        Object[] t = {113, "Ясно", 116, "Переменная облачность", 119, "Облачно", 122, "Пасмурно", 143, "Дымка", 149, "Дымка", 176, "Местами дождь", 179, "Местами снег",
-            182, "Местами мокрый снег", 185, "Ледяная морось", 200, "Гроза", 227, "Позёмок", 230, "Метель", 248, "Туман", 260, "Ледяной туман", 263, "Местами морось",
-            266, "Морось", 281, "Ледяная морось", 284, "Сильная ледяная морось", 293, "Местами небольшой дождь", 296, "Небольшой дождь", 299, "Временами умеренный дождь",
-            302, "Умеренный дождь", 305, "Временами сильный дождь", 308, "Сильный дождь", 311, "Небольшой ледяной дождь", 314, "Сильный ледяной дождь",
-            317, "Небольшой мокрый снег", 320, "Сильный мокрый снег", 323, "Местами небольшой снег", 326, "Небольшой снег", 329, "Местами умеренный снег",
-            332, "Умеренный снег", 335, "Местами сильный снег", 338, "Сильный снег", 350, "Ледяная крупа", 353, "Небольшой ливень", 356, "Ливень", 359, "Сильный ливень",
-            362, "Небольшой дождь со снегом", 365, "Дождь со снегом", 368, "Небольшой снег", 371, "Сильный снегопад", 374, "Небольшая ледяная крупа", 377, "Ледяная крупа",
-            386, "Местами гроза с дождём", 389, "Гроза с дождём", 392, "Местами гроза со снегом", 395, "Гроза со снегом"};
-        for (int i = 0; i < t.length; i += 2) PHRASE.put((Integer) t[i], (String) t[i + 1]);
-    }
     private static boolean in(int c, int... l) { for (int x : l) if (x == c) return true; return false; }
 
     /** parse.ts weatherKind() -> emoji for the same kinds the site draws (sun/partly/cloud/rain/snow/storm/fog). */
@@ -238,27 +251,37 @@ final class Widgets {
         if (c == 116) return "⛅";
         return "☁️";
     }
-    private static String describe(int c) { String d = PHRASE.get(c); return d == null ? "Облачно" : d; }
+    private static int describe(int code) {
+        return switch (kindIcon(code)) {
+            case "⛈" -> R.string.widget_storm;
+            case "❄️" -> R.string.widget_snow;
+            case "🌧" -> R.string.widget_rain;
+            case "🌫" -> R.string.widget_fog;
+            case "☀️" -> R.string.widget_sun;
+            case "⛅" -> R.string.widget_partly;
+            default -> R.string.widget_cloud;
+        };
+    }
 
     static void renderWeather(Context c) {
         SharedPreferences p = sp(c);
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_weather);
         boolean have = p.getLong("weather_at", 0) != 0;
         String shown = have ? p.getString("w_for", city(c)) : city(c);
-        rv.setTextViewText(R.id.w_label, "Погода · " + shown);
+        rv.setTextViewText(R.id.w_label, c.getString(R.string.widget_weather_city, shown));
         if (!have) {
             boolean failed = p.getBoolean("weather_err", false);
-            rv.setTextViewText(R.id.w_temp, "—"); rv.setTextViewText(R.id.w_cond, failed ? "Нет сети" : "Загружаем погоду…"); rv.setTextViewText(R.id.w_hilo, failed ? "Откройте приложение, когда появится интернет" : "");
+            rv.setTextViewText(R.id.w_temp, "—"); rv.setTextViewText(R.id.w_cond, c.getString(failed ? R.string.widget_offline : R.string.widget_weather_loading)); rv.setTextViewText(R.id.w_hilo, "");
         } else {
             int code = p.getInt("x_code", 122);
             rv.setTextViewText(R.id.w_temp, deg(p.getInt("x_t", 0)));
-            rv.setTextViewText(R.id.w_cond, kindIcon(code) + " " + describe(code));
+            rv.setTextViewText(R.id.w_cond, kindIcon(code) + " " + c.getString(describe(code)));
             String hl = p.getBoolean("x_hasday", false) ? "↑ " + deg(p.getInt("x_hi", 0)) + "  ↓ " + deg(p.getInt("x_lo", 0)) + "  ·  " : "";
-            rv.setTextViewText(R.id.w_hilo, hl + "ощущается " + deg(p.getInt("x_feel", 0)));
+            rv.setTextViewText(R.id.w_hilo, hl + c.getString(R.string.widget_feels, deg(p.getInt("x_feel", 0))));
         }
-        rv.setTextViewText(R.id.w_upd, upd(p, "weather", WidgetFormat.SLOW_FRESH_MS));
-        rv.setTextColor(R.id.w_temp, stale(p, "weather", WidgetFormat.SLOW_FRESH_MS) && have ? MUTED : NORMAL);
-        rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 11));
+        rv.setTextViewText(R.id.w_upd, upd(c, p, "weather", WidgetFormat.SLOW_FRESH_MS));
+        rv.setTextColor(R.id.w_temp, valueColor(c, have && stale(p, "weather", WidgetFormat.SLOW_FRESH_MS)));
+        rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 11, "/?place=services&svc=weather"));
         push(c, WeatherWidget.class, rv);
     }
 
@@ -276,77 +299,98 @@ final class Widgets {
         } catch (Throwable t) { p.edit().putBoolean("rates_err", true).apply(); }
     }
 
-    private static String num(double v, int dec) { return String.format(new Locale("ru"), "%,." + dec + "f", v).replace('\u00a0', ' '); }
+    private static String num(Context c, double v, int dec) { return String.format(locale(c), "%,." + dec + "f", v).replace('\u00a0', ' '); }
 
     static void renderRates(Context c) {
         SharedPreferences p = sp(c);
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_rates);
         boolean have = p.getLong("rates_at", 0) != 0;
-        rv.setTextViewText(R.id.w_usd, have ? num(p.getFloat("r_usd", 0), 1) : "—");
-        rv.setTextViewText(R.id.w_eur, have ? num(p.getFloat("r_eur", 0), 1) : "—");
-        rv.setTextViewText(R.id.w_rub, have ? num(p.getFloat("r_rub", 0), 2) : "—");
-        rv.setTextViewText(R.id.w_upd, upd(p, "rates", WidgetFormat.SLOW_FRESH_MS));
-        int rc = stale(p, "rates", WidgetFormat.SLOW_FRESH_MS) && have ? MUTED : NORMAL;
+        rv.setTextViewText(R.id.w_usd, have ? num(c, p.getFloat("r_usd", 0), 1) : "—");
+        rv.setTextViewText(R.id.w_eur, have ? num(c, p.getFloat("r_eur", 0), 1) : "—");
+        rv.setTextViewText(R.id.w_rub, have ? num(c, p.getFloat("r_rub", 0), 2) : "—");
+        rv.setTextViewText(R.id.w_upd, upd(c, p, "rates", WidgetFormat.SLOW_FRESH_MS));
+        int rc = valueColor(c, have && stale(p, "rates", WidgetFormat.SLOW_FRESH_MS));
         rv.setTextColor(R.id.w_usd, rc); rv.setTextColor(R.id.w_eur, rc); rv.setTextColor(R.id.w_rub, rc);
-        rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 12));
+        rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 12, "/?place=services&svc=fx"));
         push(c, RatesWidget.class, rv);
     }
 
-    // ---------------------------------------------------------------- account data (cookie session): wuble balance + saved weather cities
+    // ---------------------------------------------------------------- balance (canonical site session only)
     private static long lastAccount = 0;
+    private static long sessionGeneration = 0;
+    private static String attemptedSession;
 
-    /** One request to GET /api/app/widgets with the app's session cookie. Throttled (20 s) so several widgets updating together share it. */
-    static synchronized void syncAccount(Context c) {
-        long now = System.currentTimeMillis();
-        if (now - lastAccount < 20_000) return;
-        lastAccount = now;
+    private static void syncAccount(Context c, boolean force) {
+        String cookie;
+        String session;
         SharedPreferences p = sp(c);
-        String cookie = null;
-        try { cookie = CookieManager.getInstance().getCookie(SITE); } catch (Throwable ignored) {}
-        if (cookie == null || cookie.trim().isEmpty()) { p.edit().putString("b_state", "login").remove("b_val").apply(); return; }
+        long generation;
+        synchronized (BALANCE_LOCK) {
+            cookie = cookieHeader();
+            session = WidgetSession.fingerprint(cookie);
+            if (session == null) { ++sessionGeneration; attemptedSession = null; wipeBalance(p, "login"); return; }
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!force && WidgetSession.matches(attemptedSession, session) && now - lastAccount < 20_000) return;
+            lastAccount = now;
+            attemptedSession = session;
+            generation = ++sessionGeneration;
+        }
         int[] st = {0};
+        Double balance = null;
         try {
             String body = get(WIDGETS_URL, cookie, st);
-            if (body == null) {
-                if (st[0] == 401 || st[0] == 403) p.edit().putString("b_state", "login").remove("b_val").apply();
-                else if (st[0] == 404) p.edit().putString("b_state", "noapi").remove("b_val").apply();
-                else p.edit().putBoolean("balance_err", true).apply();
-                return;
+            if (body != null) {
+                double value = new JSONObject(body).getDouble("balance");
+                if (Double.isFinite(value)) balance = value;
             }
-            JSONObject o = new JSONObject(body);
-            SharedPreferences.Editor e = p.edit().putBoolean("balance_err", false);
-            if (o.has("balance")) {
-                double v = o.getDouble("balance");
-                e.putString("b_state", "ok").putString("b_val", v == Math.rint(v) ? num(v, 0) : num(v, 2)).putLong("balance_at", System.currentTimeMillis());
+        } catch (Exception ignored) {}
+        synchronized (BALANCE_LOCK) {
+            if (generation != sessionGeneration || !WidgetSession.matches(session, WidgetSession.fingerprint(cookieHeader()))) return;
+            if (balance != null) {
+                p.edit().putString("b_state", "ok").putString("b_session", session).putString("b_val", balance.toString())
+                    .putLong("balance_at", System.currentTimeMillis()).remove("balance_err").apply();
+            } else if (st[0] == 401 || st[0] == 403 || st[0] == 404) {
+                wipeBalance(p, st[0] == 404 ? "noapi" : "login");
+            } else {
+                // A failed or malformed response must not republish an old balance.
+                wipeBalance(p, "");
+                p.edit().putBoolean("balance_err", true).apply();
             }
-            org.json.JSONArray cs = o.optJSONArray("weatherCities");
-            if (cs != null && cs.length() > 0) { String city = cleanCity(cs.optString(0, "")); if (city != null) e.putString("w_city", city); }
-            e.apply();
-        } catch (Throwable t) { p.edit().putBoolean("balance_err", true).apply(); }
+        }
     }
 
-    static void fetchBalance(Context c) { syncAccount(c); }
+    static void fetchBalance(Context c) { syncAccount(c, false); }
 
     static void renderBalance(Context c) {
+        synchronized (BALANCE_LOCK) { renderBalanceLocked(c); }
+    }
+
+    private static void renderBalanceLocked(Context c) {
         SharedPreferences p = sp(c);
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_balance);
         String s = p.getString("b_state", "");
+        String session = WidgetSession.fingerprint(cookieHeader());
+        if (session == null || ("ok".equals(s) && !WidgetSession.matches(p.getString("b_session", null), session))) {
+            wipeBalance(p, session == null ? "login" : "");
+            s = session == null ? "login" : "";
+        }
         if ("login".equals(s)) {
-            rv.setTextViewText(R.id.w_value, "Войдите"); rv.setTextViewText(R.id.w_sub, "в приложение"); rv.setTextViewText(R.id.w_upd, "чтобы видеть баланс");
+            rv.setTextViewText(R.id.w_value, c.getString(R.string.widget_sign_in)); rv.setTextViewText(R.id.w_sub, c.getString(R.string.widget_balance_sign_in)); rv.setTextViewText(R.id.w_upd, "");
         } else if ("noapi".equals(s)) {
-            rv.setTextViewText(R.id.w_value, "Скоро"); rv.setTextViewText(R.id.w_sub, "ждём обновление сайта"); rv.setTextViewText(R.id.w_upd, "");
-        } else if ("ok".equals(s) && p.getString("b_val", null) != null) {
-            boolean old = stale(p, "balance", WidgetFormat.BALANCE_FRESH_MS);
-            rv.setTextViewText(R.id.w_value, p.getString("b_val", ""));
-            rv.setTextColor(R.id.w_value, old ? MUTED : NORMAL);
-            rv.setTextViewText(R.id.w_sub, old ? "последнее известное значение" : "вублей на счёте");
-            rv.setTextViewText(R.id.w_upd, upd(p, "balance", WidgetFormat.BALANCE_FRESH_MS));
+            rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, c.getString(R.string.widget_balance_failed)); rv.setTextViewText(R.id.w_upd, "");
+        } else if ("ok".equals(s) && !stale(p, "balance", WidgetFormat.BALANCE_FRESH_MS) && p.getString("b_val", null) != null) {
+            String value = p.getString("b_val", "");
+            try { double balance = Double.parseDouble(value); value = num(c, balance, balance == Math.rint(balance) ? 0 : 2); }
+            catch (NumberFormatException malformed) { value = "—"; }
+            rv.setTextViewText(R.id.w_value, value);
+            rv.setTextViewText(R.id.w_sub, c.getString(R.string.widget_balance_wubles));
+            rv.setTextViewText(R.id.w_upd, upd(c, p, "balance", WidgetFormat.BALANCE_FRESH_MS));
         } else {
             boolean failed = p.getBoolean("balance_err", false);
-            rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, failed ? "баланс не загружен" : "загружаем баланс…"); rv.setTextViewText(R.id.w_upd, failed ? "нет сети" : "");
+            rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, c.getString(failed || "ok".equals(s) ? R.string.widget_balance_failed : R.string.widget_balance_loading)); rv.setTextViewText(R.id.w_upd, failed ? c.getString(R.string.widget_offline) : "");
         }
-        if (!"ok".equals(s)) rv.setTextColor(R.id.w_value, NORMAL);
-        rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 13));
+        rv.setTextColor(R.id.w_value, valueColor(c, false));
+        rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 13, "/?place=bank"));
         push(c, BalanceWidget.class, rv);
     }
 
@@ -371,16 +415,16 @@ final class Widgets {
         String title = p.getString("p_title", ""), artist = p.getString("p_artist", "");
         boolean has = !title.isEmpty() || !artist.isEmpty() || !p.getString("p_src", "").isEmpty();
         boolean playing = has && p.getBoolean("p_playing", false);
-        rv.setTextViewText(R.id.w_title, has ? (title.isEmpty() ? "Музыка" : title) : "Ничего не играет");
-        rv.setTextViewText(R.id.w_artist, has ? artist : "Включи музыку в VVVion Space");
+        rv.setTextViewText(R.id.w_title, has ? (title.isEmpty() ? c.getString(R.string.widget_music) : title) : c.getString(R.string.widget_nothing));
+        rv.setTextViewText(R.id.w_artist, has ? artist : c.getString(R.string.widget_play_hint));
         rv.setImageViewResource(R.id.w_play, playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
-        rv.setContentDescription(R.id.w_play, playing ? "Пауза" : "Играть");
-        rv.setContentDescription(R.id.w_prev, "Предыдущий трек");
-        rv.setContentDescription(R.id.w_next, "Следующий трек");
+        rv.setContentDescription(R.id.w_play, c.getString(playing ? R.string.widget_pause : R.string.widget_play));
+        rv.setContentDescription(R.id.w_prev, c.getString(R.string.widget_prev));
+        rv.setContentDescription(R.id.w_next, c.getString(R.string.widget_next));
         rv.setOnClickPendingIntent(R.id.w_prev, action(c, ACT_PREV, 21));
         rv.setOnClickPendingIntent(R.id.w_play, action(c, ACT_PLAY, 22));
         rv.setOnClickPendingIntent(R.id.w_next, action(c, ACT_NEXT, 23));
-        PendingIntent open = openApp(c, 24);
+        PendingIntent open = openApp(c, 24, null);
         rv.setOnClickPendingIntent(R.id.w_root, open);
         rv.setOnClickPendingIntent(R.id.w_title, open);
         rv.setOnClickPendingIntent(R.id.w_artist, open);

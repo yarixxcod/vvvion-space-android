@@ -20,11 +20,15 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,9 +56,18 @@ final class VvDialog {
     Text onInput;
     /** Tappable settings row (title + live subtitle). The dialog stays open; the action may call {@link Row#sub}. */
     static final class Row {
-        final String title; String sub; final Runnable action; TextView subView;
-        Row(String title, String sub, Runnable action) { this.title = title; this.sub = sub; this.action = action; }
-        void sub(String s) { sub = s; if (subView != null) subView.setText(s); }
+        final String title; String sub; final Runnable action; final boolean selected; TextView subView;
+        Row(String title, String sub, Runnable action) { this(title, sub, action, false); }
+        Row(String title, String sub, Runnable action, boolean selected) {
+            this.title = title; this.sub = sub; this.action = action; this.selected = selected;
+        }
+        void sub(String s) {
+            sub = s;
+            if (subView != null) {
+                subView.setText(s);
+                subView.setVisibility(s == null || s.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+        }
     }
     final List<Row> rows = new ArrayList<>();
     VvDialog row(Row r) { rows.add(r); return this; }
@@ -105,6 +118,16 @@ final class VvDialog {
 
     GradientDrawable round(int color, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(r * d); return g; }
 
+    private static void buttonAccessibility(View view) {
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+                info.setSelected(host.isSelected());
+            }
+        });
+    }
+
     View button(String label, boolean filled, float sp, int color, Runnable r) {
         TextView b = text(label, sp, filled ? accFg : color, true);
         b.setGravity(Gravity.CENTER);
@@ -112,6 +135,7 @@ final class VvDialog {
         b.setPadding(dp(12), dp(10), dp(12), dp(10));
         b.setLineSpacing(0, 1.1f);
         b.setClickable(true); b.setFocusable(true);
+        buttonAccessibility(b);
         int ripple = filled ? (light ? 0x33FFFFFF : 0x2A1B1526) : (light ? 0x1A1C1B19 : 0x1FF4F2EE);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), filled ? round(acc, 16) : null, round(Color.WHITE, 16)));
         b.setOnClickListener(v -> { acted = true; close(r); });
@@ -143,12 +167,13 @@ final class VvDialog {
         head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = text(title == null ? "" : title, 21, fg, true);
         t.setLineSpacing(0, 1.1f);
+        ViewCompat.setAccessibilityHeading(t, true);
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         if (chip != null && !chip.isEmpty()) {
             TextView c = text(chip, 12.5f, acc, true);
             c.setPadding(dp(10), dp(5), dp(10), dp(5));
             c.setBackground(round((acc & 0x00FFFFFF) | 0x2B000000, 100));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2); cp.leftMargin = dp(10);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2); cp.setMarginStart(dp(10));
             head.addView(c, cp);
         }
         col.addView(head, new LinearLayout.LayoutParams(-1, -2));
@@ -168,10 +193,14 @@ final class VvDialog {
                 item.setMinimumHeight(dp(56));
                 item.setPadding(dp(14), dp(10), dp(14), dp(10));
                 item.setClickable(true); item.setFocusable(true);
-                item.setBackground(new RippleDrawable(ColorStateList.valueOf(light ? 0x1A1C1B19 : 0x1FF4F2EE), null, round(Color.WHITE, 14)));
+                buttonAccessibility(item);
+                item.setSelected(r.selected);
+                item.setBackground(new RippleDrawable(ColorStateList.valueOf(light ? 0x1A1C1B19 : 0x1FF4F2EE),
+                        r.selected ? round((acc & 0x00FFFFFF) | 0x21000000, 14) : null, round(Color.WHITE, 14)));
                 TextView tt = text(r.title, 15.5f, fg, true); item.addView(tt, new LinearLayout.LayoutParams(-1, -2));
                 r.subView = text(r.sub == null ? "" : r.sub, 13f, muted, false);
                 r.subView.setLineSpacing(0, 1.15f);
+                r.sub(r.sub);
                 LinearLayout.LayoutParams sp2 = new LinearLayout.LayoutParams(-1, -2); sp2.topMargin = dp(3);
                 item.addView(r.subView, sp2);
                 item.setOnClickListener(x -> { if (r.action != null) r.action.run(); });
@@ -228,7 +257,7 @@ final class VvDialog {
         if (primary != null) {
             Runnable r = onPrimary;
             View b = button(primary, true, 15.5f, accFg, withInput ? () -> { if (onInput != null) onInput.got(input.getText().toString()); } : r);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(50)); bp.topMargin = dp(20);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.topMargin = dp(20);
             col.addView(b, bp);
         }
         boolean two = secondary != null && tertiary != null;
@@ -265,7 +294,12 @@ final class VvDialog {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(maxW, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         root.addView(cardView, lp);
         root.setPadding(0, dp(12), 0, dp(12));
-        root.setOnApplyWindowInsetsListener((v, ins) -> { v.setPadding(0, dp(12), 0, dp(12) + ins.getSystemWindowInsetBottom()); return ins; });
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
+            Insets safe = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    | WindowInsetsCompat.Type.ime());
+            v.setPadding(safe.left, dp(12) + safe.top, safe.right, dp(12) + safe.bottom);
+            return ins;
+        });
         // a tap on the dimmed area dismisses (unless the dialog is mandatory)
         root.setOnClickListener(v -> { if (cancelable) { close(null); } });
         dlg.setContentView(root);
@@ -274,6 +308,7 @@ final class VvDialog {
         dlg.setOnCancelListener(x -> { if (!acted) fireDismiss(); });
         dlg.setOnDismissListener(x -> { if (!acted) fireDismiss(); });
         dlg.show();
+        ViewCompat.requestApplyInsets(root);
         active = this;
         animateIn(cardView);
     }

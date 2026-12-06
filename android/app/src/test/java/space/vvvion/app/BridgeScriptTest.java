@@ -35,12 +35,13 @@ public class BridgeScriptTest {
     }
     @Test public void scriptKeepsTheCapabilityInAClosureOnTheTopFrameOnly() {
         String cap = "a".repeat(64);
-        String s = BridgeScript.build(cap, "(function(){var N = window.VvvionNative;N.info();})();");
+        String s = BridgeScript.build(cap, "(function(N){N.info();return true;})");
         assertTrue(s.startsWith("(function(cap){if(window.top!==window||location.origin!=='https://vvvion.space')return;"));
         assertTrue(s.endsWith("})(\"" + cap + "\");"));
         assertEquals("the capability appears exactly once", 1, s.split(cap, -1).length - 1);
         assertFalse(s.contains("window.cap"));
-        assertTrue(s.contains("var N = nativeApi;"));
+        assertTrue(s.contains("(function(N){N.info();return true;})"));
+        assertTrue(s.contains(")(nativeApi)===true"));
         assertFalse("raw bridge is not handed to the site script", s.contains("var N = window.VvvionNative;"));
         assertTrue(s.contains("nativeApi.dlBegin=function(p0,p1,p2){return raw.dlBegin(cap,p0,p1,p2);};"));
     }

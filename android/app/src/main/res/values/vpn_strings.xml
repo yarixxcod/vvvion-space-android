@@ -108,4 +108,10 @@
     <string name="vpn_open_site">Open the site</string>
     <string name="vpn_import_preview">vvvion.space · servers: %1$d. Connect VVVion Connect in this app?</string>
     <string name="vpn_settings_state">%1$s · VPN, subscription and routing</string>
+    <string name="vpn_server_picker">Choose a server</string>
+    <string name="vpn_server_search">Search by name or protocol</string>
+    <string name="vpn_server_no_matches">No matching servers</string>
+    <string name="vpn_server_other">Other servers</string>
+    <string name="vpn_server_changed">The server list changed. Choose again.</string>
+    <string name="vpn_always_on">Always-on VPN is enabled in Android settings</string>
 </resources>

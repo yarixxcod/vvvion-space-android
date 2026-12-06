@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 
 /**
  * File downloads (3.0.3).
- *  - https://vvvion.space/... (Диск, Мегадиск, any site file) -> {@link HttpDownload}: streamed natively to Downloads with a progress notification,
+ *  - https://vvvion.space/... (Disk, MegaDisk, any site file) -> {@link HttpDownload}: streamed natively to Downloads with a progress notification,
  *    cancel, automatic resume and cleanup of partial files; cookies only for the canonical host.
  *  - other https links -> system DownloadManager (no cookies of ours are attached).
  *  - blob:/data:   -> the injected script reads the blob and streams it to us in chunks ({@link FileSink}, MediaStore on Android 10+, plain file on 7-9). Max 200 MB.
@@ -41,7 +41,6 @@ final class Downloads {
     private final MainActivity a;
     private Runnable afterPermission;
     private final Map<String, Sink> sinks = new HashMap<>();
-    private int seq = 0;
     static volatile Downloads current;
 
     Downloads(MainActivity a) {
@@ -60,7 +59,7 @@ final class Downloads {
         if (MainActivity.isTrusted(url)) {
             final String name = fileName(url, cd, mime);
             ensureStorage(() -> {
-                if (!HttpDownload.start(a, url, ua, name, mime, this::toast)) toast("Слишком много загрузок одновременно. Подождите или отмените одну.");
+                if (!HttpDownload.start(a, url, ua, name, mime, this::toast)) toast(a.getString(R.string.dl_busy));
             });
         } else ensureStorage(() -> enqueue(url, ua, cd, mime));
     }
@@ -103,7 +102,7 @@ final class Downloads {
         FileSink fs; int nid; long expected; volatile boolean cancelled; long lastNote; boolean share;
     }
 
-    /** "Отмена" in the notification of a blob save. */
+    /** Cancel in the notification of a blob save. */
     static void cancelBlob(int nid) {
         Downloads d = current;
         if (d == null) return;
@@ -117,7 +116,8 @@ final class Downloads {
 
     /** @param share true: write a temporary copy and open the system share sheet instead of saving (3.0.8). */
     synchronized String begin(String name, String mime, long size, boolean share) {
-        if (size < 0 || size > (share ? MAX_SHARE : MAX_BLOB) || sinks.size() >= 4) { toast(share ? "Файл слишком большой, чтобы поделиться им" : a.getString(R.string.dl_too_big)); return ""; }
+        if (sinks.size() >= 4) { toast(a.getString(R.string.dl_busy)); return ""; }
+        if (size < 0 || size > (share ? MAX_SHARE : MAX_BLOB)) { toast(a.getString(share ? R.string.dl_share_too_big : R.string.dl_too_big)); return ""; }
         if (!share && Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             a.ui.post(() -> a.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE));
             toast(a.getString(R.string.dl_need_storage)); return "";
@@ -125,9 +125,9 @@ final class Downloads {
         String mt = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
         String nm = sanitize(name == null || name.isEmpty() ? "download" : name);
         if (nm.indexOf('.') < 0) { String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mt); if (ext != null) nm = nm + "." + ext; }
-        Sink s = new Sink(); s.expected = size; s.nid = 700 + (seq % 100); s.share = share;
+        Sink s = new Sink(); s.expected = size; s.nid = DownloadIds.next(); s.share = share;
         try { s.fs = share ? FileSink.openShare(a, nm, mt) : FileSink.open(a, nm, mt); } catch (Exception e) { toast(a.getString(R.string.dl_failed)); return ""; }
-        String id = "d" + (++seq);
+        String id = java.util.UUID.randomUUID().toString();
         sinks.put(id, s);
         return id;
     }
@@ -146,7 +146,7 @@ final class Downloads {
             return true;
         } catch (CancellationException e) {
             sinks.remove(id); s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlCancel");
-            toast("Загрузка отменена");
+            toast(a.getString(R.string.dl_cancelled));
             return false;
         } catch (Exception e) {
             sinks.remove(id); boolean big = s.fs.written + 1 > MAX_BLOB; s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlFail");
@@ -160,6 +160,11 @@ final class Downloads {
     synchronized void end(String id) {
         Sink s = sinks.remove(id);
         if (s == null) return;
+        if (s.cancelled) {
+            s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlCancel");
+            toast(a.getString(R.string.dl_cancelled));
+            return;
+        }
         try {
             if (s.fs.written != s.expected) throw new IOException("incomplete download");
             Uri open = s.fs.finish();
@@ -207,7 +212,7 @@ final class Downloads {
         } catch (Exception e) { toast(a.getString(R.string.dl_failed)); }
     }
 
-    /** «Сохранено в Галерею (VVVion): x.jpg» for photos/videos, «Сохранено в «Загрузки»: x.pdf» otherwise. */
+    /** Gallery success text for photos and videos, Downloads success text otherwise. */
     static String savedText(Context c, FileSink fs) {
         return c.getString(fs.gallery ? R.string.dl_saved_gallery : R.string.dl_saved, fs.name);
     }

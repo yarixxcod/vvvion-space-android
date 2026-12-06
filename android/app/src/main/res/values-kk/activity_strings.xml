@@ -1,0 +1,15 @@
+<resources>
+    <string name="activity_webview_unavailable">WebView қолжетімсіз</string>
+    <string name="activity_webview_repeated_error">Android System WebView бірнеше рет тоқтады. Android System WebView немесе Chrome жаңартып, VVVion Space қолданбасын қайта ашыңыз.</string>
+    <string name="activity_close">Жабу</string>
+    <string name="activity_notification_denied">Хабарландырулар өшірулі. Оларды қолданба баптауларынан қосуға болады.</string>
+    <string name="activity_share">Бөлісу</string>
+    <string name="activity_share_error">Бөлісу мәзірі ашылмады</string>
+    <string name="activity_image">Сурет</string>
+    <string name="activity_gallery">Галереяға сақтау</string>
+    <string name="activity_album">VVVion альбомы</string>
+    <string name="activity_share_help">Басқа қолданбаға жіберу</string>
+    <string name="activity_open_browser">Браузерде ашу</string>
+    <string name="activity_cancel">Бас тарту</string>
+    <string name="capture_permission_denied">Камера қолжетімсіз. Файлды таңдаңыз немесе баптауларда камераға рұқсат беріңіз.</string>
+</resources>
