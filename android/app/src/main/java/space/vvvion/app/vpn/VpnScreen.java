@@ -758,7 +758,7 @@ public final class VpnScreen {
                 @Override public boolean areContentsTheSame(ServerItem a, ServerItem b) {
                     return a.title().equals(b.title()) && a.detail().equals(b.detail()) && a.index() == b.index()
                             && a.selected() == b.selected() && a.heading() == b.heading()
-                            && (a.node() == b.node() || a.node() != null && b.node() != null && sameNode(a.node(), b.node()));
+                            && (java.util.Objects.equals(a.node(), b.node()) || a.node() != null && b.node() != null && sameNode(a.node(), b.node()));
                 }
             });
         }
