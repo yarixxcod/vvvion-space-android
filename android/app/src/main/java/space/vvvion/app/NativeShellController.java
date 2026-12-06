@@ -44,6 +44,8 @@ final class NativeShellController {
     private long observation;
     private int pendingProbes = PROBE_ATTEMPTS;
     private final Runnable poll = this::observe;
+    private boolean pageEventPending;
+    private final Runnable pageEvent = () -> { pageEventPending = false; observe(); };
 
     NativeShellController(MainActivity activity) {
         this.activity = activity;
@@ -83,6 +85,8 @@ final class NativeShellController {
         pendingProbes = PROBE_ATTEMPTS;
         negotiated = false;
         activity.ui.removeCallbacks(poll);
+        activity.ui.removeCallbacks(pageEvent);
+        pageEventPending = false;
         renderChrome();
     }
 
@@ -91,6 +95,12 @@ final class NativeShellController {
         else { webRoute = "/"; negotiated = false; }
         pendingProbes = PROBE_ATTEMPTS;
         observe();
+    }
+
+    void schedulePageObservation() {
+        if (closed || !activity.resumed || pageEventPending) return;
+        pageEventPending = true;
+        activity.ui.postDelayed(pageEvent, 120);
     }
 
     void observe() {
@@ -121,9 +131,14 @@ final class NativeShellController {
                 if (screen != null) show(screen, webRoute, false);
             }
             renderChrome();
-            // A short probe window allows the site router to hydrate. A negotiated page
-            // is sampled for real SPA/layer transitions without adding a JS interface.
-            if (active == null && (negotiated || pendingProbes-- > 0)) activity.ui.postDelayed(poll, negotiated ? 900 : 450);
+            // Only probe while waiting for hydration. After handoff, WebView history
+            // and the capability-gated document observer report meaningful changes.
+            if (negotiated) pendingProbes = 0;
+            else if (active == null && pendingProbes > 0) {
+                long delay = Math.min(2000L, 250L * (PROBE_ATTEMPTS - pendingProbes + 1));
+                pendingProbes--;
+                activity.ui.postDelayed(poll, delay);
+            }
         });
     }
 
@@ -239,6 +254,8 @@ final class NativeShellController {
         closed = true;
         observation++;
         activity.ui.removeCallbacks(poll);
+        activity.ui.removeCallbacks(pageEvent);
+        pageEventPending = false;
         stack.clear();
         closeScreen();
     }

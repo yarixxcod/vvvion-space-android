@@ -74,6 +74,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     int launches = 0;
     boolean coldLoaderDone = false;
     volatile String bridgeJs;
+    private boolean bridgeLoadStarted, bundleIndexStarted, bridgeDocumentReady;
+    private String submittedBridgeCapability;
     space.vvvion.app.vpn.VpnScreen vpnScreen;
     final BridgeCapability bridgeCapability = new BridgeCapability();
     WebView web;
@@ -150,10 +152,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         cache = new AssetCache(this, lowEnd());
         downloads = new Downloads(this);
         installSiteIntercepts();
-        new Thread(() -> {
-            loadBridgeJs();
-            ui.post(() -> { if (web != null && !isDestroyed()) inject(web); });
-        }, "vv-bridge-asset").start();
+        if (!bridgeLoadStarted) {
+            bridgeLoadStarted = true;
+            new Thread(() -> {
+                loadBridgeJs();
+                ui.post(() -> {
+                    if (bridgeJs == null) { bridgeLoadStarted = false; Diag.count("bridgeAssetError"); }
+                    if (web != null && !isDestroyed()) inject(web);
+                });
+            }, "vv-bridge-asset").start();
+        }
         nativeShell = new NativeShellController(this);
         try { web = new WebView(this); }
         catch (RuntimeException unavailable) {
@@ -224,7 +232,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (failedUrl == null || !failedUrl.equals(url)) mainFailed = false;
                 Diag.pageStarted();
                 bridgeCapability.rotate();
-                trustedPage = isTrusted(url); inject(v);
+                bridgeDocumentReady = false;
+                submittedBridgeCapability = null;
+                trustedPage = isTrusted(url);
                 if (nativeShell != null) nativeShell.pageStarted();
                 navStart();
             }
@@ -234,6 +244,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (nativeShell != null) nativeShell.webRouteChanged(url);
             }
             @Override public void onPageCommitVisible(WebView v, String url) {
+                bridgeDocumentReady = v == web && isTrusted(url);
                 inject(v);
                 if (loaderVisible && !mainFailed) v.evaluateJavascript(READY_JS, null);
                 else if (!loaderVisible && !splashHeld && !offlineVisible && commits > 0) fadeWeb(0.55f, 150);   // subtle cross-fade on full page loads
@@ -246,13 +257,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 navEnd();
                 if (!mainFailed) autoRetries = 0;   // a page that really loaded ends any automatic retry series
                 scheduleCookieFlush();              // a fresh login / session cookie reaches disk even if the process is killed in the background
+                if (v == web && isTrusted(url)) Widgets.onSessionMaybeChanged(MainActivity.this);
                 Diag.pageFinished(MainActivity.this);
-                inject(v);   // tap-highlight CSS + VvvionApp bridge + media hooks (idempotent)
-                if (trustedPage && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-                    // Non-sensitive emulator evidence: prove authenticated and forged bridge calls reach native code.
-                    v.evaluateJavascript("(function(){try{return JSON.stringify({version:window.VvvionApp.info().version,forgedRejected:window.VvvionNative.info('')==='{}'})}catch(e){return 'bridge-not-ready'}})()",
-                        result -> android.util.Log.i("VVBridge", result));
-                }
+                if (v == web && isTrusted(url)) bridgeDocumentReady = true;
+                inject(v);   // fallback for documents that did not report onPageCommitVisible
                 kbSent = -1; sendKeyboard();   // new document: CSS var --vv-kb / class vv-kb-open start from the real state
                 if (nativeShell != null) nativeShell.webRouteChanged(url);
             }
@@ -279,9 +287,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     ui.post(() -> {
                         if (!isFinishing() && !isDestroyed()) {
                             new android.app.AlertDialog.Builder(MainActivity.this)
-                                .setTitle("WebView недоступен")
-                                .setMessage("Android System WebView завершился несколько раз. Обновите Android System WebView или Chrome и откройте VVVion Space снова.")
-                                .setPositiveButton("Закрыть", (d, which) -> finish())
+                                .setTitle(R.string.activity_webview_unavailable)
+                                .setMessage(R.string.activity_webview_repeated_error)
+                                .setPositiveButton(R.string.activity_close, (d, which) -> finish())
                                 .setCancelable(false).show();
                         }
                     });
@@ -326,7 +334,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (MainActivity.isTrusted(v.getUrl()) && Chooser.captureRequestsCamera(MainActivity.this, p)) {
                     pendingCameraCapture = p;
                     try { requestPermissions(new String[]{Manifest.permission.CAMERA}, Chooser.REQ_CAMERA); }
-                    catch (RuntimeException denied) { pendingCameraCapture = null; launchFileChooser(p); }
+                    catch (RuntimeException denied) {
+                        pendingCameraCapture = null;
+                        android.widget.Toast.makeText(MainActivity.this, R.string.capture_permission_denied, android.widget.Toast.LENGTH_LONG).show();
+                        launchFileChooser(p);
+                    }
                 } else launchFileChooser(p);
                 return true;
             }
@@ -615,7 +627,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private void installSiteIntercepts() {
         SiteIntercept.cache = cache;
         final Context app = getApplicationContext();
-        new Thread(() -> BundledAssets.index(app), "vv-bundle-index").start();   // parse the manifest off the UI thread
+        if (!bundleIndexStarted) {
+            bundleIndexStarted = true;
+            new Thread(() -> BundledAssets.index(app), "vv-bundle-index").start();
+        }
         try {
             android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(new android.webkit.ServiceWorkerClient() {
                 @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return SiteIntercept.handle(app, SiteIntercept.cache, r); }
@@ -779,11 +794,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
-        if (code == 3) { emitNotificationState(); if (r.length > 0 && r[0] != PackageManager.PERMISSION_GRANTED) android.widget.Toast.makeText(this, "Уведомления выключены. Включить их можно в «Настройки» приложения", android.widget.Toast.LENGTH_LONG).show(); return; }
+        if (code == 3) { emitNotificationState(); if (r.length > 0 && r[0] != PackageManager.PERMISSION_GRANTED) android.widget.Toast.makeText(this, R.string.activity_notification_denied, android.widget.Toast.LENGTH_LONG).show(); return; }
         if (code == Chooser.REQ_CAMERA) {
             WebChromeClient.FileChooserParams params = pendingCameraCapture;
             pendingCameraCapture = null;
-            if (params != null && fileCb != null) launchFileChooser(params);
+            if (params != null && fileCb != null) {
+                if (r.length == 0 || r[0] != PackageManager.PERMISSION_GRANTED) {
+                    android.widget.Toast.makeText(this, R.string.capture_permission_denied, android.widget.Toast.LENGTH_LONG).show();
+                }
+                launchFileChooser(params);
+            }
             return;
         }
         if (code == Downloads.REQ_STORAGE) { downloads.onPermissionResult(r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED); return; }
@@ -905,8 +925,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void scheduleCookieFlush() { ui.removeCallbacks(cookieFlushR); ui.postDelayed(cookieFlushR, 2000); }
 
     // ---------- 2.9.0: permissions, console log, WebView version, keyboard, share ----------
-    /** getUserMedia: only the top-level vvvion.space page, only microphone (the app has no CAMERA permission by design:
-     *  photos / video go through the system camera app in the file chooser). Asks the runtime permission when needed. */
+    /** WebView getUserMedia is microphone-only. CAMERA is used by the native QR
+     * scanner and system capture chooser, never granted directly to the page. */
     void handlePermissionRequest(PermissionRequest req) {
         boolean origin = false;
         try { origin = trustedPage && isTrusted(req.getOrigin().toString()); } catch (Exception ignored) {}
@@ -1074,11 +1094,32 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void inject(WebView v) {
-        if (bridgeJs == null || !trustedPage || !isTrusted(v.getUrl())) return;
-        // evaluateJavascript executes in the main frame. The capability is never a window property.
+        if (v != web || !bridgeDocumentReady || bridgeJs == null || !trustedPage || !isTrusted(v.getUrl())) return;
+        // Heavy asset submits once per committed document. The capability stays in
+        // a closure, and Java also rejects calls from previous navigations.
         String cap = bridgeCapability.value();
-        if (!cap.equals(injectCap)) { injectScript = BridgeScript.build(cap, bridgeJs); injectCap = cap; }   // ~35 KB: built once per document, not per injection
-        v.evaluateJavascript(injectScript, null);
+        if (cap.equals(submittedBridgeCapability)) return;
+        if (!cap.equals(injectCap)) {
+            injectScript = BridgeScript.build(cap, bridgeJs);
+            injectCap = cap;
+        }
+        submittedBridgeCapability = cap;
+        v.evaluateJavascript(injectScript, result -> {
+            if (v != web || !cap.equals(bridgeCapability.value())) return;
+            if (!"true".equals(result)) {
+                // Allow one fallback at onPageFinished, not an ongoing retry.
+                submittedBridgeCapability = null;
+                Diag.count("bridgeInstallError");
+            } else {
+                kbSent = -1; sendKeyboard();
+                if (nativeShell != null) nativeShell.schedulePageObservation();
+                if (trustedPage && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    // Non-sensitive emulator evidence: prove authenticated and forged bridge calls reach native code.
+                    v.evaluateJavascript("(function(){try{return JSON.stringify({version:window.VvvionApp.info().version,forgedRejected:window.VvvionNative.info('')==='{}'})}catch(e){return 'bridge-not-ready'}})()",
+                        evidence -> android.util.Log.i("VVBridge", evidence));
+                }
+            }
+        });
     }
 
     /** Opens a link (notification tap, VIEW intent) without reloading the SPA, so music/streams keep running. */
@@ -1329,6 +1370,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void registerNet() {
+        if (netCb != null) return;
         try {
             ConnectivityManager cm = getSystemService(ConnectivityManager.class);
             netCb = new ConnectivityManager.NetworkCallback() {
@@ -1404,9 +1446,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             Intent send = new Intent(Intent.ACTION_SEND).setType(mime == null || mime.isEmpty() ? "*/*" : mime).putExtra(Intent.EXTRA_STREAM, u)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             send.setClipData(android.content.ClipData.newRawUri("", u));
-            startActivity(Intent.createChooser(send, "Поделиться").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        } catch (Exception e) { android.widget.Toast.makeText(this, "Не удалось открыть «Поделиться»", android.widget.Toast.LENGTH_SHORT).show(); }
+            startActivity(Intent.createChooser(send, getString(R.string.activity_share)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (Exception e) { android.widget.Toast.makeText(this, R.string.activity_share_error, android.widget.Toast.LENGTH_SHORT).show(); }
     }
+
+    private final Handler imageRefHandler = new Handler(Looper.getMainLooper(), msg -> {
+        if (!trustedPage || web == null || isFinishing() || isDestroyed()) return true;
+        String url = msg.getData().getString("src");
+        if (url == null || url.isEmpty()) url = msg.getData().getString("url");
+        if (url != null && !url.isEmpty()) showImageMenu(url);
+        return true;
+    });
 
     boolean onWebLongPress() {
         if (web == null || !trustedPage || isFinishing()) return false;
@@ -1415,15 +1465,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         int t = h.getType();
         if (t == WebView.HitTestResult.IMAGE_TYPE) { String u = h.getExtra(); if (u == null || u.isEmpty()) return false; showImageMenu(u); return true; }
         if (t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
-            android.os.Message m = ui.obtainMessage();
-            m.setTarget(new android.os.Handler(android.os.Looper.getMainLooper()) {
-                @Override public void handleMessage(android.os.Message msg) {
-                    String u = msg.getData() == null ? null : msg.getData().getString("src");
-                    if (u == null || u.isEmpty()) u = msg.getData() == null ? null : msg.getData().getString("url");
-                    if (u != null && !u.isEmpty()) showImageMenu(u);
-                }
-            });
-            web.requestImageRef(m);
+            web.requestImageRef(imageRefHandler.obtainMessage());
             return true;
         }
         return false;
@@ -1434,11 +1476,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String low = url.toLowerCase(java.util.Locale.ROOT);
         if (!(low.startsWith("blob:") || low.startsWith("data:") || low.startsWith("https://"))) return;
         haptic("medium");
-        VvDialog d = new VvDialog(this).title("Изображение").cancelable(true);
-        d.row(new VvDialog.Row("Сохранить в Галерею", "Альбом VVVion", () -> { VvDialog.dismissActive(); saveUrl(url, null); }));
-        if (!low.startsWith("https://") || isTrusted(url)) d.row(new VvDialog.Row("Поделиться", "Отправить в другое приложение", () -> { VvDialog.dismissActive(); runBlobShare(url); }));
-        if (low.startsWith("https://") && !isTrusted(url)) d.row(new VvDialog.Row("Открыть в браузере", url.length() > 60 ? url.substring(0, 59) + "…" : url, () -> { VvDialog.dismissActive(); openExternal(Uri.parse(url)); }));
-        d.secondary("Отмена", null);
+        VvDialog d = new VvDialog(this).title(getString(R.string.activity_image)).cancelable(true);
+        d.row(new VvDialog.Row(getString(R.string.activity_gallery), getString(R.string.activity_album), () -> { VvDialog.dismissActive(); saveUrl(url, null); }));
+        if (!low.startsWith("https://") || isTrusted(url)) d.row(new VvDialog.Row(getString(R.string.activity_share), getString(R.string.activity_share_help), () -> { VvDialog.dismissActive(); runBlobShare(url); }));
+        if (low.startsWith("https://") && !isTrusted(url)) d.row(new VvDialog.Row(getString(R.string.activity_open_browser), url.length() > 60 ? url.substring(0, 59) + "…" : url, () -> { VvDialog.dismissActive(); openExternal(Uri.parse(url)); }));
+        d.secondary(getString(R.string.activity_cancel), null);
         d.show();
     }
 

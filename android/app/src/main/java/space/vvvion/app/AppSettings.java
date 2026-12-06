@@ -5,10 +5,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.provider.Settings;
-import java.util.Locale;
 
 /**
- * Native «Настройки приложения»: notifications, update check, cache, diagnostics. Opened from the launcher shortcut, the system
+ * Native app settings: notifications, update check, cache, diagnostics. Opened from the launcher shortcut, the system
  * «App settings» entry (APPLICATION_PREFERENCES) and VvvionApp.openAppSettings(). Nothing here changes the account or the site.
  */
 final class AppSettings {
@@ -16,8 +15,8 @@ final class AppSettings {
 
     static void show(MainActivity a) {
         if (a == null || a.isFinishing() || a.isDestroyed() || VvDialog.showing()) return;
-        VvDialog d = new VvDialog(a).title("Настройки").chip(a.updater.currentName()).cancelable(true);
-        d.row(new VvDialog.Row("Вход на компьютере", "Подтвердите вход в свой аккаунт по QR-коду", () -> {
+        VvDialog d = new VvDialog(a).title(a.getString(R.string.settings_title)).chip(a.updater.currentName()).cancelable(true);
+        d.row(new VvDialog.Row(a.getString(R.string.settings_desktop_signin), a.getString(R.string.settings_desktop_signin_description), () -> {
             VvDialog.dismissActive();
             a.startActivity(new Intent(a, DesktopQrActivity.class));
         }));
@@ -30,7 +29,7 @@ final class AppSettings {
             VvDialog.dismissActive();
             a.vpnScreen.showLicenses();
         }));
-        d.row(new VvDialog.Row("Версия приложения", a.updater.currentLabel() + "\nНажмите, чтобы проверить обновления", () -> {
+        d.row(new VvDialog.Row(a.getString(R.string.settings_version), a.getString(R.string.settings_version_description, a.updater.currentLabel()), () -> {
             VvDialog.dismissActive();
             a.updater.checkNow();
         }));
@@ -62,28 +61,28 @@ final class AppSettings {
                 NativeChatSpike.show(a, a.nativeShell::openWebChat);
             }));
         }
-        d.row(new VvDialog.Row("Уведомления", notifState(a), () -> onNotifications(a)));
-        d.row(new VvDialog.Row("Каналы уведомлений", "Сообщения, платежи, плеер, загрузки: звук и важность для каждого — в настройках Android", () -> openChannels(a)));
-        d.row(new VvDialog.Row("Фон и батарея", "Если музыка замолкает в фоне, в списке Android отключите оптимизацию батареи для VVVion Space", () -> openBattery(a)));
+        d.row(new VvDialog.Row(a.getString(R.string.settings_notifications), notifState(a), () -> onNotifications(a)));
+        d.row(new VvDialog.Row(a.getString(R.string.settings_notification_channels), a.getString(R.string.settings_notification_channels_description), () -> openChannels(a)));
+        d.row(new VvDialog.Row(a.getString(R.string.settings_background), a.getString(R.string.settings_background_description), () -> openBattery(a)));
         final VvDialog.Row[] cache = new VvDialog.Row[1];
-        cache[0] = new VvDialog.Row("Кэш приложения", cacheText(a), () -> {
+        cache[0] = new VvDialog.Row(a.getString(R.string.settings_cache), cacheText(a), () -> {
             if (a.cache != null) a.cache.clear();
-            cache[0].sub("Кэш очищен. Файлы сайта загрузятся заново при необходимости");
+            cache[0].sub(a.getString(R.string.settings_cache_cleared));
         });
         d.row(cache[0]);
-        d.row(new VvDialog.Row("Скопировать диагностику", "Счётчики сбоев, время запуска, память. Без паролей, ссылок и сообщений", () -> {
+        d.row(new VvDialog.Row(a.getString(R.string.settings_copy_diagnostics), a.getString(R.string.settings_copy_diagnostics_description), () -> {
             a.copyText("VVVion Space " + a.updater.currentLabel() + "\n" + Diag.json(a));
-            android.widget.Toast.makeText(a.getApplicationContext(), "Диагностика скопирована", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(a.getApplicationContext(), a.getString(R.string.settings_diagnostics_copied), android.widget.Toast.LENGTH_SHORT).show();
         }));
-        d.primary("Закрыть", null);
+        d.primary(a.getString(R.string.settings_close), null);
         d.show();
     }
 
     static String notifState(MainActivity a) {
-        if (AppNotifier.canNotify(a)) return "Включены. Нажмите, чтобы изменить в настройках Android";
+        if (AppNotifier.canNotify(a)) return a.getString(R.string.settings_notifications_enabled);
         if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            return "Выключены: нужно разрешение. Нажмите, чтобы разрешить";
-        return "Выключены в настройках Android. Нажмите, чтобы включить";
+            return a.getString(R.string.settings_notifications_permission);
+        return a.getString(R.string.settings_notifications_disabled);
     }
 
     static void onNotifications(MainActivity a) {
@@ -110,7 +109,7 @@ final class AppSettings {
 
     static String cacheText(MainActivity a) {
         long b = a.cache == null ? 0 : a.cache.sizeBytes();
-        return String.format(Locale.forLanguageTag("ru"), "Файлы сайта на устройстве: %s. Нажмите, чтобы очистить", DownloadNotes.size(b));
+        return a.getString(R.string.settings_cache_description, DownloadNotes.size(a, b));
     }
 }
 

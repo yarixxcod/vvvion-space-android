@@ -37,6 +37,8 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      - name: Check bundled bridge event lifecycle
+        run: node scripts/check-android-bridge.cjs
       - name: Read pinned toolchain versions
         id: vpn
         run: |
@@ -78,7 +80,7 @@ jobs:
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/uiux-polish-3.0.1' || github.ref == 'refs/heads/android-4')
         id: config
         env:
-          REQUIRE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.require_release_signing) || github.ref == 'refs/heads/android-4' }}
+          REQUIRE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.require_release_signing) || github.ref == 'refs/heads/android-4' || (github.base_ref == 'android-4' && github.event.pull_request.head.repo.full_name == github.repository) }}
           VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
           VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
           VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
@@ -157,7 +159,13 @@ jobs:
             cp android/app/build/outputs/bundle/release/*.aab "artifacts/vvvion-space-${VERSION}-release.aab"
           fi
           for apk in artifacts/*.apk; do
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+            certs=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk")
+            printf '%s\n' "$certs"
+            if [[ ( "$GITHUB_REF" == refs/heads/android-4 || "${GITHUB_BASE_REF:-}" == android-4 ) && "$apk" == *-release-*.apk ]]; then
+              signer=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")
+              [[ "$signer" == 60fcb8c366daec4394478d441e3efec5b00a2df5942bf37194674d5ea781b950 ]] ||
+                { echo '::error::Android release signer differs from the installed 4.0.0 signer.'; exit 1; }
+            fi
             "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
           done
           cp android/app/build/vpn/libbox.{lock.json,sha256} artifacts/
@@ -170,6 +178,15 @@ jobs:
         with:
           name: vvvion-space-android-${{ github.run_number }}
           path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload signed ARM64 APK separately
+        if: steps.config.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vvvion-space-android-arm64-signed-${{ github.run_number }}
+          path: artifacts/*-release-arm64-v8a.apk
+          compression-level: 0
           if-no-files-found: error
           retention-days: 30
       - name: Upload Android reports

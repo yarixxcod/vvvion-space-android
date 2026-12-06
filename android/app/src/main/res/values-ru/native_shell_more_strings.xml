@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ns_nav_more_current">Ещё, сейчас: %1$s</string>
+    <string name="ns_nav_current_section">Текущий раздел</string>
+</resources>

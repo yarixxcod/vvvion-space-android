@@ -1,0 +1,15 @@
+<resources>
+    <string name="activity_webview_unavailable">WebView unavailable</string>
+    <string name="activity_webview_repeated_error">Android System WebView stopped several times. Update Android System WebView or Chrome, then reopen VVVion Space.</string>
+    <string name="activity_close">Close</string>
+    <string name="activity_notification_denied">Notifications are off. You can enable them in App settings.</string>
+    <string name="activity_share">Share</string>
+    <string name="activity_share_error">Could not open sharing</string>
+    <string name="activity_image">Image</string>
+    <string name="activity_gallery">Save to Gallery</string>
+    <string name="activity_album">VVVion album</string>
+    <string name="activity_share_help">Send to another app</string>
+    <string name="activity_open_browser">Open in browser</string>
+    <string name="activity_cancel">Cancel</string>
+    <string name="capture_permission_denied">Camera is unavailable. Choose an existing file or enable Camera in App settings.</string>
+</resources>

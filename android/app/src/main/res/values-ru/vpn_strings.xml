@@ -108,4 +108,10 @@
     <string name="vpn_open_site">Открыть сайт</string>
     <string name="vpn_import_preview">vvvion.space · серверов: %1$d. Подключить VVVion Connect в этом приложении?</string>
     <string name="vpn_settings_state">%1$s · VPN, подписка и маршрутизация</string>
+    <string name="vpn_server_picker">Выбрать сервер</string>
+    <string name="vpn_server_search">Поиск по названию или протоколу</string>
+    <string name="vpn_server_no_matches">Серверы не найдены</string>
+    <string name="vpn_server_other">Другие серверы</string>
+    <string name="vpn_server_changed">Список серверов изменился. Выберите снова.</string>
+    <string name="vpn_always_on">Постоянный VPN включён в настройках Android</string>
 </resources>

@@ -58,7 +58,7 @@ final class Bridge {
 
     /** Reported by the injected script: {playing, hasPlayer, title, artist, album, coverKey, cover(dataURL), duration, position, buffering} */
     @JavascriptInterface public void mediaState(String capability, String json) {
-        if (!ok(capability)) return;
+        if (!ok(capability) || json == null || json.length() > 2_830_000) return;
         try {
             JSONObject o = new JSONObject(json);
             if (NativePlayer.active()) {
@@ -122,6 +122,14 @@ final class Bridge {
         if (!ok(capability)) return;
         Widgets.onSessionMaybeChanged(a);
         if (Widgets.hasSession()) { Widgets.refreshAccountNow(a); }
+    }
+
+    /** Coalesced event from the bundled main-frame script; route comes from the WebView, not its caller. */
+    @JavascriptInterface public void shellChanged(String capability) {
+        if (!ok(capability)) return;
+        a.ui.post(() -> {
+            if (ok(capability) && a.nativeShell != null) a.nativeShell.schedulePageObservation();
+        });
     }
 
     @JavascriptInterface public String webViewVersion(String capability) { return ok(capability) ? a.wvVersion : ""; }

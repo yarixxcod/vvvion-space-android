@@ -22,7 +22,7 @@ final class BridgeScript {
         "plRepeat:1", "plShuffle:1", "plMeta:1", "setWidgetCity:1", "plState:0", "openExternal:1",
         "dlBegin:3", "dlChunk:2", "dlEnd:1", "dlFail:1", "openAppSettings:0", "checkForUpdates:0",
         "diagnostics:0", "widgetSessionChanged:0", "plSaved:0", "plRestore:0",
-        "saveUrl:2", "schedule:1", "unschedule:1", "scheduled:0", "shareBegin:3"
+        "saveUrl:2", "schedule:1", "unschedule:1", "scheduled:0", "shareBegin:3", "shellChanged:0"
     };
 
     static Map<String, Integer> methods() {
@@ -31,7 +31,7 @@ final class BridgeScript {
         return m;
     }
 
-    /** @param bridgeJs contents of assets/app/vv-bridge.js (its "var N = window.VvvionNative;" is redirected to the capability wrapper). */
+    /** The trusted bundled asset is a factory expression receiving only the capability wrapper. */
     static String build(String capability, String bridgeJs) {
         StringBuilder sb = new StringBuilder(4096 + (bridgeJs == null ? 0 : bridgeJs.length()));
         sb.append("(function(cap){if(window.top!==window||location.origin!=='https://vvvion.space')return;var raw=window.VvvionNative;var nativeApi={};");
@@ -42,7 +42,10 @@ final class BridgeScript {
             for (int i = 0; i < e.getValue(); i++) sb.append(",p").append(i);
             sb.append(");};");
         }
-        sb.append(bridgeJs == null ? "" : bridgeJs.replace("var N = window.VvvionNative;", "var N = nativeApi;"));
+        if (bridgeJs != null && !bridgeJs.trim().isEmpty()) {
+            sb.append("if(!raw||!document.documentElement)return false;return (")
+                .append(bridgeJs).append("\n)(nativeApi)===true;");
+        }
         sb.append("})(").append(JSONObject.quote(capability)).append(");");
         return sb.toString();
     }
