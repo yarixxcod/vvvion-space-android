@@ -288,10 +288,8 @@ final class AppNotifier {
                 CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE), x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
                 lines.add((t == null ? "" : t) + (x == null ? "" : ": " + x));
             }
-            if (lines.size() < 2) {
-                nm.cancel("vv:sum:" + s.channel, ID_SUMMARY);
-                return;
-            }
+            // Some Android releases cancel the remaining child when the app cancels its summary.
+            if (lines.size() < 2) return;
             Notification.InboxStyle st = new Notification.InboxStyle();
             for (int i = 0; i < lines.size() && i < 6; i++) st.addLine(NotifySpec.clip(lines.get(i), 120));
             String name = c.getString(channelName(s.channel)), cnt = c.getResources().getQuantityString(R.plurals.notify_count, lines.size(), lines.size());
