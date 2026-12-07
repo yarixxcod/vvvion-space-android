@@ -84,8 +84,11 @@ final class Bridge {
         } catch (Exception ignored) {}
     }
 
-    /** type: light | medium | heavy | success | warning | error | selection. Rate-limited, uses the system haptic setting. */
-    @JavascriptInterface public void haptic(String capability, String type) { if (ok(capability)) a.haptic(type); }
+    /** type: light | medium | heavy | success | warning | error | selection | typing. Rate-limited, uses the system haptic setting. */
+    @JavascriptInterface public void haptic(String capability, String type) {
+        if (!ok(capability)) return;
+        if ("typing".equals(type)) a.assistantTypingHaptic(capability); else a.haptic(type);
+    }
 
     // ----- 2.9.0 -----
     /** Site theme: color '#rrggbb' (meta[name=theme-color]), light = dark system-bar icons. */

@@ -5,4 +5,5 @@
     <string name="native_loader_retry">Повторить</string>
     <string name="native_loader_gateway">Сервер временно недоступен. Попробуй ещё раз через минуту.</string>
     <string name="native_loader_timeout">Сайт долго не отвечает. Проверь интернет и попробуй ещё раз.</string>
+    <string name="native_loader_progress">Загрузка…</string>
 </resources>

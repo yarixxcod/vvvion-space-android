@@ -29,4 +29,11 @@ public class PushDedupeTest {
         assertTrue(d.shouldShow("a", 100_000));
         assertTrue(d.shouldShow("a", 10));
     }
+    @Test public void blockedOrFailedDeliveryDoesNotPoisonRetry() {
+        PushDedupe d = new PushDedupe();
+        assertFalse(d.isDuplicate("needs-permission", 1));
+        assertFalse(d.isDuplicate("needs-permission", 2));
+        d.remember("needs-permission", 3);
+        assertTrue(d.isDuplicate("needs-permission", 4));
+    }
 }

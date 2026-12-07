@@ -14,7 +14,7 @@ const install=vm.runInNewContext(fs.readFileSync(require("node:path").join(__dir
 const native=new Proxy({}, {get:(_o,k)=>k==="shellChanged"?()=>count++:()=>""});
 assert.equal(install(native),true);
 assert.equal(install(native),true);
-assert.equal(window.VvvionApp.version,"4.0.1");
+assert.equal(window.VvvionApp.version,"4.0.2");
 function flush(){for(const [id,task] of [...timers])if(task.ms===120){timers.delete(id);task.f()}}
 flush();
 assert.equal(count,1);
@@ -26,3 +26,6 @@ for(const l of listeners.popstate)l();
 flush();
 assert.equal(count,2);
 console.log("Bundled bridge factory, single install, coalesced SPA events and hidden-page suppression passed");
+
+require("./check-android-typing.cjs");
+require("node:child_process").execFileSync(process.execPath, ["--test", require("node:path").join(__dirname, "../tools/web-message-hold.test.mjs")], { stdio: "inherit" });

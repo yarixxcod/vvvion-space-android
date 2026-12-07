@@ -93,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.0.1';
+  var VERSION = '4.0.2';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -330,6 +330,94 @@
   document.addEventListener('visibilitychange', scheduleChromeChange);
   scheduleChromeChange();
   window.VvvionApp = App;
+
+  /* ---------- message hold compatibility ---------- */
+  (function installMessageHold() {
+    // The site's shared message menu listens for contextmenu on the body. Chromium can
+    // hand a stationary touch to its native text recognizer and cancel Pointer Events
+    // before the site's 450ms timer. A passive Touch Events fallback keeps scrolling,
+    // swiping and the explicit Select Text sheet intact.
+    var groupSelector = '[class~="group/msg"],[data-circle-message]';
+    var triggerSelector = 'button[aria-haspopup="dialog"][aria-expanded][data-state]';
+    var skipSelector = 'a,button,input,textarea,select,[contenteditable]:not([contenteditable="false"]),' +
+      '[role="button"],[role="link"],video,audio,img,pre,[data-long-press-skip],.select-sheet';
+    var messageLabels = ['Действия с сообщением', 'Message actions', 'Хабарлама әрекеттері'];
+    var hold = null, timer = 0;
+    function clear() {
+      if (timer) window.clearTimeout(timer);
+      timer = 0;
+      hold = null;
+    }
+    function selectionActive() {
+      var selection = window.getSelection();
+      return !!(selection && !selection.isCollapsed);
+    }
+    function triggerFor(target) {
+      var group = target.closest(groupSelector);
+      if (!group || target.closest(skipSelector)) return null;
+      var triggers = group.querySelectorAll(triggerSelector);
+      for (var i = 0; i < triggers.length; i++) {
+        var trigger = triggers[i];
+        if (trigger.disabled || trigger.closest(groupSelector) !== group ||
+            messageLabels.indexOf(trigger.getAttribute('aria-label')) === -1) continue;
+        // Shared menu markup: [message body] [footer with the trigger]. Don't infer
+        // ownership from localized body text or activate elements outside the body.
+        var footer = trigger.parentElement;
+        var body = footer && footer.previousElementSibling;
+        if (body && body.contains(target)) return trigger;
+      }
+      return null;
+    }
+    function start(event) {
+      clear();
+      if (!event.isTrusted || document.hidden || event.touches.length !== 1 || selectionActive()) return;
+      var target = event.target;
+      if (!target || target.nodeType !== 1 || !target.closest) return;
+      var trigger = triggerFor(target);
+      if (!trigger || trigger.getAttribute('aria-expanded') !== 'false') return;
+      var touch = event.touches[0];
+      var state = { target: target, trigger: trigger, id: touch.identifier, x: touch.clientX, y: touch.clientY, handled: false };
+      hold = state;
+      timer = window.setTimeout(function () {
+        timer = 0;
+        if (hold !== state || document.hidden || !state.target.isConnected ||
+            selectionActive() || triggerFor(state.target) !== state.trigger ||
+            state.trigger.getAttribute('aria-expanded') !== 'false') return;
+        // Route through the React handler, not through a reconstructed menu or native action.
+        var menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true,
+          button: 2, buttons: 2, clientX: state.x, clientY: state.y });
+        state.target.dispatchEvent(menu);
+        state.handled = menu.defaultPrevented;
+        if (state.handled && !H.classList.contains('vv-reduce-motion') &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches) App.haptic('heavy');
+      }, 420);
+    }
+    function move(event) {
+      if (!hold) return;
+      var touch = event.touches[0];
+      if (event.touches.length !== 1 || !touch || touch.identifier !== hold.id ||
+          Math.hypot(touch.clientX - hold.x, touch.clientY - hold.y) > 10) clear();
+    }
+    function nativeMenu(event) {
+      if (!event.isTrusted || !hold || !event.target || event.target.nodeType !== 1 ||
+          triggerFor(event.target) !== hold.trigger) return;
+      // Don't open a second menu for the same hold, or swallow native controls.
+      if (hold.handled && !selectionActive()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      clear();
+    }
+    var capture = { passive: true, capture: true };
+    document.addEventListener('touchstart', start, capture);
+    document.addEventListener('touchmove', move, capture);
+    document.addEventListener('touchend', clear, capture);
+    document.addEventListener('touchcancel', clear, capture);
+    document.addEventListener('scroll', clear, capture);
+    document.addEventListener('contextmenu', nativeMenu, true);
+    document.addEventListener('visibilitychange', clear);
+    window.addEventListener('pagehide', clear);
+  })();
 
   /* ---------- 3.0.0: native player (Media3 foreground service) + external links ---------- */
   /* The page keeps its own <audio> player as the fallback: every method below returns false / does nothing when it cannot work.

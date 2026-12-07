@@ -33,7 +33,12 @@ final class BridgeScript {
 
     /** The trusted bundled asset is a factory expression receiving only the capability wrapper. */
     static String build(String capability, String bridgeJs) {
-        StringBuilder sb = new StringBuilder(4096 + (bridgeJs == null ? 0 : bridgeJs.length()));
+        return build(capability, bridgeJs, null);
+    }
+
+    static String build(String capability, String bridgeJs, String typingHapticsJs) {
+        StringBuilder sb = new StringBuilder(4096 + (bridgeJs == null ? 0 : bridgeJs.length())
+                + (typingHapticsJs == null ? 0 : typingHapticsJs.length()));
         sb.append("(function(cap){if(window.top!==window||location.origin!=='https://vvvion.space')return;var raw=window.VvvionNative;var nativeApi={};");
         for (Map.Entry<String, Integer> e : methods().entrySet()) {
             sb.append("nativeApi.").append(e.getKey()).append("=function(");
@@ -43,8 +48,12 @@ final class BridgeScript {
             sb.append(");};");
         }
         if (bridgeJs != null && !bridgeJs.trim().isEmpty()) {
-            sb.append("if(!raw||!document.documentElement)return false;return (")
+            sb.append("if(!raw||!document.documentElement)return false;var ready=(")
                 .append(bridgeJs).append("\n)(nativeApi)===true;");
+            if (typingHapticsJs != null && !typingHapticsJs.trim().isEmpty()) {
+                sb.append("if(ready){try{(").append(typingHapticsJs).append("\n)(nativeApi)}catch(e){}}");
+            }
+            sb.append("return ready;");
         }
         sb.append("})(").append(JSONObject.quote(capability)).append(");");
         return sb.toString();

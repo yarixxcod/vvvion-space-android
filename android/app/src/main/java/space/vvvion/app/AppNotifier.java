@@ -9,6 +9,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.graphics.drawable.Icon;
+import android.os.Bundle;
+import android.os.SystemClock;
+import java.util.concurrent.atomic.AtomicLong;
 import android.os.Build;
 import android.graphics.Color;
 
@@ -72,6 +76,9 @@ final class AppNotifier {
 
     static final int ACCENT = Color.parseColor("#c4b5e8");
     private static final int ID_CHILD = 2001, ID_SUMMARY = 2003;
+    private static final Object POSTS = new Object();
+    private static final AtomicLong REVISION = new AtomicLong();
+    private static final String EXTRA_REVISION = "space.vvvion.app.notice_revision";
 
     /** Legacy entry (bridge/FCM payloads without the 3.0.5 fields). @return true if the notification was posted. */
     static boolean show(Context c, String id, String channel, String title, String body, String url, boolean onlyWhenBackground) {
@@ -86,22 +93,39 @@ final class AppNotifier {
         if (displayTitle(c, s).isEmpty() || (s.title.isEmpty() && s.model.isEmpty())) return false;
         if (s.onlyWhenBackground && MainActivity.isForeground()) return false;
         if (!canNotify(c)) return false;
-        if (!PushDedupe.INSTANCE.shouldShow(PushDedupe.key(s.id, s.title, s.body + "\u0002" + s.preview, s.url), System.currentTimeMillis())) { Diag.count("pushDuplicate"); return false; }
         ensureChannels(c);
+        String requestedId = s.id;
         if (s.id.isEmpty()) s.id = String.valueOf(System.nanoTime());
+        String tag = "vv:" + s.id;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return false;
-        try {
-            nm.notify("vv:" + s.id, ID_CHILD, build(c, s, null, false));
-            updateSummary(c, nm, s);
-            Diag.count("pushShown");
-        } catch (Exception e) { return false; }
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = nm.getNotificationChannel(s.channel);
+            if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        final long revision = REVISION.incrementAndGet();
+        synchronized (POSTS) {
+            String key = PushDedupe.key(requestedId, s.title, s.body + "\u0002" + s.preview, s.url);
+            long now = SystemClock.elapsedRealtime();
+            if (PushDedupe.INSTANCE.isDuplicate(key, now)) { Diag.count("pushDuplicate"); return false; }
+            try {
+                boolean calendarRepeat = CH_CALENDAR.equals(s.channel) && activeChild(nm, tag) != null;
+                nm.notify(tag, ID_CHILD, build(c, s, null, calendarRepeat, revision));
+                PushDedupe.INSTANCE.remember(key, now);
+                updateSummary(c, nm, s);
+                Diag.count("pushShown");
+            } catch (RuntimeException e) { return false; }
+        }
         if (NotifySpec.iconAllowed(s.icon)) NotifyIcon.loadAsync(s.icon, bmp -> {
             if (bmp == null) return;
-            try {   // only replace what is still on screen (never bring back a notification the user swiped away)
-                if (!isActive(nm, "vv:" + s.id)) return;
-                nm.notify("vv:" + s.id, ID_CHILD, build(c, s, bmp, true));
-            } catch (Exception ignored) {}
+            synchronized (POSTS) {
+                try {
+                    Notification active = activeChild(nm, tag);
+                    // Never resurrect a dismissed notice or overwrite a newer message in the same conversation.
+                    if (active == null || active.extras.getLong(EXTRA_REVISION, -1L) != revision) return;
+                    nm.notify(tag, ID_CHILD, build(c, s, bmp, true, revision));
+                } catch (RuntimeException ignored) {}
+            }
         });
         return true;
     }
@@ -120,45 +144,110 @@ final class AppNotifier {
         return PendingIntent.getActivity(c, key.hashCode(), openIntent(c, url), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private static Notification.Action action(Context c, String title, PendingIntent pi) {
-        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_stat_logo), title, pi).build();
+    private static Notification.Action action(Context c, int icon, String title, PendingIntent pi) {
+        return new Notification.Action.Builder(Icon.createWithResource(c, icon), title, pi).build();
     }
 
-    static Notification build(Context c, NotifySpec s, android.graphics.Bitmap avatar, boolean quiet) {
+    private static int tint(String channel) {
+        switch (channel) {
+            case CH_MESSAGES: return Color.rgb(112, 193, 208);
+            case CH_CALENDAR: return Color.rgb(113, 195, 161);
+            case CH_SECURITY: return Color.rgb(228, 160, 111);
+            case CH_MONEY: return Color.rgb(211, 184, 120);
+            default: return ACCENT;
+        }
+    }
+
+    private static String category(NotifySpec s) {
+        switch (s.channel) {
+            case CH_CALENDAR: return Notification.CATEGORY_EVENT;
+            case CH_SUBS: return Notification.CATEGORY_REMINDER;
+            case CH_MESSAGES: return Notification.CATEGORY_MESSAGE;
+            case CH_SECURITY: return Notification.CATEGORY_STATUS;
+            case CH_DOWNLOADS: return Notification.CATEGORY_PROGRESS;
+            default: return Notification.CATEGORY_STATUS;
+        }
+    }
+
+    private static void styleMessage(Context c, Notification.Builder b, NotifySpec s, String text, long when, android.graphics.Bitmap avatar) {
+        String me = c.getString(R.string.notify_me);
+        Notification.MessagingStyle style;
+        if (Build.VERSION.SDK_INT >= 28) {
+            style = new Notification.MessagingStyle(new android.app.Person.Builder().setName(me).build());
+            android.app.Person.Builder sender = new android.app.Person.Builder().setName(s.title);
+            if (avatar != null) sender.setIcon(Icon.createWithBitmap(avatar));
+            style.addMessage(new Notification.MessagingStyle.Message(text, when, sender.build()));
+            style.setGroupConversation(!s.chat.isEmpty());
+        } else {
+            style = new Notification.MessagingStyle(me);
+            style.addMessage(text, when, s.title);
+        }
+        if (!s.chat.isEmpty()) style.setConversationTitle(s.chat);
+        b.setStyle(style);
+    }
+
+    private static Notification build(Context c, NotifySpec s, android.graphics.Bitmap avatar, boolean quiet, long revision) {
         String title = displayTitle(c, s), text = displayText(c, s, false), big = displayText(c, s, true);
+        long when = s.whenMs > 0 ? s.whenMs : System.currentTimeMillis();
+        int color = tint(s.channel);
+        boolean conversation = CH_MESSAGES.equals(s.channel) && "message".equals(s.kind);
         Notification.Builder b = builder(c, s.channel);
-        b.setSmallIcon(R.drawable.ic_stat_logo).setColor(ACCENT)
-            .setLargeIcon(avatar != null ? avatar : NotifyIcon.logo(c))
+        Bundle extras = new Bundle();
+        extras.putLong(EXTRA_REVISION, revision);
+        b.addExtras(extras).setSmallIcon(R.drawable.ic_stat_logo).setColor(color)
             .setContentTitle(title).setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(big).setBigContentTitle(title))
             .setContentIntent(open(c, s.id + "|o", s.url)).setAutoCancel(true)
-            .setWhen(s.whenMs > 0 ? s.whenMs : System.currentTimeMillis()).setShowWhen(true)
-            .setGroup(s.groupKey()).setOnlyAlertOnce(quiet)
-            .setCategory((CH_SUBS.equals(s.channel) || CH_CALENDAR.equals(s.channel)) ? Notification.CATEGORY_REMINDER
-                : (CH_MONEY.equals(s.channel) || CH_SECURITY.equals(s.channel) || CH_SYSTEM.equals(s.channel)) ? Notification.CATEGORY_STATUS : Notification.CATEGORY_MESSAGE)
-            .setVisibility(Notification.VISIBILITY_PRIVATE);
-        if (!s.subText().isEmpty()) b.setSubText(s.subText());
-        // lock screen: no answer / message text, only the fact
-        Notification.Builder pub = builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(ACCENT)
-            .setContentTitle(c.getString(R.string.app_name)).setContentText(publicText(c, s)).setWhen(s.whenMs > 0 ? s.whenMs : System.currentTimeMillis());
-        b.setPublicVersion(pub.build());
-        // buttons: Open (exact chat), Copy (only when there is real text), then the site's own (max 3 in total)
+            .setWhen(when).setShowWhen(true).setGroup(s.groupKey()).setOnlyAlertOnce(quiet)
+            .setCategory(category(s)).setVisibility(Notification.VISIBILITY_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+        if (conversation) {
+            if (avatar != null && Build.VERSION.SDK_INT < 28) b.setLargeIcon(avatar);
+            styleMessage(c, b, s, big, when, avatar);
+        } else {
+            b.setLargeIcon(avatar != null ? avatar : NotifyIcon.logo(c))
+                .setStyle(new Notification.BigTextStyle().bigText(big).setBigContentTitle(title));
+            if (!s.subText().isEmpty()) b.setSubText(s.subText());
+        }
+        // Lock screen never shows a sender, title, amount, conversation name or message contents.
+        b.setPublicVersion(builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(color)
+            .setContentTitle(c.getString(R.string.app_name)).setContentText(publicText(c, s))
+            .setVisibility(Notification.VISIBILITY_PUBLIC).setWhen(when).build());
         int n = 0;
-        if (!s.url.isEmpty() || "ai_ready".equals(s.kind) || "ai_fail".equals(s.kind) || "message".equals(s.kind)) { b.addAction(action(c, c.getString(R.string.notify_open), open(c, s.id + "|a0", s.url))); n++; }
+        if (!s.url.isEmpty() || conversation || "ai_ready".equals(s.kind) || "ai_fail".equals(s.kind)) {
+            b.addAction(action(c, R.drawable.ic_notify_open, c.getString(R.string.notify_open), open(c, s.id + "|a0", s.url)));
+            n++;
+        }
         String copy = s.copyText();
         if (!copy.isEmpty() && n < 3) {
-            Intent i = new Intent(NotifyActionReceiver.ACTION_COPY).setClass(c, NotifyActionReceiver.class).putExtra("text", copy);
-            b.addAction(action(c, c.getString(R.string.notify_copy), PendingIntent.getBroadcast(c, (s.id + "|copy").hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))); n++;
+            Intent i = new Intent(NotifyActionReceiver.ACTION_COPY).setClass(c, NotifyActionReceiver.class)
+                .setData(Uri.fromParts("vv-notify-copy", s.id, null)).putExtra("text", copy);
+            b.addAction(action(c, R.drawable.ic_notify_copy, c.getString(R.string.notify_copy),
+                PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)));
+            n++;
         }
-        for (int k = 0; k < s.actions.size() && n < 3; k++, n++) b.addAction(action(c, s.actions.get(k)[0], open(c, s.id + "|x" + k, s.actions.get(k)[1])));
-        if (Build.VERSION.SDK_INT < 26) b.setPriority(CH_MESSAGES.equals(s.channel) || CH_SECURITY.equals(s.channel) || CH_CALENDAR.equals(s.channel) ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
+        for (int k = 0; k < s.actions.size() && n < 3; k++) {
+            String[] item = s.actions.get(k);
+            // The API often suggests the same "Open" link. Don't show two indistinguishable controls.
+            if (item[1].equals(s.url)) continue;
+            b.addAction(action(c, R.drawable.ic_notify_open, item[0], open(c, s.id + "|x" + k, item[1])));
+            n++;
+        }
+        if (Build.VERSION.SDK_INT < 26) {
+            boolean urgent = CH_MESSAGES.equals(s.channel) || CH_SECURITY.equals(s.channel) || CH_CALENDAR.equals(s.channel);
+            boolean silent = CH_PLAYER.equals(s.channel) || CH_DOWNLOADS.equals(s.channel) || CH_SYSTEM.equals(s.channel);
+            b.setPriority(urgent ? Notification.PRIORITY_HIGH : silent ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            if (!quiet && !silent) b.setDefaults(urgent ? Notification.DEFAULT_ALL : Notification.DEFAULT_SOUND);
+        }
         return b.build();
     }
 
     private static String publicText(Context c, NotifySpec s) {
-        return c.getString("ai_ready".equals(s.kind) ? R.string.notify_ready
-            : "ai_fail".equals(s.kind) ? R.string.notify_reply_failed
-            : "message".equals(s.kind) ? R.string.notify_new_message : R.string.notify_new);
+        if ("ai_ready".equals(s.kind)) return c.getString(R.string.notify_ready);
+        if ("ai_fail".equals(s.kind)) return c.getString(R.string.notify_reply_failed);
+        if ("message".equals(s.kind)) return c.getString(R.string.notify_new_message);
+        if (CH_SECURITY.equals(s.channel)) return c.getString(R.string.notify_public_security);
+        if (CH_CALENDAR.equals(s.channel)) return c.getString(R.string.notify_public_calendar);
+        return c.getString(R.string.notify_new);
     }
 
     private static String displayTitle(Context c, NotifySpec s) {
@@ -180,9 +269,11 @@ final class AppNotifier {
         return big ? s.displayBig() : s.displayText();
     }
 
-    private static boolean isActive(NotificationManager nm, String tag) {
-        for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) if (tag.equals(sbn.getTag()) && sbn.getId() == ID_CHILD) return true;
-        return false;
+    private static Notification activeChild(NotificationManager nm, String tag) {
+        for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
+            if (tag.equals(sbn.getTag()) && sbn.getId() == ID_CHILD) return sbn.getNotification();
+        }
+        return null;
     }
 
     /** From the 2nd notification of a channel on: one expandable group with a localized count and the latest lines (the system shows it only for 2+ children). */
@@ -197,22 +288,26 @@ final class AppNotifier {
                 CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE), x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
                 lines.add((t == null ? "" : t) + (x == null ? "" : ": " + x));
             }
-            if (lines.size() < 2) return;
+            if (lines.size() < 2) {
+                nm.cancel("vv:sum:" + s.channel, ID_SUMMARY);
+                return;
+            }
             Notification.InboxStyle st = new Notification.InboxStyle();
             for (int i = 0; i < lines.size() && i < 6; i++) st.addLine(NotifySpec.clip(lines.get(i), 120));
             String name = c.getString(channelName(s.channel)), cnt = c.getResources().getQuantityString(R.plurals.notify_count, lines.size(), lines.size());
             st.setBigContentTitle(name).setSummaryText(cnt);
-            Notification.Builder b = builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(ACCENT).setLargeIcon(NotifyIcon.logo(c))
+            Notification.Builder b = builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
                 .setContentTitle(name).setContentText(cnt).setStyle(st).setGroup(group).setGroupSummary(true).setAutoCancel(true)
                 .setContentIntent(open(c, group + "|sum", MainActivity.HOME)).setVisibility(Notification.VISIBILITY_PRIVATE).setShowWhen(true).setWhen(System.currentTimeMillis());
             if (Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
-            b.setPublicVersion(builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(ACCENT).setContentTitle(c.getString(R.string.app_name)).setContentText(cnt).build());
+            b.setPublicVersion(builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
+                .setContentTitle(c.getString(R.string.app_name)).setContentText(cnt).setVisibility(Notification.VISIBILITY_PUBLIC).build());
             nm.notify("vv:sum:" + s.channel, ID_SUMMARY, b.build());
         } catch (Exception ignored) {}
     }
 
     static int channelName(String ch) {
-        return CH_CALENDAR.equals(ch) ? R.string.ch_calendar : CH_AI.equals(ch) ? R.string.ch_ai : CH_SUBS.equals(ch) ? R.string.ch_subs : CH_PLAYER.equals(ch) ? R.string.ch_player : CH_MONEY.equals(ch) ? R.string.ch_money
+        return CH_DOWNLOADS.equals(ch) ? R.string.ch_downloads : CH_CALENDAR.equals(ch) ? R.string.ch_calendar : CH_AI.equals(ch) ? R.string.ch_ai : CH_SUBS.equals(ch) ? R.string.ch_subs : CH_PLAYER.equals(ch) ? R.string.ch_player : CH_MONEY.equals(ch) ? R.string.ch_money
             : CH_SECURITY.equals(ch) ? R.string.ch_security : CH_SYSTEM.equals(ch) ? R.string.ch_system : R.string.ch_messages;
     }
 

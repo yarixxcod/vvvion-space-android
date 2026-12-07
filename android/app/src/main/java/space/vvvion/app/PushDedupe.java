@@ -15,11 +15,17 @@ final class PushDedupe {
         return (id == null ? "" : id) + '\u0001' + (title == null ? "" : title) + '\u0001' + (body == null ? "" : body) + '\u0001' + (url == null ? "" : url);
     }
 
-    /** @return true when the notification is new (and remembers it). */
-    synchronized boolean shouldShow(String key, long nowMs) {
+    synchronized boolean isDuplicate(String key, long nowMs) {
         Long t = seen.get(key);
-        if (t != null && nowMs - t < WINDOW_MS && nowMs >= t) return false;
-        seen.put(key, nowMs);
+        return t != null && nowMs >= t && nowMs - t < WINDOW_MS;
+    }
+
+    synchronized void remember(String key, long nowMs) { seen.put(key, nowMs); }
+
+    /** Convenience for paths that have already completed delivery. */
+    synchronized boolean shouldShow(String key, long nowMs) {
+        if (isDuplicate(key, nowMs)) return false;
+        remember(key, nowMs);
         return true;
     }
 

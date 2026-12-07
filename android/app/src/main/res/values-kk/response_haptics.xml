@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_response_haptics">ЖИ жауабы кезіндегі діріл</string>
+    <string name="settings_response_haptics_on">Қосулы · мәтін пайда болғанда жеңіл діріл</string>
+    <string name="settings_response_haptics_off">Өшірулі</string>
+</resources>

@@ -2,9 +2,12 @@ package space.vvvion.app;
 
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.os.PersistableBundle;
 import android.widget.Toast;
 
 /** 3.0.5: the «Скопировать» button of a notification puts the answer text on the clipboard. Not exported: only our own PendingIntent reaches it. */
@@ -18,8 +21,14 @@ public class NotifyActionReceiver extends BroadcastReceiver {
         try {
             ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm == null) return;
-            cm.setPrimaryClip(ClipData.newPlainText("VVVion Space", t));
-            Toast.makeText(c, "Скопировано", Toast.LENGTH_SHORT).show();
+            ClipData clip = ClipData.newPlainText(c.getString(R.string.app_name), t);
+            if (Build.VERSION.SDK_INT >= 33) {
+                PersistableBundle extras = new PersistableBundle();
+                extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                clip.getDescription().setExtras(extras);
+            }
+            cm.setPrimaryClip(clip);
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(c, R.string.notify_copied, Toast.LENGTH_SHORT).show();
         } catch (Throwable ignored) {}
     }
 }

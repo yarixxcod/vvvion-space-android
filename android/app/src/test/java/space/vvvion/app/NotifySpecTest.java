@@ -47,7 +47,7 @@ public class NotifySpecTest {
     @Test public void limitsAndCleaning() throws Exception {
         StringBuilder big = new StringBuilder(); for (int i = 0; i < 5000; i++) big.append('я');
         NotifySpec s = j("{\"id\":\"" + big + "\",\"channel\":\"ai\",\"title\":\"" + big + "\",\"body\":\"Ответ готов\",\"preview\":\"" + big + "\"}");
-        assertTrue(s.id.length() <= 80); assertTrue(s.title.length() <= NotifySpec.MAX_TITLE); assertTrue(s.preview.length() <= NotifySpec.MAX_PREVIEW);
+        assertTrue(s.id.length() <= NotifySpec.MAX_ID); assertTrue(s.title.length() <= NotifySpec.MAX_TITLE); assertTrue(s.preview.length() <= NotifySpec.MAX_PREVIEW);
         assertTrue(s.displayTitle().length() <= NotifySpec.MAX_TITLE);
         NotifySpec t = j("{\"title\":\"a\\u0000b\\u0007c\",\"body\":\"x\",\"ts\":-5}");
         assertEquals("a b c", t.title); assertEquals(0, t.whenMs);
@@ -111,6 +111,37 @@ public class NotifySpecTest {
         assertEquals("через 15 мин", s.displayText()); assertEquals(url, s.url);
         assertEquals(1795600000000L, s.whenMs); assertEquals(url, s.actions.get(0)[1]);
         assertEquals("messages", NotifySpec.normalizeChannel("unknown"));
+    }
+
+    @Test public void serverSecurityAlertsSurviveForegroundAndOtherKindsKeepTheirPolicy() {
+        Map<String, String> data = new HashMap<>();
+        data.put("channel", "security");
+        assertFalse(NotifySpec.fromMap(data, "Security alert", "Review sign-in").onlyWhenBackground);
+        for (String channel : new String[] {"messages", "ai", "money", "system", "calendar", "subs"}) {
+            data.put("channel", channel);
+            assertEquals(channel, NotifySpec.fromMap(data, "Title", "Text").channel);
+            assertTrue(channel, NotifySpec.fromMap(data, "Title", "Text").onlyWhenBackground);
+        }
+    }
+
+    @Test public void lastCharactersDistinguishValidLongReplyIds() throws Exception {
+        String prefix = "ai:" + "a".repeat(77) + ":" + "b".repeat(36);
+        NotifySpec first = j("{\"id\":\"" + prefix + "1\"}");
+        NotifySpec second = j("{\"id\":\"" + prefix + "2\"}");
+        assertEquals(prefix + "1", first.id);
+        assertNotEquals(first.id, second.id);
+    }
+
+    @Test public void modelOnlyReplyUsesLocalizedPlaceholderWithoutClipboardAction() {
+        Map<String, String> data = new HashMap<>();
+        data.put("channel", "ai");
+        data.put("model", "Model");
+        data.put("kind", "ai_ready");
+        NotifySpec s = NotifySpec.fromMap(data, null, "Reply ready");
+        assertEquals("ai_ready", s.kind);
+        assertEquals("Ответ готов · Model", s.displayTitle());
+        assertEquals("", s.copyText());
+        assertEquals("a…", NotifySpec.clip("a😀xy", 3));
     }
 
 }

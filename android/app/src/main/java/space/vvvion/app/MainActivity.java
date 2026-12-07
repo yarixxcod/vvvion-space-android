@@ -73,7 +73,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     final Runnable splashTimeout = this::onSplashTimeout, showBarR = this::showBar;
     int launches = 0;
     boolean coldLoaderDone = false;
-    volatile String bridgeJs;
+    volatile String bridgeJs, typingHapticsJs;
+    private static final String PREF_ASSISTANT_HAPTICS = "assistantResponseHaptics";
+    private boolean assistantHaptics = true;
+    private long lastTypingHaptic = -200;
     private boolean bridgeLoadStarted, bundleIndexStarted, bridgeDocumentReady;
     private String submittedBridgeCapability;
     space.vvvion.app.vpn.VpnScreen vpnScreen;
@@ -107,6 +110,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // DNS and private bridge asset I/O are not needed for the first frame.
         new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
         SharedPreferences ap = getSharedPreferences("app", Context.MODE_PRIVATE);
+        assistantHaptics = ap.getBoolean(PREF_ASSISTANT_HAPTICS, true);
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
         AppNotifier.ensureChannels(this);
         themeColor = ap.getInt("themeColor", BG); themeLight = ap.getBoolean("themeLight", false);   // last site theme, applied once the launch loader is gone (no flash)
@@ -1082,6 +1086,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void loadBridgeJs() {
+        try (InputStream in = getAssets().open("app/typing-haptics.js")) { typingHapticsJs = Updater.read(in); } catch (IOException ignored) {}
         try (InputStream in = getAssets().open("app/vv-bridge.js")) { bridgeJs = Updater.read(in); } catch (IOException ignored) {}
     }
 
@@ -1100,7 +1105,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         String cap = bridgeCapability.value();
         if (cap.equals(submittedBridgeCapability)) return;
         if (!cap.equals(injectCap)) {
-            injectScript = BridgeScript.build(cap, bridgeJs);
+            injectScript = BridgeScript.build(cap, bridgeJs, typingHapticsJs);
             injectCap = cap;
         }
         submittedBridgeCapability = cap;
@@ -1489,6 +1494,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     // ---------- haptics (VvvionApp.haptic) ----------
+    boolean assistantHapticsEnabled() { return assistantHaptics; }
+
+    void setAssistantHapticsEnabled(boolean enabled) {
+        assistantHaptics = enabled;
+        getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean(PREF_ASSISTANT_HAPTICS, enabled).apply();
+    }
+
+    void assistantTypingHaptic(String capability) {
+        ui.post(() -> {
+            if (!assistantHaptics || !resumed || webPaused || !trustedPage || loaderVisible || offlineVisible
+                    || web == null || !web.isShown() || !hasWindowFocus() || VvDialog.showing()
+                    || (nativeShell != null && nativeShell.active()) || !bridgeCapability.accepts(capability)) return;
+            int sdk = Build.VERSION.SDK_INT;
+            if (sdk < 27) return; // No aggressive legacy vibration fallback.
+            long now = SystemClock.uptimeMillis();
+            if (now - lastTypingHaptic < 180) return;
+            lastTypingHaptic = now;
+            web.performHapticFeedback(sdk >= 34
+                    ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+        });
+    }
+
     void haptic(String type) {
         long now = SystemClock.uptimeMillis();
         if (now - lastHaptic < 40) return;

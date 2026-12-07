@@ -15,14 +15,14 @@ import org.json.JSONObject;
  *   chat     - chat / dialog name (shown as the notification's sub text)
  *   model    - model name of an AI answer ("Ernie-5.5-flash"); title becomes «Ответ готов · model»
  *   ts       - event time in ms since the epoch (shown as the notification time)
- *   icon     - https image on vvvion.space (avatar / model art), shown as the large icon; the app logo is used until it is loaded or if it fails
+ *   icon     - https image on vvvion.space (avatar / model art), shown as the sender avatar; the app logo remains a fallback for non-message alerts
  *   group    - key of the dialog; notifications of one channel are bundled, the key is only used to name the group
  *   actions  - up to 2 extra buttons [{title, url}] that open a page of the site inside the app
  *   kind     - "ai_ready" | "ai_fail" | "message" | "info" (guessed from channel/body when missing)
  */
 final class NotifySpec {
     static final String GENERIC_READY = "ответ готов";
-    static final int MAX_TITLE = 120, MAX_BODY = 600, MAX_PREVIEW = 1500, MAX_SUB = 80;
+    static final int MAX_ID = 120, MAX_TITLE = 120, MAX_BODY = 600, MAX_PREVIEW = 1500, MAX_SUB = 80;
 
     String id = "", channel = "messages", title = "", body = "", url = "", preview = "", chat = "", model = "", icon = "", group = "", kind = "info";
     long whenMs = 0;
@@ -52,7 +52,9 @@ final class NotifySpec {
             for (Map.Entry<String, String> e : d.entrySet()) if (e.getValue() != null) o.put(e.getKey(), e.getValue());
             if (title != null) o.put("title", title);
             if (body != null) o.put("body", body);
-            o.put("onlyWhenBackground", !"1".equals(d.get("fg")));
+            // Security alerts intentionally bypass web presence suppression. Older servers
+            // lack the fg flag, so the native receiver must allow that channel in foreground.
+            o.put("onlyWhenBackground", !"1".equals(d.get("fg")) && !AppNotifier.CH_SECURITY.equals(d.get("channel")));
             String ts = d.get("ts"); if (ts != null) { try { o.put("ts", Long.parseLong(ts.trim())); } catch (NumberFormatException ignored) { o.remove("ts"); } }
             String act = d.get("actions"); if (act != null) { try { o.put("actions", new JSONArray(act)); } catch (Exception ignored) { o.remove("actions"); } }
         } catch (Exception ignored) {}
@@ -66,7 +68,7 @@ final class NotifySpec {
     }
 
     NotifySpec normalize() {
-        id = id == null ? "" : id.trim(); if (id.length() > 80) id = id.substring(0, 80);
+        id = id == null ? "" : id.trim(); if (id.length() > MAX_ID) id = id.substring(0, MAX_ID);
         channel = normalizeChannel(channel);
         title = clean(title, MAX_TITLE); body = clean(body, MAX_BODY); chat = clean(chat, MAX_SUB); model = clean(model, 60);
         preview = cleanKeepLines(preview, MAX_PREVIEW);
@@ -81,7 +83,7 @@ final class NotifySpec {
     private String guessKind() {
         if (AppNotifier.CH_AI.equals(channel)) {
             String b = body.toLowerCase(Locale.ROOT);
-            if (b.startsWith(GENERIC_READY) || (b.isEmpty() && !preview.isEmpty())) return "ai_ready";
+            if (b.startsWith(GENERIC_READY) || (!b.isEmpty() && genericBody()) || (b.isEmpty() && !preview.isEmpty())) return "ai_ready";
             if (title.toLowerCase(Locale.ROOT).startsWith("не удалось")) return "ai_fail";
             return "info";
         }
@@ -89,7 +91,7 @@ final class NotifySpec {
     }
 
     /** What the site sent as "body" is the generic «Ответ готов» marker rather than an answer. */
-    boolean genericBody() { String b = body.toLowerCase(Locale.ROOT).replaceAll("[.!\\s]+$", ""); return b.isEmpty() || b.equals(GENERIC_READY); }
+    boolean genericBody() { String b = body.toLowerCase(Locale.ROOT).replaceAll("[.!\\s]+$", ""); return b.isEmpty() || b.equals(GENERIC_READY) || b.equals("reply ready") || b.equals("answer ready") || b.equals("жауап дайын"); }
 
     /** Title shown in the shade. AI answer: «Ответ готов · model|chat». Everything else keeps the site's title. */
     String displayTitle() {
@@ -133,7 +135,13 @@ final class NotifySpec {
     String groupKey() { return "vv.group." + channel; }
 
     static String oneLine(String s) { return clip(s.replaceAll("\\s+", " ").trim(), 220); }
-    static String clip(String s, int n) { return s == null ? "" : s.length() <= n ? s : s.substring(0, n - 1).trim() + "…"; }
+    static String clip(String s, int n) {
+        if (s == null || n <= 0) return "";
+        if (s.length() <= n) return s;
+        int end = n - 1;
+        if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
+        return s.substring(0, end).trim() + "…";
+    }
     static String clean(String s, int n) { return s == null ? "" : clip(s.replaceAll("[\\u0000-\\u001f]+", " ").trim(), n); }
     static String cleanKeepLines(String s, int n) {
         if (s == null) return "";
@@ -143,7 +151,8 @@ final class NotifySpec {
 
     static String normalizeChannel(String ch) {
         if (AppNotifier.CH_AI.equals(ch) || AppNotifier.CH_SUBS.equals(ch) || AppNotifier.CH_PLAYER.equals(ch) || AppNotifier.CH_MONEY.equals(ch)
-            || AppNotifier.CH_CALENDAR.equals(ch) || AppNotifier.CH_SECURITY.equals(ch) || AppNotifier.CH_SYSTEM.equals(ch)) return ch;
+            || AppNotifier.CH_CALENDAR.equals(ch) || AppNotifier.CH_SECURITY.equals(ch) || AppNotifier.CH_SYSTEM.equals(ch)
+            || AppNotifier.CH_DOWNLOADS.equals(ch)) return ch;
         return AppNotifier.CH_MESSAGES;
     }
 

@@ -5,4 +5,5 @@
     <string name="native_loader_retry">Қайталау</string>
     <string name="native_loader_gateway">Сервер уақытша қолжетімсіз. Бір минуттан кейін қайталап көріңіз.</string>
     <string name="native_loader_timeout">Сайт ұзақ жауап бермей жатыр. Интернет байланысын тексеріп, қайталап көріңіз.</string>
+    <string name="native_loader_progress">Жүктелуде…</string>
 </resources>

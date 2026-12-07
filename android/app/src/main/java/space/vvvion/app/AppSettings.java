@@ -61,6 +61,13 @@ final class AppSettings {
                 NativeChatSpike.show(a, a.nativeShell::openWebChat);
             }));
         }
+        final VvDialog.Row[] responseHaptics = new VvDialog.Row[1];
+        responseHaptics[0] = new VvDialog.Row(a.getString(R.string.settings_response_haptics),
+                responseHapticsState(a), () -> {
+            a.setAssistantHapticsEnabled(!a.assistantHapticsEnabled());
+            responseHaptics[0].sub(responseHapticsState(a));
+        });
+        d.row(responseHaptics[0]);
         d.row(new VvDialog.Row(a.getString(R.string.settings_notifications), notifState(a), () -> onNotifications(a)));
         d.row(new VvDialog.Row(a.getString(R.string.settings_notification_channels), a.getString(R.string.settings_notification_channels_description), () -> openChannels(a)));
         d.row(new VvDialog.Row(a.getString(R.string.settings_background), a.getString(R.string.settings_background_description), () -> openBattery(a)));
@@ -76,6 +83,11 @@ final class AppSettings {
         }));
         d.primary(a.getString(R.string.settings_close), null);
         d.show();
+    }
+
+    private static String responseHapticsState(MainActivity a) {
+        return a.getString(a.assistantHapticsEnabled()
+                ? R.string.settings_response_haptics_on : R.string.settings_response_haptics_off);
     }
 
     static String notifState(MainActivity a) {
