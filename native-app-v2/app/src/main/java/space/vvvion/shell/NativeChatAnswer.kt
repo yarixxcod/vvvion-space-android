@@ -1,6 +1,7 @@
 package space.vvvion.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -8,10 +9,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -35,7 +39,9 @@ private val inlineMarkdown = Regex(
 )
 
 @Composable
-internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> Unit) {
+internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> Unit, onCopyCode: (String) -> Unit = {}) {
+    val palette = chatPrototypePalette()
+    val prose = MaterialTheme.typography.bodyLarge.copy(color = palette.ink, fontFamily = chatInter, fontSize = 15.sp, lineHeight = 24.sp)
     // Don't reparse the entire response on every delta; compute its final layout away from the UI thread.
     var blocks by remember(source, streaming) { mutableStateOf<List<ChatBlock>?>(null) }
     LaunchedEffect(source, streaming) {
@@ -43,7 +49,7 @@ internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> U
     }
     val parsed = blocks
     if (parsed == null) {
-        Text(source, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp))
+        Text(source, style = prose)
         return
     }
 
@@ -52,17 +58,14 @@ internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> U
             when (block) {
                 is ChatBlock.Heading -> Text(
                     inlineText(block.text), Modifier.semantics { heading() },
-                    style = when (block.level) {
-                        1 -> MaterialTheme.typography.headlineSmall
-                        2 -> MaterialTheme.typography.titleLarge
-                        else -> MaterialTheme.typography.titleMedium
-                    }, fontWeight = FontWeight.SemiBold
+                    style = prose.copy(fontSize = (if (block.level == 1) 22 else 19).sp, lineHeight = 24.sp,
+                        letterSpacing = (-.3).sp), fontWeight = FontWeight.SemiBold
                 )
-                is ChatBlock.Paragraph -> Text(inlineText(block.text), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp))
+                is ChatBlock.Paragraph -> Text(inlineText(block.text), style = prose)
                 is ChatBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(block.marker, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Text(inlineText(block.text), Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp))
+                        style = prose)
                 }
                 is ChatBlock.Quote -> Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(12.dp)
@@ -72,16 +75,31 @@ internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> U
                 }
                 is ChatBlock.Code -> Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp)
+                    color = palette.canvas, shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.line),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (block.language.isNotBlank()) {
-                            Text(block.language, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                    Column {
+                        Row(Modifier.fillMaxWidth().background(palette.panel).padding(start = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            CompositionLocalProvider(LocalContentColor provides palette.muted) {
+                                ChatGlyph("code", Modifier.size(15.dp))
+                            }
+                            Text(block.language.ifBlank { stringResource(R.string.chat_proto_code) }, Modifier.weight(1f),
+                                color = palette.muted, fontSize = 12.sp)
+                            val label = stringResource(R.string.chat_proto_copy_code)
+                            IconButton(onClick = { onCopyCode(block.text) }, modifier = Modifier.size(48.dp)
+                                .semantics { contentDescription = label },
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = palette.muted)) {
+                                ChatGlyph("copy", Modifier.size(17.dp))
+                            }
                         }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
-                            Text(block.text.ifEmpty { " " }, fontFamily = FontFamily.Monospace, softWrap = false,
-                                style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider(color = palette.line)
+                        val styled = remember(block.text, block.language, palette) {
+                            highlightPrototypeCode(block.text.ifEmpty { " " }, block.language, palette)
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(styled, fontFamily = FontFamily.Monospace, softWrap = false, color = palette.ink,
+                                fontSize = 12.5.sp, lineHeight = 20.sp)
                         }
                     }
                 }
@@ -161,5 +179,27 @@ private fun inlineText(raw: String, linksOnly: Boolean = false): androidx.compos
             }
             append(raw.substring(next))
         }
+    }
+}
+
+/** Bounded, presentation-only highlighting of common JS/TS tokens from the reference. */
+private val prototypeJs = Regex("""//[^\r\n]*|"[^"\r\n]*"|'[^'\r\n]*'|\b(?:const|let|var|function|return|import|from|export|async|await|new|if|else|true|false|null)\b|\b[0-9]+(?:\.[0-9]+)?\b|\b[A-Za-z_][A-Za-z0-9_]*(?=\()""")
+private fun highlightPrototypeCode(code: String, language: String, palette: ChatPrototypePalette): AnnotatedString {
+    if (language.lowercase() !in setOf("js", "javascript", "jsx", "ts", "typescript", "tsx") || code.length > 16_384)
+        return AnnotatedString(code)
+    return buildAnnotatedString {
+        var pos = 0
+        for (match in prototypeJs.findAll(code)) {
+            append(code.substring(pos, match.range.first))
+            val tint = when {
+                match.value.startsWith("//") -> palette.muted
+                match.value.startsWith('"') || match.value.startsWith('\'') -> if (palette === prototypeGraphite) Color(0xFFACC99A) else palette.lavender
+                match.value.first().isDigit() -> if (palette === prototypeGraphite) Color(0xFFF0B287) else palette.lavender
+                else -> palette.lavender
+            }
+            withStyle(SpanStyle(color = tint)) { append(match.value) }
+            pos = match.range.last + 1
+        }
+        append(code.substring(pos))
     }
 }

@@ -139,6 +139,7 @@ internal fun SectionsMore(data: JSONObject?, theme: String, setTheme: (String) -
                 }
             }
         }
+        SectionJump(stringResource(R.string.shell_feed), stringResource(R.string.chat_proto_feed_hint)) { navigate("feed") }
         SectionJump(stringResource(R.string.native_section_bank), stringResource(R.string.native_section_bank_note)) { navigate("bank") }
         SectionJump(stringResource(R.string.native_section_shop), stringResource(R.string.native_section_shop_note)) { navigate("shop") }
         SectionJump(stringResource(R.string.native_section_apps), stringResource(R.string.native_section_apps_note)) { navigate("apps") }

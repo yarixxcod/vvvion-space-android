@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 
 internal enum class NativeWidth { Compact, Medium, Expanded }
 
@@ -47,19 +49,21 @@ internal fun NativeDock(
     pick: (String) -> Unit,
     icon: @Composable (String) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val proto = chatPrototypePalette()
     val largeText = LocalDensity.current.fontScale >= 1.5f
-    Surface(color = colors.surface, contentColor = colors.onSurface) {
+    Surface(color = proto.canvas, contentColor = proto.ink) {
+        Column {
+        HorizontalDivider(color = proto.line)
         Row(
             Modifier.fillMaxWidth().selectableGroup().windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(vertical = 3.dp),
+                .padding(horizontal = 9.dp),
         ) {
             tabs.forEach { (id, label) ->
                 val active = selected == id
                 Column(
                     Modifier.weight(if (largeText && active) 1.7f else 1f)
-                        .heightIn(min = 56.dp)
+                        .heightIn(min = 51.dp)
                         .selectable(active, role = Role.Tab, onClick = { pick(id) })
                         .then(if (largeText && !active) Modifier.semantics { contentDescription = label } else Modifier)
                         .padding(vertical = 4.dp),
@@ -68,14 +72,15 @@ internal fun NativeDock(
                 ) {
                     Box(Modifier.size(23.dp), contentAlignment = Alignment.Center) {
                         CompositionLocalProvider(LocalContentColor provides
-                            if (active) colors.primary else colors.onSurfaceVariant) { icon(id) }
+                            if (active) proto.lavender else proto.muted) { icon(id) }
                     }
                     if (!largeText || active) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                            color = if (active) colors.primary else colors.onSurfaceVariant)
+                        Text(label, fontFamily = chatInter, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                            color = if (active) proto.lavender else proto.muted)
                     }
                 }
             }
+        }
         }
     }
 }

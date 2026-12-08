@@ -1,13 +1,8 @@
 package space.vvvion.shell
 
 import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +18,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -31,7 +25,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -39,7 +35,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -85,12 +80,13 @@ internal class NativeChatSession {
     val loginNeeded = mutableStateOf(false)
     val retryTurn = mutableStateOf<String?>(null)
     var stopJob: Job? = null
-    var responseClockMs = 0L
+    val display = mutableStateMapOf<String, ChatTurnDisplay>()
 
     fun close() {
         job.value?.cancel()
         stopJob?.cancel()
         turns.clear()
+        display.clear()
         draft.value = ""
     }
 }
@@ -103,6 +99,7 @@ internal fun NativeChat(
 ) {
     val focusCallback by rememberUpdatedState(onComposerFocus)
     DisposableEffect(session) { onDispose { focusCallback(false) } }
+    ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = chatInter)) {
     key(session) {
         val turns = session.turns
         var chatId by session.chatId
@@ -111,7 +108,7 @@ internal fun NativeChat(
         var selected by session.selected
         var catalogLoading by session.catalogLoading
         var catalogAttempt by remember { mutableIntStateOf(0) }
-        var modelSheet by remember { mutableStateOf(false) }
+        var modelMenu by remember { mutableStateOf(false) }
         var resetDialog by remember { mutableStateOf(false) }
         var job by session.job
         var stopping by session.stopping
@@ -151,19 +148,23 @@ internal fun NativeChat(
 
         fun send(prompt: String, replacing: String? = null) {
             if (job != null || stopping || selected.isBlank() || prompt.isBlank()) return
-            if (replacing == null && turns.size >= 50) turns.removeAt(0)
+            if (replacing == null && turns.size >= 50) session.display.remove(turns.removeAt(0).id)
             val index = if (replacing == null) turns.size else turns.indexOfLast { it.id == replacing }
             if (index < 0 || (replacing != null && index != turns.lastIndex)) return
             val previous = turns.take(index)
             val model = selected
             val generationChatId = chatId
             val turn = NativeTurn(UUID.randomUUID().toString(), prompt)
-            if (replacing == null) turns.add(turn) else turns[index] = turn
+            if (replacing == null) turns.add(turn) else {
+                session.display.remove(turns[index].id)
+                turns[index] = turn
+            }
+            session.display[turn.id] = ChatTurnDisplay(models.firstOrNull { it.id == model }?.label ?: model,
+                started = SystemClock.elapsedRealtime())
             draft = ""
             error = null
             loginNeeded = false
             retryTurn = null
-            session.responseClockMs = SystemClock.elapsedRealtime()
             job = scope.launch {
                 var done = false
                 var streamError: String? = null
@@ -215,6 +216,9 @@ internal fun NativeChat(
                     error = R.string.native_chat_disconnect
                     retryTurn = turn.id
                 } finally {
+                    session.display[turn.id]?.let { show ->
+                        session.display[turn.id] = show.copy(finished = SystemClock.elapsedRealtime())
+                    }
                     job = null
                 }
             }
@@ -299,16 +303,41 @@ internal fun NativeChat(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Use the real available height after IME insets, not the device orientation.
             val compactHeight = maxHeight < 300.dp
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (compactHeight) 2.dp else 6.dp)) {
+            val palette = chatPrototypePalette()
+            Column(Modifier.fillMaxSize().background(palette.canvas).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 2.dp else 4.dp)) {
                 ChatModelHeader(
                     modelName = models.firstOrNull { it.id == selected }?.label
                         ?: stringResource(R.string.native_chat_model),
                     modelEnabled = models.isNotEmpty() && !busy,
                     canReset = turns.isNotEmpty() && !busy,
-                    onModel = { modelQuery = ""; modelSheet = true },
+                    menuOpen = modelMenu,
+                    onModel = { modelQuery = ""; modelMenu = !modelMenu },
+                    onDismiss = { modelMenu = false },
+                    modelContent = {
+                        OutlinedTextField(value = modelQuery, onValueChange = { modelQuery = it.take(100) },
+                            placeholder = { Text(stringResource(R.string.native_chat_model_search)) }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(12.dp))
+                        val filtered = remember(models, modelQuery) { models.filter {
+                            it.label.contains(modelQuery.trim(), ignoreCase = true) || it.id.contains(modelQuery.trim(), ignoreCase = true)
+                        } }
+                        if (filtered.isEmpty()) Text(stringResource(R.string.native_chat_model_no_results),
+                            Modifier.padding(12.dp), color = palette.muted)
+                        filtered.forEach { model ->
+                            DropdownMenuItem(
+                                text = { Text(model.label + if (model.premium) " · Premium" else "", fontSize = 14.sp) },
+                                onClick = { selected = model.id; modelMenu = false },
+                                leadingIcon = { ChatModelLogo(model.label, Modifier.size(17.dp), palette.lavender) },
+                                trailingIcon = { if (selected == model.id) ChatGlyph("check", Modifier.size(16.dp)) },
+                            )
+                        }
+                    },
                     onReset = { resetDialog = true },
                     onLogin = onLogin,
                 )
+                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+                    HorizontalDivider(color = palette.line)
                 if (models.isEmpty()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(if (catalogLoading) R.string.native_chat_loading else R.string.native_chat_unavailable),
@@ -323,25 +352,47 @@ internal fun NativeChat(
                         if (!compactHeight) ChatEmptyState { draft = it }
                     } else {
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(tailGesture), state = listState,
-                            contentPadding = PaddingValues(top = 12.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
+                            contentPadding = PaddingValues(top = 18.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             items(turns, key = { it.id }) { turn ->
-                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                                    Surface(Modifier.align(Alignment.End).widthIn(max = 540.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        shape = RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp, bottomEnd = 6.dp, bottomStart = 21.dp)) {
-                                        SelectionContainer { Text(turn.prompt, Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
-                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp)) }
-                                    }
-                                    val latest = turn.id == latestId
-                                    val streaming = busy && latest
-                                    if (turn.answer.isNotEmpty()) {
-                                        Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                                val latest = turn.id == latestId
+                                val streaming = busy && latest
+                                val display = session.display[turn.id]
+                                val shape = RoundedCornerShape(topStart = 19.dp, topEnd = 19.dp,
+                                    bottomEnd = 6.dp, bottomStart = 19.dp)
+                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                    val bubbleWidth = maxWidth * .82f
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Surface(Modifier.align(Alignment.End).widthIn(max = bubbleWidth),
+                                            color = palette.bubble, contentColor = palette.ink, shape = shape,
+                                            border = BorderStroke(1.dp, palette.line)) {
                                             SelectionContainer {
-                                                NativeChatAnswer(turn.answer, streaming, onWeb = { onWeb("/") })
+                                                Text(turn.prompt, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    fontSize = 15.sp, lineHeight = 23.sp)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(19.dp))
+                                        val modelLabel = display?.model ?: stringResource(R.string.chat_proto_assistant)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ChatModelLogo(modelLabel, Modifier.size(17.dp), palette.lavender)
+                                            Text(modelLabel, color = palette.ink, fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                        if (display != null) {
+                                            ChatProgress(display, streaming, stopping && latest, turn.answer.isNotBlank(),
+                                                failed = latest && error != null,
+                                                reduced = reduceMotion)
+                                            if (turn.answer.isNotEmpty()) Spacer(Modifier.height(12.dp))
+                                        }
+                                        if (turn.answer.isNotEmpty()) {
+                                            SelectionContainer {
+                                                NativeChatAnswer(turn.answer, streaming, onWeb = { onWeb("/") },
+                                                    onCopyCode = { clipboard.setText(AnnotatedString(it)) })
                                             }
                                             if (!streaming) {
-                                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                var vote by rememberSaveable(turn.id) { mutableIntStateOf(0) }
+                                                Row(Modifier.padding(top = 4.dp)) {
                                                     ChatIconButton("copy", stringResource(R.string.native_chat_copy_answer)) {
                                                         clipboard.setText(AnnotatedString(turn.answer))
                                                     }
@@ -350,28 +401,36 @@ internal fun NativeChat(
                                                             send(turn.prompt, turn.id)
                                                         }
                                                     }
+                                                    ChatIconButton("up", stringResource(R.string.chat_proto_like), chosen = vote == 1) {
+                                                        vote = if (vote == 1) 0 else 1
+                                                    }
+                                                    ChatIconButton("downvote", stringResource(R.string.chat_proto_dislike), chosen = vote == -1) {
+                                                        vote = if (vote == -1) 0 else -1
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                    if (streaming) ChatTyping(stopping, turn.answer.isNotEmpty(), session.responseClockMs, reduceMotion)
                                 }
                             }
                             item(key = "chat-bottom") { Spacer(Modifier.height(16.dp)) }
                         }
                         if (canJump) {
                             val jumpLabel = stringResource(R.string.chat_redesign_jump)
-                            FilledTonalIconButton(
-                                onClick = {
-                                    scrollScope.launch {
-                                        followTail = true
-                                        val index = turns.size
-                                        if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
-                                    }
-                                },
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(48.dp)
-                                    .semantics { contentDescription = jumpLabel },
-                            ) { ChatGlyph("down") }
+                            Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).size(48.dp),
+                                shape = CircleShape, color = palette.panel, contentColor = palette.ink,
+                                border = BorderStroke(1.dp, palette.line), shadowElevation = 6.dp) {
+                                IconButton(
+                                    onClick = {
+                                        scrollScope.launch {
+                                            followTail = true
+                                            val index = turns.size
+                                            if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().semantics { contentDescription = jumpLabel },
+                                ) { ChatGlyph("down", Modifier.size(19.dp)) }
+                            }
                         }
                     }
                 }
@@ -400,7 +459,9 @@ internal fun NativeChat(
                         }
                     },
                 )
-                Spacer(Modifier.height(2.dp))
+                if (!compactHeight) Text(stringResource(if (busy) R.string.chat_proto_live_label else R.string.chat_proto_memory_label),
+                    Modifier.fillMaxWidth().padding(bottom = 3.dp), color = palette.muted,
+                    fontSize = 10.5.sp, lineHeight = 13.sp, textAlign = TextAlign.Center)
             }
         }
 
@@ -411,6 +472,7 @@ internal fun NativeChat(
                 dismissButton = { TextButton(onClick = { resetDialog = false }) { Text(stringResource(R.string.native_chat_cancel)) } },
                 confirmButton = { TextButton(onClick = {
                     turns.clear()
+                    session.display.clear()
                     chatId = UUID.randomUUID().toString()
                     draft = ""
                     error = null
@@ -419,90 +481,107 @@ internal fun NativeChat(
                     resetDialog = false
                 }) { Text(stringResource(R.string.native_chat_start)) } })
         }
-        if (modelSheet) {
-            ModalBottomSheet(onDismissRequest = { modelSheet = false }) {
-                Text(stringResource(R.string.native_chat_model_title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = modelQuery, onValueChange = { modelQuery = it.take(100) },
-                    label = { Text(stringResource(R.string.native_chat_model_search)) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(16.dp))
-                val filter = modelQuery.trim()
-                val filtered = remember(models, filter) { models.filter {
-                    filter.isEmpty() || it.label.contains(filter, ignoreCase = true) || it.id.contains(filter, ignoreCase = true)
-                } }
-                if (filtered.isEmpty()) Text(stringResource(R.string.native_chat_model_no_results),
-                    Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                    items(filtered, key = { it.id }) { model ->
-                        TextButton(onClick = { selected = model.id; modelSheet = false },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(model.label + if (model.premium) " · Premium" else "", Modifier.weight(1f))
-                            if (model.id == selected) Text(stringResource(R.string.native_chat_selected))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-        }
     }
 }
 
+}
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatModelHeader(
-    modelName: String, modelEnabled: Boolean, canReset: Boolean,
-    onModel: () -> Unit, onReset: () -> Unit, onLogin: () -> Unit,
+    modelName: String, modelEnabled: Boolean, canReset: Boolean, menuOpen: Boolean,
+    onModel: () -> Unit, onDismiss: () -> Unit, modelContent: @Composable ColumnScope.() -> Unit,
+    onReset: () -> Unit, onLogin: () -> Unit,
 ) {
-    val selectModel = stringResource(R.string.native_chat_model_title)
-    val color = MaterialTheme.colorScheme
-    val pill = RoundedCornerShape(24.dp)
-    Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clip(pill)
-                .background(color.surfaceContainerHigh)
-                .clickable(enabled = modelEnabled, role = Role.Button, onClickLabel = selectModel, onClick = onModel)
-                .padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Image(painterResource(R.drawable.vv_brand_mark), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
-            Text(modelName, Modifier.weight(1f),
-                color = color.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 2,
-                overflow = TextOverflow.Ellipsis)
-            CompositionLocalProvider(LocalContentColor provides color.onSurfaceVariant) {
-                ChatGlyph("chevron", Modifier.size(17.dp))
+    val prompt = stringResource(R.string.native_chat_model_title)
+    val palette = chatPrototypePalette()
+    val pill = RoundedCornerShape(50)
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.widthIn(max = 230.dp).heightIn(min = 48.dp)
+                .clip(pill).clickable(enabled = modelEnabled, role = Role.Button, onClickLabel = prompt, onClick = onModel),
+                contentAlignment = Alignment.CenterStart) {
+                Surface(color = if (menuOpen) palette.active else palette.panel, contentColor = palette.ink,
+                    border = BorderStroke(1.dp, palette.line), shape = pill) {
+                    Row(Modifier.heightIn(min = 40.dp).padding(start = 7.dp, end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(26.dp).background(palette.logo, CircleShape), contentAlignment = Alignment.Center) {
+                            ChatModelLogo(modelName, Modifier.size(17.dp), palette.lavender)
+                        }
+                        // Intrinsic width leaves a quiet gap between the pill and actions on phones.
+                        Text(modelName, Modifier.weight(1f, fill = false), fontSize = 13.sp, lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CompositionLocalProvider(LocalContentColor provides palette.muted) {
+                            ChatGlyph("chevron", Modifier.size(15.dp))
+                        }
+                    }
+                }
             }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = onDismiss, modifier = Modifier.widthIn(max = 288.dp).heightIn(max = 400.dp),
+                shape = RoundedCornerShape(17.dp), containerColor = palette.panel,
+                border = BorderStroke(1.dp, palette.line), content = modelContent)
         }
         ChatIconButton("new", stringResource(R.string.native_chat_new), enabled = canReset, action = onReset)
         ChatIconButton("account", stringResource(R.string.chat_redesign_account), action = onLogin)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatEmptyState(onSuggestion: (String) -> Unit) {
+    val palette = chatPrototypePalette()
+    val fontScale = LocalDensity.current.fontScale
     val suggestions = listOf(
-        R.string.chat_redesign_suggest_learn, R.string.chat_redesign_suggest_plan, R.string.chat_redesign_suggest_write,
+        Triple("bulb", R.string.chat_proto_idea_learn, R.string.chat_redesign_suggest_learn),
+        Triple("feather", R.string.chat_proto_idea_write, R.string.chat_redesign_suggest_write),
+        Triple("list", R.string.chat_proto_idea_plan, R.string.chat_redesign_suggest_plan),
+        Triple("code", R.string.chat_proto_idea_code, R.string.chat_proto_prompt_code),
     )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            Text(stringResource(R.string.chat_redesign_welcome),
-                color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                suggestions.forEach { id ->
-                    val prompt = stringResource(id)
-                    SuggestionChip(onClick = { onSuggestion(prompt) },
-                        label = { Text(prompt, style = MaterialTheme.typography.bodyMedium) },
-                        modifier = Modifier.heightIn(min = 48.dp))
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val stack = maxWidth < 315.dp || fontScale >= 1.6f
+        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(top = 10.dp, bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            ChatWelcomeOrbit(Modifier.size(117.dp, 102.dp), palette)
+            Spacer(Modifier.height(13.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.size(5.dp).background(palette.lavender, CircleShape))
+                Text("VVVION SPACE", color = palette.lavender, fontSize = 10.sp, lineHeight = 12.sp,
+                    letterSpacing = 2.2.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(9.dp))
+            Text(stringResource(R.string.chat_redesign_welcome), color = palette.ink, textAlign = TextAlign.Center,
+                fontSize = 29.sp, lineHeight = 34.sp, letterSpacing = (-1.05).sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.chat_proto_welcome_copy), Modifier.widthIn(max = 275.dp),
+                color = palette.muted, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(23.dp))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                suggestions.chunked(if (stack) 1 else 2).forEach { items ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEach { (icon, labelId, promptId) ->
+                            val label = stringResource(labelId)
+                            val prompt = stringResource(promptId)
+                            Surface(onClick = { onSuggestion(prompt) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp), color = palette.panel, contentColor = palette.ink,
+                                border = BorderStroke(1.dp, palette.line)) {
+                                Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CompositionLocalProvider(LocalContentColor provides palette.lavender) {
+                                        ChatGlyph(icon, Modifier.size(17.dp))
+                                    }
+                                    Text(label, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Medium)
+                                    CompositionLocalProvider(LocalContentColor provides palette.muted) {
+                                        ChatGlyph("right", Modifier.size(13.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            Text(stringResource(R.string.native_chat_privacy), textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -512,26 +591,28 @@ private fun ChatComposer(
     draft: String, onDraft: (String) -> Unit, busy: Boolean, stopping: Boolean, canSend: Boolean,
     onFocus: (Boolean) -> Unit, onWeb: () -> Unit, onAction: () -> Unit, compact: Boolean,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val palette = chatPrototypePalette()
     val enabled = if (busy) !stopping else canSend
+    var focused by remember { mutableStateOf(false) }
     val actionName = stringResource(if (busy) R.string.native_chat_stop else R.string.native_chat_send)
-    val inputHint = stringResource(R.string.native_chat_input)
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-        color = scheme.surfaceContainerHigh, contentColor = scheme.onSurface) {
-        Row(Modifier.padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val inputHint = stringResource(R.string.chat_proto_input)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        color = palette.panel, contentColor = palette.ink,
+        border = BorderStroke(1.dp, if (focused) palette.lavender.copy(alpha = .42f) else palette.line)) {
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             ChatIconButton("attach", stringResource(R.string.native_chat_web), action = onWeb)
             BasicTextField(
                 value = draft, onValueChange = onDraft,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    .onFocusChanged { onFocus(it.isFocused) }
+                    .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
                     .semantics { contentDescription = inputHint },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface, lineHeight = 24.sp),
-                cursorBrush = SolidColor(scheme.primary), singleLine = compact, maxLines = if (compact) 1 else 4,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.ink, fontFamily = chatInter, fontSize = 16.sp, lineHeight = 24.sp),
+                cursorBrush = SolidColor(palette.accent), singleLine = compact, maxLines = if (compact) 1 else 4,
                 decorationBox = { input ->
                     Box(Modifier.fillMaxWidth().padding(vertical = if (compact) 5.dp else 12.dp), contentAlignment = Alignment.CenterStart) {
-                        if (draft.isEmpty()) Text(inputHint, color = scheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyLarge, modifier = Modifier.clearAndSetSemantics { })
+                        if (draft.isEmpty()) Text(inputHint, color = palette.muted,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = chatInter), modifier = Modifier.clearAndSetSemantics { })
                         input()
                     }
                 },
@@ -540,9 +621,9 @@ private fun ChatComposer(
                 onClick = onAction, enabled = enabled, modifier = Modifier.size(48.dp)
                     .semantics { contentDescription = actionName },
             ) {
-                val glyphColor = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant
+                val glyphColor = if (enabled) palette.accentInk else palette.lavender
                 Surface(Modifier.size(36.dp), shape = CircleShape,
-                    color = if (enabled) scheme.primary else scheme.surfaceContainerHighest, contentColor = glyphColor) {
+                    color = if (enabled) palette.accent else palette.logo, contentColor = glyphColor) {
                     Box(contentAlignment = Alignment.Center) {
                         ChatGlyph(if (busy) "stop" else "send", Modifier.size(18.dp))
                     }
@@ -553,68 +634,20 @@ private fun ChatComposer(
 }
 
 @Composable
-private fun ChatTyping(stopping: Boolean, received: Boolean, startedMs: Long, reduceMotion: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    val emphasis = if (stopping) colors.onSurfaceVariant else colors.primary
-    var elapsed by remember(startedMs) { mutableLongStateOf(0L) }
-    LaunchedEffect(startedMs) {
-        while (startedMs > 0) {
-            elapsed = ((SystemClock.elapsedRealtime() - startedMs) / 1000).coerceAtLeast(0)
-            delay(1000)
-        }
-    }
-    val status = when {
-        stopping -> R.string.native_chat_stopping
-        received -> R.string.chat_redesign_receiving
-        else -> R.string.chat_redesign_waiting
-    }
-    val frame = if (!reduceMotion && !stopping) {
-        val transition = rememberInfiniteTransition(label = "response shimmer")
-        transition.animateFloat(
-            initialValue = -0.5f, targetValue = 1.5f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = 1450, easing = LinearEasing)),
-            label = "response highlight",
-        )
-    } else null
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Canvas(Modifier.size(36.dp, 3.dp).clip(CircleShape)) {
-            drawRect(colors.surfaceContainerHighest)
-            val fraction = frame?.value
-            if (fraction == null) {
-                drawRect(emphasis, size = Size(size.width * .42f, size.height))
-            } else {
-                val head = size.width * fraction
-                val band = size.width * .45f
-                drawRect(Brush.horizontalGradient(
-                    0f to emphasis.copy(alpha = 0f), .5f to emphasis, 1f to emphasis.copy(alpha = 0f),
-                    startX = head - band, endX = head + band,
-                ))
-            }
-        }
-        Text(stringResource(status), Modifier.weight(1f, fill = false)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-        if (startedMs > 0 && elapsed >= 2L) {
-            Text(stringResource(R.string.chat_redesign_elapsed, elapsed.coerceAtMost(86_400L)),
-                color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.clearAndSetSemantics { })
-        }
-    }
-}
-
-@Composable
 private fun ChatIconButton(
-    glyph: String, description: String, enabled: Boolean = true, action: () -> Unit,
+    glyph: String, description: String, enabled: Boolean = true, chosen: Boolean = false, action: () -> Unit,
 ) {
+    val palette = chatPrototypePalette()
     IconButton(onClick = action, enabled = enabled,
-        modifier = Modifier.size(48.dp).semantics { contentDescription = description }) {
-        ChatGlyph(glyph)
+        modifier = Modifier.size(48.dp).semantics { contentDescription = description },
+        colors = IconButtonDefaults.iconButtonColors(contentColor = if (chosen) palette.lavender else palette.muted,
+            disabledContentColor = palette.muted.copy(alpha = .62f))) {
+        ChatGlyph(glyph, Modifier.size(19.dp))
     }
 }
 
 @Composable
-private fun ChatGlyph(glyph: String, modifier: Modifier = Modifier.size(22.dp)) {
+internal fun ChatGlyph(glyph: String, modifier: Modifier = Modifier.size(22.dp)) {
     val color = LocalContentColor.current
     Canvas(modifier) {
         val scale = size.minDimension / 24f
@@ -638,7 +671,40 @@ private fun ChatGlyph(glyph: String, modifier: Modifier = Modifier.size(22.dp)) 
             "stop" -> drawRoundRect(color, topLeft = p(6f, 6f), size = Size(12f * scale, 12f * scale),
                 cornerRadius = CornerRadius(2f * scale))
             "new" -> {
-                segment(5f, 12f, 19f, 12f); segment(12f, 5f, 12f, 19f)
+                trace { moveTo(11f*scale,5f*scale); lineTo(4f*scale,5f*scale); lineTo(4f*scale,20f*scale)
+                    lineTo(20f*scale,20f*scale); lineTo(20f*scale,13f*scale) }
+                trace { moveTo(9f*scale,15f*scale); lineTo(10f*scale,11f*scale); lineTo(18f*scale,3f*scale)
+                    lineTo(21f*scale,6f*scale); lineTo(13f*scale,14f*scale); close() }
+            }
+            "check" -> { segment(4f,12f,9f,17f); segment(9f,17f,20f,6f) }
+            "right" -> { segment(4f,12f,20f,12f); segment(14f,6f,20f,12f); segment(20f,12f,14f,18f) }
+            "list" -> { for (y in listOf(6f,12f,18f)) { segment(7f,y,21f,y); drawCircle(color, scale, p(3f,y)) } }
+            "code" -> { segment(8f,6f,3f,12f); segment(3f,12f,8f,18f); segment(16f,6f,21f,12f)
+                segment(21f,12f,16f,18f); segment(14f,4f,10f,20f) }
+            "bulb" -> {
+                trace { moveTo(9f*scale,16f*scale); cubicTo(9f*scale,13f*scale,6f*scale,13f*scale,6f*scale,9f*scale)
+                    cubicTo(6f*scale,1f*scale,18f*scale,1f*scale,18f*scale,9f*scale)
+                    cubicTo(18f*scale,13f*scale,15f*scale,13f*scale,15f*scale,16f*scale) }
+                segment(9f,19f,15f,19f); segment(10f,22f,14f,22f)
+            }
+            "feather" -> {
+                trace { moveTo(4f*scale,20f*scale); cubicTo(5f*scale,8f*scale,12f*scale,1f*scale,19f*scale,3f*scale)
+                    cubicTo(23f*scale,6f*scale,17f*scale,17f*scale,7f*scale,18f*scale) }
+                segment(3f,22f,16f,9f)
+            }
+            "spark" -> {
+                trace { moveTo(12f*scale,2f*scale); quadraticTo(13f*scale,10f*scale,22f*scale,12f*scale)
+                    quadraticTo(13f*scale,13f*scale,12f*scale,22f*scale)
+                    quadraticTo(10f*scale,13f*scale,2f*scale,12f*scale); quadraticTo(10f*scale,10f*scale,12f*scale,2f*scale); close() }
+                segment(19f,1f,19f,6f); segment(16.5f,3.5f,21.5f,3.5f)
+            }
+            "up", "downvote" -> {
+                rotate(if (glyph == "downvote") 180f else 0f) {
+                    trace { moveTo(8f*scale,10f*scale); lineTo(12f*scale,4f*scale); lineTo(14f*scale,4f*scale)
+                        lineTo(14f*scale,10f*scale); lineTo(20f*scale,10f*scale); lineTo(18f*scale,20f*scale)
+                        lineTo(8f*scale,20f*scale); close() }
+                    drawRoundRect(color, topLeft = p(3f,10f), size = Size(5f*scale,10f*scale), style = Stroke(scale*1.75f))
+                }
             }
             "account" -> {
                 drawCircle(color, center = p(12f, 7.5f), radius = 3.2f * scale, style = Stroke(1.8f * scale))

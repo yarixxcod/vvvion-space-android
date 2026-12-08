@@ -8,8 +8,8 @@ gradle="./gradlew"
 mkdir -p out
 if [[ "${1:-}" == "--preview" ]]; then
   "$gradle" --no-daemon :app:testDebugUnitTest :app:lintPreview :app:assemblePreview
-  cp app/build/outputs/apk/preview/app-preview.apk out/VVVionNative-2.0.1-product-preview.apk
-  apk=out/VVVionNative-2.0.1-product-preview.apk
+  cp app/build/outputs/apk/preview/app-preview.apk out/VVVionSpaceNative-2.0.1-preview.apk
+  apk=out/VVVionSpaceNative-2.0.1-preview.apk
 else
   : "${VV_NATIVE_KEYSTORE:?Use the original Native 1.0 keystore path outside Git}"
   : "${VV_NATIVE_STORE_PASSWORD:?Provide using your local secret store}"

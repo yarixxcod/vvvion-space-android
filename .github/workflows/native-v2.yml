@@ -6,7 +6,7 @@ on:
       - 'native-app-v2/**'
       - '.github/workflows/native-v2.yml'
   pull_request:
-    branches: [feat/native-v2-adaptive-redesign]
+    branches: [feat/native-v2-adaptive-redesign, feat/native-v2-chat-connect]
     paths:
       - 'native-app-v2/**'
       - '.github/workflows/native-v2.yml'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/native-v2-chat-connect')
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'feat/native-v2-chat-connect' || github.event.pull_request.head.ref == 'feat/native-v2-prototype-parity'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -91,6 +91,6 @@ jobs:
         run: ./make-apk.sh --preview
       - uses: actions/upload-artifact@v4
         with:
-          name: VVVionNative-2.0.1-product-preview
+          name: VVVionSpaceNative-2.0.1-preview
           path: native-app-v2/out/*.apk
           if-no-files-found: error

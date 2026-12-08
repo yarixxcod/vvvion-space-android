@@ -8,4 +8,9 @@
     <string name="vpn_account_signin">vvvion.space сайтына кіру</string>
     <string name="vpn_account_mode">Аккаунт жазылымын пайдалану</string>
     <string name="vpn_manual_mode">Қолмен импорттау</string>
+    <string name="vpn_account_gateway">Connect API қауіпсіз сервер бағытын қабылдамады. Бұл интернет не құпиясөз қатесі емес. Қолмен импорттауға болады.</string>
+    <string name="vpn_account_timeout">Connect сервері уақытында жауап бермеді.</string>
+    <string name="vpn_account_secure">Android Connect қауіпсіз байланысын растай алмады.</string>
+    <string name="vpn_account_rate_limited">Connect сұраулары тым көп. Біраз күтіп, қайталаңыз.</string>
+    <string name="vpn_account_denied">Аккаунттың Connect жазылымына қолжетімділігі жоқ.</string>
 </resources>

@@ -1,0 +1,27 @@
+<resources>
+    <string name="chat_proto_assistant">Ассистент</string>
+    <string name="chat_proto_like">Хороший ответ</string>
+    <string name="chat_proto_dislike">Плохой ответ</string>
+    <string name="chat_proto_live_label">Генерация ответа</string>
+    <string name="chat_proto_memory_label">История этого экрана хранится в памяти</string>
+    <string name="chat_proto_input">Спросите о чём угодно…</string>
+    <string name="chat_proto_idea_learn">Объясни новое</string>
+    <string name="chat_proto_idea_write">Помоги написать</string>
+    <string name="chat_proto_idea_plan">Составь план</string>
+    <string name="chat_proto_idea_code">Разбери код</string>
+    <string name="chat_proto_prompt_code">Покажи понятный пример на JavaScript</string>
+    <string name="chat_proto_welcome_copy">Задайте вопрос или выберите идею, чтобы начать разговор.</string>
+    <string name="chat_proto_thinking">Думает…</string>
+    <string name="chat_proto_progress">Ход ответа</string>
+    <string name="chat_proto_stream">Текст ответа поступает от модели.</string>
+    <string name="chat_proto_wait">Ожидаю первый текст от модели.</string>
+    <string name="chat_proto_ended">Ответ завершён.</string>
+    <string name="chat_proto_received">Ответ получен.</string>
+    <string name="chat_proto_expanded">Развёрнуто</string>
+    <string name="chat_proto_collapsed">Свёрнуто</string>
+    <string name="chat_proto_not_reasoning">Это статусы запроса, а не внутренние рассуждения модели.</string>
+    <string name="chat_proto_code">Код</string>
+    <string name="chat_proto_copy_code">Копировать код</string>
+    <string name="chat_proto_more_hint">Лента, файлы, плеер и настройки</string>
+    <string name="chat_proto_feed_hint">Открыть ленту сообщества</string>
+</resources>

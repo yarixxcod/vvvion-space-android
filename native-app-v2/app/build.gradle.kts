@@ -50,11 +50,11 @@ android {
         }
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview.product"
+            applicationIdSuffix = ".preview.space"
             versionNameSuffix = "-preview"
             matchingFallbacks.add("release")
             signingConfig = signingConfigs.getByName("debug")
-            resValue("string", "app_name", "VVVion Native Product Preview")
+            resValue("string", "app_name", "VVVion Space Native")
         }
     }
     testOptions { unitTests.isReturnDefaultValues = true }

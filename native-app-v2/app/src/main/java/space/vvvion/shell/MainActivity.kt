@@ -116,8 +116,8 @@ internal val midnight = darkColorScheme(
     primaryContainer = Color(0xFF3D2E75), onPrimaryContainer = Color(0xFFE9E0FF),
     secondary = Color(0xFF98DCD5), onSecondary = Color(0xFF003731),
     tertiary = Color(0xFFF4CE86), onTertiary = Color(0xFF3B2A00),
-    background = Color(0xFF0E0F13), onBackground = Color(0xFFE6E7EC),
-    surface = Color(0xFF121318), onSurface = Color(0xFFE6E7EC),
+    background = Color(0xFF0B0B0E), onBackground = Color(0xFFE6E7EC),
+    surface = Color(0xFF141418), onSurface = Color(0xFFE6E7EC),
     surfaceContainerLow = Color(0xFF16181E), surfaceContainer = Color(0xFF1B1D24),
     surfaceContainerHigh = Color(0xFF22252D), surfaceContainerHighest = Color(0xFF2A2D37),
     surfaceVariant = Color(0xFF262932), onSurfaceVariant = Color(0xFFA9ACB8),
@@ -137,8 +137,8 @@ internal val sunrise = lightColorScheme(
     outline = Color(0xFF686873), outlineVariant = Color(0xFFCBCCD4)
 )
 private val AppShape = RoundedCornerShape(24.dp)
-private val tabTitles = listOf("chat" to R.string.shell_chat, "feed" to R.string.shell_feed,
-    "vpn" to R.string.shell_connect, "more" to R.string.shell_more)
+private val tabTitles = listOf("chat" to R.string.shell_chat, "services" to R.string.shell_services,
+    "vpn" to R.string.shell_connect)
 // Keep site fallbacks explicit. The native section buttons use ?place= routes.
 private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
     "/c/feed", "/c/services", "/c/apps", "/c/shop", "/c/bank", "/c/play",
@@ -223,7 +223,7 @@ private fun NativeRoot(
         }
     }
     val navigate: (String) -> Unit = { next -> screen = if (next == "play") "books" else next }
-    val selected = if (tabs.any { it.first == screen }) screen else "more"
+    val selected = if (tabs.any { it.first == screen }) screen else "services"
     LaunchedEffect(launchConnect) {
         if (launchConnect) {
             web = null; webHost = null; authHost = null; composerFocused = false
@@ -282,7 +282,11 @@ private fun NativeRoot(
     }
 
     BackHandler(enabled = web == null && authHost == null && screen != "chat") {
-        screen = if (selected == "more" && screen != "more") "more" else "chat"
+        screen = when {
+            screen == "more" -> "services"
+            screen != selected -> "more"
+            else -> "chat"
+        }
     }
     if (web != null) {
         WebGate(webHost ?: origin, web ?: "/") {
@@ -362,8 +366,9 @@ private fun NativeRoot(
                                 .padding(horizontal = 12.dp, vertical = if (short) 0.dp else 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (selected == "more" && screen != "more") {
-                                TextButton(onClick = { screen = "more" }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            if (screen != selected) {
+                                TextButton(onClick = { screen = if (screen == "more") "services" else "more" },
+                                    modifier = Modifier.heightIn(min = 48.dp)) {
                                     Text(stringResource(R.string.shell_back_more))
                                 }
                             } else NativeBrandMark(Modifier.size(32.dp))
@@ -443,8 +448,11 @@ private fun OrbitGlyph(id: String) {
             }
             "feed" -> { line(8f,6f,20f,6f); line(8f,12f,20f,12f); line(8f,18f,20f,18f)
                 for (y in listOf(6f,12f,18f)) drawCircle(color,1.15f*u,p(4f,y)) }
-            "services" -> { drawCircle(color,7.8f*u,style=Stroke(1.7.dp.toPx()))
-                line(12f,6f,12f,18f); line(6f,12f,18f,12f) }
+            "services" -> {
+                drawRoundRect(color, p(3f,3f), Size(18f*u,18f*u), androidx.compose.ui.geometry.CornerRadius(2.5f*u),
+                    style=Stroke(1.75.dp.toPx()))
+                line(12f,3f,12f,21f); line(3f,12f,21f,12f)
+            }
             "vpn" -> {
                 line(12f,3f,20f,6f); line(20f,6f,19f,14f); line(19f,14f,12f,21f)
                 line(12f,21f,5f,14f); line(5f,14f,4f,6f); line(4f,6f,12f,3f)

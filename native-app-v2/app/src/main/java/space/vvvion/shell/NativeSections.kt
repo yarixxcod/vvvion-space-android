@@ -138,6 +138,11 @@ fun NativeSections(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (page == "services") sectionFull {
+                SectionJump(stringResource(R.string.shell_more), stringResource(R.string.chat_proto_more_hint)) {
+                    onNavigate("more")
+                }
+            }
             if (page == "more" || page == "apps" || page == "widgets" || page == "services") {
                 sectionFull {
                     when(page) {

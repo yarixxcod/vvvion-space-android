@@ -8,4 +8,9 @@
     <string name="vpn_account_signin">Войти на vvvion.space</string>
     <string name="vpn_account_mode">Подписка из аккаунта</string>
     <string name="vpn_manual_mode">Ручной импорт</string>
+    <string name="vpn_account_gateway">API Connect отклонил защищённый маршрут. Это не ошибка интернета или пароля. Ручной импорт доступен.</string>
+    <string name="vpn_account_timeout">Сервер Connect не ответил вовремя.</string>
+    <string name="vpn_account_secure">Android не смог проверить защищённое соединение с Connect.</string>
+    <string name="vpn_account_rate_limited">Слишком много запросов к Connect. Подождите и повторите.</string>
+    <string name="vpn_account_denied">У аккаунта нет доступа к подписке Connect.</string>
 </resources>

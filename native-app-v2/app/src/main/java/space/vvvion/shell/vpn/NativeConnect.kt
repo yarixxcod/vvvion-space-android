@@ -6,6 +6,7 @@ import android.net.VpnService
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,6 +16,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -159,6 +162,12 @@ internal fun NativeConnect(
         (accountStatus?.expiresAt ?: 0L) > System.currentTimeMillis()
     val title = stringResource(R.string.vpn_native_brand)
     val statusText = stringResource(VpnText.stateText(state))
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.background.luminance() < .2f
+    val cardSurface = if (dark) Color(0xFF141418) else scheme.surface
+    val cardLine = if (dark) Color(0x1FFFFFFF) else scheme.outlineVariant
+    val connectAccent = if (dark) Color(0xFF8B7CF6) else scheme.primary
+    val connectInk = if (dark) Color(0xFF131021) else scheme.onPrimary
     val formatQuota = profile?.quota?.let { quota ->
         val total = quota.total()
         val up = quota.upload()
@@ -179,16 +188,18 @@ internal fun NativeConnect(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Card(shape = RoundedCornerShape(32.dp), colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                OutlinedCard(shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, cardLine),
+                    colors = CardDefaults.outlinedCardColors(containerColor = cardSurface, contentColor = scheme.onSurface)) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(title, style = MaterialTheme.typography.headlineMedium)
-                        Text(statusText, style = MaterialTheme.typography.titleLarge)
+                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        Text(statusText, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                         if (waiting || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Button(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = connectAccent, contentColor = connectInk),
                             enabled = active || (!loading && !busy && if (accountEnabled)
-                                planIsActive && currentAccountNode != null && account?.loading != true && !accountConsent
+                                planIsActive && currentAccountNode != null && account?.loading != true && account?.fault == null && !accountConsent
                                 else options.isNotEmpty()),
                             onClick = {
                                 feedback = 0
@@ -242,7 +253,8 @@ internal fun NativeConnect(
                 }
             }
             if (account != null) item {
-                Card(shape = RoundedCornerShape(24.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, cardLine),
+                    colors = CardDefaults.outlinedCardColors(containerColor = cardSurface, contentColor = scheme.onSurface)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.vpn_account_heading), style = MaterialTheme.typography.titleMedium)
                         if (account.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -279,6 +291,11 @@ internal fun NativeConnect(
                                 ConnectFault.UNSUPPORTED -> R.string.vpn_account_api_unsupported
                                 ConnectFault.NETWORK -> R.string.vpn_problem_network
                                 ConnectFault.SERVER -> R.string.vpn_account_server_unavailable
+                                ConnectFault.CANONICAL -> R.string.vpn_account_gateway
+                                ConnectFault.TIMEOUT -> R.string.vpn_account_timeout
+                                ConnectFault.SECURE -> R.string.vpn_account_secure
+                                ConnectFault.RATE_LIMITED -> R.string.vpn_account_rate_limited
+                                ConnectFault.DENIED -> R.string.vpn_account_denied
                                 ConnectFault.INVALID, ConnectFault.STALE -> R.string.vpn_account_retry
                             }
                             Text(stringResource(res), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -301,7 +318,8 @@ internal fun NativeConnect(
                 }
             }
             if (!loading && (manualMode || account == null)) item {
-                Card(shape = RoundedCornerShape(24.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, cardLine),
+                    colors = CardDefaults.outlinedCardColors(containerColor = cardSurface, contentColor = scheme.onSurface)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(if (hasLink) R.string.vpn_subscription else R.string.vpn_empty_title),
                             style = MaterialTheme.typography.titleMedium)
@@ -338,7 +356,8 @@ internal fun NativeConnect(
             }
             if ((manualMode || account == null) && hasLink && options.isNotEmpty()) item {
                 val server = options.getOrNull(selected)?.label()?.take(160) ?: stringResource(R.string.vpn_auto)
-                Card(shape = RoundedCornerShape(24.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, cardLine),
+                    colors = CardDefaults.outlinedCardColors(containerColor = cardSurface, contentColor = scheme.onSurface)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.vpn_server_picker), style = MaterialTheme.typography.titleMedium)
                         Text(server, maxLines = 2, overflow = TextOverflow.Ellipsis)
