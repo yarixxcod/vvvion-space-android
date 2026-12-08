@@ -1,0 +1,13 @@
+<resources>
+    <string name="native_auth_title">Аккаунт VVVion</string>
+    <string name="native_auth_checking">Проверяем сессию…</string>
+    <string name="native_auth_check_error">Не удалось проверить аккаунт. Повтори попытку или открой защищённый вход.</string>
+    <string name="native_auth_active">Вход подтверждён на vvvion.space</string>
+    <string name="native_auth_return">Вернуться в VVVion</string>
+    <string name="native_auth_sign_out">Выйти из аккаунта</string>
+    <string name="native_auth_signing_out">Выходим…</string>
+    <string name="native_auth_sign_out_error">Не удалось подтвердить выход. Попробуй ещё раз.</string>
+    <string name="native_auth_explainer">Вход выполняется на vvvion.space. Пароль и проверка безопасности обрабатываются сайтом внутри приложения.</string>
+    <string name="native_auth_continue">Перейти к защищённому входу</string>
+    <string name="native_auth_retry">Проверить ещё раз</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="native_auth_title">VVVion аккаунты</string>
+    <string name="native_auth_checking">Сеанс тексерілуде…</string>
+    <string name="native_auth_check_error">Аккаунтты тексеру мүмкін болмады. Қайталап көріңіз немесе қауіпсіз кіруді ашыңыз.</string>
+    <string name="native_auth_active">vvvion.space сайтында кірдіңіз</string>
+    <string name="native_auth_return">VVVion-ға оралу</string>
+    <string name="native_auth_sign_out">Аккаунттан шығу</string>
+    <string name="native_auth_signing_out">Шығу орындалуда…</string>
+    <string name="native_auth_sign_out_error">Шығуды растау мүмкін болмады. Қайталап көріңіз.</string>
+    <string name="native_auth_explainer">vvvion.space сайтында кіріңіз. Құпия сөз бен қауіпсіздік тексерісі қолданба ішіндегі сайтта өңделеді.</string>
+    <string name="native_auth_continue">Қауіпсіз кіруге өту</string>
+    <string name="native_auth_retry">Қайта тексеру</string>
+</resources>

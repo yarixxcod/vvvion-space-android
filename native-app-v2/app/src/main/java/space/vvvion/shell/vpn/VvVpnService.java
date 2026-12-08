@@ -61,6 +61,7 @@ import org.json.JSONObject;
 public final class VvVpnService extends VpnService implements PlatformInterface, CommandServerHandler {
     public static final String OPEN = "space.vvvion.shell.action.VPN";
     private static final String CONNECT = "space.vvvion.shell.action.VPN_CONNECT";
+    private static final String CONNECT_ACCOUNT = "space.vvvion.shell.action.VPN_CONNECT_ACCOUNT";
     private static final String STOP = "space.vvvion.shell.action.VPN_STOP";
     private static final String CHANNEL = "vpn";
     private static final int NOTICE = 5321;
@@ -91,6 +92,19 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private static volatile boolean alwaysOn;
     private static volatile boolean lockdown;
     private volatile boolean destroyed;
+    private static final android.os.Handler ACCOUNT_CLOCK =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private static volatile VvVpnService accountOwner;
+    private final Runnable checkAccount = new Runnable() {
+        @Override public void run() {
+            if (accountOwner != VvVpnService.this) return;
+            if (!AccountVpnLease.SHARED.allowed(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())) {
+                teardown();
+            } else {
+                ACCOUNT_CLOCK.postDelayed(this, 1000);
+            }
+        }
+    };
     private final Object resources = new Object();
     private volatile Network upstream;
     private volatile LinkProperties upstreamLinks;
@@ -114,6 +128,40 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         Intent request = new Intent(context, VvVpnService.class).setAction(CONNECT);
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(request);
         else context.startService(request);
+    }
+
+    static boolean accountRunning() { return accountOwner != null; }
+
+    static boolean connectAccount(Context context, VpnProfile profile, String proof, long expiry) {
+        if (VpnSession.active(state()) || !AccountVpnLease.SHARED.stage(profile, proof, expiry,
+                System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())) return false;
+        try {
+            context.startForegroundService(new Intent(context, VvVpnService.class).setAction(CONNECT_ACCOUNT));
+            return true;
+        } catch (RuntimeException ignored) {
+            AccountVpnLease.SHARED.clear();
+            return false;
+        }
+    }
+
+    static void invalidateAccount() {
+        AccountVpnLease.SHARED.clear();
+        // Impacts an account-owned tunnel only, not a separately imported manual tunnel.
+        VvVpnService owner = accountOwner;
+        if (owner != null) ACCOUNT_CLOCK.post(owner.checkAccount);
+    }
+
+    static boolean renewAccount(String proof, long expiry) {
+        return AccountVpnLease.SHARED.renew(proof, expiry,
+                System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime());
+    }
+
+    private void endAccount() {
+        ACCOUNT_CLOCK.removeCallbacks(checkAccount);
+        if (accountOwner == this) {
+            accountOwner = null;
+            AccountVpnLease.SHARED.clear();
+        }
     }
 
     /**
@@ -153,8 +201,19 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             stopSelf();
             return START_NOT_STICKY;
         }
-        WORK.execute(() -> startTunnel(task));
-        return START_STICKY;
+        final boolean account = CONNECT_ACCOUNT.equals(action);
+        final AccountVpnLease.Grant grant = account ? AccountVpnLease.SHARED.take(
+                System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime()) : null;
+        if (account) {
+            if (grant == null) {
+                finishFailed(task, VpnSession.Problem.NO_PROFILE);
+                return START_NOT_STICKY;
+            }
+            accountOwner = this;
+            ACCOUNT_CLOCK.post(checkAccount);
+        }
+        WORK.execute(() -> startTunnel(task, grant));
+        return account ? START_NOT_STICKY : START_STICKY;
     }
 
     /**
@@ -163,6 +222,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
      * service that was created only to receive STOP: no startForeground() happens here.
      */
     private void teardown() {
+        endAccount();
         if (session.stop()) android.util.Log.i(TAG, "teardown");
         session.stop();
         cancelCalls();
@@ -243,7 +303,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         }
     }
 
-    private void startTunnel(int task) {
+    private void startTunnel(int task, AccountVpnLease.Grant account) {
         VpnSession.Problem reason = VpnSession.Problem.ENGINE;
         try {
             if (!session.current(task)) return;
@@ -251,29 +311,40 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                 reason = VpnSession.Problem.PERMISSION;
                 throw new IOException("VPN permission required");
             }
-            VpnStore storage = new VpnStore(this);
-            JSONObject saved = storage.read();
-            String url = saved.optString("url");
-            if (!VpnProfile.validUrl(url)) {
-                reason = VpnSession.Problem.NO_PROFILE;
-                throw new IOException("Missing profile");
-            }
-            VpnCache.migrate(saved);
-            VpnProfile profile = VpnCache.profile(saved);
-            if (profile.nodes.isEmpty()) {
-                // Nothing saved to connect with: wait for the subscription once.
-                VpnSubscription.Result result = VpnSubscription.refreshNow(this, subscriptionCall);
-                if (!session.current(task)) return;
-                saved = storage.read();
-                profile = VpnCache.profile(saved);
-                if (result.outcome() == VpnSubscription.Outcome.FAILED && profile.nodes.isEmpty()) {
-                    reason = VpnSubscription.NETWORK.equals(result.error())
-                            ? VpnSession.Problem.NETWORK : VpnSession.Problem.EMPTY_PROFILE;
-                    throw new IOException("Subscription refresh failed");
+            JSONObject saved;
+            VpnProfile profile;
+            if (account != null) {
+                if (!AccountVpnLease.SHARED.allowed(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())) {
+                    reason = VpnSession.Problem.NO_PROFILE;
+                    throw new IOException("Account permission expired");
                 }
+                saved = new JSONObject();
+                profile = account.profile;
             } else {
-                // Connect with the saved copy now; a stale copy is refreshed in the background.
-                VpnSubscription.refresh(this, false);
+                VpnStore storage = new VpnStore(this);
+                saved = storage.read();
+                String url = saved.optString("url");
+                if (!VpnProfile.validUrl(url)) {
+                    reason = VpnSession.Problem.NO_PROFILE;
+                    throw new IOException("Missing profile");
+                }
+                VpnCache.migrate(saved);
+                profile = VpnCache.profile(saved);
+                if (profile.nodes.isEmpty()) {
+                    // Nothing saved to connect with: wait for the subscription once.
+                    VpnSubscription.Result result = VpnSubscription.refreshNow(this, subscriptionCall);
+                    if (!session.current(task)) return;
+                    saved = storage.read();
+                    profile = VpnCache.profile(saved);
+                    if (result.outcome() == VpnSubscription.Outcome.FAILED && profile.nodes.isEmpty()) {
+                        reason = VpnSubscription.NETWORK.equals(result.error())
+                                ? VpnSession.Problem.NETWORK : VpnSession.Problem.EMPTY_PROFILE;
+                        throw new IOException("Subscription refresh failed");
+                    }
+                } else {
+                    // Connect with the saved copy now; a stale copy is refreshed in the background.
+                    VpnSubscription.refresh(this, false);
+                }
             }
             if (profile.nodes.isEmpty()) {
                 reason = VpnSession.Problem.EMPTY_PROFILE;
@@ -295,6 +366,8 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                     VpnConfig.Mode.valueOf(saved.optString("mode", VpnConfig.Mode.ALL.name())),
                     saved.optInt("selected", -1), saved.optString("doh", VpnConfig.DEFAULT_DOH), rules).toString();
             Libbox.checkConfig(config);
+            if (account != null && !AccountVpnLease.SHARED.allowed(System.currentTimeMillis(),
+                    android.os.SystemClock.elapsedRealtime())) return;
             CommandServer engine = Libbox.newCommandServer(this, this);
             synchronized (resources) {
                 if (!session.current(task)) {
@@ -369,11 +442,13 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     }
 
     @Override public void onRevoke() {
+        endAccount();
         android.util.Log.i(TAG, "revoked");
         teardown();
     }
 
     @Override public void onDestroy() {
+        endAccount();
         android.util.Log.d(TAG, "destroy state=" + session.state());
         destroyed = true;
         if (session.state() == State.ERROR) {

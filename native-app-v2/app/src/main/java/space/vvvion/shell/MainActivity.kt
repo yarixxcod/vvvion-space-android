@@ -9,6 +9,9 @@ import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -45,9 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import space.vvvion.shell.vpn.NativeConnect
+import space.vvvion.shell.vpn.rememberConnectAccount
 import space.vvvion.shell.vpn.VvVpnService
 
 class MainActivity : ComponentActivity() {
@@ -133,7 +138,7 @@ internal val sunrise = lightColorScheme(
 )
 private val AppShape = RoundedCornerShape(24.dp)
 private val tabTitles = listOf("chat" to R.string.shell_chat, "feed" to R.string.shell_feed,
-    "services" to R.string.shell_services, "vpn" to R.string.shell_connect, "more" to R.string.shell_more)
+    "vpn" to R.string.shell_connect, "more" to R.string.shell_more)
 // Keep site fallbacks explicit. The native section buttons use ?place= routes.
 private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
     "/c/feed", "/c/services", "/c/apps", "/c/shop", "/c/bank", "/c/play",
@@ -181,6 +186,9 @@ private fun NativeRoot(
     }
     var screen by rememberSaveable { mutableStateOf("chat") }
     var web by rememberSaveable { mutableStateOf<String?>(null) }
+    var webHost by rememberSaveable { mutableStateOf<String?>(null) }
+    var authHost by rememberSaveable { mutableStateOf<String?>(null) }
+    var composerFocused by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var reachable by remember { mutableStateOf<Boolean?>(null) }
     var ping by remember { mutableLongStateOf(-1L) }
@@ -192,14 +200,35 @@ private fun NativeRoot(
     val scope = rememberCoroutineScope()
     var chatSession by remember { mutableStateOf<NativeChatSession?>(null) }
     val tabs = tabTitles.map { (id, label) -> id to stringResource(label) }
-    val onLogin = { web = "/login" }
+    val canonicalApi = remember { NativeApi(context.applicationContext, NativeApi.MAIN) }
+    // Compose the account binding outside the tab and auth surfaces; active Connect leases still need checks.
+    val connectAccount = rememberConnectAccount(canonicalApi, resume, refresh)
+    val onLogin: () -> Unit = {
+        composerFocused = false
+        authHost = origin
+    }
+    val onCanonicalLogin: () -> Unit = { authHost = NativeApi.MAIN }
+    val refreshIdentity: () -> Unit = {
+        // An authenticated hop can change cookies. Do not render account data until /me is verified again.
+        chatSession = null
+        bootstrap = null
+        cursor = null
+        accountScope = null
+        refresh++
+    }
     val onWeb: (String) -> Unit = { path ->
-        if (path in webFallback) web = path
+        if (path in webFallback) {
+            webHost = origin
+            web = path
+        }
     }
     val navigate: (String) -> Unit = { next -> screen = if (next == "play") "books" else next }
     val selected = if (tabs.any { it.first == screen }) screen else "more"
     LaunchedEffect(launchConnect) {
-        if (launchConnect) { web = null; screen = "vpn"; consumeConnect() }
+        if (launchConnect) {
+            web = null; webHost = null; authHost = null; composerFocused = false
+            screen = "vpn"; consumeConnect()
+        }
     }
 
     LaunchedEffect(resume, refresh, origin) {
@@ -252,16 +281,40 @@ private fun NativeRoot(
         } catch (e: CancellationException) { throw e } catch (_: Exception) { /* leave current tab data in place */ }
     }
 
-    BackHandler(enabled = web == null && screen != "chat") { screen = if (selected == "more" && screen != "more") "more" else "chat" }
+    BackHandler(enabled = web == null && authHost == null && screen != "chat") {
+        screen = if (selected == "more" && screen != "more") "more" else "chat"
+    }
     if (web != null) {
-        WebGate(origin, web ?: "/login") {
-            // Web login can change cookies. Don't render the former owner's chat before /me.
-            chatSession = null
-            bootstrap = null
-            cursor = null
-            accountScope = null
+        WebGate(webHost ?: origin, web ?: "/") {
             web = null
-            refresh++
+            webHost = null
+            refreshIdentity()
+        }
+        return
+    }
+    authHost?.let { loginOrigin ->
+        BackHandler { authHost = null }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+            if (loginOrigin == NativeApi.MAIN) {
+                NativeSignIn(canonicalApi,
+                    onSignedIn = { authHost = null; refreshIdentity() },
+                    onWebLogin = { webHost = NativeApi.MAIN; web = "/login?region=main" },
+                    modifier = Modifier.align(Alignment.Center),
+                    onSignedOut = {
+                        authHost = null
+                        connectAccount.invalidateIdentity()
+                        if (origin == NativeApi.MAIN) retainedChat.chats.clear()
+                        refreshIdentity()
+                    })
+                TextButton(onClick = { authHost = null }, modifier = Modifier.align(Alignment.TopStart)
+                    .heightIn(min = 48.dp)) { Text(stringResource(R.string.shell_back)) }
+            } else {
+                WebGate(NativeApi.MIRROR, "/login") {
+                    authHost = null
+                    refreshIdentity()
+                }
+            }
         }
         return
     }
@@ -274,6 +327,8 @@ private fun NativeRoot(
         "shop" -> R.string.shell_shop
         "bank" -> R.string.shell_bank
         "disk" -> R.string.shell_disk
+        "mega" -> R.string.shell_mega
+        "player" -> R.string.shell_player
         "play", "books" -> R.string.shell_books
         "vpn" -> R.string.shell_connect
         "connection" -> R.string.shell_connection
@@ -283,6 +338,7 @@ private fun NativeRoot(
     val pick: (String) -> Unit = { id ->
         if (screen != id) {
             if (!reduceMotion) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            composerFocused = false
             screen = id
         }
     }
@@ -328,11 +384,10 @@ private fun NativeRoot(
                 }
             },
             bottomBar = {
-                // In landscape reserve the reduced window for messages while typing.
-                val keyboardVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) >
-                    WindowInsets.navigationBars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
-                if (!wide && !(short && screen == "chat" && keyboardVisible))
-                    NativeDock(tabs, selected, reduceMotion, pick) { OrbitGlyph(it) }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val keyboardVisible = WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
+                if (!wide && !keyboardVisible && !(screen == "chat" && composerFocused))
+                    NativeDock(tabs, selected, pick) { OrbitGlyph(it) }
             }
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
@@ -348,14 +403,15 @@ private fun NativeRoot(
                             when (page) {
                                 "chat" -> {
                                     val verified = chatSession
-                                    if (verified != null) NativeChat(api, verified, retainedChat.viewModelScope, onLogin, onWeb)
+                                    if (verified != null) NativeChat(api, verified, retainedChat.viewModelScope, onLogin, onWeb,
+                                        onComposerFocus = { composerFocused = it })
                                     else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                                         if (reachable == false) TextButton(onClick = { refresh++ }) {
                                             Text(stringResource(R.string.shell_retry))
                                         } else Text(stringResource(R.string.shell_checking))
                                     }
                                 }
-                                "vpn" -> NativeConnect(onWeb = onWeb)
+                                "vpn" -> NativeConnect(onWeb = onWeb, account = connectAccount, onCanonicalLogin = onCanonicalLogin)
                                 "connection" -> ConnectionCard(origin, reachable, ping, cacheSize,
                                     retry = { refresh++ }, clear = { scope.launch { api.clearCache(); cacheSize = api.cacheBytes() } },
                                     onOrigin = onOrigin)
@@ -374,10 +430,10 @@ private fun NativeRoot(
 @Composable
 private fun OrbitGlyph(id: String) {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(23.dp)) {
+    Canvas(Modifier.size(20.dp)) {
         val u = size.width / 24f
         fun p(x: Float, y: Float) = Offset(x * u, y * u)
-        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(color,p(x,y),p(x2,y2),1.85.dp.toPx(),
+        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(color,p(x,y),p(x2,y2),1.75.dp.toPx(),
             cap = androidx.compose.ui.graphics.StrokeCap.Round)
         when (id) {
             "chat" -> {
@@ -431,36 +487,87 @@ private fun ConnectionCard(origin: String, ok: Boolean?, ms: Long, bytes: Long, 
 @Composable
 private fun WebGate(origin: String, path: String, close: () -> Unit) {
     BackHandler(onBack = close)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.shell_back)) }
-            Text(Uri.parse(origin).host ?: "VVVion", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.shell_done)) }
+    var attempt by remember(origin, path) { mutableIntStateOf(0) }
+    var loading by remember(origin, path) { mutableStateOf(true) }
+    var error by remember(origin, path) { mutableStateOf<Int?>(null) }
+    val bg = MaterialTheme.colorScheme.surface
+    val fail: (Int) -> Unit = { reason -> error = reason; loading = false }
+    LaunchedEffect(attempt, loading) {
+        if (loading) {
+            delay(15_000)
+            if (loading) fail(R.string.shell_web_failed)
         }
-        AndroidView(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            factory = { context ->
-                WebView(context).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    val host = Uri.parse(origin).host
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.setSupportMultipleWindows(false)
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-                    webViewClient = object: WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
-                            val target = request.url
-                            return request.isForMainFrame && (target.scheme != "https" || target.host != host ||
-                                target.userInfo != null || (target.port != -1 && target.port != 443))
+    }
+    Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.shell_back))
+            }
+            Text(Uri.parse(origin).host ?: "VVVion", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.shell_done))
+            }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val reason = error
+            if (reason == null) key(origin, path, attempt) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        WebView(context).apply {
+                            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                            setBackgroundColor(bg.toArgb())
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.setSupportMultipleWindows(false)
+                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
+                                    if (!request.isForMainFrame || allowedWebGateDestination(origin, request.url.toString())) return false
+                                    fail(R.string.shell_web_blocked)
+                                    return true
+                                }
+
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    if (url != null && !allowedWebGateDestination(origin, url)) {
+                                        view?.stopLoading()
+                                        fail(R.string.shell_web_blocked)
+                                    } else if (error == null) loading = true
+                                }
+
+                                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                    if (url != null && allowedWebGateDestination(origin, url)) loading = false
+                                }
+
+                                override fun onReceivedError(view: WebView?, request: WebResourceRequest, problem: WebResourceError) {
+                                    if (request.isForMainFrame) fail(R.string.shell_web_failed)
+                                }
+
+                                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest, response: WebResourceResponse) {
+                                    if (request.isForMainFrame) fail(R.string.shell_web_failed)
+                                }
+
+                                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                    fail(R.string.shell_web_failed)
+                                    return true
+                                }
+                            }
+                            loadUrl(origin + path)
                         }
-                    }
-                    loadUrl(origin + path)
+                    },
+                    onRelease = { it.stopLoading(); it.destroy() }
+                )
+            } else Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(reason), style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { attempt++; loading = true; error = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.shell_retry))
                 }
-            },
-            onRelease = { it.stopLoading(); it.destroy() }
-        )
+            }
+        }
     }
 }

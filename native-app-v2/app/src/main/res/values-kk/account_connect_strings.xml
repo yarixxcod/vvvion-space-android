@@ -1,0 +1,11 @@
+<resources>
+    <string name="vpn_account_heading">Аккаунт жазылымы</string>
+    <string name="vpn_account_quota_unknown">Трафик туралы дерек әлі жоқ</string>
+    <string name="vpn_account_canonical_required">Жазылымды жүктеу үшін vvvion.space сайтына кіріңіз.</string>
+    <string name="vpn_account_api_unsupported">Сайттың бұл нұсқасы аккаунттан импорттауды қолдамайды. Жазылымды қолмен қосуға болады.</string>
+    <string name="vpn_account_server_unavailable">Connect жазылымы немесе сервер қазір қолжетімсіз.</string>
+    <string name="vpn_account_retry">Connect қызметін жаңартып, қайталап көріңіз.</string>
+    <string name="vpn_account_signin">vvvion.space сайтына кіру</string>
+    <string name="vpn_account_mode">Аккаунт жазылымын пайдалану</string>
+    <string name="vpn_manual_mode">Қолмен импорттау</string>
+</resources>

@@ -1,7 +1,16 @@
 package space.vvvion.shell
 
+import android.os.SystemClock
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -13,9 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -28,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -38,11 +55,15 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,6 +85,7 @@ internal class NativeChatSession {
     val loginNeeded = mutableStateOf(false)
     val retryTurn = mutableStateOf<String?>(null)
     var stopJob: Job? = null
+    var responseClockMs = 0L
 
     fun close() {
         job.value?.cancel()
@@ -77,8 +99,10 @@ internal class NativeChatSession {
 @Composable
 internal fun NativeChat(
     api: NativeApi, session: NativeChatSession, scope: CoroutineScope,
-    onLogin: () -> Unit, onWeb: (String) -> Unit,
+    onLogin: () -> Unit, onWeb: (String) -> Unit, onComposerFocus: (Boolean) -> Unit = {},
 ) {
+    val focusCallback by rememberUpdatedState(onComposerFocus)
+    DisposableEffect(session) { onDispose { focusCallback(false) } }
     key(session) {
         val turns = session.turns
         var chatId by session.chatId
@@ -139,6 +163,7 @@ internal fun NativeChat(
             error = null
             loginNeeded = false
             retryTurn = null
+            session.responseClockMs = SystemClock.elapsedRealtime()
             job = scope.launch {
                 var done = false
                 var streamError: String? = null
@@ -229,11 +254,46 @@ internal fun NativeChat(
                     android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
             }
         }
-        val canJump by remember(listState) { derivedStateOf { listState.canScrollForward } }
+        var followTail by rememberSaveable { mutableStateOf(false) }
+        val tailGesture = remember(listState) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source == NestedScrollSource.UserInput && available.y > 0f) followTail = false
+                    return Offset.Zero
+                }
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (source == NestedScrollSource.UserInput && consumed.y + available.y < 0f && !listState.canScrollForward) {
+                        followTail = true
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+        val canJump by remember(listState) { derivedStateOf { listState.canScrollForward && !followTail } }
 
-        // Scroll for an explicit new send only. Streaming and returning to the tab never steal reading position.
+        // A new send, down tap, or manually returning to the end opts in.
+        // Buffered updates avoid issuing one scroll per token and direct user scrolling takes priority.
         LaunchedEffect(jumpRequest) {
-            if (jumpRequest > 0 && turns.isNotEmpty()) listState.scrollToItem(turns.size)
+            if (jumpRequest > 0 && turns.isNotEmpty()) {
+                followTail = true
+                listState.scrollToItem(turns.size)
+            }
+        }
+        LaunchedEffect(session, listState, reduceMotion) {
+            snapshotFlow { listState.layoutInfo.let { layout ->
+                val tail = layout.visibleItemsInfo.lastOrNull()
+                Triple(tail?.index, tail?.size, tail?.offset?.let { it - layout.viewportEndOffset })
+            } to turns.lastOrNull()?.answer?.length }.conflate().collect {
+                delay(85)
+                if (followTail && turns.isNotEmpty() && !listState.isScrollInProgress && listState.canScrollForward) {
+                    val currentTail = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                    if (reduceMotion || currentTail == null || currentTail.index < turns.lastIndex) {
+                        listState.scrollToItem(turns.size)
+                    } else {
+                        listState.animateScrollToItem(turns.size)
+                    }
+                }
+            }
         }
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -262,16 +322,16 @@ internal fun NativeChat(
                     if (turns.isEmpty()) {
                         if (!compactHeight) ChatEmptyState { draft = it }
                     } else {
-                        LazyColumn(Modifier.fillMaxSize(), state = listState,
+                        LazyColumn(Modifier.fillMaxSize().nestedScroll(tailGesture), state = listState,
                             contentPadding = PaddingValues(top = 12.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
                             items(turns, key = { it.id }) { turn ->
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                                     Surface(Modifier.align(Alignment.End).widthIn(max = 540.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
                                         shape = RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp, bottomEnd = 6.dp, bottomStart = 21.dp)) {
                                         SelectionContainer { Text(turn.prompt, Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
-                                            style = MaterialTheme.typography.bodyLarge) }
+                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp)) }
                                     }
                                     val latest = turn.id == latestId
                                     val streaming = busy && latest
@@ -294,7 +354,7 @@ internal fun NativeChat(
                                             }
                                         }
                                     }
-                                    if (streaming) ChatTyping(stopping)
+                                    if (streaming) ChatTyping(stopping, turn.answer.isNotEmpty(), session.responseClockMs, reduceMotion)
                                 }
                             }
                             item(key = "chat-bottom") { Spacer(Modifier.height(16.dp)) }
@@ -304,6 +364,7 @@ internal fun NativeChat(
                             FilledTonalIconButton(
                                 onClick = {
                                     scrollScope.launch {
+                                        followTail = true
                                         val index = turns.size
                                         if (reduceMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
                                     }
@@ -329,6 +390,7 @@ internal fun NativeChat(
                     draft, { if (it.length <= NativeDraftLimit) draft = it },
                     busy, stopping, draft.isNotBlank() && selected.isNotBlank(),
                     compact = compactHeight,
+                    onFocus = { focusCallback(it) },
                     onWeb = { onWeb("/") },
                     onAction = {
                         if (busy) stop()
@@ -393,23 +455,25 @@ private fun ChatModelHeader(
     onModel: () -> Unit, onReset: () -> Unit, onLogin: () -> Unit,
 ) {
     val selectModel = stringResource(R.string.native_chat_model_title)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Image(
-            painterResource(R.drawable.vv_brand_mark), null,
-            Modifier.size(32.dp), contentScale = ContentScale.Fit,
-        )
-        TextButton(
-            onClick = onModel, enabled = modelEnabled,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                .semantics { contentDescription = "$selectModel: $modelName" },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+    val color = MaterialTheme.colorScheme
+    val pill = RoundedCornerShape(24.dp)
+    Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(pill)
+                .background(color.surfaceContainerHigh)
+                .clickable(enabled = modelEnabled, role = Role.Button, onClickLabel = selectModel, onClick = onModel)
+                .padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Image(painterResource(R.drawable.vv_brand_mark), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
             Text(modelName, Modifier.weight(1f),
-                color = if (modelEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                color = color.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
-            ChatGlyph("chevron", Modifier.size(18.dp))
+            CompositionLocalProvider(LocalContentColor provides color.onSurfaceVariant) {
+                ChatGlyph("chevron", Modifier.size(17.dp))
+            }
         }
         ChatIconButton("new", stringResource(R.string.native_chat_new), enabled = canReset, action = onReset)
         ChatIconButton("account", stringResource(R.string.chat_redesign_account), action = onLogin)
@@ -446,7 +510,7 @@ private fun ChatEmptyState(onSuggestion: (String) -> Unit) {
 @Composable
 private fun ChatComposer(
     draft: String, onDraft: (String) -> Unit, busy: Boolean, stopping: Boolean, canSend: Boolean,
-    onWeb: () -> Unit, onAction: () -> Unit, compact: Boolean,
+    onFocus: (Boolean) -> Unit, onWeb: () -> Unit, onAction: () -> Unit, compact: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val enabled = if (busy) !stopping else canSend
@@ -460,8 +524,9 @@ private fun ChatComposer(
             BasicTextField(
                 value = draft, onValueChange = onDraft,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .onFocusChanged { onFocus(it.isFocused) }
                     .semantics { contentDescription = inputHint },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface, lineHeight = 24.sp),
                 cursorBrush = SolidColor(scheme.primary), singleLine = compact, maxLines = if (compact) 1 else 4,
                 decorationBox = { input ->
                     Box(Modifier.fillMaxWidth().padding(vertical = if (compact) 5.dp else 12.dp), contentAlignment = Alignment.CenterStart) {
@@ -471,31 +536,70 @@ private fun ChatComposer(
                     }
                 },
             )
-            FilledIconButton(
+            IconButton(
                 onClick = onAction, enabled = enabled, modifier = Modifier.size(48.dp)
                     .semantics { contentDescription = actionName },
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = scheme.primary, contentColor = scheme.onPrimary,
-                    disabledContainerColor = scheme.surfaceContainerHighest, disabledContentColor = scheme.onSurfaceVariant,
-                ),
-            ) { ChatGlyph(if (busy) "stop" else "send") }
+            ) {
+                val glyphColor = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant
+                Surface(Modifier.size(36.dp), shape = CircleShape,
+                    color = if (enabled) scheme.primary else scheme.surfaceContainerHighest, contentColor = glyphColor) {
+                    Box(contentAlignment = Alignment.Center) {
+                        ChatGlyph(if (busy) "stop" else "send", Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ChatTyping(stopping: Boolean) {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+private fun ChatTyping(stopping: Boolean, received: Boolean, startedMs: Long, reduceMotion: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val emphasis = if (stopping) colors.onSurfaceVariant else colors.primary
+    var elapsed by remember(startedMs) { mutableLongStateOf(0L) }
+    LaunchedEffect(startedMs) {
+        while (startedMs > 0) {
+            elapsed = ((SystemClock.elapsedRealtime() - startedMs) / 1000).coerceAtLeast(0)
+            delay(1000)
+        }
+    }
+    val status = when {
+        stopping -> R.string.native_chat_stopping
+        received -> R.string.chat_redesign_receiving
+        else -> R.string.chat_redesign_waiting
+    }
+    val frame = if (!reduceMotion && !stopping) {
+        val transition = rememberInfiniteTransition(label = "response shimmer")
+        transition.animateFloat(
+            initialValue = -0.5f, targetValue = 1.5f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 1450, easing = LinearEasing)),
+            label = "response highlight",
+        )
+    } else null
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Canvas(Modifier.size(18.dp, 8.dp)) {
-            listOf(.5f, .72f, .94f).forEachIndexed { index, opacity ->
-                drawCircle(tint.copy(alpha = opacity), radius = size.height / 4f,
-                    center = Offset(size.width * (1f + 2f * index) / 6f, size.height / 2f))
+        Canvas(Modifier.size(36.dp, 3.dp).clip(CircleShape)) {
+            drawRect(colors.surfaceContainerHighest)
+            val fraction = frame?.value
+            if (fraction == null) {
+                drawRect(emphasis, size = Size(size.width * .42f, size.height))
+            } else {
+                val head = size.width * fraction
+                val band = size.width * .45f
+                drawRect(Brush.horizontalGradient(
+                    0f to emphasis.copy(alpha = 0f), .5f to emphasis, 1f to emphasis.copy(alpha = 0f),
+                    startX = head - band, endX = head + band,
+                ))
             }
         }
-        Text(stringResource(if (stopping) R.string.native_chat_stopping else R.string.native_chat_working),
-            color = tint, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(status), Modifier.weight(1f, fill = false)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+        if (startedMs > 0 && elapsed >= 2L) {
+            Text(stringResource(R.string.chat_redesign_elapsed, elapsed.coerceAtMost(86_400L)),
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.clearAndSetSemantics { })
+        }
     }
 }
 

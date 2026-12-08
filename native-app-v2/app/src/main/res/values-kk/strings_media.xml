@@ -1,0 +1,37 @@
+<resources>
+    <string name="native_media_services">Сервистер</string>
+    <string name="native_media_services_note">Ауа райы, бағамдар және күнтізбе</string>
+    <string name="native_media_mega">Мегадиск</string>
+    <string name="native_media_mega_note">Бұлттық қоймадағы файлдар</string>
+    <string name="native_media_player">Ойнатқыш</string>
+    <string name="native_media_player_note">Дискідегі және телефондағы аудио</string>
+    <string name="native_media_preview">Алдын ала қарау</string>
+    <string name="native_media_play">Ойнату</string>
+    <string name="native_media_pause">Кідірту</string>
+    <string name="native_media_close">Жабу</string>
+    <string name="native_media_save">Сақтау</string>
+    <string name="native_media_file">Файл</string>
+    <string name="native_media_open_saved">Сақталған файлды ашу</string>
+    <string name="native_media_no_handler">Файлды ашатын қолданба табылмады</string>
+    <string name="native_media_large">Файл осы жерде қарауға тым үлкен. Оны сақтаңыз немесе сайттан ашыңыз.</string>
+    <string name="native_media_preview_error">Алдын ала қарау ашылмады. Файлды сақтауға болады.</string>
+    <string name="native_media_empty_document">Құжат бос</string>
+    <string name="native_media_pdf_page">%2$d беттің %1$d-беті</string>
+    <string name="native_media_previous">Алдыңғы</string>
+    <string name="native_media_next">Келесі</string>
+    <string name="native_media_device_audio">Телефондағы аудионы ашу</string>
+    <string name="native_media_disk_audio">Диск қалталарынан аудио іздеу</string>
+    <string name="native_media_browse_folders">Диск ашылады</string>
+    <string name="native_media_no_disk_audio">Диск түбірінде аудио жоқ</string>
+    <string name="native_media_device_track">Телефондағы аудио</string>
+    <string name="native_media_audio_error">Аудионы ойнату мүмкін болмады</string>
+    <string name="native_media_elapsed">%1$s / %2$s</string>
+    <string name="native_media_mega_files">Мегадиск файлдары</string>
+    <string name="native_media_mega_no_listing">Әзірге қалталар мен жүктеп салу сайтта ашылады. Өз файлыңыздың тікелей сілтемесі болса, оны осы жерде ашуға не сақтауға болады.</string>
+    <string name="native_media_mega_browse">Дискті сайттан ашу</string>
+    <string name="native_media_mega_url">Файлдың тікелей сілтемесі</string>
+    <string name="native_media_mega_bad_url">Таңдалған сервердегі Мегадиск файлының тікелей сілтемесін енгізіңіз.</string>
+    <string name="native_media_mega_inspect">Файлды ашу</string>
+    <string name="native_media_web_for_large">200 МБ-тан үлкен файлдарды сайттан ашыңыз.</string>
+    <string name="native_media_text_excerpt">Құжаттың бір бөлігі көрсетілген. Толық мәтінді көру үшін файлды сақтаңыз.</string>
+</resources>

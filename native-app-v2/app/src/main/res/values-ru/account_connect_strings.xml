@@ -1,0 +1,11 @@
+<resources>
+    <string name="vpn_account_heading">Подписка аккаунта</string>
+    <string name="vpn_account_quota_unknown">Пока нет данных о трафике</string>
+    <string name="vpn_account_canonical_required">Войдите на vvvion.space, чтобы загрузить подписку.</string>
+    <string name="vpn_account_api_unsupported">Эта версия сайта не поддерживает импорт из аккаунта. Можно добавить подписку вручную.</string>
+    <string name="vpn_account_server_unavailable">Подписка Connect или сервер сейчас недоступны.</string>
+    <string name="vpn_account_retry">Обновите Connect и попробуйте ещё раз.</string>
+    <string name="vpn_account_signin">Войти на vvvion.space</string>
+    <string name="vpn_account_mode">Подписка из аккаунта</string>
+    <string name="vpn_manual_mode">Ручной импорт</string>
+</resources>

@@ -34,7 +34,12 @@ private const val CABINET = "/?place=services&svc=vpn"
 private const val MAX_LINK = 1024
 
 @Composable
-fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
+internal fun NativeConnect(
+    onWeb: (String) -> Unit,
+    subscriptionLink: String? = null,
+    account: ConnectAccount? = null,
+    onCanonicalLogin: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val app = context.applicationContext
     val store = remember(app) { VpnStore(app) }
@@ -53,6 +58,22 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
     var removing by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var selectingAccount by remember { mutableStateOf(false) }
+    var manualMode by remember { mutableStateOf(account == null) }
+    var pendingAccount by remember { mutableStateOf<ConnectAccount.Prepared?>(null) }
+    var accountConsent by remember { mutableStateOf(false) }
+
+    DisposableEffect(account) {
+        account?.visible(true)
+        onDispose { account?.visible(false) }
+    }
+    LaunchedEffect(account) { account?.refresh(force = true) }
+    LaunchedEffect(pendingAccount) {
+        if (pendingAccount != null) {
+            kotlinx.coroutines.delay(AccountVpnLease.START_WINDOW_MS)
+            pendingAccount = null
+        }
+    }
 
     suspend fun reload() {
         try {
@@ -99,6 +120,7 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
         if (subscriptionLink != null && subscriptionLink.length <= MAX_LINK &&
             VpnProfile.validUrl(subscriptionLink) && !VpnSession.active(state) && !busy) {
             input = subscriptionLink
+            manualMode = true
             importing = true
         }
     }
@@ -114,11 +136,27 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
         if (it.resultCode == Activity.RESULT_OK && !VpnSession.active(VvVpnService.state())) connect()
         else if (it.resultCode != Activity.RESULT_OK) feedback = R.string.vpn_permission_denied
     }
+    val confirmAccount = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val prepared = pendingAccount
+        pendingAccount = null
+        accountConsent = false
+        if (it.resultCode != Activity.RESULT_OK) {
+            feedback = R.string.vpn_permission_denied
+        } else if (prepared == null || account?.launch(prepared) != true) {
+            // A recreated screen has no retained credential; never fall back to the manual profile.
+            feedback = R.string.vpn_account_retry
+        }
+    }
     val active = VpnSession.active(state)
     val waiting = state == VpnSession.State.STARTING || state == VpnSession.State.RECONNECTING
     val hasLink = VpnProfile.validUrl(saved.optString("url"))
     val options = profile?.nodes.orEmpty()
     val selected = saved.optInt("selected", -1)
+    val accountStatus = account?.status
+    val currentAccountNode = accountStatus?.nodes?.firstOrNull { it.id == account?.selected }
+    val accountEnabled = account != null && !manualMode
+    val planIsActive = accountStatus?.access == ConnectAccountWire.Access.ACTIVE &&
+        (accountStatus?.expiresAt ?: 0L) > System.currentTimeMillis()
     val title = stringResource(R.string.vpn_native_brand)
     val statusText = stringResource(VpnText.stateText(state))
     val formatQuota = profile?.quota?.let { quota ->
@@ -149,11 +187,36 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
                         if (waiting || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Button(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            enabled = active || (!loading && !busy && options.isNotEmpty()),
+                            enabled = active || (!loading && !busy && if (accountEnabled)
+                                planIsActive && currentAccountNode != null && account?.loading != true && !accountConsent
+                                else options.isNotEmpty()),
                             onClick = {
                                 feedback = 0
                                 if (active) {
                                     VvVpnService.disconnect(context)
+                                } else if (accountEnabled && account != null) {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val prepared = account.prepare() ?: return@launch
+                                            val request = VpnService.prepare(context)
+                                            if (request == null) {
+                                                if (!account.launch(prepared)) feedback = R.string.vpn_account_retry
+                                            } else {
+                                                pendingAccount = prepared
+                                                accountConsent = true
+                                                confirmAccount.launch(request)
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            pendingAccount = null
+                                            accountConsent = false
+                                            feedback = R.string.vpn_problem_permission
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
                                 } else {
                                     try {
                                         val request = VpnService.prepare(context)
@@ -178,7 +241,66 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
                         color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
-            if (!loading) item {
+            if (account != null) item {
+                Card(shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.vpn_account_heading), style = MaterialTheme.typography.titleMedium)
+                        if (account.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        accountStatus?.let { sub ->
+                            val access = when (sub.access) {
+                                ConnectAccountWire.Access.ACTIVE -> if (planIsActive) R.string.vpn_account_ready else R.string.vpn_account_expired
+                                ConnectAccountWire.Access.MISSING -> R.string.vpn_account_none
+                                ConnectAccountWire.Access.EXPIRED -> R.string.vpn_account_expired
+                                ConnectAccountWire.Access.BLOCKED -> R.string.vpn_account_blocked
+                                ConnectAccountWire.Access.QUOTA -> R.string.vpn_account_exhausted
+                            }
+                            Text(stringResource(access))
+                            sub.plan?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                            sub.expiresAt?.let {
+                                Text(stringResource(R.string.vpn_expires,
+                                    DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))))
+                            }
+                            val limit = sub.limit
+                            val remaining = sub.remaining
+                            if (limit == null || remaining == null) Text(stringResource(R.string.vpn_account_quota_unknown))
+                            else Text(stringResource(R.string.vpn_quota_left,
+                                android.text.format.Formatter.formatFileSize(context, remaining),
+                                android.text.format.Formatter.formatFileSize(context, limit)))
+                            currentAccountNode?.let { node ->
+                                Text(node.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                OutlinedButton(enabled = !active && !busy && !accountConsent && planIsActive, onClick = {
+                                    query = ""; selectingAccount = true
+                                }) { Text(stringResource(R.string.vpn_server_picker)) }
+                            }
+                        }
+                        account.fault?.let { issue ->
+                            val res = when (issue) {
+                                ConnectFault.LOGIN -> R.string.vpn_account_canonical_required
+                                ConnectFault.UNSUPPORTED -> R.string.vpn_account_api_unsupported
+                                ConnectFault.NETWORK -> R.string.vpn_problem_network
+                                ConnectFault.SERVER -> R.string.vpn_account_server_unavailable
+                                ConnectFault.INVALID, ConnectFault.STALE -> R.string.vpn_account_retry
+                            }
+                            Text(stringResource(res), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (account.fault == ConnectFault.LOGIN) {
+                            if (onCanonicalLogin != null) OutlinedButton(onClick = onCanonicalLogin) {
+                                Text(stringResource(R.string.vpn_account_signin))
+                            }
+                        } else {
+                            TextButton(enabled = !account.loading && !busy, onClick = {
+                                scope.launch { account.refresh(force = true) }
+                            }) { Text(stringResource(R.string.vpn_refresh_now)) }
+                        }
+                        TextButton(enabled = !active && !busy && !accountConsent, onClick = {
+                            manualMode = !manualMode
+                        }) {
+                            Text(stringResource(if (manualMode) R.string.vpn_account_mode else R.string.vpn_manual_mode))
+                        }
+                    }
+                }
+            }
+            if (!loading && (manualMode || account == null)) item {
                 Card(shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(if (hasLink) R.string.vpn_subscription else R.string.vpn_empty_title),
@@ -214,7 +336,7 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
                     }
                 }
             }
-            if (hasLink && options.isNotEmpty()) item {
+            if ((manualMode || account == null) && hasLink && options.isNotEmpty()) item {
                 val server = options.getOrNull(selected)?.label()?.take(160) ?: stringResource(R.string.vpn_auto)
                 Card(shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -226,7 +348,7 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
                     }
                 }
             }
-            if (hasLink && options.isEmpty() && profile != null) item {
+            if ((manualMode || account == null) && hasLink && options.isEmpty() && profile != null) item {
                 VpnText.status(context, profile, System.currentTimeMillis())?.let {
                     Text(it, Modifier.padding(4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -308,6 +430,33 @@ fun NativeConnect(onWeb: (String) -> Unit, subscriptionLink: String? = null) {
             TextButton(enabled = !busy, onClick = { importing = false; input = ""; preview = null; feedback = 0 }) {
                 Text(stringResource(android.R.string.cancel))
             }
+        },
+    )
+
+    if (selectingAccount && account != null) AlertDialog(
+        onDismissRequest = { selectingAccount = false },
+        title = { Text(stringResource(R.string.vpn_server_picker)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(query, { query = it.take(100) },
+                    label = { Text(stringResource(R.string.vpn_server_search)) }, singleLine = true)
+                val optionsForQuery = account.status?.nodes.orEmpty()
+                    .filter { it.name.contains(query, ignoreCase = true) }
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    if (optionsForQuery.isEmpty()) item {
+                        Text(stringResource(R.string.vpn_server_no_matches), Modifier.padding(12.dp))
+                    }
+                    items(optionsForQuery, key = { it.id }) { node ->
+                        ServerOption(node.name, currentAccountNode?.id == node.id) {
+                            selectingAccount = false
+                            account.choose(node.id)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { selectingAccount = false }) { Text(stringResource(android.R.string.cancel)) }
         },
     )
 

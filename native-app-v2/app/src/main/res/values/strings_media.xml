@@ -1,0 +1,37 @@
+<resources>
+    <string name="native_media_services">Services</string>
+    <string name="native_media_services_note">Weather, exchange rates and calendar</string>
+    <string name="native_media_mega">Megadisk</string>
+    <string name="native_media_mega_note">Files from cloud storage</string>
+    <string name="native_media_player">Player</string>
+    <string name="native_media_player_note">Audio from Disk and this device</string>
+    <string name="native_media_preview">Preview</string>
+    <string name="native_media_play">Play</string>
+    <string name="native_media_pause">Pause</string>
+    <string name="native_media_close">Close</string>
+    <string name="native_media_save">Save</string>
+    <string name="native_media_file">File</string>
+    <string name="native_media_open_saved">Open saved file</string>
+    <string name="native_media_no_handler">Could not open an app for this file</string>
+    <string name="native_media_large">This file is too large to preview here. Save it or open it on the website.</string>
+    <string name="native_media_preview_error">Could not load the preview. You can save the file.</string>
+    <string name="native_media_empty_document">Empty document</string>
+    <string name="native_media_pdf_page">Page %1$d of %2$d</string>
+    <string name="native_media_previous">Previous</string>
+    <string name="native_media_next">Next</string>
+    <string name="native_media_device_audio">Open audio on this device</string>
+    <string name="native_media_disk_audio">Browse Disk for audio</string>
+    <string name="native_media_browse_folders">Opens Disk</string>
+    <string name="native_media_no_disk_audio">No audio at the root of Disk</string>
+    <string name="native_media_device_track">Audio from this device</string>
+    <string name="native_media_audio_error">Could not play audio</string>
+    <string name="native_media_elapsed">%1$s of %2$s</string>
+    <string name="native_media_mega_files">Megadisk files</string>
+    <string name="native_media_mega_no_listing">Browse folders and upload on the website for now. If you have a direct URL to your own file, you can open or save it here.</string>
+    <string name="native_media_mega_browse">Open Disk on the website</string>
+    <string name="native_media_mega_url">Direct file URL</string>
+    <string name="native_media_mega_bad_url">Enter a direct Megadisk file URL on the selected server.</string>
+    <string name="native_media_mega_inspect">Open file</string>
+    <string name="native_media_web_for_large">For files larger than 200 MB, use the website.</string>
+    <string name="native_media_text_excerpt">Showing an excerpt. Save the file for the full text.</string>
+</resources>

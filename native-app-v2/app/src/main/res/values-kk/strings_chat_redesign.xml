@@ -6,4 +6,7 @@
     <string name="chat_redesign_suggest_learn">Жаңа нәрсені түсіндір</string>
     <string name="chat_redesign_suggest_plan">Күнімді жоспарлауға көмектес</string>
     <string name="chat_redesign_suggest_write">Хабарлама жазуға көмектес</string>
+    <string name="chat_redesign_waiting">Жауап күтілуде…</string>
+    <string name="chat_redesign_receiving">Жауап алынуда…</string>
+    <string name="chat_redesign_elapsed">%1$d с</string>
 </resources>

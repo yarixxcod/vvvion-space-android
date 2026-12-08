@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import space.vvvion.shell.media.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -27,6 +28,16 @@ fun NativeSections(
     bootstrap: JSONObject? = null,
 ) {
     val page = screen.lowercase().substringAfterLast('/')
+    when (page) {
+        "player" -> {
+            NativePlayerSection(api, refreshKey, onDisk = { onNavigate("disk") }, onLogin = onLogin)
+            return
+        }
+        "mega" -> {
+            NativeMegaSection(api, refreshKey, onBrowse = { onWeb("/?place=disk") }, onLogin = onLogin)
+            return
+        }
+    }
     val scope = rememberCoroutineScope()
     val mutations = remember(api, refreshKey) { mutableMapOf<String, FeedMutation>() }
     var cityInput by rememberSaveable { mutableStateOf("") }
@@ -101,6 +112,16 @@ fun NativeSections(
         else -> "/?place=${Uri.encode(page)}"
     }
     val diskActions = if (page == "disk") key(api, refreshKey) { rememberSectionDownloads(api, refreshKey) } else null
+    var diskPreview by remember(api, refreshKey) { mutableStateOf<NativeMediaFile?>(null) }
+    diskPreview?.let { entry ->
+        if (entry.kind == MediaKind.Audio) NativeAudioPreview(api, entry) { diskPreview = null }
+        else NativeMediaPreview(api, entry, onSave = {
+            diskPreview = null
+            if (diskActions != null && !diskActions.pending && !diskActions.busy &&
+                (entry.size ?: 0L) <= MEDIA_SAVE_LIMIT
+            ) diskActions.save(entry.path, entry.name, entry.mime)
+        }, onDismiss = { diskPreview = null })
+    }
     val readableScale = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Use the body width after the shell's navigation rail, with larger cells for large text.
@@ -186,7 +207,8 @@ fun NativeSections(
                         ) { Text(if (paging) stringResource(R.string.native_section_loading) else stringResource(R.string.native_section_load_more)) }
                     }
                 } else if (page != "more") {
-                    SectionContents(page, payload, diskActions, folder, { folder = it }, { onWeb(webPath) })
+                    SectionContents(page, payload, diskActions, folder, { folder = it }, { onWeb(webPath) },
+                        onDiskPreview = { diskPreview = it })
                 }
             }
             sectionFull {

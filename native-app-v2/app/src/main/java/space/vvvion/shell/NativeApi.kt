@@ -18,11 +18,14 @@ import java.io.Reader
 import java.net.URI
 import java.net.URL
 import java.util.UUID
+import kotlin.coroutines.resume
 import javax.net.ssl.HttpsURLConnection
 
 class ApiFailure(val status: Int, val code: String, message: String, val redirectOrigin: String? = null) : IOException(message)
 data class ChatEvent(val id: String?, val delta: String?, val done: Boolean, val messageId: String?,
     val code: String?, val error: String?, val input: Int?, val output: Int?)
+
+data class NativeMediaInfo(val mimeType: String?, val contentDisposition: String?, val sizeBytes: Long?)
 
 class NativeApi(context: Context, val origin: String = MAIN) {
     companion object {
@@ -96,6 +99,88 @@ class NativeApi(context: Context, val origin: String = MAIN) {
             } finally { conn.disconnect() }
         }
 
+
+    private fun canonicalSessionCookie(): String? = canonicalSessionFromHeader(
+        CookieManager.getInstance().getCookie("$MAIN/"))
+
+    fun connectSessionStamp(): String? = canonicalSessionCookie()?.let(::canonicalSessionDigest)
+
+    suspend fun connectMe(): JSONObject = canonicalRequest("$PREFIX/me")
+    suspend fun connectStatus(): JSONObject = canonicalRequest("$PREFIX/connect/status")
+    suspend fun connectConfig(serverId: String): JSONObject {
+        require(serverId.isNotBlank() && serverId.length <= 160)
+        return canonicalRequest("$PREFIX/connect/config", JSONObject().put("serverId", serverId))
+    }
+
+    suspend fun signOutCanonical(): Unit = withContext(Dispatchers.IO) {
+        val session = canonicalSessionCookie() ?: return@withContext
+        val result = canonicalRequest("/api/auth/sign-out", JSONObject(), session)
+        if (!result.optBoolean("success", false))
+            throw ApiFailure(0, "sign_out_unconfirmed", "Cannot confirm sign out")
+        val manager = CookieManager.getInstance()
+        withContext(Dispatchers.Main.immediate) {
+            if (canonicalSessionCookie() != session)
+                throw ApiFailure(409, "session_changed", "Session changed during sign out")
+            // Expire only this canonical host's Better Auth session cookies.
+            val names = manager.getCookie("$MAIN/").orEmpty().split(';').map { it.trim().substringBefore('=') }
+                .filter { it == AUTH_COOKIE || it == "__Host-grok-auth.dont_remember" ||
+                    it == "__Host-grok-auth.session_data" || AUTH_CHUNK.matches(it) }.distinct()
+            for (name in names.filterNot { it == AUTH_COOKIE } + AUTH_COOKIE) {
+                val current = canonicalSessionCookie()
+                if (current != session)
+                    throw ApiFailure(409, "session_changed", "Session changed during sign out")
+                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
+                    manager.setCookie("$MAIN/", "$name=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax") {
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                }
+            }
+        }
+        manager.flush()
+        if (canonicalSessionCookie() != null)
+            throw ApiFailure(0, "sign_out_unconfirmed", "Cannot clear local session")
+    }
+
+    private suspend fun canonicalRequest(path: String, body: JSONObject? = null, expectedSession: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val session = canonicalSessionCookie() ?: throw ApiFailure(401, "unauthorized", "Sign in required")
+            if (expectedSession != null && session != expectedSession)
+                throw ApiFailure(409, "session_changed", "Session changed")
+            val url = safeDownloadUrl(MAIN, path)
+            val conn = open(url, if (body == null) "GET" else "POST", "application/json", true, session, true)
+            try {
+                if (body != null) {
+                    val payload = body.toString().toByteArray(Charsets.UTF_8)
+                    conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(payload.size)
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(payload) }
+                }
+                val status = response(conn, false)
+                if (status !in 200..299) {
+                    val error = failure(conn, status)
+                    throw ApiFailure(status, error.code, "HTTP $status")
+                }
+                val result = readJsonResponse(conn, status)
+                currentCoroutineContext().ensureActive()
+                if (canonicalSessionCookie() != session)
+                    throw ApiFailure(409, "session_changed", "Session changed during request")
+                result
+            } finally { conn.disconnect() }
+        }
+
+    suspend fun inspectMedia(path: String): NativeMediaInfo = withContext(Dispatchers.IO) {
+        val url = safeDownloadUrl(origin, path)
+        require(MEGA_FILE.matches(url.path) && (url.query == null || url.query == "proxy=1"))
+        val conn = open(URL("$origin${url.path}?proxy=1"), "HEAD", "*/*", true)
+        try {
+            val status = response(conn, true)
+            if (status != 200) throw failure(conn, status)
+            NativeMediaInfo(conn.contentType?.substringBefore(';')?.trim(),
+                conn.getHeaderField("Content-Disposition"), conn.contentLengthLong.takeIf { it >= 0 })
+        } finally { conn.disconnect() }
+    }
+
     suspend fun stopChat(chatId: String) { post("/chat/stop", JSONObject().put("chatId", chatId)) }
 
     suspend fun download(path: String, sink: OutputStream): Unit = withContext(Dispatchers.IO) {
@@ -134,8 +219,9 @@ class NativeApi(context: Context, val origin: String = MAIN) {
             setRequestProperty("Accept", accept)
             setRequestProperty("X-VVVion-App", "1")
             if (method == "POST") {
-                setRequestProperty("Origin", origin)
-                setRequestProperty("Referer", "$origin/")
+                val requestOrigin = "${url.protocol}://${url.host}"
+                setRequestProperty("Origin", requestOrigin)
+                setRequestProperty("Referer", "$requestOrigin/")
             }
             if (cookies) (if (useFixedCookie) fixedCookie else cookie(url))?.let {
                 setRequestProperty("Cookie", it)
@@ -354,3 +440,17 @@ internal class SseDecoder(reader: Reader) {
         }
     }
 }
+
+private const val AUTH_COOKIE = "__Host-grok-auth.session_token"
+private val AUTH_CHUNK = Regex("__Host-grok-auth[.]session_data[.][0-9]{1,3}")
+private val MEGA_FILE = Regex("/api/mega/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
+internal fun canonicalSessionFromHeader(header: String?): String? {
+    if (header == null || '\r' in header || '\n' in header) return null
+    val cookies = header.split(';').map { it.trim() }.filter { it.substringBefore('=') == AUTH_COOKIE }
+    return cookies.singleOrNull()?.takeIf { piece ->
+        val value = piece.substringAfter('=', "")
+        value.length in 1..2048 && value.all { it in '!'..'~' && it != ',' && it != '"' && it != '\\' }
+    }
+}
+internal fun canonicalSessionDigest(cookie: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(cookie.toByteArray(Charsets.UTF_8)).joinToString("") { byte -> (byte.toInt() and 255).toString(16).padStart(2, '0') }

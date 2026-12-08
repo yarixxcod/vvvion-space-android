@@ -50,11 +50,11 @@ android {
         }
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview.connect"
+            applicationIdSuffix = ".preview.product"
             versionNameSuffix = "-preview"
             matchingFallbacks.add("release")
             signingConfig = signingConfigs.getByName("debug")
-            resValue("string", "app_name", "VVVion Native Connect Preview")
+            resValue("string", "app_name", "VVVion Native Product Preview")
         }
     }
     testOptions { unitTests.isReturnDefaultValues = true }

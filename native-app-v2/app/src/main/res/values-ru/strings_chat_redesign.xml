@@ -6,4 +6,7 @@
     <string name="chat_redesign_suggest_learn">Объясни что-нибудь новое</string>
     <string name="chat_redesign_suggest_plan">Помоги спланировать день</string>
     <string name="chat_redesign_suggest_write">Помоги написать сообщение</string>
+    <string name="chat_redesign_waiting">Ждём ответ…</string>
+    <string name="chat_redesign_receiving">Получаем ответ…</string>
+    <string name="chat_redesign_elapsed">%1$d с</string>
 </resources>
