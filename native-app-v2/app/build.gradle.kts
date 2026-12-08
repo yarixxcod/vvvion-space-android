@@ -15,11 +15,11 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     buildToolsVersion = "37.0.0"
     defaultConfig {
-        applicationId = "space.vvvion.shell"
+        applicationId = "space.vvvion.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "2.0.1"
+        versionCode = 27
+        versionName = "4.0.0"
         ndk { abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a")) }
     }
     compileOptions {

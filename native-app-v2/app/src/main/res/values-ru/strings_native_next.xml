@@ -1,0 +1,17 @@
+<resources>
+    <string name="next_messages">Сообщения</string>
+    <string name="next_entertainment">Развлечения</string>
+    <string name="next_settings">Настройки</string>
+    <string name="next_connect_intro">Подписка, остаток трафика и серверы</string>
+    <string name="next_messages_note">Откройте Круг на сайте, чтобы читать и отправлять сообщения.</string>
+    <string name="next_agent">Инструменты агента</string>
+    <string name="next_web">Поиск в интернете</string>
+    <string name="next_image">Генерация изображений</string>
+    <string name="next_files">Разрешить этому чату доступ к Диску</string>
+    <string name="next_brand">Классика</string>
+    <string name="next_step_done">Готово</string>
+    <string name="next_step_error">Ошибка</string>
+    <string name="next_step_working">В работе</string>
+    <string name="next_step">%1$s · %2$s</string>
+    <string name="next_image_open">Открыть изображение</string>
+</resources>

@@ -41,11 +41,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -72,7 +76,7 @@ class MainActivity : ComponentActivity() {
             var theme by rememberSaveable { mutableStateOf(preferences.getString("theme", "dark") ?: "dark") }
             var origin by rememberSaveable { mutableStateOf(startOrigin) }
             val changeTheme: (String) -> Unit = {
-                if (it in setOf("dark", "light", "amoled", "system", "dynamic")) {
+                if (it in setOf("dark", "light", "amoled", "system", "dynamic", "classic")) {
                     theme = it
                     preferences.edit().putString("theme", it).apply()
                 }
@@ -112,33 +116,45 @@ class MainActivity : ComponentActivity() {
 }
 
 internal val midnight = darkColorScheme(
-    primary = Color(0xFFB8A6FF), onPrimary = Color(0xFF2A1B5C),
-    primaryContainer = Color(0xFF3D2E75), onPrimaryContainer = Color(0xFFE9E0FF),
-    secondary = Color(0xFF98DCD5), onSecondary = Color(0xFF003731),
-    tertiary = Color(0xFFF4CE86), onTertiary = Color(0xFF3B2A00),
-    background = Color(0xFF0B0B0E), onBackground = Color(0xFFE6E7EC),
-    surface = Color(0xFF141418), onSurface = Color(0xFFE6E7EC),
-    surfaceContainerLow = Color(0xFF16181E), surfaceContainer = Color(0xFF1B1D24),
-    surfaceContainerHigh = Color(0xFF22252D), surfaceContainerHighest = Color(0xFF2A2D37),
-    surfaceVariant = Color(0xFF262932), onSurfaceVariant = Color(0xFFA9ACB8),
-    outline = Color(0xFF90939F), outlineVariant = Color(0xFF343844),
-    error = Color(0xFFFFB4AB)
+    primary = Color(0xFF9D8CFF), onPrimary = Color(0xFF14101F),
+    primaryContainer = Color(0xFF302653), onPrimaryContainer = Color(0xFFE9E0FF),
+    secondary = Color(0xFF5ED6C3), onSecondary = Color(0xFF003731),
+    tertiary = Color(0xFFFFAB7A), onTertiary = Color(0xFF3B2A00),
+    background = Color(0xFF08080D), onBackground = Color(0xFFF3F2F7),
+    surface = Color(0xFF12121A), onSurface = Color(0xFFF3F2F7),
+    surfaceContainerLow = Color(0xFF1A1A24), surfaceContainer = Color(0xFF22222E),
+    surfaceContainerHigh = Color(0xFF2A2A38), surfaceContainerHighest = Color(0xFF333344),
+    surfaceVariant = Color(0xFF2A2A38), onSurfaceVariant = Color(0xFFA6A4B4),
+    outline = Color(0xFF7B7989), outlineVariant = Color(0xFF4A4859),
+    error = Color(0xFFFF8A80)
 )
 internal val sunrise = lightColorScheme(
-    primary = Color(0xFF6741A3), onPrimary = Color.White,
+    primary = Color(0xFF5B3FD6), onPrimary = Color.White,
     primaryContainer = Color(0xFFEDDDFF), onPrimaryContainer = Color(0xFF2E1259),
     secondary = Color(0xFF006A61), onSecondary = Color.White,
     tertiary = Color(0xFF755300), onTertiary = Color.White,
-    background = Color(0xFFFAFAFC), onBackground = Color(0xFF1C1B21),
-    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B21),
-    surfaceContainerLow = Color(0xFFF4F4F7), surfaceContainer = Color(0xFFEEEEF2),
-    surfaceContainerHigh = Color(0xFFE8E8ED), surfaceContainerHighest = Color(0xFFE1E1E8),
-    surfaceVariant = Color(0xFFE8E8ED), onSurfaceVariant = Color(0xFF494952),
-    outline = Color(0xFF686873), outlineVariant = Color(0xFFCBCCD4)
+    background = Color(0xFFF6F4FB), onBackground = Color(0xFF17151F),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF17151F),
+    surfaceContainerLow = Color(0xFFF7F5FC), surfaceContainer = Color(0xFFF0EDF8),
+    surfaceContainerHigh = Color(0xFFE9E5F4), surfaceContainerHighest = Color(0xFFE1DCF0),
+    surfaceVariant = Color(0xFFE9E5F4), onSurfaceVariant = Color(0xFF5E5A6E),
+    outline = Color(0xFF686873), outlineVariant = Color(0xFFE4E0ED)
 )
 private val AppShape = RoundedCornerShape(24.dp)
-private val tabTitles = listOf("chat" to R.string.shell_chat, "services" to R.string.shell_services,
-    "vpn" to R.string.shell_connect)
+internal val nativeCircleTabs = listOf(
+    "messages" to R.string.next_messages,
+    "feed" to R.string.shell_feed,
+    "play" to R.string.next_entertainment,
+    "services" to R.string.shell_services,
+    "more" to R.string.shell_more,
+)
+
+internal fun parentDestination(page: String): String = when (page) {
+    "books" -> "play"
+    "vpn", "weather", "rates", "calendar" -> "services"
+    "profile", "settings", "apps", "shop", "bank", "disk", "mega", "player", "widgets", "connection" -> "more"
+    else -> "chat"
+}
 // Keep site fallbacks explicit. The native section buttons use ?place= routes.
 private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
     "/c/feed", "/c/services", "/c/apps", "/c/shop", "/c/bank", "/c/play",
@@ -150,12 +166,21 @@ private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
 @Composable
 internal fun NativeTheme(theme: String, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
-    val dark = theme != "light" && (theme !in setOf("system", "dynamic") || systemDark)
+    val dark = theme != "light" && (theme !in setOf("system", "dynamic", "classic") || systemDark)
     val colors = when {
         theme == "dynamic" && android.os.Build.VERSION.SDK_INT >= 31 -> {
             val context = LocalContext.current
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
+        theme == "classic" -> if (dark) midnight.copy(
+            primary = Color(0xFFC4B5E8), onPrimary = Color(0xFF1B1526),
+            background = Color(0xFF0C0C0E), surface = Color(0xFF141417),
+            surfaceContainerLow = Color(0xFF1C1C21), surfaceContainer = Color(0xFF24242B),
+        ) else sunrise.copy(
+            primary = Color(0xFF534477), onPrimary = Color(0xFFF7F4FF),
+            background = Color(0xFFF4F2EE), surface = Color(0xFFFFFCF8),
+            surfaceContainerLow = Color(0xFFEBE6DF), surfaceContainer = Color(0xFFE3DDD4),
+        )
         !dark -> sunrise
         theme == "amoled" -> midnight.copy(background = Color.Black, surface = Color(0xFF0B0C0F),
             surfaceContainerLow = Color(0xFF101115), surfaceContainer = Color(0xFF15171C),
@@ -166,7 +191,14 @@ internal fun NativeTheme(theme: String, content: @Composable () -> Unit) {
     MaterialExpressiveTheme(
         motionScheme = MotionScheme.expressive(),
         colorScheme = colors,
-        shapes = Shapes(medium = RoundedCornerShape(16.dp), large = AppShape, extraLarge = RoundedCornerShape(28.dp)),
+        shapes = Shapes(medium = RoundedCornerShape(20.dp), large = AppShape, extraLarge = RoundedCornerShape(32.dp)),
+        typography = Typography(
+            headlineMedium = Typography().headlineMedium.copy(fontFamily = FontFamily.Serif, fontSize = 30.sp),
+            headlineSmall = Typography().headlineSmall.copy(fontFamily = FontFamily.Serif),
+            bodyLarge = Typography().bodyLarge.copy(fontFamily = chatInter, fontSize = 17.sp, lineHeight = 25.sp),
+            bodyMedium = Typography().bodyMedium.copy(fontFamily = chatInter, fontSize = 15.sp, lineHeight = 22.sp),
+            titleMedium = Typography().titleMedium.copy(fontFamily = chatInter),
+        ),
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
     }
@@ -199,7 +231,7 @@ private fun NativeRoot(
     var accountScope by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var chatSession by remember { mutableStateOf<NativeChatSession?>(null) }
-    val tabs = tabTitles.map { (id, label) -> id to stringResource(label) }
+    val tabs = nativeCircleTabs.map { (id, label) -> id to stringResource(label) }
     val canonicalApi = remember { NativeApi(context.applicationContext, NativeApi.MAIN) }
     // Compose the account binding outside the tab and auth surfaces; active Connect leases still need checks.
     val connectAccount = rememberConnectAccount(canonicalApi, resume, refresh)
@@ -222,8 +254,8 @@ private fun NativeRoot(
             web = path
         }
     }
-    val navigate: (String) -> Unit = { next -> screen = if (next == "play") "books" else next }
-    val selected = if (tabs.any { it.first == screen }) screen else "services"
+    val navigate: (String) -> Unit = { next -> composerFocused = false; screen = next }
+    val selected = if (tabs.any { it.first == screen }) screen else parentDestination(screen)
     LaunchedEffect(launchConnect) {
         if (launchConnect) {
             web = null; webHost = null; authHost = null; composerFocused = false
@@ -282,11 +314,7 @@ private fun NativeRoot(
     }
 
     BackHandler(enabled = web == null && authHost == null && screen != "chat") {
-        screen = when {
-            screen == "more" -> "services"
-            screen != selected -> "more"
-            else -> "chat"
-        }
+        screen = parentDestination(screen)
     }
     if (web != null) {
         WebGate(webHost ?: origin, web ?: "/") {
@@ -325,6 +353,13 @@ private fun NativeRoot(
 
     val title = stringResource(when (screen) {
         "chat" -> R.string.shell_chat
+        "messages" -> R.string.next_messages
+        "play" -> R.string.next_entertainment
+        "weather" -> R.string.native_section_weather
+        "rates" -> R.string.native_section_currency
+        "calendar" -> R.string.native_section_calendar
+        "settings" -> R.string.next_settings
+        "profile" -> R.string.shell_account
         "feed" -> R.string.shell_feed
         "services" -> R.string.shell_services
         "apps" -> R.string.shell_apps
@@ -333,12 +368,13 @@ private fun NativeRoot(
         "disk" -> R.string.shell_disk
         "mega" -> R.string.shell_mega
         "player" -> R.string.shell_player
-        "play", "books" -> R.string.shell_books
+        "books" -> R.string.shell_books
         "vpn" -> R.string.shell_connect
         "connection" -> R.string.shell_connection
         else -> R.string.shell_more
     })
     val palette = MaterialTheme.colorScheme
+    val chatLabel = stringResource(R.string.shell_chat)
     val pick: (String) -> Unit = { id ->
         if (screen != id) {
             if (!reduceMotion) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -367,13 +403,22 @@ private fun NativeRoot(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (screen != selected) {
-                                TextButton(onClick = { screen = if (screen == "more") "services" else "more" },
+                                TextButton(onClick = { screen = parentDestination(screen) },
                                     modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text(stringResource(R.string.shell_back_more))
+                                    Text(stringResource(R.string.shell_back))
+                                }
+                            } else if (screen != "chat") {
+                                IconButton(onClick = { pick("chat") }) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        NativeBrandMark(Modifier.size(32.dp))
+                                        Spacer(Modifier.matchParentSize().semantics {
+                                            contentDescription = chatLabel
+                                        })
+                                    }
                                 }
                             } else NativeBrandMark(Modifier.size(32.dp))
-                            Text(title, modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                            Text(title, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (reachable == false && screen != "connection") {
                                 TextButton(onClick = { screen = "connection" }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -409,7 +454,7 @@ private fun NativeRoot(
                                 "chat" -> {
                                     val verified = chatSession
                                     if (verified != null) NativeChat(api, verified, retainedChat.viewModelScope, onLogin, onWeb,
-                                        onComposerFocus = { composerFocused = it })
+                                        onCircle = { navigate("messages") }, onComposerFocus = { composerFocused = it })
                                     else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                                         if (reachable == false) TextButton(onClick = { refresh++ }) {
                                             Text(stringResource(R.string.shell_retry))
@@ -433,7 +478,7 @@ private fun NativeRoot(
 }
 
 @Composable
-private fun OrbitGlyph(id: String) {
+internal fun OrbitGlyph(id: String) {
     val color = LocalContentColor.current
     Canvas(Modifier.size(20.dp)) {
         val u = size.width / 24f
@@ -441,13 +486,19 @@ private fun OrbitGlyph(id: String) {
         fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(color,p(x,y),p(x2,y2),1.75.dp.toPx(),
             cap = androidx.compose.ui.graphics.StrokeCap.Round)
         when (id) {
-            "chat" -> {
+            "chat", "messages" -> {
                 drawRoundRect(color, p(3f,4f), Size(18f*u,13f*u), androidx.compose.ui.geometry.CornerRadius(4f*u),
                     style = Stroke(1.7.dp.toPx()))
                 line(7f,17f,5f,21f); line(5f,21f,12f,17f)
             }
             "feed" -> { line(8f,6f,20f,6f); line(8f,12f,20f,12f); line(8f,18f,20f,18f)
                 for (y in listOf(6f,12f,18f)) drawCircle(color,1.15f*u,p(4f,y)) }
+            "play" -> {
+                drawRoundRect(color, p(2f,5f), Size(20f*u,14f*u), androidx.compose.ui.geometry.CornerRadius(4f*u),
+                    style = Stroke(1.75.dp.toPx()))
+                line(6f,12f,11f,12f); line(8.5f,9.5f,8.5f,14.5f)
+                drawCircle(color, 1.1f*u, p(15.5f,11f)); drawCircle(color, 1.1f*u, p(18f,13.5f))
+            }
             "services" -> {
                 drawRoundRect(color, p(3f,3f), Size(18f*u,18f*u), androidx.compose.ui.geometry.CornerRadius(2.5f*u),
                     style=Stroke(1.75.dp.toPx()))

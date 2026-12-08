@@ -79,14 +79,18 @@ internal class NativeChatSession {
     val error = mutableStateOf<Int?>(null)
     val loginNeeded = mutableStateOf(false)
     val retryTurn = mutableStateOf<String?>(null)
+    val tools = mutableStateOf(NativeAgentTools())
     var stopJob: Job? = null
     val display = mutableStateMapOf<String, ChatTurnDisplay>()
+    val activity = mutableStateMapOf<String, ChatActivity>()
 
     fun close() {
         job.value?.cancel()
         stopJob?.cancel()
         turns.clear()
         display.clear()
+        activity.clear()
+        tools.value = NativeAgentTools()
         draft.value = ""
     }
 }
@@ -95,7 +99,8 @@ internal class NativeChatSession {
 @Composable
 internal fun NativeChat(
     api: NativeApi, session: NativeChatSession, scope: CoroutineScope,
-    onLogin: () -> Unit, onWeb: (String) -> Unit, onComposerFocus: (Boolean) -> Unit = {},
+    onLogin: () -> Unit, onWeb: (String) -> Unit, onCircle: () -> Unit,
+    onComposerFocus: (Boolean) -> Unit = {},
 ) {
     val focusCallback by rememberUpdatedState(onComposerFocus)
     DisposableEffect(session) { onDispose { focusCallback(false) } }
@@ -109,6 +114,8 @@ internal fun NativeChat(
         var catalogLoading by session.catalogLoading
         var catalogAttempt by remember { mutableIntStateOf(0) }
         var modelMenu by remember { mutableStateOf(false) }
+        var agentMenu by remember { mutableStateOf(false) }
+        var tools by session.tools
         var resetDialog by remember { mutableStateOf(false) }
         var job by session.job
         var stopping by session.stopping
@@ -148,15 +155,21 @@ internal fun NativeChat(
 
         fun send(prompt: String, replacing: String? = null) {
             if (job != null || stopping || selected.isBlank() || prompt.isBlank()) return
-            if (replacing == null && turns.size >= 50) session.display.remove(turns.removeAt(0).id)
+            if (replacing == null && turns.size >= 50) {
+                val removed = turns.removeAt(0).id
+                session.display.remove(removed)
+                session.activity.remove(removed)
+            }
             val index = if (replacing == null) turns.size else turns.indexOfLast { it.id == replacing }
             if (index < 0 || (replacing != null && index != turns.lastIndex)) return
             val previous = turns.take(index)
             val model = selected
             val generationChatId = chatId
+            val generationTools = tools
             val turn = NativeTurn(UUID.randomUUID().toString(), prompt)
             if (replacing == null) turns.add(turn) else {
                 session.display.remove(turns[index].id)
+                session.activity.remove(turns[index].id)
                 turns[index] = turn
             }
             session.display[turn.id] = ChatTurnDisplay(models.firstOrNull { it.id == model }?.label ?: model,
@@ -172,7 +185,7 @@ internal fun NativeChat(
                 val output = StringBuilder()
                 try {
                     // The client may resume the same generation. Only a user action starts a new key.
-                    val body = withContext(Dispatchers.Default) { chatPayload(previous, prompt, model, generationChatId) }
+                    val body = withContext(Dispatchers.Default) { chatPayload(previous, prompt, model, generationChatId, generationTools) }
                     api.streamChat(body, turn.id) { event -> withContext(Dispatchers.Main.immediate) {
                         if (!event.code.isNullOrBlank() || !event.error.isNullOrBlank()) {
                             streamError = event.code ?: "stream_error"
@@ -185,9 +198,13 @@ internal fun NativeChat(
                                 turns[index] = turn.copy(answer = output.toString())
                             }
                         }
+                        if (event.toolStep != null || event.sources.isNotEmpty() || event.image != null) {
+                            val previousActivity = session.activity[turn.id] ?: ChatActivity()
+                            session.activity[turn.id] = previousActivity.update(event, api.origin)
+                        }
                         if (event.done) done = true
                     } }
-                    if (done && streamError == null && output.isNotBlank()) {
+                    if (done && streamError == null && (output.isNotBlank() || session.activity[turn.id]?.image != null)) {
                         turns[index] = turns[index].copy(complete = !clipped)
                         if (clipped) error = R.string.native_chat_clipped
                     } else {
@@ -335,6 +352,7 @@ internal fun NativeChat(
                     },
                     onReset = { resetDialog = true },
                     onLogin = onLogin,
+                    onCircle = onCircle,
                 )
                 if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
                     HorizontalDivider(color = palette.line)
@@ -385,6 +403,7 @@ internal fun NativeChat(
                                                 reduced = reduceMotion)
                                             if (turn.answer.isNotEmpty()) Spacer(Modifier.height(12.dp))
                                         }
+                                        session.activity[turn.id]?.let { ChatActivityCard(it) }
                                         if (turn.answer.isNotEmpty()) {
                                             SelectionContainer {
                                                 NativeChatAnswer(turn.answer, streaming, onWeb = { onWeb("/") },
@@ -450,7 +469,7 @@ internal fun NativeChat(
                     busy, stopping, draft.isNotBlank() && selected.isNotBlank(),
                     compact = compactHeight,
                     onFocus = { focusCallback(it) },
-                    onWeb = { onWeb("/") },
+                    onTools = { agentMenu = true },
                     onAction = {
                         if (busy) stop()
                         else if (draft.isNotBlank() && selected.isNotBlank()) {
@@ -465,6 +484,20 @@ internal fun NativeChat(
             }
         }
 
+        if (agentMenu) {
+            AlertDialog(
+                onDismissRequest = { agentMenu = false },
+                title = { Text(stringResource(R.string.next_agent)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        AgentSwitch(R.string.next_web, tools.web) { tools = tools.copy(web = it) }
+                        AgentSwitch(R.string.next_image, tools.image) { tools = tools.copy(image = it) }
+                        AgentSwitch(R.string.next_files, tools.files) { tools = tools.copy(files = it) }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { agentMenu = false }) { Text(stringResource(android.R.string.ok)) } },
+            )
+        }
         if (resetDialog) {
             AlertDialog(onDismissRequest = { resetDialog = false },
                 title = { Text(stringResource(R.string.native_chat_reset_title)) },
@@ -473,6 +506,8 @@ internal fun NativeChat(
                 confirmButton = { TextButton(onClick = {
                     turns.clear()
                     session.display.clear()
+                    session.activity.clear()
+                    tools = NativeAgentTools()
                     chatId = UUID.randomUUID().toString()
                     draft = ""
                     error = null
@@ -491,7 +526,7 @@ internal fun NativeChat(
 private fun ChatModelHeader(
     modelName: String, modelEnabled: Boolean, canReset: Boolean, menuOpen: Boolean,
     onModel: () -> Unit, onDismiss: () -> Unit, modelContent: @Composable ColumnScope.() -> Unit,
-    onReset: () -> Unit, onLogin: () -> Unit,
+    onReset: () -> Unit, onLogin: () -> Unit, onCircle: () -> Unit,
 ) {
     val prompt = stringResource(R.string.native_chat_model_title)
     val palette = chatPrototypePalette()
@@ -524,6 +559,10 @@ private fun ChatModelHeader(
         }
         ChatIconButton("new", stringResource(R.string.native_chat_new), enabled = canReset, action = onReset)
         ChatIconButton("account", stringResource(R.string.chat_redesign_account), action = onLogin)
+        IconButton(onClick = onCircle, modifier = Modifier.size(48.dp)) {
+            val label = stringResource(R.string.next_messages)
+            Box(Modifier.semantics { contentDescription = label }) { OrbitGlyph("messages") }
+        }
     }
 }
 
@@ -589,7 +628,7 @@ private fun ChatEmptyState(onSuggestion: (String) -> Unit) {
 @Composable
 private fun ChatComposer(
     draft: String, onDraft: (String) -> Unit, busy: Boolean, stopping: Boolean, canSend: Boolean,
-    onFocus: (Boolean) -> Unit, onWeb: () -> Unit, onAction: () -> Unit, compact: Boolean,
+    onFocus: (Boolean) -> Unit, onTools: () -> Unit, onAction: () -> Unit, compact: Boolean,
 ) {
     val palette = chatPrototypePalette()
     val enabled = if (busy) !stopping else canSend
@@ -601,7 +640,7 @@ private fun ChatComposer(
         border = BorderStroke(1.dp, if (focused) palette.lavender.copy(alpha = .42f) else palette.line)) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            ChatIconButton("attach", stringResource(R.string.native_chat_web), action = onWeb)
+            ChatIconButton("spark", stringResource(R.string.next_agent), action = onTools)
             BasicTextField(
                 value = draft, onValueChange = onDraft,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)

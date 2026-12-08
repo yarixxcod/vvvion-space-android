@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,10 +68,7 @@ internal val prototypeGraphite = ChatPrototypePalette(
 @Composable
 internal fun chatPrototypePalette(): ChatPrototypePalette {
     val theme = MaterialTheme.colorScheme
-    return if (theme.background.luminance() < .3f) {
-        // AMOLED retains a true black canvas; other dark themes follow the prototype.
-        if (theme.background == Color.Black) prototypeGraphite.copy(canvas = Color.Black) else prototypeGraphite
-    } else ChatPrototypePalette(
+    return ChatPrototypePalette(
         theme.background, theme.surface, theme.surfaceContainerHigh, theme.surfaceContainerHighest,
         theme.outlineVariant.copy(alpha = .65f), theme.onBackground, theme.onSurfaceVariant, theme.primary,
         theme.onPrimary, theme.primary, theme.primaryContainer,

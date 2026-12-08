@@ -54,8 +54,8 @@ internal fun LazyGridScope.sectionFull(content: @Composable () -> Unit) {
     item(span = { GridItemSpan(maxLineSpan) }) { content() }
 }
 
-private val compactCardShape = RoundedCornerShape(16.dp)
-private val sectionCardShape = RoundedCornerShape(24.dp)
+private val compactCardShape = RoundedCornerShape(20.dp)
+private val sectionCardShape = RoundedCornerShape(26.dp)
 
 @Composable
 internal fun SectionCard(title: String, details: String = "", content: @Composable ColumnScope.() -> Unit = {}) {
@@ -63,7 +63,7 @@ internal fun SectionCard(title: String, details: String = "", content: @Composab
     Card(Modifier.fillMaxWidth(), shape = sectionCardShape,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()
@@ -108,38 +108,16 @@ internal fun SectionFailure(error: Throwable, login: () -> Unit, retry: () -> Un
 }
 
 @Composable
-internal fun SectionsMore(data: JSONObject?, theme: String, setTheme: (String) -> Unit, navigate: (String) -> Unit, login: () -> Unit) {
+internal fun SectionsMore(data: JSONObject?, navigate: (String) -> Unit, login: () -> Unit) {
     val user = data?.optJSONObject("user")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (user != null) {
-            SectionCard(user.sectionText("name").ifBlank { stringResource(R.string.native_section_brand_account) }, user.sectionText("handle"))
+            SectionJump(user.sectionText("name").ifBlank { stringResource(R.string.native_section_brand_account) }, user.sectionText("handle")) { navigate("profile") }
         } else {
             SectionJump(stringResource(R.string.native_section_account), stringResource(R.string.native_section_account_note), login)
         }
-        SectionCard(stringResource(R.string.native_section_appearance), stringResource(R.string.native_section_appearance_note)) {
-            val options = buildList {
-                add("system" to R.string.native_section_theme_system)
-                add("light" to R.string.native_section_theme_light)
-                add("dark" to R.string.native_section_theme_dark)
-                add("amoled" to R.string.native_section_theme_amoled)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    add("dynamic" to R.string.native_section_theme_dynamic)
-                }
-            }
-            Column(Modifier.selectableGroup()) {
-                options.forEach { (key, label) ->
-                    val selected = theme.equals(key, ignoreCase = true)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .selectable(selected, onClick = { setTheme(key) }, role = Role.RadioButton),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RadioButton(selected = selected, onClick = null)
-                        Text(stringResource(label))
-                    }
-                }
-            }
-        }
-        SectionJump(stringResource(R.string.shell_feed), stringResource(R.string.chat_proto_feed_hint)) { navigate("feed") }
+        SectionJump(stringResource(R.string.next_settings)) { navigate("settings") }
+        SectionJump(stringResource(R.string.shell_chat)) { navigate("chat") }
         SectionJump(stringResource(R.string.native_section_bank), stringResource(R.string.native_section_bank_note)) { navigate("bank") }
         SectionJump(stringResource(R.string.native_section_shop), stringResource(R.string.native_section_shop_note)) { navigate("shop") }
         SectionJump(stringResource(R.string.native_section_apps), stringResource(R.string.native_section_apps_note)) { navigate("apps") }
@@ -264,11 +242,11 @@ internal fun LazyGridScope.SectionContents(
     onDiskPreview: (NativeMediaFile) -> Unit,
 ) {
     when (page) {
-        "services" -> {
+        "services", "weather", "rates", "calendar" -> {
             val weather = data.optJSONObject("weather")
             val rates = data.sectionRows("rates")
             val calendar = data.sectionRows("calendar")
-            item(key = "weather") {
+            if (page == "services" || page == "weather") item(key = "weather") {
                 if (weather == null) {
                     SectionCard(stringResource(R.string.native_section_weather), stringResource(R.string.native_section_weather_unavailable))
                 } else {
@@ -284,7 +262,7 @@ internal fun LazyGridScope.SectionContents(
                     }
                 }
             }
-            item(key = "rates") {
+            if (page == "services" || page == "rates") item(key = "rates") {
                 SectionCard(
                     stringResource(R.string.native_section_currency),
                     if (rates.isEmpty()) stringResource(R.string.native_section_currency_unavailable)
@@ -308,6 +286,7 @@ internal fun LazyGridScope.SectionContents(
                     }
                 }
             }
+            if (page != "services" && page != "calendar") return
             if (calendar.isEmpty()) {
                 item(key = "calendar-empty") {
                     SectionCard(stringResource(R.string.native_section_calendar), stringResource(R.string.native_section_calendar_empty))
@@ -595,6 +574,34 @@ private fun LazyGridScope.SectionDisk(
                             onClick = { downloads.save(entry.path, entry.name, entry.mime) },
                         ) { Text(stringResource(R.string.native_section_save)) }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AppearanceOptions(theme: String, setTheme: (String) -> Unit) {
+    SectionCard(stringResource(R.string.native_section_appearance), stringResource(R.string.native_section_appearance_note)) {
+        val options = buildList {
+            add("system" to R.string.native_section_theme_system)
+            add("light" to R.string.native_section_theme_light)
+            add("dark" to R.string.native_section_theme_dark)
+            add("amoled" to R.string.native_section_theme_amoled)
+            add("classic" to R.string.next_brand)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add("dynamic" to R.string.native_section_theme_dynamic)
+            }
+        }
+        Column(Modifier.selectableGroup()) {
+            options.forEach { (key, label) ->
+                val selected = theme.equals(key, ignoreCase = true)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(selected, onClick = { setTheme(key) }, role = Role.RadioButton),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RadioButton(selected = selected, onClick = null)
+                    Text(stringResource(label))
                 }
             }
         }

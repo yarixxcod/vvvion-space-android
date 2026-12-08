@@ -16,8 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -163,11 +161,8 @@ internal fun NativeConnect(
     val title = stringResource(R.string.vpn_native_brand)
     val statusText = stringResource(VpnText.stateText(state))
     val scheme = MaterialTheme.colorScheme
-    val dark = scheme.background.luminance() < .2f
-    val cardSurface = if (dark) Color(0xFF141418) else scheme.surface
-    val cardLine = if (dark) Color(0x1FFFFFFF) else scheme.outlineVariant
-    val connectAccent = if (dark) Color(0xFF8B7CF6) else scheme.primary
-    val connectInk = if (dark) Color(0xFF131021) else scheme.onPrimary
+    val cardSurface = scheme.surface
+    val cardLine = scheme.outlineVariant.copy(alpha = .65f)
     val formatQuota = profile?.quota?.let { quota ->
         val total = quota.total()
         val up = quota.upload()
@@ -188,16 +183,15 @@ internal fun NativeConnect(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                OutlinedCard(shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, cardLine),
+                OutlinedCard(shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, cardLine),
                     colors = CardDefaults.outlinedCardColors(containerColor = cardSurface, contentColor = scheme.onSurface)) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        Text(title, style = MaterialTheme.typography.headlineMedium)
                         Text(statusText, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                         if (waiting || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Button(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = connectAccent, contentColor = connectInk),
+                            shape = RoundedCornerShape(50),
                             enabled = active || (!loading && !busy && if (accountEnabled)
                                 planIsActive && currentAccountNode != null && account?.loading != true && account?.fault == null && !accountConsent
                                 else options.isNotEmpty()),
