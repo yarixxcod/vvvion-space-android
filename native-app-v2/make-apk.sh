@@ -17,12 +17,21 @@ else
   : "${VV_NATIVE_KEY_PASSWORD:?Provide using your local secret store}"
   : "${VV_NATIVE_SIGNER_SHA256:?Verify against the existing Android release certificate}"
   [[ -f "$VV_NATIVE_KEYSTORE" && "$VV_NATIVE_SIGNER_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+  # Check the selected public certificate before spending time on Gradle.
+  keystore_digest="$(
+    keytool -exportcert -keystore "$VV_NATIVE_KEYSTORE" \
+      -storepass:env VV_NATIVE_STORE_PASSWORD -alias "$VV_NATIVE_ALIAS" |
+      sha256sum | cut -d ' ' -f1
+  )"
+  printf 'Configured release signer SHA-256: %s\n' "$keystore_digest"
+  [[ "$keystore_digest" == "${VV_NATIVE_SIGNER_SHA256,,}" ]] || {
+    echo 'The configured release key differs from the existing Android release signer.' >&2
+    exit 1
+  }
   "$gradle" --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
   original=app/build/outputs/apk/release/app-release.apk
-  output=$("$sdk/build-tools/37.0.0/apksigner" verify --print-certs "$original")
-  [[ "$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' <<<"$output")" == "${VV_NATIVE_SIGNER_SHA256,,}" ]] || {
-    echo 'Original APK signer does not match; release not copied.' >&2; exit 1;
-  }
+  # Read the signer from the verified APK via apksig instead of parsing apksigner stdout.
+  java -cp "$sdk/build-tools/37.0.0/lib/apksigner.jar" VerifyReleaseSigner.java "$original" "$VV_NATIVE_SIGNER_SHA256"
   cp "$original" out/VVVionSpaceNative-4.0.0.apk
   apk=out/VVVionSpaceNative-4.0.0.apk
 fi
