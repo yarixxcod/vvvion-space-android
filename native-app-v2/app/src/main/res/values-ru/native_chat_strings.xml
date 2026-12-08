@@ -1,0 +1,35 @@
+<resources>
+    <string name="native_chat_title">ИИ-чат</string>
+    <string name="native_chat_subtitle">VVVion · мобильный API</string>
+    <string name="native_chat_model">Модель</string>
+    <string name="native_chat_model_title">Модель чата</string>
+    <string name="native_chat_new">Новый чат</string>
+    <string name="native_chat_loading">Загружаем модели…</string>
+    <string name="native_chat_unavailable">Список моделей недоступен</string>
+    <string name="native_chat_refresh">Обновить</string>
+    <string name="native_chat_welcome">С чего начнём?</string>
+    <string name="native_chat_privacy">Этот чат отправляет текст напрямую. История не сохраняется в приложении.</string>
+    <string name="native_chat_stopping">Останавливаем…</string>
+    <string name="native_chat_working">Модель отвечает…</string>
+    <string name="native_chat_login">Войти</string>
+    <string name="native_chat_retry">Повторить запрос</string>
+    <string name="native_chat_input">Сообщение для ИИ</string>
+    <string name="native_chat_web">Файлы и картинки · веб</string>
+    <string name="native_chat_stop">Стоп</string>
+    <string name="native_chat_send">Отправить</string>
+    <string name="native_chat_reset_title">Начать новый чат?</string>
+    <string name="native_chat_reset_body">Текущая история будет удалена из приложения.</string>
+    <string name="native_chat_cancel">Отмена</string>
+    <string name="native_chat_start">Начать</string>
+    <string name="native_chat_selected">Выбрано</string>
+    <string name="native_chat_clipped">Ответ превышает лимит отображения. Продолжите в веб-чате.</string>
+    <string name="native_chat_need_login">Чтобы продолжить, войдите в аккаунт.</string>
+    <string name="native_chat_access">Эта модель недоступна для вашего аккаунта.</string>
+    <string name="native_chat_feature_access">Эта модель или функция недоступна для вашего аккаунта.</string>
+    <string name="native_chat_limit">Достигнут лимит запросов. Попробуйте позже.</string>
+    <string name="native_chat_pick_other">Достигнут лимит запросов. Попробуйте позже или выберите другую модель.</string>
+    <string name="native_chat_incomplete">Не удалось завершить ответ. Повтор запустит новый запрос.</string>
+    <string name="native_chat_disconnect">Соединение прервалось. Повтор запустит новый запрос.</string>
+    <string name="native_chat_stopped">Генерация остановлена.</string>
+    <string name="native_chat_stop_unconfirmed">Приём ответа остановлен. Сервер не подтвердил остановку генерации.</string>
+</resources>

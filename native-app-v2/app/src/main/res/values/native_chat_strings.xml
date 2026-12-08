@@ -1,0 +1,35 @@
+<resources>
+    <string name="native_chat_title">AI chat</string>
+    <string name="native_chat_subtitle">VVVion · mobile API</string>
+    <string name="native_chat_model">Model</string>
+    <string name="native_chat_model_title">Chat model</string>
+    <string name="native_chat_new">New chat</string>
+    <string name="native_chat_loading">Loading models…</string>
+    <string name="native_chat_unavailable">Model list unavailable</string>
+    <string name="native_chat_refresh">Refresh</string>
+    <string name="native_chat_welcome">What shall we work on?</string>
+    <string name="native_chat_privacy">This chat sends text directly. History is not saved in the app.</string>
+    <string name="native_chat_stopping">Stopping…</string>
+    <string name="native_chat_working">Model is responding…</string>
+    <string name="native_chat_login">Sign in</string>
+    <string name="native_chat_retry">Retry request</string>
+    <string name="native_chat_input">Message for AI</string>
+    <string name="native_chat_web">Files and images · web</string>
+    <string name="native_chat_stop">Stop</string>
+    <string name="native_chat_send">Send</string>
+    <string name="native_chat_reset_title">Start a new chat?</string>
+    <string name="native_chat_reset_body">This chat history will be cleared from the app.</string>
+    <string name="native_chat_cancel">Cancel</string>
+    <string name="native_chat_start">Start</string>
+    <string name="native_chat_selected">Selected</string>
+    <string name="native_chat_clipped">The response exceeds the display limit. Continue in web chat.</string>
+    <string name="native_chat_need_login">Sign in to continue.</string>
+    <string name="native_chat_access">This model is unavailable for your account.</string>
+    <string name="native_chat_feature_access">This model or feature is unavailable for your account.</string>
+    <string name="native_chat_limit">Request limit reached. Try again later.</string>
+    <string name="native_chat_pick_other">Request limit reached. Try later or choose another model.</string>
+    <string name="native_chat_incomplete">The response did not finish. Retrying starts a new request.</string>
+    <string name="native_chat_disconnect">The connection was interrupted. Retrying starts a new request.</string>
+    <string name="native_chat_stopped">Generation stopped.</string>
+    <string name="native_chat_stop_unconfirmed">Receiving stopped. The server did not confirm stopping generation.</string>
+</resources>

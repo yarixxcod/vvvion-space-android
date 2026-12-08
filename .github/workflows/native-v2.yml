@@ -1,0 +1,31 @@
+name: VVVion Native 2 preview
+on:
+  push:
+    branches: [feat/native-v2-compose]
+    paths:
+      - 'native-app-v2/**'
+      - '.github/workflows/native-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Unit tests, lint, R8 and APK signature
+        working-directory: native-app-v2
+        run: ./make-apk.sh --preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VVVionNative-2.0.0-preview
+          path: native-app-v2/out/*.apk
+          if-no-files-found: error

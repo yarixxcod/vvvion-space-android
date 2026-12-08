@@ -1,0 +1,35 @@
+<resources>
+    <string name="native_chat_title">ЖИ чаты</string>
+    <string name="native_chat_subtitle">VVVion · мобильді API</string>
+    <string name="native_chat_model">Модель</string>
+    <string name="native_chat_model_title">Чат моделі</string>
+    <string name="native_chat_new">Жаңа чат</string>
+    <string name="native_chat_loading">Модельдер жүктелуде…</string>
+    <string name="native_chat_unavailable">Модельдер тізімі қолжетімсіз</string>
+    <string name="native_chat_refresh">Жаңарту</string>
+    <string name="native_chat_welcome">Неден бастаймыз?</string>
+    <string name="native_chat_privacy">Бұл чат мәтінді тікелей жібереді. Тарих қолданбада сақталмайды.</string>
+    <string name="native_chat_stopping">Тоқтатылуда…</string>
+    <string name="native_chat_working">Модель жауап беруде…</string>
+    <string name="native_chat_login">Кіру</string>
+    <string name="native_chat_retry">Сұрауды қайталау</string>
+    <string name="native_chat_input">ЖИ-ге хабарлама</string>
+    <string name="native_chat_web">Файлдар мен суреттер · веб</string>
+    <string name="native_chat_stop">Тоқтату</string>
+    <string name="native_chat_send">Жіберу</string>
+    <string name="native_chat_reset_title">Жаңа чат бастау керек пе?</string>
+    <string name="native_chat_reset_body">Ағымдағы чат тарихы қолданбадан өшіріледі.</string>
+    <string name="native_chat_cancel">Бас тарту</string>
+    <string name="native_chat_start">Бастау</string>
+    <string name="native_chat_selected">Таңдалды</string>
+    <string name="native_chat_clipped">Жауап көрсету шегінен асты. Веб-чатта жалғастырыңыз.</string>
+    <string name="native_chat_need_login">Жалғастыру үшін аккаунтқа кіріңіз.</string>
+    <string name="native_chat_access">Бұл модель аккаунтыңызға қолжетімсіз.</string>
+    <string name="native_chat_feature_access">Бұл модель немесе функция аккаунтыңызға қолжетімсіз.</string>
+    <string name="native_chat_limit">Сұраулар шегіне жеттіңіз. Кейінірек қайталаңыз.</string>
+    <string name="native_chat_pick_other">Сұраулар шегіне жеттіңіз. Кейінірек қайталаңыз немесе басқа модельді таңдаңыз.</string>
+    <string name="native_chat_incomplete">Жауап аяқталмады. Қайталау жаңа сұрауды бастайды.</string>
+    <string name="native_chat_disconnect">Байланыс үзілді. Қайталау жаңа сұрауды бастайды.</string>
+    <string name="native_chat_stopped">Жауап құрастыру тоқтатылды.</string>
+    <string name="native_chat_stop_unconfirmed">Жауап алу тоқтатылды. Сервер жауап құрастырудың тоқтағанын растаған жоқ.</string>
+</resources>
