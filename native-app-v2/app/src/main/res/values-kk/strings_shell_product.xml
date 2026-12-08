@@ -1,0 +1,6 @@
+<resources>
+    <string name="shell_mega">МегаДиск</string>
+    <string name="shell_player">Ойнатқыш</string>
+    <string name="shell_web_failed">Бет жүктелмеді. Байланысты тексеріп, қайта көріңіз.</string>
+    <string name="shell_web_blocked">Бет сайттың қауіпсіз сеансынан тыс мекенжайға бағыттады.</string>
+</resources>

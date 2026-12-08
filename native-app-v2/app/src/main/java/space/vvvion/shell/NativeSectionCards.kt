@@ -1,5 +1,6 @@
 package space.vvvion.shell
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -37,6 +38,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import space.vvvion.shell.media.*
 import java.util.UUID
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -140,7 +142,10 @@ internal fun SectionsMore(data: JSONObject?, theme: String, setTheme: (String) -
         SectionJump(stringResource(R.string.native_section_bank), stringResource(R.string.native_section_bank_note)) { navigate("bank") }
         SectionJump(stringResource(R.string.native_section_shop), stringResource(R.string.native_section_shop_note)) { navigate("shop") }
         SectionJump(stringResource(R.string.native_section_apps), stringResource(R.string.native_section_apps_note)) { navigate("apps") }
+        SectionJump(stringResource(R.string.native_media_services), stringResource(R.string.native_media_services_note)) { navigate("services") }
         SectionJump(stringResource(R.string.native_section_disk), stringResource(R.string.native_section_disk_note)) { navigate("disk") }
+        SectionJump(stringResource(R.string.native_media_mega), stringResource(R.string.native_media_mega_note)) { navigate("mega") }
+        SectionJump(stringResource(R.string.native_media_player), stringResource(R.string.native_media_player_note)) { navigate("player") }
         SectionJump(stringResource(R.string.native_section_books), stringResource(R.string.native_section_books_note)) { navigate("books") }
         SectionJump(stringResource(R.string.native_section_widgets), stringResource(R.string.native_section_widgets_note)) { navigate("widgets") }
         SectionJump(stringResource(R.string.native_section_mirror), stringResource(R.string.native_section_mirror_note)) { navigate("connection") }
@@ -255,6 +260,7 @@ internal fun LazyGridScope.SectionContents(
     folder: String,
     openFolder: (String) -> Unit,
     onWeb: () -> Unit,
+    onDiskPreview: (NativeMediaFile) -> Unit,
 ) {
     when (page) {
         "services" -> {
@@ -374,7 +380,7 @@ internal fun LazyGridScope.SectionContents(
                 )
             }
         }
-        "disk" -> if (disk != null) SectionDisk(data, disk, folder, openFolder)
+        "disk" -> if (disk != null) SectionDisk(data, disk, folder, openFolder, onDiskPreview)
         "books" -> {
             val books = data.sectionRows("shelf")
             if (books.isEmpty()) sectionFull {
@@ -460,19 +466,31 @@ private fun SectionImagePreview(api: NativeApi, path: String, name: String) {
     }
 }
 
-internal class SectionDownloads(val api: NativeApi, val pending: Boolean, val busy: Boolean, val message: Int?, val save: (String, String) -> Unit)
+internal class SectionDownloads(
+    val api: NativeApi,
+    val pending: Boolean,
+    val busy: Boolean,
+    val message: Int?,
+    val openSaved: (() -> Unit)?,
+    val save: (String, String, String) -> Unit,
+)
 
 @Composable
 internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionDownloads {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingPath by rememberSaveable(api.origin, refreshKey) { mutableStateOf("") }
+    var pendingMime by rememberSaveable(api.origin, refreshKey) { mutableStateOf("") }
+    var saved by remember(api, refreshKey) { mutableStateOf<Pair<Uri, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Int?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         val path = pendingPath
+        val mime = pendingMime
         pendingPath = ""
-        if (uri == null || path.isBlank()) return@rememberLauncherForActivityResult
+        pendingMime = ""
+        if (uri?.scheme != "content" || path.isBlank()) return@rememberLauncherForActivityResult
+        saved = null
         busy = true
         message = null
         scope.launch {
@@ -485,6 +503,7 @@ internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionD
                     completed = true
                 }
                 message = R.string.native_section_file_saved
+                saved = uri to mime
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -497,13 +516,37 @@ internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionD
             }
         }
     }
-    return SectionDownloads(api, pendingPath.isNotBlank(), busy, message) { path, name ->
-        pendingPath = path
-        picker.launch(name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "download" })
+    val openSaved = saved?.let { (uri, mime) ->
+        {
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching { context.startActivity(Intent.createChooser(view, null)) }
+                .onFailure { message = R.string.native_media_no_handler }
+            Unit
+        }
+    }
+    return SectionDownloads(api, pendingPath.isNotBlank(), busy, message, openSaved) { path, name, mime ->
+        if (pendingPath.isBlank() && !busy) {
+            pendingPath = path
+            pendingMime = mime.substringBefore(';').trim().lowercase()
+                .takeIf { it.matches(Regex("[a-z0-9.+-]+/[a-z0-9.+-]+")) } ?: "application/octet-stream"
+            runCatching { picker.launch(safeMediaName(name, "download")) }.onFailure {
+                pendingPath = ""
+                pendingMime = ""
+                message = R.string.native_media_no_handler
+            }
+        }
     }
 }
 
-private fun LazyGridScope.SectionDisk(data: JSONObject, downloads: SectionDownloads, folder: String, selectFolder: (String) -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyGridScope.SectionDisk(
+    data: JSONObject,
+    downloads: SectionDownloads,
+    folder: String,
+    selectFolder: (String) -> Unit,
+    onPreview: (NativeMediaFile) -> Unit,
+) {
     val usage = data.optJSONObject("usage")
     if (usage != null) {
         val used = usage.optLong("usedBytes")
@@ -519,7 +562,12 @@ private fun LazyGridScope.SectionDisk(data: JSONObject, downloads: SectionDownlo
     }
     if (folder != "/") sectionFull { OutlinedButton(onClick = { selectFolder("/") }, enabled = !downloads.busy) { Text(stringResource(R.string.native_section_disk_root)) } }
     if (downloads.busy) sectionFull { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-    if (downloads.message != null) sectionFull { Text(stringResource(downloads.message), style = MaterialTheme.typography.bodyMedium) }
+    if (downloads.message != null) sectionFull {
+        Text(stringResource(downloads.message), style = MaterialTheme.typography.bodyMedium)
+    }
+    downloads.openSaved?.let { action ->
+        sectionFull { TextButton(onClick = action) { Text(stringResource(R.string.native_media_open_saved)) } }
+    }
     val entries = data.sectionRows("entries")
     if (entries.isEmpty()) sectionFull { SectionCard(stringResource(R.string.native_section_folder_empty), stringResource(R.string.native_section_folder_empty_note)) }
     itemsIndexed(entries) { _, file ->
@@ -532,13 +580,21 @@ private fun LazyGridScope.SectionDisk(data: JSONObject, downloads: SectionDownlo
             }
         } else {
             SectionCard(name, bytesLabel(file.optLong("size"))) {
-                val url = file.sectionText("url")
-                val thumb = file.sectionText("thumb")
-                if (thumb.isNotBlank() && file.sectionText("mime") in previewMimeTypes) SectionImagePreview(downloads.api, thumb, name)
-                if (url.isNotBlank()) TextButton(
-                    enabled = !downloads.busy && !downloads.pending,
-                    onClick = { downloads.save(url, name) },
-                ) { Text(stringResource(R.string.native_section_save)) }
+                val path = nativeMediaPath(file.sectionText("url"), downloads.api.origin, mega = false)
+                if (path != null) {
+                    val entry = NativeMediaFile(path, name, file.sectionText("mime"), file.optLong("size"))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (entry.kind.canPreview() || entry.kind == MediaKind.Audio) {
+                            TextButton(onClick = { onPreview(entry) }) {
+                                Text(stringResource(if (entry.kind == MediaKind.Audio) R.string.native_media_play else R.string.native_media_preview))
+                            }
+                        }
+                        TextButton(
+                            enabled = !downloads.busy && !downloads.pending,
+                            onClick = { downloads.save(entry.path, entry.name, entry.mime) },
+                        ) { Text(stringResource(R.string.native_section_save)) }
+                    }
+                }
             }
         }
     }

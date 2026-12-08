@@ -1,0 +1,37 @@
+<resources>
+    <string name="native_media_services">Сервисы</string>
+    <string name="native_media_services_note">Погода, курсы и календарь</string>
+    <string name="native_media_mega">Мегадиск</string>
+    <string name="native_media_mega_note">Файлы из облачного хранилища</string>
+    <string name="native_media_player">Плеер</string>
+    <string name="native_media_player_note">Аудио с Диска и телефона</string>
+    <string name="native_media_preview">Предпросмотр</string>
+    <string name="native_media_play">Воспроизвести</string>
+    <string name="native_media_pause">Пауза</string>
+    <string name="native_media_close">Закрыть</string>
+    <string name="native_media_save">Сохранить</string>
+    <string name="native_media_file">Файл</string>
+    <string name="native_media_open_saved">Открыть сохранённый файл</string>
+    <string name="native_media_no_handler">Не удалось открыть приложение для файла</string>
+    <string name="native_media_large">Файл слишком большой для просмотра здесь. Сохраните его или откройте на сайте.</string>
+    <string name="native_media_preview_error">Не удалось открыть предпросмотр. Можно сохранить файл.</string>
+    <string name="native_media_empty_document">Пустой документ</string>
+    <string name="native_media_pdf_page">Страница %1$d из %2$d</string>
+    <string name="native_media_previous">Назад</string>
+    <string name="native_media_next">Вперёд</string>
+    <string name="native_media_device_audio">Открыть аудио с телефона</string>
+    <string name="native_media_disk_audio">Найти аудио в папках Диска</string>
+    <string name="native_media_browse_folders">Откроется Диск</string>
+    <string name="native_media_no_disk_audio">В корне Диска нет аудио</string>
+    <string name="native_media_device_track">Аудио с телефона</string>
+    <string name="native_media_audio_error">Не удалось воспроизвести аудио</string>
+    <string name="native_media_elapsed">%1$s из %2$s</string>
+    <string name="native_media_mega_files">Файлы Мегадиска</string>
+    <string name="native_media_mega_no_listing">Папки и загрузка пока открываются на сайте. Если у вас прямая ссылка на свой файл, его можно открыть или сохранить здесь.</string>
+    <string name="native_media_mega_browse">Открыть Диск на сайте</string>
+    <string name="native_media_mega_url">Прямая ссылка на файл</string>
+    <string name="native_media_mega_bad_url">Нужна прямая ссылка на файл Мегадиска с выбранного сервера.</string>
+    <string name="native_media_mega_inspect">Открыть файл</string>
+    <string name="native_media_web_for_large">Файлы больше 200 МБ открывайте на сайте.</string>
+    <string name="native_media_text_excerpt">Показана часть документа. Для полного текста сохраните файл.</string>
+</resources>

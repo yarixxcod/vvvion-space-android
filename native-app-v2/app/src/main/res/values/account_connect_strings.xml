@@ -1,0 +1,11 @@
+<resources>
+    <string name="vpn_account_heading">Connect account</string>
+    <string name="vpn_account_quota_unknown">No usage data yet</string>
+    <string name="vpn_account_canonical_required">Sign in at vvvion.space to use this subscription.</string>
+    <string name="vpn_account_api_unsupported">This version of the site does not support account import. Use manual import instead.</string>
+    <string name="vpn_account_server_unavailable">This Connect subscription or server is currently unavailable.</string>
+    <string name="vpn_account_retry">Refresh Connect and try again.</string>
+    <string name="vpn_account_signin">Sign in at vvvion.space</string>
+    <string name="vpn_account_mode">Use account subscription</string>
+    <string name="vpn_manual_mode">Use manual import</string>
+</resources>

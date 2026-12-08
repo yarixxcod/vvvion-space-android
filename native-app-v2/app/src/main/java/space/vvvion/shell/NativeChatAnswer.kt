@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -42,11 +43,11 @@ internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> U
     }
     val parsed = blocks
     if (parsed == null) {
-        Text(source, style = MaterialTheme.typography.bodyLarge)
+        Text(source, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp))
         return
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         parsed.forEach { block ->
             when (block) {
                 is ChatBlock.Heading -> Text(
@@ -57,10 +58,11 @@ internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> U
                         else -> MaterialTheme.typography.titleMedium
                     }, fontWeight = FontWeight.SemiBold
                 )
-                is ChatBlock.Paragraph -> Text(inlineText(block.text), style = MaterialTheme.typography.bodyLarge)
+                is ChatBlock.Paragraph -> Text(inlineText(block.text), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp))
                 is ChatBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(block.marker, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Text(inlineText(block.text), Modifier.weight(1f, fill = false))
+                    Text(inlineText(block.text), Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp))
                 }
                 is ChatBlock.Quote -> Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(12.dp)

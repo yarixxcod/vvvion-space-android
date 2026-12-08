@@ -1,0 +1,13 @@
+<resources>
+    <string name="native_auth_title">VVVion account</string>
+    <string name="native_auth_checking">Checking your session…</string>
+    <string name="native_auth_check_error">Could not check the account. Try again or open secure sign-in.</string>
+    <string name="native_auth_active">Signed in on vvvion.space</string>
+    <string name="native_auth_return">Back to VVVion</string>
+    <string name="native_auth_sign_out">Sign out</string>
+    <string name="native_auth_signing_out">Signing out…</string>
+    <string name="native_auth_sign_out_error">Could not confirm sign-out. Try again.</string>
+    <string name="native_auth_explainer">Sign in on vvvion.space. The site handles your password and security check inside the app.</string>
+    <string name="native_auth_continue">Continue to secure sign-in</string>
+    <string name="native_auth_retry">Check again</string>
+</resources>

@@ -1,7 +1,5 @@
 package space.vvvion.shell
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -11,7 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,13 +44,12 @@ internal fun NativeBackdrop(modifier: Modifier = Modifier) {
 internal fun NativeDock(
     tabs: List<Pair<String, String>>,
     selected: String,
-    reduceMotion: Boolean,
     pick: (String) -> Unit,
     icon: @Composable (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val largeText = LocalDensity.current.fontScale >= 1.5f
-    Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
+    Surface(color = colors.surface, contentColor = colors.onSurface) {
         Row(
             Modifier.fillMaxWidth().selectableGroup().windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
@@ -61,11 +57,6 @@ internal fun NativeDock(
         ) {
             tabs.forEach { (id, label) ->
                 val active = selected == id
-                val width by animateDpAsState(
-                    if (active) 50.dp else 34.dp,
-                    animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
-                    label = "navigation indicator",
-                )
                 Column(
                     Modifier.weight(if (largeText && active) 1.7f else 1f)
                         .heightIn(min = 56.dp)
@@ -75,17 +66,13 @@ internal fun NativeDock(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
-                    Box(
-                        Modifier.width(width).height(30.dp).background(
-                            if (active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(Modifier.size(23.dp), contentAlignment = Alignment.Center) {
                         CompositionLocalProvider(LocalContentColor provides
-                            if (active) colors.onPrimaryContainer else colors.onSurfaceVariant) { icon(id) }
+                            if (active) colors.primary else colors.onSurfaceVariant) { icon(id) }
                     }
                     if (!largeText || active) {
                         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                            color = if (active) colors.onSurface else colors.onSurfaceVariant)
+                            color = if (active) colors.primary else colors.onSurfaceVariant)
                     }
                 }
             }
