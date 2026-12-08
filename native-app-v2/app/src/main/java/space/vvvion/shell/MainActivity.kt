@@ -164,6 +164,8 @@ private fun NativeRoot(
     var cursor by remember { mutableStateOf<String?>(null) }
     var accountScope by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val chatSession = remember(api, accountScope) { NativeChatSession() }
+    DisposableEffect(chatSession) { onDispose { chatSession.close() } }
     val onLogin = { web = "/login" }
     val onWeb: (String) -> Unit = { path ->
         if (path in webFallback) web = path
@@ -276,7 +278,7 @@ private fun NativeRoot(
                     Box(Modifier.widthIn(max = if (screen == "chat") 920.dp else 1100.dp).fillMaxSize()) {
                         val content: @Composable (String) -> Unit = { page ->
                             when (page) {
-                                "chat" -> key(accountScope) { NativeChat(api, 0, onLogin, onWeb) }
+                                "chat" -> NativeChat(api, chatSession, scope, onLogin, onWeb)
                                 "vpn" -> NativeConnect(onWeb = onWeb)
                                 "connection" -> ConnectionCard(origin, reachable, ping, cacheSize,
                                     retry = { refresh++ }, clear = { scope.launch { api.clearCache(); cacheSize = api.cacheBytes() } },

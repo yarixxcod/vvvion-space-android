@@ -26,6 +26,20 @@ else
   cp "$original" out/VVVionNative-2.0.1.apk
   apk=out/VVVionNative-2.0.1.apk
 fi
+# Verify the delivered APK itself, not just the intermediate native library.
+entries="$(unzip -Z -1 "$apk")"
+for path in lib/arm64-v8a/libbox.so lib/armeabi-v7a/libbox.so \
+  assets/vpn-rules/geoip-kz.srs assets/vpn-rules/geoip-ru-blocked.srs \
+  assets/vpn-rules/geoip-ru.srs assets/vpn-rules/geosite-category-ru.srs \
+  assets/vpn-rules/geosite-ru-blocked.srs; do
+  grep -Fxq "$path" <<<"$entries" || { echo "Connect packaging is incomplete: $path" >&2; exit 1; }
+done
+badging="$("$sdk/build-tools/37.0.0/aapt2" dump badging "$apk")"
+if grep -q '^application-debuggable' <<<"$badging"; then
+  echo 'A debuggable APK is not a distributable preview or release.' >&2
+  exit 1
+fi
+printf '%s\n' "$badging" | grep -E '^package:|^minSdkVersion:|^targetSdkVersion:|^native-code:'
 "$sdk/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
 wc -c "$apk"
 sha256sum "$apk"

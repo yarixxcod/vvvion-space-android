@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,27 +28,52 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private data class NativeChatModel(val id: String, val label: String, val premium: Boolean)
+internal data class NativeChatModel(val id: String, val label: String, val premium: Boolean)
+
+/** One in-memory transcript per signed-in owner and origin, independent of the selected tab. */
+internal class NativeChatSession {
+    val turns = mutableStateListOf<NativeTurn>()
+    val chatId = mutableStateOf(UUID.randomUUID().toString())
+    val draft = mutableStateOf("")
+    val models = mutableStateOf<List<NativeChatModel>>(emptyList())
+    val selected = mutableStateOf("")
+    val catalogLoading = mutableStateOf(true)
+    val job = mutableStateOf<Job?>(null)
+    val stopping = mutableStateOf(false)
+    val error = mutableStateOf<Int?>(null)
+    val loginNeeded = mutableStateOf(false)
+    val retryTurn = mutableStateOf<String?>(null)
+    var stopJob: Job? = null
+
+    fun close() {
+        job.value?.cancel()
+        stopJob?.cancel()
+        turns.clear()
+        draft.value = ""
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (String) -> Unit) {
-    // All conversation state stays in memory and is discarded on origin/account refresh.
-    key(api.origin, refreshKey) {
-        val scope = rememberCoroutineScope()
-        val turns = remember { mutableStateListOf<NativeTurn>() }
-        var chatId by remember { mutableStateOf(UUID.randomUUID().toString()) }
-        var draft by remember { mutableStateOf("") }
-        var models by remember { mutableStateOf<List<NativeChatModel>>(emptyList()) }
-        var selected by remember { mutableStateOf("") }
-        var catalogLoading by remember { mutableStateOf(true) }
+internal fun NativeChat(
+    api: NativeApi, session: NativeChatSession, scope: CoroutineScope,
+    onLogin: () -> Unit, onWeb: (String) -> Unit,
+) {
+    key(session) {
+        val turns = session.turns
+        var chatId by session.chatId
+        var draft by session.draft
+        var models by session.models
+        var selected by session.selected
+        var catalogLoading by session.catalogLoading
         var catalogAttempt by remember { mutableIntStateOf(0) }
         var modelSheet by remember { mutableStateOf(false) }
         var resetDialog by remember { mutableStateOf(false) }
-        var job by remember { mutableStateOf<Job?>(null) }
-        var stopping by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<Int?>(null) }
-        var loginNeeded by remember { mutableStateOf(false) }
-        var retryTurn by remember { mutableStateOf<String?>(null) }
+        var job by session.job
+        var stopping by session.stopping
+        var error by session.error
+        var loginNeeded by session.loginNeeded
+        var retryTurn by session.retryTurn
         val listState = rememberLazyListState()
         val clipboard = LocalClipboardManager.current
         var modelQuery by remember { mutableStateOf("") }
@@ -156,7 +182,7 @@ fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (Str
             val lastId = turns.lastOrNull()?.id
             stopping = true
             active.cancel()
-            scope.launch {
+            session.stopJob = scope.launch {
                 try {
                     api.stopChat(activeChatId)
                     error = R.string.native_chat_stopped
