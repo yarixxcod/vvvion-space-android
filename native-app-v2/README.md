@@ -10,7 +10,7 @@ existing `android/` app, its VPN, package, signing key, or website.
 - Kotlin is pinned to 2.4.21 for the R8 bundled with AGP 9.3.1.
 - Core versions are in `gradle/libs.versions.toml`: Kotlin 2.4.21, AGP 9.3.1,
   Compose BOM 2026.11.01, Material 3 1.5.0, Activity Compose 1.13.0.
-- Compile SDK 37.1, target 37, min 26. No bundled native code.
+- Compile SDK 37.1, target 37, min 26. ARM64 and ARMv7 only.
   Asset and code shrinking are enabled for preview and release.
 - `./make-apk.sh --preview` creates a separately installable
   `space.vvvion.shell.preview`. It is deliberately *not* an upgrade to 1.0.
