@@ -6,7 +6,7 @@ the hybrid package/signing or the website.
 
 ## Build and identity
 
-- JDK 17+, Gradle 9.5.0, Android SDK packages `platforms;android-37.1` and
+- JDK 21 for Gradle/Lint (app bytecode remains Java 17), Gradle 9.5.0, Android SDK packages `platforms;android-37.1` and
   `build-tools;37.0.0`.
 - Kotlin is pinned to 2.4.21 for the R8 bundled with AGP 9.3.1.
 - Core versions are in `gradle/libs.versions.toml`: Kotlin 2.4.21, AGP 9.3.1,

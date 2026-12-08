@@ -17,7 +17,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # Lint's JavaDoc parser uses Java 21 SequencedCollection methods.
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Read pinned Connect toolchain
         id: connect
