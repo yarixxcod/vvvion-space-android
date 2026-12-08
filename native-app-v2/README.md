@@ -112,3 +112,5 @@ secure downloads, font scaling, TalkBack, and background/resume. Validate
 `./gradlew :app:testDebugUnitTest :app:lintPreview :app:assemblePreview`
 before shipping. Never replace a user's working app by uninstalling it merely
 to test a differently signed APK.
+
+GitHub Actions publishes the checked APK under **VVVion Native 2 preview**.
