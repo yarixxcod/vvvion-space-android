@@ -15,6 +15,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
@@ -34,6 +37,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,26 +61,35 @@ class MainActivity : ComponentActivity() {
         launchConnect.value = intent?.action == VvVpnService.OPEN
         val preferences = getSharedPreferences("native_appearance", MODE_PRIVATE)
         val startOrigin = preferences.getString("origin", NativeApi.MAIN).let { if (it == NativeApi.MIRROR) it else NativeApi.MAIN }
+        val retainedChat = ViewModelProvider(this)[NativeChatViewModel::class.java]
         setContent {
             val signal = signals.intValue
             var theme by rememberSaveable { mutableStateOf(preferences.getString("theme", "dark") ?: "dark") }
             var origin by rememberSaveable { mutableStateOf(startOrigin) }
             val changeTheme: (String) -> Unit = {
-                if (it in setOf("dark","light","amoled","system")) {
+                if (it in setOf("dark", "light", "amoled", "system", "dynamic")) {
                     theme = it
                     preferences.edit().putString("theme", it).apply()
                 }
             }
             val changeOrigin: (String) -> Unit = {
                 if (it == NativeApi.MAIN || it == NativeApi.MIRROR) {
+                    if (origin != it) retainedChat.chats.clear()
                     origin = it
                     preferences.edit().putString("origin", it).apply()
                 }
             }
             NativeTheme(theme) {
+                val background = MaterialTheme.colorScheme.background
+                SideEffect {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background.toArgb()))
+                    val bars = WindowCompat.getInsetsController(window, window.decorView)
+                    bars.isAppearanceLightStatusBars = background.luminance() > .5f
+                    bars.isAppearanceLightNavigationBars = background.luminance() > .5f
+                }
                 key(origin) {
                     NativeRoot(origin, theme, signal, changeTheme, changeOrigin,
-                        launchConnect.value, consumeConnect = { launchConnect.value = false })
+                        retainedChat, launchConnect.value, consumeConnect = { launchConnect.value = false })
                 }
             }
         }
@@ -91,34 +106,34 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val midnight = darkColorScheme(
-    primary = Color(0xFFD7C5FF), onPrimary = Color(0xFF35205F),
-    primaryContainer = Color(0xFF50377D), onPrimaryContainer = Color(0xFFF2E8FF),
+internal val midnight = darkColorScheme(
+    primary = Color(0xFFB8A6FF), onPrimary = Color(0xFF2A1B5C),
+    primaryContainer = Color(0xFF3D2E75), onPrimaryContainer = Color(0xFFE9E0FF),
     secondary = Color(0xFF98DCD5), onSecondary = Color(0xFF003731),
     tertiary = Color(0xFFF4CE86), onTertiary = Color(0xFF3B2A00),
-    background = Color(0xFF100D1C), onBackground = Color(0xFFF3EDF9),
-    surface = Color(0xFF151121), onSurface = Color(0xFFF3EDF9),
-    surfaceContainerLow = Color(0xFF1D172B), surfaceContainer = Color(0xFF221A33),
-    surfaceContainerHigh = Color(0xFF2C2241), surfaceContainerHighest = Color(0xFF352A4C),
-    surfaceVariant = Color(0xFF332944), onSurfaceVariant = Color(0xFFD3C5E4),
-    outline = Color(0xFFA597B6), outlineVariant = Color(0xFF4A3F5A),
+    background = Color(0xFF0E0F13), onBackground = Color(0xFFE6E7EC),
+    surface = Color(0xFF121318), onSurface = Color(0xFFE6E7EC),
+    surfaceContainerLow = Color(0xFF16181E), surfaceContainer = Color(0xFF1B1D24),
+    surfaceContainerHigh = Color(0xFF22252D), surfaceContainerHighest = Color(0xFF2A2D37),
+    surfaceVariant = Color(0xFF262932), onSurfaceVariant = Color(0xFFA9ACB8),
+    outline = Color(0xFF90939F), outlineVariant = Color(0xFF343844),
     error = Color(0xFFFFB4AB)
 )
-private val sunrise = lightColorScheme(
+internal val sunrise = lightColorScheme(
     primary = Color(0xFF6741A3), onPrimary = Color.White,
     primaryContainer = Color(0xFFEDDDFF), onPrimaryContainer = Color(0xFF2E1259),
     secondary = Color(0xFF006A61), onSecondary = Color.White,
     tertiary = Color(0xFF755300), onTertiary = Color.White,
-    background = Color(0xFFF9F5FF), onBackground = Color(0xFF211730),
-    surface = Color(0xFFFFFBFF), onSurface = Color(0xFF211730),
-    surfaceContainerLow = Color(0xFFF7F0FE), surfaceContainer = Color(0xFFF1E8FA),
-    surfaceContainerHigh = Color(0xFFEDE3F7), surfaceContainerHighest = Color(0xFFE5D9F0),
-    surfaceVariant = Color(0xFFE9DEF3), onSurfaceVariant = Color(0xFF4B3D59),
-    outline = Color(0xFF726180), outlineVariant = Color(0xFFCFC1DF)
+    background = Color(0xFFFAFAFC), onBackground = Color(0xFF1C1B21),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B21),
+    surfaceContainerLow = Color(0xFFF4F4F7), surfaceContainer = Color(0xFFEEEEF2),
+    surfaceContainerHigh = Color(0xFFE8E8ED), surfaceContainerHighest = Color(0xFFE1E1E8),
+    surfaceVariant = Color(0xFFE8E8ED), onSurfaceVariant = Color(0xFF494952),
+    outline = Color(0xFF686873), outlineVariant = Color(0xFFCBCCD4)
 )
 private val AppShape = RoundedCornerShape(24.dp)
-private val tabs = listOf("chat" to "Чат", "feed" to "Лента", "services" to "Сервисы",
-    "vpn" to "Connect", "more" to "Ещё")
+private val tabTitles = listOf("chat" to R.string.shell_chat, "feed" to R.string.shell_feed,
+    "services" to R.string.shell_services, "vpn" to R.string.shell_connect, "more" to R.string.shell_more)
 // Keep site fallbacks explicit. The native section buttons use ?place= routes.
 private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
     "/c/feed", "/c/services", "/c/apps", "/c/shop", "/c/bank", "/c/play",
@@ -128,24 +143,35 @@ private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NativeTheme(theme: String, content: @Composable () -> Unit) {
-    val dark = theme != "light" && (theme != "system" || isSystemInDarkTheme())
+internal fun NativeTheme(theme: String, content: @Composable () -> Unit) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = theme != "light" && (theme !in setOf("system", "dynamic") || systemDark)
+    val colors = when {
+        theme == "dynamic" && android.os.Build.VERSION.SDK_INT >= 31 -> {
+            val context = LocalContext.current
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        !dark -> sunrise
+        theme == "amoled" -> midnight.copy(background = Color.Black, surface = Color(0xFF0B0C0F),
+            surfaceContainerLow = Color(0xFF101115), surfaceContainer = Color(0xFF15171C),
+            surfaceContainerHigh = Color(0xFF1B1D23), surfaceContainerHighest = Color(0xFF22252C),
+            surfaceVariant = Color(0xFF1E2027))
+        else -> midnight
+    }
     MaterialExpressiveTheme(
         motionScheme = MotionScheme.expressive(),
-        colorScheme = if (!dark) sunrise else if (theme == "amoled")
-            midnight.copy(background = Color.Black, surface = Color(0xFF0E0A14),
-                surfaceContainerLow = Color(0xFF120B19), surfaceContainerHigh = Color(0xFF21172D),
-                surfaceVariant = Color(0xFF24192F)) else midnight,
+        colorScheme = colors,
         shapes = Shapes(medium = RoundedCornerShape(16.dp), large = AppShape, extraLarge = RoundedCornerShape(28.dp)),
-        content = content
-    )
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NativeRoot(
     origin: String, theme: String, resume: Int, onTheme: (String) -> Unit,
-    onOrigin: (String) -> Unit, launchConnect: Boolean, consumeConnect: () -> Unit,
+    onOrigin: (String) -> Unit, retainedChat: NativeChatViewModel, launchConnect: Boolean, consumeConnect: () -> Unit,
 ) {
     val context = LocalContext.current
     val api = remember(origin) { NativeApi(context.applicationContext, origin) }
@@ -164,8 +190,8 @@ private fun NativeRoot(
     var cursor by remember { mutableStateOf<String?>(null) }
     var accountScope by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val chatSession = remember(api, accountScope) { NativeChatSession() }
-    DisposableEffect(chatSession) { onDispose { chatSession.close() } }
+    var chatSession by remember { mutableStateOf<NativeChatSession?>(null) }
+    val tabs = tabTitles.map { (id, label) -> id to stringResource(label) }
     val onLogin = { web = "/login" }
     val onWeb: (String) -> Unit = { path ->
         if (path in webFallback) web = path
@@ -194,8 +220,16 @@ private fun NativeRoot(
         if (reachable != true) return@LaunchedEffect
         val owner = try { api.get("/me").optJSONObject("user")?.optString("id")?.takeIf { it.isNotBlank() } }
         catch (e: CancellationException) { throw e }
-        catch (e: ApiFailure) { if (e.status == 401 || e.status == 403) null else return@LaunchedEffect }
-        catch (_: Exception) { return@LaunchedEffect }
+        catch (e: ApiFailure) {
+            if (e.status == 401 || e.status == 403) null else {
+                if (chatSession == null) reachable = false
+                return@LaunchedEffect
+            }
+        } catch (_: Exception) {
+            if (chatSession == null) reachable = false
+            return@LaunchedEffect
+        }
+        chatSession = retainedChat.chats.verified(origin, owner)
         if (accountScope != owner) {
             bootstrap = null
             cursor = null
@@ -220,15 +254,31 @@ private fun NativeRoot(
 
     BackHandler(enabled = web == null && screen != "chat") { screen = if (selected == "more" && screen != "more") "more" else "chat" }
     if (web != null) {
-        WebGate(origin, web ?: "/login") { web = null; refresh++ }
+        WebGate(origin, web ?: "/login") {
+            // Web login can change cookies. Don't render the former owner's chat before /me.
+            chatSession = null
+            bootstrap = null
+            cursor = null
+            accountScope = null
+            web = null
+            refresh++
+        }
         return
     }
 
-    val title = when (screen) {
-        "chat" -> "Чат"; "feed" -> "Лента"; "services" -> "Сервисы"; "apps" -> "Приложения"
-        "shop" -> "Магазин"; "bank" -> "Банк"; "disk" -> "Диск"; "play", "books" -> "Читальня"
-        "vpn" -> "Connect"; "connection" -> "Связь и API"; else -> "Ещё"
-    }
+    val title = stringResource(when (screen) {
+        "chat" -> R.string.shell_chat
+        "feed" -> R.string.shell_feed
+        "services" -> R.string.shell_services
+        "apps" -> R.string.shell_apps
+        "shop" -> R.string.shell_shop
+        "bank" -> R.string.shell_bank
+        "disk" -> R.string.shell_disk
+        "play", "books" -> R.string.shell_books
+        "vpn" -> R.string.shell_connect
+        "connection" -> R.string.shell_connection
+        else -> R.string.shell_more
+    })
     val palette = MaterialTheme.colorScheme
     val pick: (String) -> Unit = { id ->
         if (screen != id) {
@@ -238,47 +288,73 @@ private fun NativeRoot(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         NativeBackdrop(Modifier.matchParentSize())
-        val wide = maxWidth >= 720.dp
+        val layout = nativeWindowWidth(maxWidth.value.toInt())
+        val wide = layout != NativeWidth.Compact
+        val short = maxHeight < 480.dp
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = palette.onBackground,
+            contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                Surface(color = palette.surface.copy(alpha = .92f)) {
-                    Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (selected == "more" && screen != "more")
-                            TextButton(onClick = { screen = "more" }, modifier = Modifier.heightIn(min = 48.dp)) { Text("‹  Ещё") }
-                        else NativeBrandMark()
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text("VVVION SPACE", style = MaterialTheme.typography.labelSmall,
-                                color = palette.primary, fontWeight = FontWeight.Bold)
-                            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (reachable == false) TextButton(onClick = { screen = "connection" }) { Text("Офлайн") }
-                        else if (screen != "more") TextButton(onClick = onLogin, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(if (accountScope == null) "Войти" else "Аккаунт")
+                // The model picker serves as chat's header; no second title.
+                if (screen != "chat" || reachable == false) {
+                    Surface(color = palette.surface, contentColor = palette.onSurface) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                .padding(horizontal = 12.dp, vertical = if (short) 0.dp else 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (selected == "more" && screen != "more") {
+                                TextButton(onClick = { screen = "more" }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(R.string.shell_back_more))
+                                }
+                            } else NativeBrandMark(Modifier.size(32.dp))
+                            Text(title, modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (reachable == false && screen != "connection") {
+                                TextButton(onClick = { screen = "connection" }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(R.string.shell_offline))
+                                }
+                            } else if (screen != "more" && screen != "chat") {
+                                TextButton(onClick = onLogin, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(if (accountScope == null) R.string.shell_login else R.string.shell_account))
+                                }
+                            }
                         }
                     }
                 }
             },
             bottomBar = {
-                if (!wide) NativeDock(tabs, selected, reduceMotion, pick) { OrbitGlyph(it) }
+                // In landscape reserve the reduced window for messages while typing.
+                val keyboardVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) >
+                    WindowInsets.navigationBars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+                if (!wide && !(short && screen == "chat" && keyboardVisible))
+                    NativeDock(tabs, selected, reduceMotion, pick) { OrbitGlyph(it) }
             }
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                if (wide) NavigationRail(containerColor = palette.surfaceContainerLow.copy(alpha = .93f)) {
+                if (wide) NavigationRail(containerColor = palette.surfaceContainerLow, contentColor = palette.onSurface) {
                     tabs.forEach { (id, label) ->
                         NavigationRailItem(selected = selected == id, onClick = { pick(id) },
                             icon = { OrbitGlyph(id) }, label = { Text(label) })
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = if (screen == "vpn") Alignment.TopCenter else Alignment.TopStart) {
                     Box(Modifier.widthIn(max = if (screen == "chat") 920.dp else 1100.dp).fillMaxSize()) {
                         val content: @Composable (String) -> Unit = { page ->
                             when (page) {
-                                "chat" -> NativeChat(api, chatSession, scope, onLogin, onWeb)
+                                "chat" -> {
+                                    val verified = chatSession
+                                    if (verified != null) NativeChat(api, verified, retainedChat.viewModelScope, onLogin, onWeb)
+                                    else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        if (reachable == false) TextButton(onClick = { refresh++ }) {
+                                            Text(stringResource(R.string.shell_retry))
+                                        } else Text(stringResource(R.string.shell_checking))
+                                    }
+                                }
                                 "vpn" -> NativeConnect(onWeb = onWeb)
                                 "connection" -> ConnectionCard(origin, reachable, ping, cacheSize,
                                     retry = { refresh++ }, clear = { scope.launch { api.clearCache(); cacheSize = api.cacheBytes() } },
@@ -355,11 +431,11 @@ private fun ConnectionCard(origin: String, ok: Boolean?, ms: Long, bytes: Long, 
 @Composable
 private fun WebGate(origin: String, path: String, close: () -> Unit) {
     BackHandler(onBack = close)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text("‹  Назад") }
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.shell_back)) }
             Text(Uri.parse(origin).host ?: "VVVion", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text("Готово") }
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.shell_done)) }
         }
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),

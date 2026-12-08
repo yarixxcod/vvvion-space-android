@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_redesign_account">Аккаунт</string>
+    <string name="chat_redesign_jump">К последнему сообщению</string>
+    <string name="chat_redesign_welcome">Чем помочь?</string>
+    <string name="chat_redesign_suggest_learn">Объясни что-нибудь новое</string>
+    <string name="chat_redesign_suggest_plan">Помоги спланировать день</string>
+    <string name="chat_redesign_suggest_write">Помоги написать сообщение</string>
+</resources>
