@@ -1,5 +1,6 @@
 package space.vvvion.shell.vpn;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -234,7 +235,10 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     }
 
     private void publish(int task, VpnSession.State value) {
-        if (session.publish(task, value) && session.current(task)) {
+        if (!session.publish(task, value) || !session.current(task)) return;
+        // Foreground VPN startup is independent of the optional notification-shade permission.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             getSystemService(NotificationManager.class).notify(NOTICE, notification(value));
         }
     }
