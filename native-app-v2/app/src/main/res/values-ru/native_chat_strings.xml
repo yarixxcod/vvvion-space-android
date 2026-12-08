@@ -32,4 +32,9 @@
     <string name="native_chat_disconnect">Соединение прервалось. Повтор запустит новый запрос.</string>
     <string name="native_chat_stopped">Генерация остановлена.</string>
     <string name="native_chat_stop_unconfirmed">Приём ответа остановлен. Сервер не подтвердил остановку генерации.</string>
+    <string name="native_chat_rich_fallback">Часть содержимого показана как текст. В веб-чате есть дополнительные форматы и инструменты.</string>
+    <string name="native_chat_image_link">Открыть изображение</string>
+    <string name="native_chat_copy_answer">Копировать ответ</string>
+    <string name="native_chat_model_search">Найти модель</string>
+    <string name="native_chat_model_no_results">Модели не найдены</string>
 </resources>

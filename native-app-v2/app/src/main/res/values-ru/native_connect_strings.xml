@@ -1,0 +1,9 @@
+<resources>
+    <string name="vpn_native_storage_error">Не удалось прочитать защищённый профиль VPN.</string>
+    <string name="vpn_native_settings_error">Не удалось открыть настройки VPN Android.</string>
+    <string name="vpn_native_remove">Удалить подписку</string>
+    <string name="vpn_native_remove_question">Удалить сохранённую подписку с этого устройства?</string>
+    <string name="vpn_native_import_count">Совместимых серверов: %1$d</string>
+    <string name="vpn_native_check">Проверить ссылку</string>
+    <string name="vpn_native_save">Сохранить подписку</string>
+</resources>

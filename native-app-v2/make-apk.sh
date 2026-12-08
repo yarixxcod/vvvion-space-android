@@ -8,8 +8,8 @@ gradle="./gradlew"
 mkdir -p out
 if [[ "${1:-}" == "--preview" ]]; then
   "$gradle" --no-daemon :app:testDebugUnitTest :app:lintPreview :app:assemblePreview
-  cp app/build/outputs/apk/preview/app-preview.apk out/VVVionNative-2.0.0-preview.apk
-  apk=out/VVVionNative-2.0.0-preview.apk
+  cp app/build/outputs/apk/preview/app-preview.apk out/VVVionNative-2.0.1-preview.apk
+  apk=out/VVVionNative-2.0.1-preview.apk
 else
   : "${VV_NATIVE_KEYSTORE:?Use the original Native 1.0 keystore path outside Git}"
   : "${VV_NATIVE_STORE_PASSWORD:?Provide using your local secret store}"
@@ -23,8 +23,8 @@ else
   [[ "$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' <<<"$output")" == "${VV_NATIVE_SIGNER_SHA256,,}" ]] || {
     echo 'Original APK signer does not match; release not copied.' >&2; exit 1;
   }
-  cp "$original" out/VVVionNative-2.0.0.apk
-  apk=out/VVVionNative-2.0.0.apk
+  cp "$original" out/VVVionNative-2.0.1.apk
+  apk=out/VVVionNative-2.0.1.apk
 fi
 "$sdk/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
 wc -c "$apk"

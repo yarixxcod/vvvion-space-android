@@ -46,17 +46,18 @@ internal fun SectionHero(title: String, details: String) {
     Surface(shape = RoundedCornerShape(32.dp), color = colors.primaryContainer) {
         Box(Modifier.fillMaxWidth()) {
             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                drawRect(Brush.horizontalGradient(listOf(colors.primaryContainer, colors.tertiaryContainer)))
+                drawRect(Brush.horizontalGradient(listOf(colors.primaryContainer,
+                    androidx.compose.ui.graphics.lerp(colors.primaryContainer, colors.surfaceContainerHigh, .48f))))
                 val center = androidx.compose.ui.geometry.Offset(size.width * .93f, size.height * .25f)
                 repeat(3) { ring ->
                     drawCircle(colors.onPrimaryContainer.copy(alpha = .1f), size.height * (.32f + ring * .15f), center,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                 }
             }
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("VVVION  /  SPACE", style = MaterialTheme.typography.labelLarge,
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 17.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("VVVION SPACE", style = MaterialTheme.typography.labelSmall,
                     color = colors.onPrimaryContainer)
-                Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                     color = colors.onPrimaryContainer)
                 Text(details, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
             }
@@ -66,7 +67,8 @@ internal fun SectionHero(title: String, details: String) {
 
 @Composable
 internal fun SectionCard(title: String, details: String = "", content: @Composable ColumnScope.() -> Unit = {}) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium,
@@ -79,7 +81,8 @@ internal fun SectionCard(title: String, details: String = "", content: @Composab
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SectionJump(title: String, details: String = "", click: () -> Unit) {
-    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -129,10 +132,11 @@ internal fun SectionsMore(data: JSONObject?, theme: String, setTheme: (String) -
         }
         SectionJump("Банк", "Баланс и операции") { navigate("bank") }
         SectionJump("Магазин", "Каталог VVVion") { navigate("shop") }
+        SectionJump("Приложения", "Инструменты VVVion") { navigate("apps") }
         SectionJump("Диск", "Своё хранилище") { navigate("disk") }
         SectionJump("Читальня", "Книги и прогресс") { navigate("books") }
         SectionJump("Виджеты", "Баланс и города") { navigate("widgets") }
-        SectionJump("Подключение", "Сервер, зеркало и диагностика") { navigate("connection") }
+        SectionJump("Сайт и зеркало", "Проверка API и публичный кэш") { navigate("connection") }
     }
 }
 

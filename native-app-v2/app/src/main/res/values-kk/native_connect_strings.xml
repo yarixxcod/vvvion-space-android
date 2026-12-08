@@ -1,0 +1,9 @@
+<resources>
+    <string name="vpn_native_storage_error">Қорғалған VPN профилін оқу мүмкін болмады.</string>
+    <string name="vpn_native_settings_error">Android VPN баптауларын ашу мүмкін болмады.</string>
+    <string name="vpn_native_remove">Жазылымды жою</string>
+    <string name="vpn_native_remove_question">Осы құрылғыда сақталған жазылымды жою керек пе?</string>
+    <string name="vpn_native_import_count">Үйлесімді серверлер: %1$d</string>
+    <string name="vpn_native_check">Сілтемені тексеру</string>
+    <string name="vpn_native_save">Жазылымды сақтау</string>
+</resources>

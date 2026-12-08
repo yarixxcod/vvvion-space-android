@@ -1,0 +1,60 @@
+package space.vvvion.shell.vpn;
+
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.Build;
+import android.service.quicksettings.Tile;
+import android.service.quicksettings.TileService;
+
+public final class VpnTile extends TileService {
+    @Override public void onClick() {
+        super.onClick();
+        if (isLocked()) unlockAndRun(this::toggle);
+        else toggle();
+    }
+
+    private final VpnSession.Listener listener = state -> refresh();
+
+    @Override public void onStartListening() {
+        super.onStartListening();
+        VvVpnService.addListener(listener);
+        refresh();
+    }
+
+    @Override public void onStopListening() {
+        VvVpnService.removeListener(listener);
+        super.onStopListening();
+    }
+
+    private void toggle() {
+        if (VpnSession.active(VvVpnService.state())) {
+            VvVpnService.disconnect(this);
+        } else if (!new VpnStore(this).hasProfile() || VpnService.prepare(this) != null) {
+            open();
+        } else {
+            try { VvVpnService.connect(this); }
+            catch (RuntimeException unavailable) { open(); }
+        }
+        refresh();
+    }
+
+    // PendingIntent is required on Android 14+ and the Intent overload is needed on older APIs.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
+    private void open() {
+        Intent intent = new Intent(VvVpnService.OPEN).setClassName(getPackageName(), "space.vvvion.shell.MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE));
+        } else startActivityAndCollapse(intent);
+    }
+
+    private void refresh() {
+        Tile tile = getQsTile();
+        if (tile == null) return;
+        var state = VvVpnService.state();
+        tile.setState(VpnSession.active(state) ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(getString(VpnText.stateText(state)));
+        tile.updateTile();
+    }
+}

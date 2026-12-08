@@ -1,6 +1,7 @@
 package space.vvvion.shell
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.StrictMode
@@ -16,13 +17,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,26 +29,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import space.vvvion.shell.vpn.NativeConnect
+import space.vvvion.shell.vpn.VvVpnService
 
 class MainActivity : ComponentActivity() {
     private val signals = mutableIntStateOf(0)
+    private val launchConnect = mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectNetwork().penaltyLog().build())
         enableEdgeToEdge()
+        launchConnect.value = intent?.action == VvVpnService.OPEN
         val preferences = getSharedPreferences("native_appearance", MODE_PRIVATE)
         val startOrigin = preferences.getString("origin", NativeApi.MAIN).let { if (it == NativeApi.MIRROR) it else NativeApi.MAIN }
         setContent {
@@ -70,9 +72,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             NativeTheme(theme) {
-                key(origin) { NativeRoot(origin, theme, signal, changeTheme, changeOrigin) }
+                key(origin) {
+                    NativeRoot(origin, theme, signal, changeTheme, changeOrigin,
+                        launchConnect.value, consumeConnect = { launchConnect.value = false })
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == VvVpnService.OPEN) launchConnect.value = true
     }
 
     override fun onResume() {
@@ -82,48 +92,61 @@ class MainActivity : ComponentActivity() {
 }
 
 private val midnight = darkColorScheme(
-    primary = Color(0xFFA5F3E2), onPrimary = Color(0xFF11392F),
-    primaryContainer = Color(0xFF185B51), onPrimaryContainer = Color(0xFFBAFFF0),
-    secondary = Color(0xFFD4C8FA), onSecondary = Color(0xFF28204E),
+    primary = Color(0xFFD7C5FF), onPrimary = Color(0xFF35205F),
+    primaryContainer = Color(0xFF50377D), onPrimaryContainer = Color(0xFFF2E8FF),
+    secondary = Color(0xFF98DCD5), onSecondary = Color(0xFF003731),
     tertiary = Color(0xFFF4CE86), onTertiary = Color(0xFF3B2A00),
-    background = Color(0xFF0B1020), onBackground = Color(0xFFE9EDFD),
-    surface = Color(0xFF121B33), onSurface = Color(0xFFE9EDFD),
-    surfaceVariant = Color(0xFF212E49), onSurfaceVariant = Color(0xFFB8C6E2),
-    outline = Color(0xFF8493B3), outlineVariant = Color(0xFF344362),
+    background = Color(0xFF100D1C), onBackground = Color(0xFFF3EDF9),
+    surface = Color(0xFF151121), onSurface = Color(0xFFF3EDF9),
+    surfaceContainerLow = Color(0xFF1D172B), surfaceContainer = Color(0xFF221A33),
+    surfaceContainerHigh = Color(0xFF2C2241), surfaceContainerHighest = Color(0xFF352A4C),
+    surfaceVariant = Color(0xFF332944), onSurfaceVariant = Color(0xFFD3C5E4),
+    outline = Color(0xFFA597B6), outlineVariant = Color(0xFF4A3F5A),
     error = Color(0xFFFFB4AB)
 )
 private val sunrise = lightColorScheme(
-    primary = Color(0xFF006B5C), onPrimary = Color.White,
-    primaryContainer = Color(0xFFB8F4E9), onPrimaryContainer = Color(0xFF073F35),
-    secondary = Color(0xFF58437D), onSecondary = Color.White,
+    primary = Color(0xFF6741A3), onPrimary = Color.White,
+    primaryContainer = Color(0xFFEDDDFF), onPrimaryContainer = Color(0xFF2E1259),
+    secondary = Color(0xFF006A61), onSecondary = Color.White,
     tertiary = Color(0xFF755300), onTertiary = Color.White,
-    background = Color(0xFFF2F6FC), onBackground = Color(0xFF151D30),
-    surface = Color(0xFFF8FBFF), onSurface = Color(0xFF151D30),
-    surfaceVariant = Color(0xFFDFE8F7), onSurfaceVariant = Color(0xFF36455D),
-    outline = Color(0xFF566987), outlineVariant = Color(0xFFB7C7E0)
+    background = Color(0xFFF9F5FF), onBackground = Color(0xFF211730),
+    surface = Color(0xFFFFFBFF), onSurface = Color(0xFF211730),
+    surfaceContainerLow = Color(0xFFF7F0FE), surfaceContainer = Color(0xFFF1E8FA),
+    surfaceContainerHigh = Color(0xFFEDE3F7), surfaceContainerHighest = Color(0xFFE5D9F0),
+    surfaceVariant = Color(0xFFE9DEF3), onSurfaceVariant = Color(0xFF4B3D59),
+    outline = Color(0xFF726180), outlineVariant = Color(0xFFCFC1DF)
 )
 private val AppShape = RoundedCornerShape(24.dp)
 private val tabs = listOf("chat" to "Чат", "feed" to "Лента", "services" to "Сервисы",
-    "apps" to "Приложения", "more" to "Ещё")
-private val webFallback = mapOf("chat" to "/", "feed" to "/c/feed", "services" to "/c/services",
-    "apps" to "/c/apps", "shop" to "/c/shop", "bank" to "/c/bank", "disk" to "/disk",
-    "books" to "/c/play", "play" to "/c/play")
+    "vpn" to "Connect", "more" to "Ещё")
+// Keep site fallbacks explicit. The native section buttons use ?place= routes.
+private val webFallback = setOf("/", "/login", "/disk", "/c/messages",
+    "/c/feed", "/c/services", "/c/apps", "/c/shop", "/c/bank", "/c/play",
+    "/?place=feed", "/?place=services", "/?place=services&svc=vpn", "/?place=apps", "/?place=shop",
+    "/?place=bank", "/?place=disk", "/?place=play")
 
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NativeTheme(theme: String, content: @Composable () -> Unit) {
     val dark = theme != "light" && (theme != "system" || isSystemInDarkTheme())
-    MaterialTheme(
+    MaterialExpressiveTheme(
+        motionScheme = MotionScheme.expressive(),
         colorScheme = if (!dark) sunrise else if (theme == "amoled")
-            midnight.copy(background = Color.Black, surface = Color(0xFF101218),
-                surfaceVariant = Color(0xFF1A202A)) else midnight,
+            midnight.copy(background = Color.Black, surface = Color(0xFF0E0A14),
+                surfaceContainerLow = Color(0xFF120B19), surfaceContainerHigh = Color(0xFF21172D),
+                surfaceVariant = Color(0xFF24192F)) else midnight,
         shapes = Shapes(medium = RoundedCornerShape(16.dp), large = AppShape, extraLarge = RoundedCornerShape(28.dp)),
         content = content
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NativeRoot(origin: String, theme: String, resume: Int, onTheme: (String) -> Unit, onOrigin: (String) -> Unit) {
+private fun NativeRoot(
+    origin: String, theme: String, resume: Int, onTheme: (String) -> Unit,
+    onOrigin: (String) -> Unit, launchConnect: Boolean, consumeConnect: () -> Unit,
+) {
     val context = LocalContext.current
     val api = remember(origin) { NativeApi(context.applicationContext, origin) }
     val haptic = LocalHapticFeedback.current
@@ -143,10 +166,13 @@ private fun NativeRoot(origin: String, theme: String, resume: Int, onTheme: (Str
     val scope = rememberCoroutineScope()
     val onLogin = { web = "/login" }
     val onWeb: (String) -> Unit = { path ->
-        if (path == "/login" || path in webFallback.values) web = path
+        if (path in webFallback) web = path
     }
     val navigate: (String) -> Unit = { next -> screen = if (next == "play") "books" else next }
     val selected = if (tabs.any { it.first == screen }) screen else "more"
+    LaunchedEffect(launchConnect) {
+        if (launchConnect) { web = null; screen = "vpn"; consumeConnect() }
+    }
 
     LaunchedEffect(resume, refresh, origin) {
         if (serverConfig == null) serverConfig = api.cached("/config")
@@ -199,7 +225,7 @@ private fun NativeRoot(origin: String, theme: String, resume: Int, onTheme: (Str
     val title = when (screen) {
         "chat" -> "Чат"; "feed" -> "Лента"; "services" -> "Сервисы"; "apps" -> "Приложения"
         "shop" -> "Магазин"; "bank" -> "Банк"; "disk" -> "Диск"; "play", "books" -> "Читальня"
-        "connection" -> "Связь и API"; else -> "Ещё"
+        "vpn" -> "Connect"; "connection" -> "Связь и API"; else -> "Ещё"
     }
     val palette = MaterialTheme.colorScheme
     val pick: (String) -> Unit = { id ->
@@ -208,24 +234,25 @@ private fun NativeRoot(origin: String, theme: String, resume: Int, onTheme: (Str
             screen = id
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        listOf(palette.background, palette.surface, palette.background)))) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        NativeBackdrop(Modifier.matchParentSize())
         val wide = maxWidth >= 720.dp
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                Surface(color = palette.surface.copy(alpha = .93f), tonalElevation = 2.dp) {
+                Surface(color = palette.surface.copy(alpha = .92f)) {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selected == "more" && screen != "more")
                             TextButton(onClick = { screen = "more" }, modifier = Modifier.heightIn(min = 48.dp)) { Text("‹  Ещё") }
-                        else OrbitLogo()
+                        else NativeBrandMark()
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text("VVVION  /  NATIVE", style = MaterialTheme.typography.labelSmall,
+                            Text("VVVION SPACE", style = MaterialTheme.typography.labelSmall,
                                 color = palette.primary, fontWeight = FontWeight.Bold)
-                            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (reachable == false) TextButton(onClick = { screen = "connection" }) { Text("Офлайн") }
                         else if (screen != "more") TextButton(onClick = onLogin, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -235,16 +262,11 @@ private fun NativeRoot(origin: String, theme: String, resume: Int, onTheme: (Str
                 }
             },
             bottomBar = {
-                if (!wide) NavigationBar(containerColor = palette.surface.copy(alpha = .95f)) {
-                    tabs.forEach { (id, label) ->
-                        NavigationBarItem(selected = selected == id, onClick = { pick(id) },
-                            icon = { OrbitGlyph(id) }, label = { Text(label, maxLines = 1) })
-                    }
-                }
+                if (!wide) NativeDock(tabs, selected, reduceMotion, pick) { OrbitGlyph(it) }
             }
         ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                if (wide) NavigationRail(containerColor = palette.surface.copy(alpha = .88f)) {
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                if (wide) NavigationRail(containerColor = palette.surfaceContainerLow.copy(alpha = .93f)) {
                     tabs.forEach { (id, label) ->
                         NavigationRailItem(selected = selected == id, onClick = { pick(id) },
                             icon = { OrbitGlyph(id) }, label = { Text(label) })
@@ -255,30 +277,18 @@ private fun NativeRoot(origin: String, theme: String, resume: Int, onTheme: (Str
                         val content: @Composable (String) -> Unit = { page ->
                             when (page) {
                                 "chat" -> key(accountScope) { NativeChat(api, 0, onLogin, onWeb) }
+                                "vpn" -> NativeConnect(onWeb = onWeb)
                                 "connection" -> ConnectionCard(origin, reachable, ping, cacheSize,
                                     retry = { refresh++ }, clear = { scope.launch { api.clearCache(); cacheSize = api.cacheBytes() } },
                                     onOrigin = onOrigin)
                                 else -> key(accountScope) { NativeSections(page, api, refresh, navigate, onLogin, onWeb, onTheme, theme, bootstrap) }
                             }
                         }
-                        Crossfade(targetState = screen, animationSpec = if (reduceMotion) snap() else spring(stiffness = 460f),
+                        Crossfade(targetState = screen, animationSpec = if (reduceMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
                             label = "native destinations", content = content)
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun OrbitLogo() {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(44.dp).background(Brush.linearGradient(listOf(colors.surfaceVariant, colors.primaryContainer)), CircleShape)
-        .border(1.dp, colors.primary.copy(alpha = .38f), CircleShape), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(28.dp)) {
-            drawCircle(colors.primary.copy(alpha = .75f), size.minDimension * .37f, style = Stroke(width = 1.5.dp.toPx()))
-            drawCircle(colors.secondary, size.minDimension * .125f)
-            drawCircle(colors.tertiary, size.minDimension * .085f, Offset(size.width * .76f, size.height * .24f))
         }
     }
 }
@@ -301,6 +311,11 @@ private fun OrbitGlyph(id: String) {
                 for (y in listOf(6f,12f,18f)) drawCircle(color,1.15f*u,p(4f,y)) }
             "services" -> { drawCircle(color,7.8f*u,style=Stroke(1.7.dp.toPx()))
                 line(12f,6f,12f,18f); line(6f,12f,18f,12f) }
+            "vpn" -> {
+                line(12f,3f,20f,6f); line(20f,6f,19f,14f); line(19f,14f,12f,21f)
+                line(12f,21f,5f,14f); line(5f,14f,4f,6f); line(4f,6f,12f,3f)
+                line(9f,12f,11f,14f); line(11f,14f,15f,10f)
+            }
             "apps" -> for (x in listOf(4f,13f)) for (y in listOf(4f,13f))
                 drawRoundRect(color,p(x,y),Size(7f*u,7f*u),androidx.compose.ui.geometry.CornerRadius(1.5f*u),
                     style=Stroke(1.5.dp.toPx()))

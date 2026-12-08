@@ -9,6 +9,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,6 +49,8 @@ fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (Str
         var loginNeeded by remember { mutableStateOf(false) }
         var retryTurn by remember { mutableStateOf<String?>(null) }
         val listState = rememberLazyListState()
+        val clipboard = LocalClipboardManager.current
+        var modelQuery by remember { mutableStateOf("") }
 
         LaunchedEffect(catalogAttempt) {
             fun applyCatalog(catalog: JSONObject) {
@@ -179,8 +184,13 @@ fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (Str
                     Text(stringResource(R.string.native_chat_subtitle), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                FilledTonalButton(onClick = { modelSheet = true }, enabled = models.isNotEmpty() && job == null && !stopping) {
-                    Text(models.firstOrNull { it.id == selected }?.label ?: stringResource(R.string.native_chat_model), maxLines = 1)
+                FilledTonalButton(
+                    onClick = { modelQuery = ""; modelSheet = true },
+                    modifier = Modifier.widthIn(max = 170.dp).heightIn(min = 48.dp),
+                    enabled = models.isNotEmpty() && job == null && !stopping,
+                ) {
+                    Text(models.firstOrNull { it.id == selected }?.label ?: stringResource(R.string.native_chat_model),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (turns.isNotEmpty()) {
@@ -209,12 +219,24 @@ fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (Str
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Surface(Modifier.align(Alignment.End).widthIn(max = 540.dp),
                             color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(20.dp)) {
-                            SelectionContainer { Text(turn.prompt, Modifier.padding(14.dp)) }
+                            SelectionContainer { Text(turn.prompt, Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                style = MaterialTheme.typography.bodyLarge) }
                         }
                         if (turn.answer.isNotEmpty()) {
-                            Surface(Modifier.widthIn(max = 650.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
-                                SelectionContainer { Text(turn.answer, Modifier.padding(14.dp)) }
+                            val streaming = (job != null || stopping) && turns.lastOrNull()?.id == turn.id
+                            Surface(Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(24.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SelectionContainer {
+                                        NativeChatAnswer(turn.answer, streaming, onWeb = { onWeb("/") })
+                                    }
+                                    if (!streaming) {
+                                        TextButton(onClick = { clipboard.setText(AnnotatedString(turn.answer)) },
+                                            modifier = Modifier.heightIn(min = 48.dp)) {
+                                            Text(stringResource(R.string.native_chat_copy_answer))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -236,21 +258,29 @@ fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (Str
                     turns.lastOrNull()?.takeIf { it.id == id }?.let { send(it.prompt, id) }
                 }) { Text(stringResource(R.string.native_chat_retry)) }
             }
-            OutlinedTextField(
-                value = draft, onValueChange = { if (it.length <= NativeDraftLimit) draft = it },
-                modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.native_chat_input)) },
-                minLines = 1, maxLines = 4, shape = RoundedCornerShape(20.dp),
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onWeb("/") }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.native_chat_web))
-                }
-                if (job != null || stopping) {
-                    OutlinedButton(onClick = ::stop, enabled = !stopping) { Text(stringResource(R.string.native_chat_stop)) }
-                } else {
-                    Button(onClick = { send(draft.trim()) }, enabled = draft.isNotBlank() && selected.isNotBlank()) {
-                        Text(stringResource(R.string.native_chat_send))
+            Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(26.dp)) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    OutlinedTextField(
+                        value = draft, onValueChange = { if (it.length <= NativeDraftLimit) draft = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.native_chat_input)) },
+                        minLines = 1, maxLines = 4, shape = RoundedCornerShape(18.dp),
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { onWeb("/") }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.native_chat_web))
+                        }
+                        if (job != null || stopping) {
+                            OutlinedButton(onClick = ::stop, enabled = !stopping, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.native_chat_stop))
+                            }
+                        } else {
+                            Button(onClick = { send(draft.trim()) }, enabled = draft.isNotBlank() && selected.isNotBlank(),
+                                modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.native_chat_send))
+                            }
+                        }
                     }
                 }
             }
@@ -275,8 +305,18 @@ fun NativeChat(api: NativeApi, refreshKey: Int, onLogin: () -> Unit, onWeb: (Str
             ModalBottomSheet(onDismissRequest = { modelSheet = false }) {
                 Text(stringResource(R.string.native_chat_model_title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.titleLarge)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                    items(models, key = { it.id }) { model ->
+                OutlinedTextField(value = modelQuery, onValueChange = { modelQuery = it.take(100) },
+                    label = { Text(stringResource(R.string.native_chat_model_search)) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(16.dp))
+                val filter = modelQuery.trim()
+                val filtered = remember(models, filter) { models.filter {
+                    filter.isEmpty() || it.label.contains(filter, ignoreCase = true) || it.id.contains(filter, ignoreCase = true)
+                } }
+                if (filtered.isEmpty()) Text(stringResource(R.string.native_chat_model_no_results),
+                    Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                    items(filtered, key = { it.id }) { model ->
                         TextButton(onClick = { selected = model.id; modelSheet = false },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(model.label + if (model.premium) " · Premium" else "", Modifier.weight(1f))

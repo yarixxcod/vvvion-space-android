@@ -1,0 +1,10 @@
+<resources>
+    <string name="vpn_native_brand" translatable="false">VVVion Connect</string>
+    <string name="vpn_native_storage_error">Could not read the encrypted VPN profile.</string>
+    <string name="vpn_native_settings_error">Could not open Android VPN settings.</string>
+    <string name="vpn_native_remove">Remove subscription</string>
+    <string name="vpn_native_remove_question">Remove the stored subscription from this device?</string>
+    <string name="vpn_native_import_count">Compatible servers: %1$d</string>
+    <string name="vpn_native_check">Check link</string>
+    <string name="vpn_native_save">Save subscription</string>
+</resources>
