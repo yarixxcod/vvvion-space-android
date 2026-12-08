@@ -20,7 +20,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+        run: bash native-app-v2/install-ci-sdk.sh
       - name: Unit tests, lint, R8 and APK signature
         working-directory: native-app-v2
         run: ./make-apk.sh --preview

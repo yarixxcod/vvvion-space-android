@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">VVVion Native</string>
+    <string name="app_name" translatable="false">VVVion Native</string>
     <style name="Theme.VVVionNative" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0B1020</item>
         <item name="android:colorAccent">#A5F3E2</item>
