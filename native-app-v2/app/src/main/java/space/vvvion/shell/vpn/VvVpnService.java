@@ -187,8 +187,12 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             teardown();
             return START_NOT_STICKY;
         }
+        final boolean account = CONNECT_ACCOUNT.equals(action);
         int task = session.start();
-        if (task < 0) return START_STICKY;
+        if (task < 0) {
+            if (account) AccountVpnLease.SHARED.dropPending();
+            return START_STICKY;
+        }
         destroyed = false;
         // prepare() also makes this app the current VPN app for this boot when the user has
         // consented before; Android allows the systemExempted foreground type only after that.
@@ -196,12 +200,12 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         try {
             foreground();
         } catch (RuntimeException failure) {
-            android.util.Log.w(TAG, "foreground refused: " + failure);
+            if (account) AccountVpnLease.SHARED.dropPending();
+            android.util.Log.w(TAG, "foreground refused: " + failure.getClass().getSimpleName());
             session.fail(task, consented ? VpnSession.Problem.ENGINE : VpnSession.Problem.PERMISSION);
             stopSelf();
             return START_NOT_STICKY;
         }
-        final boolean account = CONNECT_ACCOUNT.equals(action);
         final AccountVpnLease.Grant grant = account ? AccountVpnLease.SHARED.take(
                 System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime()) : null;
         if (account) {

@@ -62,6 +62,8 @@ final class AccountVpnLease {
         return runningProof != null && now < runningExpiresAt && elapsed < runningExpiresElapsed && elapsed < recheckBy;
     }
 
+    synchronized void dropPending() { pending = null; }
+
     synchronized void clear() {
         pending = null;
         runningProof = null;
