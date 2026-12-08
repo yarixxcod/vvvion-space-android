@@ -403,7 +403,7 @@ internal fun NativeChat(
                                                 reduced = reduceMotion)
                                             if (turn.answer.isNotEmpty()) Spacer(Modifier.height(12.dp))
                                         }
-                                        session.activity[turn.id]?.let { ChatActivityCard(it) }
+                                        session.activity[turn.id]?.let { ChatActivityCard(it, api) }
                                         if (turn.answer.isNotEmpty()) {
                                             SelectionContainer {
                                                 NativeChatAnswer(turn.answer, streaming, onWeb = { onWeb("/") },

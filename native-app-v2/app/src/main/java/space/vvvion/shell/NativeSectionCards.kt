@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -403,7 +402,7 @@ private fun SectionMetric(name: String, value: String) {
 private val previewMimeTypes = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif")
 
 @Composable
-private fun SectionImagePreview(api: NativeApi, path: String, name: String) {
+internal fun SectionImagePreview(api: NativeApi, path: String, name: String) {
     var requested by remember(api, path) { mutableStateOf(false) }
     var bitmap by remember(api, path) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(api, path) { mutableStateOf(false) }

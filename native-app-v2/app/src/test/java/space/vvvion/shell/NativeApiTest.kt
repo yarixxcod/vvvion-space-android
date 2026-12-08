@@ -25,6 +25,22 @@ class NativeApiTest {
         assertNull(decoder.next())
     }
 
+    @Test fun mobileAgentEventsPreserveStepsSourcesAndImages() {
+        val step = SseFrame("run.4", "step", """{"id":"search","label":"Web search","status":"done"}""").chatEvent()
+        assertEquals(ChatToolStep("search", "Web search", "done", null), step.toolStep)
+        val sources = SseFrame("run.5", "sources", """{"sources":[
+          {"title":"Source","url":"https://example.com/result"},
+          {"title":"Invalid","url":"javascript:alert(1)"}
+        ]}""").chatEvent()
+        assertEquals(listOf(ChatSource("Source", "https://example.com/result")), sources.sources)
+        val image = SseFrame("run.6", "image", """{"url":"/api/disk/secureImageId"}""").chatEvent()
+        val origin = NativeApi.MAIN
+        val result = ChatActivity().update(step, origin).update(sources, origin).update(image, origin)
+        assertEquals(origin + "/api/disk/secureImageId", result.image)
+        assertEquals(step.toolStep, result.steps["search"])
+        assertEquals(sources.sources.single(), result.sources.values.single())
+    }
+
     @Test fun rejectsOversizedStreamEvent() {
         val decoder = SseDecoder(StringReader("data: " + "a".repeat(270_000) + "\n\n"))
         try { decoder.next(); fail("oversized event accepted") }

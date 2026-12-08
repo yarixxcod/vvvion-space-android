@@ -32,6 +32,8 @@ internal data class ChatActivity(
     }
 }
 
+private val privateChatImage = Regex("/api/disk/[A-Za-z0-9_-]{8,80}")
+
 private fun <K, V> Set<Map.Entry<K, V>>.takeLastBounded(limit: Int): Map<K, V> =
     toList().takeLast(limit).associate { it.key to it.value }
 
@@ -48,7 +50,7 @@ internal fun AgentSwitch(@StringRes label: Int, checked: Boolean, update: (Boole
 }
 
 @Composable
-internal fun ChatActivityCard(activity: ChatActivity) {
+internal fun ChatActivityCard(activity: ChatActivity, api: NativeApi) {
     val uriHandler = LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         activity.steps.values.forEach { step ->
@@ -72,8 +74,12 @@ internal fun ChatActivityCard(activity: ChatActivity) {
             }
         }
         activity.image?.let { url ->
-            OutlinedButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
-                Text(stringResource(R.string.next_image_open))
+            val label = stringResource(R.string.next_image_open)
+            val privatePath = url.removePrefix(api.origin).takeIf { it.matches(privateChatImage) }
+            if (privatePath != null) {
+                SectionImagePreview(api, privatePath, stringResource(R.string.native_chat_image_link))
+            } else {
+                OutlinedButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text(label) }
             }
         }
     }
