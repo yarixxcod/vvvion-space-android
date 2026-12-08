@@ -1,7 +1,7 @@
 name: VVVion Native 2 preview
 on:
   push:
-    branches: [feat/native-v2-compose]
+    branches: [feat/native-v2-compose, feat/native-v2-adaptive-redesign]
     paths:
       - 'native-app-v2/**'
       - '.github/workflows/native-v2.yml'

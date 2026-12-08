@@ -1,0 +1,21 @@
+<resources>
+    <string name="shell_chat">Chat</string>
+    <string name="shell_feed">Feed</string>
+    <string name="shell_services">Services</string>
+    <string name="shell_connect">Connect</string>
+    <string name="shell_more">More</string>
+    <string name="shell_apps">Apps</string>
+    <string name="shell_shop">Shop</string>
+    <string name="shell_bank">Bank</string>
+    <string name="shell_disk">Drive</string>
+    <string name="shell_books">Library</string>
+    <string name="shell_connection">Connection and API</string>
+    <string name="shell_back_more">‹ More</string>
+    <string name="shell_offline">Offline</string>
+    <string name="shell_login">Sign in</string>
+    <string name="shell_account">Account</string>
+    <string name="shell_retry">Try again</string>
+    <string name="shell_checking">Checking your session…</string>
+    <string name="shell_back">‹ Back</string>
+    <string name="shell_done">Done</string>
+</resources>

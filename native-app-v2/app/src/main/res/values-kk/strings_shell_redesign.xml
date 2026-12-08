@@ -1,0 +1,21 @@
+<resources>
+    <string name="shell_chat">Чат</string>
+    <string name="shell_feed">Таспа</string>
+    <string name="shell_services">Қызметтер</string>
+    <string name="shell_connect">Connect</string>
+    <string name="shell_more">Тағы</string>
+    <string name="shell_apps">Қолданбалар</string>
+    <string name="shell_shop">Дүкен</string>
+    <string name="shell_bank">Банк</string>
+    <string name="shell_disk">Диск</string>
+    <string name="shell_books">Кітапхана</string>
+    <string name="shell_connection">Байланыс және API</string>
+    <string name="shell_back_more">‹ Тағы</string>
+    <string name="shell_offline">Офлайн</string>
+    <string name="shell_login">Кіру</string>
+    <string name="shell_account">Аккаунт</string>
+    <string name="shell_retry">Қайталау</string>
+    <string name="shell_checking">Сеанс тексеріліп жатыр…</string>
+    <string name="shell_back">‹ Артқа</string>
+    <string name="shell_done">Дайын</string>
+</resources>

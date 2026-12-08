@@ -70,7 +70,7 @@ internal fun NativeChatAnswer(source: String, streaming: Boolean, onWeb: () -> U
                 }
                 is ChatBlock.Code -> Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = RoundedCornerShape(14.dp)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (block.language.isNotBlank()) {
@@ -128,7 +128,7 @@ private fun TableRow(cells: List<String>, header: Boolean, alternate: Boolean) {
 @Composable
 private fun inlineText(raw: String, linksOnly: Boolean = false): androidx.compose.ui.text.AnnotatedString {
     val linkColor = MaterialTheme.colorScheme.primary
-    val codeBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val codeBackground = MaterialTheme.colorScheme.surfaceContainerHigh
     val image = stringResource(R.string.native_chat_image_link)
     return remember(raw, linksOnly, linkColor, codeBackground, image) {
         buildAnnotatedString {

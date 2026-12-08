@@ -3,23 +3,31 @@ package space.vvvion.shell
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -40,35 +48,18 @@ internal fun JSONObject.sectionRows(key: String): List<JSONObject> = optJSONArra
     (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
 } ?: emptyList()
 
-@Composable
-internal fun SectionHero(title: String, details: String) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(32.dp), color = colors.primaryContainer) {
-        Box(Modifier.fillMaxWidth()) {
-            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                drawRect(Brush.horizontalGradient(listOf(colors.primaryContainer,
-                    androidx.compose.ui.graphics.lerp(colors.primaryContainer, colors.surfaceContainerHigh, .48f))))
-                val center = androidx.compose.ui.geometry.Offset(size.width * .93f, size.height * .25f)
-                repeat(3) { ring ->
-                    drawCircle(colors.onPrimaryContainer.copy(alpha = .1f), size.height * (.32f + ring * .15f), center,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                }
-            }
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 17.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("VVVION SPACE", style = MaterialTheme.typography.labelSmall,
-                    color = colors.onPrimaryContainer)
-                Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                    color = colors.onPrimaryContainer)
-                Text(details, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
-            }
-        }
-    }
+internal fun LazyGridScope.sectionFull(content: @Composable () -> Unit) {
+    item(span = { GridItemSpan(maxLineSpan) }) { content() }
 }
+
+private val compactCardShape = RoundedCornerShape(16.dp)
+private val sectionCardShape = RoundedCornerShape(24.dp)
 
 @Composable
 internal fun SectionCard(title: String, details: String = "", content: @Composable ColumnScope.() -> Unit = {}) {
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    val colors = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), shape = sectionCardShape,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium,
@@ -81,8 +72,9 @@ internal fun SectionCard(title: String, details: String = "", content: @Composab
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SectionJump(title: String, details: String = "", click: () -> Unit) {
-    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    val colors = MaterialTheme.colorScheme
+    Card(onClick = click, modifier = Modifier.fillMaxWidth(), shape = compactCardShape,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer, contentColor = colors.onSurface)) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -90,7 +82,7 @@ internal fun SectionJump(title: String, details: String = "", click: () -> Unit)
                 if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            Text("›", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -100,16 +92,16 @@ internal fun SectionFailure(error: Throwable, login: () -> Unit, retry: () -> Un
     val status = (error as? ApiFailure)?.status ?: 0
     val needsLogin = status == 401
     val label = when (status) {
-        401 -> "Нужен вход в VVVion"
-        403 -> "Нет доступа"
-        404 -> "Раздел недоступен"
-        429 -> "Слишком много запросов"
-        400 -> "Запрос не принят"
-        in 500..599 -> "Сервис временно недоступен"
-        else -> "Не удалось подключиться"
+        401 -> stringResource(R.string.native_section_login_required)
+        403 -> stringResource(R.string.native_section_no_access)
+        404 -> stringResource(R.string.native_section_unavailable)
+        429 -> stringResource(R.string.native_section_rate_limited)
+        400 -> stringResource(R.string.native_section_bad_request)
+        in 500..599 -> stringResource(R.string.native_section_service_unavailable)
+        else -> stringResource(R.string.native_section_connection_error)
     }
-    SectionCard(label, if (needsLogin) "Войдите, чтобы увидеть свои данные." else "Можно повторить запрос.") {
-        OutlinedButton(onClick = if (needsLogin) login else retry) { Text(if (needsLogin) "Войти" else "Повторить") }
+    SectionCard(label, if (needsLogin) stringResource(R.string.native_section_login_prompt) else stringResource(R.string.native_section_retry_prompt)) {
+        OutlinedButton(onClick = if (needsLogin) login else retry) { Text(if (needsLogin) stringResource(R.string.native_section_sign_in) else stringResource(R.string.native_section_retry)) }
     }
 }
 
@@ -118,35 +110,51 @@ internal fun SectionsMore(data: JSONObject?, theme: String, setTheme: (String) -
     val user = data?.optJSONObject("user")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (user != null) {
-            SectionCard(user.sectionText("name").ifBlank { "Аккаунт VVVion" }, user.sectionText("handle"))
+            SectionCard(user.sectionText("name").ifBlank { stringResource(R.string.native_section_brand_account) }, user.sectionText("handle"))
         } else {
-            SectionJump("Аккаунт", "Войти или продолжить как гость", login)
+            SectionJump(stringResource(R.string.native_section_account), stringResource(R.string.native_section_account_note), login)
         }
-        SectionCard("Оформление", "Цвета нативного интерфейса") {
-            listOf("system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная", "amoled" to "AMOLED").forEach { (key, label) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = theme.equals(key, ignoreCase = true), onClick = { setTheme(key) })
-                    Text(label)
+        SectionCard(stringResource(R.string.native_section_appearance), stringResource(R.string.native_section_appearance_note)) {
+            val options = buildList {
+                add("system" to R.string.native_section_theme_system)
+                add("light" to R.string.native_section_theme_light)
+                add("dark" to R.string.native_section_theme_dark)
+                add("amoled" to R.string.native_section_theme_amoled)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    add("dynamic" to R.string.native_section_theme_dynamic)
+                }
+            }
+            Column(Modifier.selectableGroup()) {
+                options.forEach { (key, label) ->
+                    val selected = theme.equals(key, ignoreCase = true)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected, onClick = { setTheme(key) }, role = Role.RadioButton),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RadioButton(selected = selected, onClick = null)
+                        Text(stringResource(label))
+                    }
                 }
             }
         }
-        SectionJump("Банк", "Баланс и операции") { navigate("bank") }
-        SectionJump("Магазин", "Каталог VVVion") { navigate("shop") }
-        SectionJump("Приложения", "Инструменты VVVion") { navigate("apps") }
-        SectionJump("Диск", "Своё хранилище") { navigate("disk") }
-        SectionJump("Читальня", "Книги и прогресс") { navigate("books") }
-        SectionJump("Виджеты", "Баланс и города") { navigate("widgets") }
-        SectionJump("Сайт и зеркало", "Проверка API и публичный кэш") { navigate("connection") }
+        SectionJump(stringResource(R.string.native_section_bank), stringResource(R.string.native_section_bank_note)) { navigate("bank") }
+        SectionJump(stringResource(R.string.native_section_shop), stringResource(R.string.native_section_shop_note)) { navigate("shop") }
+        SectionJump(stringResource(R.string.native_section_apps), stringResource(R.string.native_section_apps_note)) { navigate("apps") }
+        SectionJump(stringResource(R.string.native_section_disk), stringResource(R.string.native_section_disk_note)) { navigate("disk") }
+        SectionJump(stringResource(R.string.native_section_books), stringResource(R.string.native_section_books_note)) { navigate("books") }
+        SectionJump(stringResource(R.string.native_section_widgets), stringResource(R.string.native_section_widgets_note)) { navigate("widgets") }
+        SectionJump(stringResource(R.string.native_section_mirror), stringResource(R.string.native_section_mirror_note)) { navigate("connection") }
     }
 }
 
 internal class FeedMutation {
     var busy by mutableStateOf(false)
-    var error by mutableStateOf("")
+    var error by mutableStateOf<Int?>(null)
     var needsLogin by mutableStateOf(false)
     var attempt: Pair<String, String>? = null
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FeedSectionPost(
     post: JSONObject, api: NativeApi, mutation: FeedMutation, scope: CoroutineScope,
@@ -165,7 +173,7 @@ internal fun FeedSectionPost(
         val idempotency = mutation.attempt?.takeIf { it.first == tokenId }?.second ?: UUID.randomUUID().toString()
         mutation.attempt = tokenId to idempotency
         mutation.busy = true
-        mutation.error = ""
+        mutation.error = null
         mutation.needsLogin = false
         scope.launch {
             try { onWrite(action, body, idempotency); mutation.attempt = null; done() }
@@ -174,28 +182,28 @@ internal fun FeedSectionPost(
                 val status = (e as? ApiFailure)?.status
                 mutation.needsLogin = status == 401
                 mutation.error = when (status) {
-                    401 -> "Сессия истекла. Войдите снова."
-                    403 -> "Это действие недоступно для аккаунта."
-                    429 -> "Слишком много запросов. Повторите позже."
-                    else -> "Не удалось сохранить. Можно повторить."
+                    401 -> R.string.native_section_session_expired
+                    403 -> R.string.native_section_action_unavailable
+                    429 -> R.string.native_section_action_rate_limited
+                    else -> R.string.native_section_action_error
                 }
             }
             finally { mutation.busy = false }
         }
     }
     val liked = post.optBoolean("liked")
-    val author = post.optJSONObject("author")?.sectionText("name").orEmpty().ifBlank { "Участник" }
+    val author = post.optJSONObject("author")?.sectionText("name").orEmpty().ifBlank { stringResource(R.string.native_section_community_member) }
     SectionCard(author, sectionDate(post.sectionText("createdAt"))) {
         val body = post.sectionText("text")
         if (body.isNotBlank()) {
             Text(if (expanded || body.length <= 1300) body else body.take(1300).trimEnd() + "…",
                 style = MaterialTheme.typography.bodyLarge)
             if (body.length > 1300) TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "Свернуть" else "Читать дальше")
+                Text(if (expanded) stringResource(R.string.native_section_collapse) else stringResource(R.string.native_section_read_more))
             }
         }
         post.sectionRows("media").take(4).forEach {
-            val name = it.sectionText("name").ifBlank { "Вложение" }
+            val name = it.sectionText("name").ifBlank { stringResource(R.string.native_section_attachment) }
             val path = it.sectionText("url")
             if (it.sectionText("mime") in previewMimeTypes && path.isNotBlank()) {
                 SectionImagePreview(api, path, name)
@@ -203,28 +211,28 @@ internal fun FeedSectionPost(
                 OutlinedButton(onClick = onWeb) { Text(name) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(
                 enabled = writable && !busy && postId.isNotBlank(),
                 onClick = { write("like", JSONObject().put("liked", !liked)) {} },
-            ) { Text(if (liked) "Нравится · ${post.optInt("likes")}" else "Лайк · ${post.optInt("likes")}") }
+            ) { Text(if (liked) stringResource(R.string.native_section_liked_count, post.optInt("likes")) else stringResource(R.string.native_section_like_count, post.optInt("likes"))) }
             TextButton(onClick = { showComment = !showComment }, enabled = postId.isNotBlank()) {
-                Text("Ответы · ${post.optInt("comments")}")
+                Text(stringResource(R.string.native_section_reply_count, post.optInt("comments")))
             }
         }
         if (showComment) {
-            TextButton(onClick = onWeb) { Text("Читать обсуждение на сайте") }
+            TextButton(onClick = onWeb) { Text(stringResource(R.string.native_section_read_discussion_web)) }
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it.take(2000) }, enabled = !busy,
-                label = { Text("Ваш ответ") }, modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.native_section_your_reply)) }, modifier = Modifier.fillMaxWidth(),
             )
             Button(
                 enabled = writable && !busy && draft.isNotBlank(),
                 onClick = { write("comments", JSONObject().put("text", draft.trim())) { draft = ""; showComment = false } },
-            ) { Text("Отправить") }
+            ) { Text(stringResource(R.string.native_section_send)) }
         }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        if (mutation.needsLogin) TextButton(onClick = onLogin) { Text("Войти") }
+        if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+        if (mutation.needsLogin) TextButton(onClick = onLogin) { Text(stringResource(R.string.native_section_sign_in)) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
@@ -232,104 +240,174 @@ internal fun FeedSectionPost(
 private fun sectionDate(value: String) = if (value.isBlank()) "" else value.replace('T', ' ').take(16) +
     if ('T' in value && value.endsWith("Z")) " UTC" else ""
 
+@Composable
 private fun bytesLabel(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes Б"
-    bytes < 1024L * 1024 -> "${bytes / 1024} КБ"
-    bytes < 1024L * 1024 * 1024 -> "${bytes / (1024 * 1024)} МБ"
-    else -> "${bytes / (1024 * 1024 * 1024)} ГБ"
+    bytes < 1024 -> stringResource(R.string.native_section_unit_bytes, bytes)
+    bytes < 1024L * 1024 -> stringResource(R.string.native_section_unit_kb, bytes / 1024)
+    bytes < 1024L * 1024 * 1024 -> stringResource(R.string.native_section_unit_mb, bytes / (1024 * 1024))
+    else -> stringResource(R.string.native_section_unit_gb, bytes / (1024 * 1024 * 1024))
 }
 
-internal fun LazyListScope.SectionContents(page: String, data: JSONObject, disk: SectionDownloads?, folder: String, openFolder: (String) -> Unit, onWeb: () -> Unit) {
-        when (page) {
-            "services" -> {
-                val weather = data.optJSONObject("weather")
-                item {
+internal fun LazyGridScope.SectionContents(
+    page: String,
+    data: JSONObject,
+    disk: SectionDownloads?,
+    folder: String,
+    openFolder: (String) -> Unit,
+    onWeb: () -> Unit,
+) {
+    when (page) {
+        "services" -> {
+            val weather = data.optJSONObject("weather")
+            val rates = data.sectionRows("rates")
+            val calendar = data.sectionRows("calendar")
+            item(key = "weather") {
                 if (weather == null) {
-                    SectionCard("Погода", "Выберите город. Если город уже выбран, прогноз пока недоступен.")
+                    SectionCard(stringResource(R.string.native_section_weather), stringResource(R.string.native_section_weather_unavailable))
                 } else {
                     val now = weather.sectionText("temp").let { if (it.isEmpty()) "—" else "$it °C" }
-                    SectionCard(weather.sectionText("city").ifBlank { "Погода" }, "Сейчас $now") {
-                        Text("Ощущается: ${weather.sectionText("feels")} °C  •  Влажность: ${weather.sectionText("humidity")}%")
+                    SectionCard(
+                        weather.sectionText("city").ifBlank { stringResource(R.string.native_section_weather) },
+                        stringResource(R.string.native_section_weather_now, now),
+                    ) {
+                        Text(stringResource(R.string.native_section_weather_details, weather.sectionText("feels"), weather.sectionText("humidity")))
                         weather.sectionRows("days").forEach { day ->
                             Text("${day.sectionText("date")}  ·  ${day.sectionText("min")}° … ${day.sectionText("max")}°")
                         }
                     }
                 }
+            }
+            item(key = "rates") {
+                SectionCard(
+                    stringResource(R.string.native_section_currency),
+                    if (rates.isEmpty()) stringResource(R.string.native_section_currency_unavailable)
+                    else stringResource(R.string.native_section_currency_per_unit, data.sectionText("ratesBase").ifBlank { "RUB" }),
+                ) {
+                    if (rates.isNotEmpty()) {
+                        var showAll by rememberSaveable { mutableStateOf(false) }
+                        rates.take(if (showAll) 24 else 4).forEach {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(it.sectionText("code"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                                Text(it.sectionText("value"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        if (rates.size > 4) TextButton(onClick = { showAll = !showAll }) {
+                            Text(stringResource(if (showAll) R.string.native_section_collapse else R.string.native_section_load_more))
+                        }
+                    }
                 }
-                val rates = data.sectionRows("rates")
-                item { SectionCard("Курсы валют", if (rates.isEmpty()) "Курсы временно недоступны" else
-                    "За 1 ${data.sectionText("ratesBase").ifBlank { "RUB" }}") {
-                    rates.take(24).forEach { SectionMetric(it.sectionText("code"), it.sectionText("value")) }
-                } }
-                val calendar = data.sectionRows("calendar")
-                item { SectionCard("Календарь на неделю", if (calendar.isEmpty()) "Нет ближайших событий" else "") }
-                itemsIndexed(calendar) { _, event ->
+            }
+            if (calendar.isEmpty()) {
+                item(key = "calendar-empty") {
+                    SectionCard(stringResource(R.string.native_section_calendar), stringResource(R.string.native_section_calendar_empty))
+                }
+            } else {
+                sectionFull { SectionGroupHeading(stringResource(R.string.native_section_calendar)) }
+                itemsIndexed(calendar, key = { index, event -> "event-$index-${event.sectionText("id")}" }) { _, event ->
                     SectionMetric(event.sectionText("title"), sectionDate(event.sectionText("at")))
                 }
             }
-            "apps", "widgets" -> {
-                val widgets = data.sectionRows("widgets")
-                if (widgets.isEmpty()) item { SectionCard("Нет виджетов", "Добавьте город в веб-версии VVVion.") }
-                itemsIndexed(widgets) { _, widget ->
-                    val weather = widget.sectionText("kind") == "weather"
-                    SectionCard(widget.sectionText("title").ifBlank { "Виджет" },
-                        if (weather) widget.sectionText("subtitle") else widget.sectionText("value"))
-                }
+        }
+        "apps", "widgets" -> {
+            val widgets = data.sectionRows("widgets")
+            if (widgets.isEmpty()) sectionFull {
+                SectionCard(stringResource(R.string.native_section_widgets_empty), stringResource(R.string.native_section_widgets_empty_note))
             }
-            "shop" -> {
-                val balance = data.optJSONObject("wallet")?.sectionText("balance").orEmpty()
-                if (balance.isNotBlank()) item { SectionCard("Ваш баланс", "$balance Вубли") }
-                val items = data.sectionRows("items")
-                if (items.isEmpty()) item { SectionCard("Каталог пуст", "Новые предложения появятся здесь.") }
-                itemsIndexed(items) { _, it ->
-                    val name = it.sectionText("title").ifBlank { it.sectionText("name") }
-                    if (name.isNotBlank()) SectionCard(name, it.sectionText("note")) {
-                        val price = it.sectionText("price")
-                        if (price.isNotBlank()) Text("$price Вубли")
-                    }
-                }
+            itemsIndexed(widgets) { _, widget ->
+                val weather = widget.sectionText("kind") == "weather"
+                SectionCard(
+                    widget.sectionText("title").ifBlank { stringResource(R.string.native_section_widget) },
+                    if (weather) widget.sectionText("subtitle") else widget.sectionText("value"),
+                )
             }
-            "bank" -> {
-                item { SectionCard("Ваш баланс", data.sectionText("balance") + " Вубли") {
-                    data.optJSONObject("rate")?.sectionText("baseVubPerRub")?.takeIf { it.isNotBlank() }?.let {
-                        Text("Базовый курс: $it Вубли за 1 ₽")
-                    }
-                }
-                }
-                data.optJSONObject("invite")?.takeIf { it.sectionText("code").isNotBlank() }?.let { invite ->
-                    item { SectionCard("Приглашения", invite.sectionText("code")) {
-                        Text("Начислено: ${invite.sectionText("earned").ifBlank { "0" }} Вубли")
-                    }
-                }
-                }
-                val history = data.sectionRows("history")
-                item { SectionCard("История операций", if (history.isEmpty()) "Пока нет операций" else "") }
-                itemsIndexed(history) { _, row ->
-                    SectionMetric(row.sectionText("title").ifBlank { row.sectionText("kind") },
-                        row.sectionText("amount") + " · " + sectionDate(row.sectionText("at")))
-                }
+        }
+        "shop" -> {
+            val balance = data.optJSONObject("wallet")?.sectionText("balance").orEmpty()
+            if (balance.isNotBlank()) sectionFull {
+                SectionCard(stringResource(R.string.native_section_your_balance), stringResource(R.string.native_section_vubli_amount, balance))
             }
-            "disk" -> if (disk != null) SectionDisk(data, disk, folder, openFolder)
-            "books" -> {
-                val books = data.sectionRows("shelf")
-                if (books.isEmpty()) item { SectionCard("Полка пуста", "Добавьте книгу в веб-версии.") }
-                itemsIndexed(books) { _, book ->
-                    SectionCard(book.sectionText("title").ifBlank { "Без названия" }, book.sectionText("author")) {
-                        val format = book.sectionText("format").uppercase()
-                        val ratio = book.optJSONObject("progress")?.optDouble("ratio", 0.0)?.coerceIn(0.0, 1.0) ?: 0.0
-                        Text(listOf(format, "${(ratio * 100).toInt()} % прочитано").filter { it.isNotBlank() }.joinToString("  •  "))
-                        LinearProgressIndicator(progress = ratio.toFloat(), modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = onWeb) { Text("Перейти к чтению") }
-                    }
+            val items = data.sectionRows("items").filter { it.sectionText("title").isNotBlank() || it.sectionText("name").isNotBlank() }
+            if (items.isEmpty()) sectionFull {
+                SectionCard(stringResource(R.string.native_section_catalog_empty), stringResource(R.string.native_section_catalog_empty_note))
+            }
+            itemsIndexed(items) { _, item ->
+                SectionCard(item.sectionText("title").ifBlank { item.sectionText("name") }, item.sectionText("note")) {
+                    val price = item.sectionText("price")
+                    if (price.isNotBlank()) Text(stringResource(R.string.native_section_vubli_amount, price))
                 }
             }
         }
+        "bank" -> {
+            val invite = data.optJSONObject("invite")?.takeIf { it.sectionText("code").isNotBlank() }
+            val balance: @Composable () -> Unit = {
+                SectionCard(
+                    stringResource(R.string.native_section_your_balance),
+                    stringResource(R.string.native_section_vubli_amount, data.sectionText("balance")),
+                ) {
+                    data.optJSONObject("rate")?.sectionText("baseVubPerRub")?.takeIf { it.isNotBlank() }?.let {
+                        Text(stringResource(R.string.native_section_base_rate, it))
+                    }
+                }
+            }
+            if (invite == null) sectionFull(balance) else {
+                item(key = "balance") { balance() }
+                item(key = "invitations") {
+                    SectionCard(stringResource(R.string.native_section_invitations), invite.sectionText("code")) {
+                        Text(stringResource(R.string.native_section_invite_earned, invite.sectionText("earned").ifBlank { "0" }))
+                    }
+                }
+            }
+            val history = data.sectionRows("history")
+            sectionFull {
+                if (history.isEmpty()) {
+                    SectionCard(stringResource(R.string.native_section_history), stringResource(R.string.native_section_history_empty))
+                } else SectionGroupHeading(stringResource(R.string.native_section_history))
+            }
+            itemsIndexed(history) { _, row ->
+                SectionMetric(
+                    row.sectionText("title").ifBlank { row.sectionText("kind") },
+                    row.sectionText("amount") + " · " + sectionDate(row.sectionText("at")),
+                )
+            }
+        }
+        "disk" -> if (disk != null) SectionDisk(data, disk, folder, openFolder)
+        "books" -> {
+            val books = data.sectionRows("shelf")
+            if (books.isEmpty()) sectionFull {
+                SectionCard(stringResource(R.string.native_section_books_empty), stringResource(R.string.native_section_books_empty_note))
+            }
+            itemsIndexed(books) { _, book ->
+                SectionCard(book.sectionText("title").ifBlank { stringResource(R.string.native_section_book_title_unknown) }, book.sectionText("author")) {
+                    val format = book.sectionText("format").uppercase()
+                    val ratio = book.optJSONObject("progress")?.optDouble("ratio", 0.0)?.coerceIn(0.0, 1.0) ?: 0.0
+                    Text(listOf(format, stringResource(R.string.native_section_book_progress, (ratio * 100).toInt()))
+                        .filter { it.isNotBlank() }.joinToString("  •  "))
+                    LinearProgressIndicator(progress = { ratio.toFloat() }, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = onWeb) { Text(stringResource(R.string.native_section_read_book)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionGroupHeading(title: String) {
+    Text(
+        title, Modifier.padding(horizontal = 4.dp, vertical = 6.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 @Composable
 private fun SectionMetric(name: String, value: String) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = compactCardShape,
+        color = colors.surfaceContainerLow, contentColor = colors.onSurface) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = MaterialTheme.typography.labelLarge)
             Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -374,15 +452,15 @@ private fun SectionImagePreview(api: NativeApi, path: String, name: String) {
     if (image != null) {
         Image(image.asImageBitmap(), name, Modifier.fillMaxWidth().heightIn(max = 320.dp), contentScale = ContentScale.Fit)
     } else if (failed) {
-        Text("Предпросмотр недоступен", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.native_section_preview_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else if (requested) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
     } else {
-        OutlinedButton(onClick = { requested = true }) { Text("Показать: $name") }
+        OutlinedButton(onClick = { requested = true }) { Text(stringResource(R.string.native_section_preview_file, name)) }
     }
 }
 
-internal class SectionDownloads(val api: NativeApi, val pending: Boolean, val busy: Boolean, val message: String, val save: (String, String) -> Unit)
+internal class SectionDownloads(val api: NativeApi, val pending: Boolean, val busy: Boolean, val message: Int?, val save: (String, String) -> Unit)
 
 @Composable
 internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionDownloads {
@@ -390,13 +468,13 @@ internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionD
     val scope = rememberCoroutineScope()
     var pendingPath by rememberSaveable(api.origin, refreshKey) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<Int?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         val path = pendingPath
         pendingPath = ""
         if (uri == null || path.isBlank()) return@rememberLauncherForActivityResult
         busy = true
-        message = ""
+        message = null
         scope.launch {
             var completed = false
             try {
@@ -406,11 +484,11 @@ internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionD
                     output.use { api.download(path, it) }
                     completed = true
                 }
-                message = "Файл сохранён"
+                message = R.string.native_section_file_saved
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = "Не удалось скачать файл"
+                message = R.string.native_section_download_failed
             } finally {
                 if (!completed) withContext(Dispatchers.IO + NonCancellable) {
                     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
@@ -425,29 +503,30 @@ internal fun rememberSectionDownloads(api: NativeApi, refreshKey: Int): SectionD
     }
 }
 
-private fun LazyListScope.SectionDisk(data: JSONObject, downloads: SectionDownloads, folder: String, selectFolder: (String) -> Unit) {
+private fun LazyGridScope.SectionDisk(data: JSONObject, downloads: SectionDownloads, folder: String, selectFolder: (String) -> Unit) {
     val usage = data.optJSONObject("usage")
     if (usage != null) {
         val used = usage.optLong("usedBytes")
         val limit = usage.optLong("limitBytes")
-        item { SectionCard("Место на диске", bytesLabel(used) + if (limit > 0) " из " + bytesLabel(limit) else "") {
-            if (limit > 0) LinearProgressIndicator(
-                progress = (used.toDouble() / limit).coerceIn(0.0, 1.0).toFloat(),
-                modifier = Modifier.fillMaxWidth(),
-            )
+        sectionFull {
+            SectionCard(stringResource(R.string.native_section_disk_space), if (limit > 0) stringResource(R.string.native_section_disk_used_of, bytesLabel(used), bytesLabel(limit)) else bytesLabel(used)) {
+                if (limit > 0) LinearProgressIndicator(
+                    progress = { (used.toDouble() / limit).coerceIn(0.0, 1.0).toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
-    }
-    if (folder != "/") item { OutlinedButton(onClick = { selectFolder("/") }, enabled = !downloads.busy) { Text("В корень диска") } }
-    if (downloads.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-    if (downloads.message.isNotBlank()) item { Text(downloads.message, style = MaterialTheme.typography.bodyMedium) }
+    if (folder != "/") sectionFull { OutlinedButton(onClick = { selectFolder("/") }, enabled = !downloads.busy) { Text(stringResource(R.string.native_section_disk_root)) } }
+    if (downloads.busy) sectionFull { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    if (downloads.message != null) sectionFull { Text(stringResource(downloads.message), style = MaterialTheme.typography.bodyMedium) }
     val entries = data.sectionRows("entries")
-    if (entries.isEmpty()) item { SectionCard("Папка пуста", "Загруженные файлы появятся здесь.") }
+    if (entries.isEmpty()) sectionFull { SectionCard(stringResource(R.string.native_section_folder_empty), stringResource(R.string.native_section_folder_empty_note)) }
     itemsIndexed(entries) { _, file ->
-        val name = file.sectionText("name").ifBlank { "Файл" }
+        val name = file.sectionText("name").ifBlank { stringResource(R.string.native_section_file) }
         val isFolder = file.sectionText("mime") == "inode/directory"
         if (isFolder) {
-            SectionJump(name, "Папка") {
+            SectionJump(name, stringResource(R.string.native_section_folder)) {
                 val path = file.sectionText("path")
                 if (!downloads.busy && path.startsWith("/") && !path.startsWith("//")) selectFolder(path)
             }
@@ -459,7 +538,7 @@ private fun LazyListScope.SectionDisk(data: JSONObject, downloads: SectionDownlo
                 if (url.isNotBlank()) TextButton(
                     enabled = !downloads.busy && !downloads.pending,
                     onClick = { downloads.save(url, name) },
-                ) { Text("Сохранить") }
+                ) { Text(stringResource(R.string.native_section_save)) }
             }
         }
     }

@@ -1,0 +1,21 @@
+<resources>
+    <string name="shell_chat">Чат</string>
+    <string name="shell_feed">Лента</string>
+    <string name="shell_services">Сервисы</string>
+    <string name="shell_connect">Connect</string>
+    <string name="shell_more">Ещё</string>
+    <string name="shell_apps">Приложения</string>
+    <string name="shell_shop">Магазин</string>
+    <string name="shell_bank">Банк</string>
+    <string name="shell_disk">Диск</string>
+    <string name="shell_books">Читальня</string>
+    <string name="shell_connection">Связь и API</string>
+    <string name="shell_back_more">‹ Ещё</string>
+    <string name="shell_offline">Офлайн</string>
+    <string name="shell_login">Войти</string>
+    <string name="shell_account">Аккаунт</string>
+    <string name="shell_retry">Повторить</string>
+    <string name="shell_checking">Проверяю сеанс…</string>
+    <string name="shell_back">‹ Назад</string>
+    <string name="shell_done">Готово</string>
+</resources>

@@ -2,20 +2,24 @@ package space.vvvion.shell
 
 import android.net.Uri
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NativeSections(
     screen: String, api: NativeApi, refreshKey: Int, onNavigate: (String) -> Unit,
@@ -90,26 +94,6 @@ fun NativeSections(
         }
     }
 
-    val title = when(page) {
-        "feed" -> "Лента"
-        "services" -> "Сервисы"
-        "apps", "widgets" -> "Приложения"
-        "shop" -> "Магазин"
-        "bank" -> "Банк"
-        "disk" -> "Диск"
-        "books" -> "Читальня"
-        else -> "Ещё"
-    }
-    val details = when(page) {
-        "feed" -> "Записи сообщества и обсуждения"
-        "services" -> "Погода, курсы и ближайшие события"
-        "apps", "widgets" -> "Виджеты и инструменты VVVion"
-        "shop" -> "Каталог VVVion и ваш баланс"
-        "bank" -> "Вубли и история операций"
-        "disk" -> "Ваши файлы и папки"
-        "books" -> "Личная полка и прогресс чтения"
-        else -> "Аккаунт, оформление и разделы VVVion"
-    }
     val webPath = when(page) {
         "books" -> "/?place=play"
         "widgets" -> "/?place=apps"
@@ -117,88 +101,102 @@ fun NativeSections(
         else -> "/?place=${Uri.encode(page)}"
     }
     val diskActions = if (page == "disk") key(api, refreshKey) { rememberSectionDownloads(api, refreshKey) } else null
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { SectionHero(title, details) }
-        if (page == "more" || page == "apps" || page == "widgets" || page == "services") {
-            item {
-                when(page) {
-                    "more" -> SectionsMore(data, theme, onTheme, onNavigate, onLogin)
-                    "apps", "widgets" -> SectionJump("Диск", "Файлы и папки") { onNavigate("disk") }
-                    "services" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = cityInput, onValueChange = { cityInput = it.take(60) },
-                            label = { Text("Город для погоды") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedButton(onClick = { city = cityInput.trim() }) { Text("Показать погоду") }
+    val readableScale = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Use the body width after the shell's navigation rail, with larger cells for large text.
+        val columns = when {
+            page == "more" -> 1
+            maxWidth >= 1000.dp * readableScale -> 3
+            maxWidth >= 510.dp * readableScale -> 2
+            else -> 1
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (page == "more" || page == "apps" || page == "widgets" || page == "services") {
+                sectionFull {
+                    when(page) {
+                        "more" -> SectionsMore(data, theme, onTheme, onNavigate, onLogin)
+                        "apps", "widgets" -> SectionJump(stringResource(R.string.native_section_disk), stringResource(R.string.native_section_disk_short_note)) { onNavigate("disk") }
+                        "services" -> FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = cityInput, onValueChange = { cityInput = it.take(60) },
+                                label = { Text(stringResource(R.string.native_section_city)) }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                            )
+                            OutlinedButton(onClick = { city = cityInput.trim() }) { Text(stringResource(R.string.native_section_show_weather)) }
+                        }
                     }
                 }
             }
-        }
-        if (busy) {
-            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        }
-        val error = failure
-        if (error != null && page != "more") {
-            item { SectionFailure(error, onLogin) { reload++ } }
-        }
-        actionFailure?.let { msg ->
-            item { SectionFailure(msg, onLogin) { actionFailure = null; reload++ } }
-        }
-        data?.let { payload ->
-            if (page == "feed") {
-                if (feed.isEmpty()) item { SectionCard("Лента пуста", "Здесь появятся записи сообщества.") }
-                itemsIndexed(feed, key = { index, post -> post.sectionText("id").ifBlank { "#$index" } }) { _, post ->
-                    val id = post.sectionText("id")
-                    FeedSectionPost(post, api, mutations.getOrPut(id) { FeedMutation() }, scope, writable = !busy, onLogin = onLogin, onWeb = { onWeb(webPath) }, onWrite = { action, body, key ->
-                        val result = api.post("/feed/${Uri.encode(id)}/$action", body, key)
-                        val updated = JSONObject(post.toString())
-                        if (action == "like") {
-                            val liked = result.optBoolean("liked", body.optBoolean("liked"))
-                            updated.put("liked", liked)
-                            val delta = if (liked == post.optBoolean("liked")) 0 else if (liked) 1 else -1
-                            updated.put("likes", result.optInt("likes", (post.optInt("likes") + delta).coerceAtLeast(0)))
-                        } else {
-                            updated.put("comments", result.optInt("comments", post.optInt("comments") + 1))
-                        }
-                        feed = feed.map { if (it.sectionText("id") == id) updated else it }
-                    })
-                }
-                if (cursor.isNotBlank()) item {
-                    OutlinedButton(
-                        enabled = !busy && !paging && mutations.values.none { it.busy },
-                        onClick = {
-                            paging = true
-                            actionFailure = null
-                            scope.launch {
-                                try {
-                                    val next = api.get("/feed?limit=20&cursor=${Uri.encode(cursor)}")
-                                    feed = (feed + next.sectionRows("items").filter { it.sectionText("id").isNotBlank() }).distinctBy { it.sectionText("id") }
-                                    cursor = next.sectionText("nextCursor")
-                                } catch (e: CancellationException) { throw e }
-                                catch (e: Exception) { actionFailure = e }
-                                finally { paging = false }
-                            }
-                        },
-                    ) { Text(if (paging) "Загружаем…" else "Показать ещё") }
-                }
-            } else if (page != "more") {
-                SectionContents(page, payload, diskActions, folder, { folder = it }, { onWeb(webPath) })
+            if (busy) {
+                sectionFull { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
-        }
-        item {
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TextButton(onClick = { onWeb(webPath) }) { Text("Открыть сайт") }
-                if (path != null && (data != null || page == "more")) {
-                    TextButton(onClick = { reload++ }, enabled = !busy && !paging && mutations.values.none { it.busy }) { Text("Обновить") }
+            val error = failure
+            if (error != null && page != "more") {
+                sectionFull { SectionFailure(error, onLogin) { reload++ } }
+            }
+            actionFailure?.let { msg ->
+                sectionFull { SectionFailure(msg, onLogin) { actionFailure = null; reload++ } }
+            }
+            data?.let { payload ->
+                if (page == "feed") {
+                    if (feed.isEmpty()) sectionFull { SectionCard(stringResource(R.string.native_section_feed_empty), stringResource(R.string.native_section_feed_empty_note)) }
+                    itemsIndexed(feed, key = { index, post -> post.sectionText("id").ifBlank { "#$index" } }) { _, post ->
+                        val id = post.sectionText("id")
+                        FeedSectionPost(post, api, mutations.getOrPut(id) { FeedMutation() }, scope, writable = !busy, onLogin = onLogin, onWeb = { onWeb(webPath) }, onWrite = { action, body, key ->
+                            val result = api.post("/feed/${Uri.encode(id)}/$action", body, key)
+                            val updated = JSONObject(post.toString())
+                            if (action == "like") {
+                                val liked = result.optBoolean("liked", body.optBoolean("liked"))
+                                updated.put("liked", liked)
+                                val delta = if (liked == post.optBoolean("liked")) 0 else if (liked) 1 else -1
+                                updated.put("likes", result.optInt("likes", (post.optInt("likes") + delta).coerceAtLeast(0)))
+                            } else {
+                                updated.put("comments", result.optInt("comments", post.optInt("comments") + 1))
+                            }
+                            feed = feed.map { if (it.sectionText("id") == id) updated else it }
+                        })
+                    }
+                    if (cursor.isNotBlank()) sectionFull {
+                        OutlinedButton(
+                            enabled = !busy && !paging && mutations.values.none { it.busy },
+                            onClick = {
+                                paging = true
+                                actionFailure = null
+                                scope.launch {
+                                    try {
+                                        val next = api.get("/feed?limit=20&cursor=${Uri.encode(cursor)}")
+                                        feed = (feed + next.sectionRows("items").filter { it.sectionText("id").isNotBlank() }).distinctBy { it.sectionText("id") }
+                                        cursor = next.sectionText("nextCursor")
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) { actionFailure = e }
+                                    finally { paging = false }
+                                }
+                            },
+                        ) { Text(if (paging) stringResource(R.string.native_section_loading) else stringResource(R.string.native_section_load_more)) }
+                    }
+                } else if (page != "more") {
+                    SectionContents(page, payload, diskActions, folder, { folder = it }, { onWeb(webPath) })
+                }
+            }
+            sectionFull {
+                FlowRow(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextButton(onClick = { onWeb(webPath) }) { Text(stringResource(R.string.native_section_open_web)) }
+                    if (path != null && (data != null || page == "more")) {
+                        TextButton(onClick = { reload++ }, enabled = !busy && !paging && mutations.values.none { it.busy }) { Text(stringResource(R.string.native_section_refresh)) }
+                    }
                 }
             }
         }
