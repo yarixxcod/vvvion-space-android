@@ -3,7 +3,9 @@ name: VVVion Android 4.0.3 signed upgrade
 on:
   push:
     branches: [build/android-4.0.3-debug-gh]
-    paths: ['.github/workflows/android-403-signed.yml']
+    paths:
+      - .github/workflows/android-403-signed.yml
+      - android/**
   workflow_dispatch:
 
 permissions:
