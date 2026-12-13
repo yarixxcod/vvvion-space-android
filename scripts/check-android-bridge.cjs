@@ -14,7 +14,10 @@ const install=vm.runInNewContext(fs.readFileSync(require("node:path").join(__dir
 const native=new Proxy({}, {get:(_o,k)=>k==="shellChanged"?()=>count++:()=>""});
 assert.equal(install(native),true);
 assert.equal(install(native),true);
-assert.equal(window.VvvionApp.version,"4.0.2");
+const gradle=fs.readFileSync(require("node:path").join(__dirname, "../android/app/build.gradle"), "utf8");
+const version=gradle.match(/^\s*versionName\s+'([^']+)'\s*$/m);
+assert.ok(version, "Android Gradle versionName was not found");
+assert.equal(window.VvvionApp.version, version[1], "Bridge version must match Android versionName");
 function flush(){for(const [id,task] of [...timers])if(task.ms===120){timers.delete(id);task.f()}}
 flush();
 assert.equal(count,1);
