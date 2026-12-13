@@ -518,6 +518,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Fit the native view once. React's viewport is already the remaining usable area.
             setRootPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime));
             imeBottom = ime;
+            if (nativeShell != null) nativeShell.view.setKeyboardVisible(ime > safe.bottom);
             postKeyboard(ime);
             applyBarColors();
             return androidx.core.view.WindowInsetsCompat.CONSUMED;
