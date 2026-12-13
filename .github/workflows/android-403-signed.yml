@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/android-403-signed.yml
       - android/**
+      - scripts/check-android-bridge.cjs
   workflow_dispatch:
 
 permissions:
