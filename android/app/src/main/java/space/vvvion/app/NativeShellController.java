@@ -218,6 +218,8 @@ final class NativeShellController {
 
     private void selectTab(String id) {
         if (!negotiated || !enabled()) return;
+        if ("app:calendar".equals(id)) { openCalendar(); return; }
+        if ("app:settings".equals(id)) { AppSettings.show(activity); return; }
         String path = NativeRoute.tabDestination(id);
         if (path == null) return;
         Uri uri = Uri.parse(MainActivity.HOME + path.substring(1));
