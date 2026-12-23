@@ -14,8 +14,6 @@ permissions:
 
 jobs:
   android:
-    permissions:
-      contents: write
     if: github.ref == 'refs/heads/release/android-4.0.4'
     runs-on: ubuntu-latest
     timeout-minutes: 70
@@ -124,26 +122,14 @@ jobs:
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/vvvion-404-badging.txt"
           rm -f -- "$apk.idsig"
           (cd artifacts && sha256sum -- *.apk > SHA256SUMS.txt)
-      - name: Retain verified APK in a private, unpublished release draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$GH_REPO" == yarixxcod/vvvion-space-android ]]
-          [[ "$(gh api "repos/$GH_REPO" --jq .private)" == true ]]
-          tag="android-4.0.4-signed-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
-            --title "VVVion Android 4.0.4 signed ARM64 (private test)" \
-            --notes "Verified upgrade from 4.0.2. CI run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
-          gh release view "$tag" --json isDraft,url,assets > "$RUNNER_TEMP/vvvion-draft.json"
-          jq -e '.isDraft and (.assets | length == 4)' "$RUNNER_TEMP/vvvion-draft.json" > /dev/null
-          apk="VVVion-Space-4.0.4-release-arm64-v8a.apk"
-          expected="sha256:$(sha256sum "artifacts/$apk" | cut -d" " -f1)"
-          digest="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .assets[] | select(.name == \"$apk\") | .digest")"
-          [[ "$digest" == "$expected" ]]
-          printf 'Private download draft: %s\n' "$(jq -r .url "$RUNNER_TEMP/vvvion-draft.json")"
+      - name: Upload the verified signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VVVion-Space-4.0.4-signed
+          path: artifacts/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90
       - name: Remove temporary Firebase client config
         if: always()
         run: rm -f android/app/google-services.json
