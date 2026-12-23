@@ -14,9 +14,11 @@ permissions:
 
 jobs:
   android:
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/release/android-4.0.4'
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 110
     env:
       ANDROID_SDK_BUILD_TOOLS: "35.0.0"
     steps:
@@ -78,9 +80,30 @@ jobs:
         working-directory: android
         run: |
           VV_VPN_RULES="$PWD/app/build/vpn/assets/vpn-rules" VV_VPN_CONFIGS="$RUNNER_TEMP/vpn-configs" \
-            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Verify VPN fixtures
         run: bash scripts/check-android-vpn-build.sh "$RUNNER_TEMP/vpn-configs"
+      # The device check runs in this job, so it needs no artifact storage.
+      - name: Prepare the Android 16 device
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/vvvion-space-4.0.4-debug.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch the APK and check its lifecycle on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/android-emulator-smoke.sh
+      - name: Show device errors
+        if: failure()
+        run: head -c 3000 emulator-evidence/crash.txt emulator-evidence/web-console.txt || true
+      - name: Remove the debug APK from the delivery folder
+        run: rm -rf artifacts
       - name: Build release APKs with the production package ID
         working-directory: android
         run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease
@@ -122,14 +145,26 @@ jobs:
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/vvvion-404-badging.txt"
           rm -f -- "$apk.idsig"
           (cd artifacts && sha256sum -- *.apk > SHA256SUMS.txt)
-      - name: Upload the verified signed APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: VVVion-Space-4.0.4-signed
-          path: artifacts/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 90
+      - name: Retain verified APK in a private, unpublished release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GH_REPO" == yarixxcod/vvvion-space-android ]]
+          [[ "$(gh api "repos/$GH_REPO" --jq .private)" == true ]]
+          tag="android-4.0.4-signed-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
+            --title "VVVion Android 4.0.4 signed ARM64 (private test)" \
+            --notes "Verified upgrade from 4.0.2. CI run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          gh release view "$tag" --json isDraft,url,assets > "$RUNNER_TEMP/vvvion-draft.json"
+          jq -e '.isDraft and (.assets | length == 4)' "$RUNNER_TEMP/vvvion-draft.json" > /dev/null
+          apk="VVVion-Space-4.0.4-release-arm64-v8a.apk"
+          expected="sha256:$(sha256sum "artifacts/$apk" | cut -d" " -f1)"
+          digest="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .assets[] | select(.name == \"$apk\") | .digest")"
+          [[ "$digest" == "$expected" ]]
+          printf 'Private download draft: %s\n' "$(jq -r .url "$RUNNER_TEMP/vvvion-draft.json")"
       - name: Remove temporary Firebase client config
         if: always()
         run: rm -f android/app/google-services.json
