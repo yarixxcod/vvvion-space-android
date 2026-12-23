@@ -110,6 +110,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/feat/native-v2-prototype-parity'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: VVVionSpaceNative-4.0.0
           path: native-app-v2/out/VVVionSpaceNative-4.0.0.apk
           if-no-files-found: error
@@ -124,6 +125,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'push' || github.ref != 'refs/heads/feat/native-v2-prototype-parity'
         with:
+          retention-days: 7
           name: VVVionSpaceNative-4.0.0-preview
           path: native-app-v2/out/VVVionSpaceNative-4.0.0-preview.apk
           if-no-files-found: error
