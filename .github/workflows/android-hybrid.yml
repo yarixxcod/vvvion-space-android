@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [uiux-polish-3.0.1, feat/vpn, android-4]
+    branches: [uiux-polish-3.0.1, feat/vpn, android-4, release/android-4.0.4]
     paths: ['android/**', 'scripts/**', '.github/workflows/android-hybrid.yml']
   pull_request:
     branches: [uiux-polish-3.0.1, android-4]

@@ -58,4 +58,7 @@ public class AssetCacheTest {
         assertTrue(AssetCache.capFor(true) < AssetCache.capFor(false));
         assertEquals(40L * 1024 * 1024, AssetCache.capFor(true));
     }
+    @Test public void cacheNamesStayTheSameAfterAnUpdate() throws Exception {
+        org.junit.Assert.assertEquals("a9993e364706816aba3e25717850c26c9cd0d89d", AssetCache.key("abc"));
+    }
 }

@@ -20,13 +20,13 @@ import org.json.JSONObject;
 /**
  * Keeps the app ready for a site redeploy: when the site publishes https://vvvion.space/app/assets.json (a list of its current content-hashed
  * files) the files the APK does not contain are downloaded into the disk cache in the background (unmetered network, no battery saver, at most
- * every 12 h). DORMANT until the website ships that file: a 404 is silent. Nothing is invented: the app only reads a static public list.
+ * every 4 h). A 404 is silent: an older site simply does not publish the list. Nothing is invented: the app only reads a static public list.
  */
 final class AssetPrefetch {
     private AssetPrefetch() {}
     static final String URL = "https://vvvion.space/app/assets.json";
     static final int MAX_FILES = 400, MAX_JSON = 256 * 1024;
-    static final long INTERVAL_MS = 12L * 3600_000, NOT_FOUND_MS = 24L * 3600_000;
+    static final long INTERVAL_MS = 4L * 3600_000, NOT_FOUND_MS = 24L * 3600_000;
     private static volatile boolean running;
 
     /** Pure: the valid, de-duplicated hashed asset paths of a manifest. Accepts {"version":1,"assets":["/assets/x-HASH.js", {"path":"/assets/y-HASH.css"}]}. */

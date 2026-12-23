@@ -339,11 +339,13 @@ final class AssetCache {
         return new WebResourceResponse(mime, charset, 200, "OK", h, in);
     }
 
-    private static String key(String url) throws Exception {
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
+    /** Runs for every static request of a page, so it avoids String.format (names on disk are unchanged). */
+    static String key(String url) throws Exception {
         byte[] d = MessageDigest.getInstance("SHA-1").digest(url.getBytes("UTF-8"));
-        StringBuilder sb = new StringBuilder();
-        for (byte b : d) sb.append(String.format("%02x", b));
-        return sb.toString();
+        char[] out = new char[d.length * 2];
+        for (int i = 0; i < d.length; i++) { out[i * 2] = HEX[(d[i] >> 4) & 15]; out[i * 2 + 1] = HEX[d[i] & 15]; }
+        return new String(out);
     }
 
     private static String mimeOf(String ct) { if (ct == null) return null; int i = ct.indexOf(';'); return (i < 0 ? ct : ct.substring(0, i)).trim().toLowerCase(Locale.ROOT); }

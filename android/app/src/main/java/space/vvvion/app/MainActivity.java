@@ -608,7 +608,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         hideLoader();
         if (nativeShell != null && web != null) nativeShell.webRouteChanged(web.getUrl());
         reportContentWhenDrawn(web);
-        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // dormant until the site publishes /app/assets.json
+        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // new site files, on unmetered networks only
         if (launches >= 2) ui.postDelayed(() -> askNotifications(false), 3000);   // from the 2nd launch on, once
     }
 
