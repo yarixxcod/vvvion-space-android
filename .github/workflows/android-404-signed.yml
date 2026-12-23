@@ -18,7 +18,7 @@ jobs:
       contents: write
     if: github.ref == 'refs/heads/release/android-4.0.4'
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 70
     env:
       ANDROID_SDK_BUILD_TOOLS: "35.0.0"
     steps:
@@ -83,27 +83,15 @@ jobs:
             ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Verify VPN fixtures
         run: bash scripts/check-android-vpn-build.sh "$RUNNER_TEMP/vpn-configs"
-      # The device check runs in this job, so it needs no artifact storage.
-      - name: Prepare the Android 16 device
+      # Passed to the device job through the cache: artifact storage may be full.
+      - name: Hand the debug APK to the device job
         run: |
-          mkdir -p artifacts
-          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/vvvion-space-4.0.4-debug.apk
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Launch the APK and check its lifecycle on Android 16
-        uses: reactivecircus/android-emulator-runner@v2
+          mkdir -p device-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk device-apk/vvvion-space-4.0.4-debug.apk
+      - uses: actions/cache/save@v4
         with:
-          api-level: 36
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          script: bash scripts/android-emulator-smoke.sh
-      - name: Show device errors
-        if: failure()
-        run: head -c 3000 emulator-evidence/crash.txt emulator-evidence/web-console.txt || true
-      - name: Remove the debug APK from the delivery folder
-        run: rm -rf artifacts
+          path: device-apk
+          key: device-apk-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Build release APKs with the production package ID
         working-directory: android
         run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease
@@ -168,3 +156,39 @@ jobs:
       - name: Remove temporary Firebase client config
         if: always()
         run: rm -f android/app/google-services.json
+
+  device:
+    needs: android
+    if: always() && github.ref == 'refs/heads/release/android-4.0.4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache/restore@v4
+        with:
+          path: device-apk
+          key: device-apk-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Enable KVM
+        run: |
+          mkdir -p artifacts && cp device-apk/*.apk artifacts/
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch the APK and check its lifecycle on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/android-emulator-smoke.sh
+      - name: Show device errors
+        if: failure()
+        run: head -c 3000 emulator-evidence/crash.txt emulator-evidence/web-console.txt || true
