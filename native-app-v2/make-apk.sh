@@ -8,23 +8,32 @@ gradle="./gradlew"
 mkdir -p out
 if [[ "${1:-}" == "--preview" ]]; then
   "$gradle" --no-daemon :app:testDebugUnitTest :app:lintPreview :app:assemblePreview
-  cp app/build/outputs/apk/preview/app-preview.apk out/VVVionNative-2.0.1-product-preview.apk
-  apk=out/VVVionNative-2.0.1-product-preview.apk
+  cp app/build/outputs/apk/preview/app-preview.apk out/VVVionSpaceNative-4.0.0-preview.apk
+  apk=out/VVVionSpaceNative-4.0.0-preview.apk
 else
-  : "${VV_NATIVE_KEYSTORE:?Use the original Native 1.0 keystore path outside Git}"
+  : "${VV_NATIVE_KEYSTORE:?Use the existing Android release keystore path outside Git}"
   : "${VV_NATIVE_STORE_PASSWORD:?Provide using your local secret store}"
   : "${VV_NATIVE_ALIAS:?Provide the original alias}"
   : "${VV_NATIVE_KEY_PASSWORD:?Provide using your local secret store}"
-  : "${VV_NATIVE_SIGNER_SHA256:?Verify against the currently installed Native 1.0 APK}"
+  : "${VV_NATIVE_SIGNER_SHA256:?Verify against the existing Android release certificate}"
   [[ -f "$VV_NATIVE_KEYSTORE" && "$VV_NATIVE_SIGNER_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+  # Check the selected public certificate before spending time on Gradle.
+  keystore_digest="$(
+    keytool -exportcert -keystore "$VV_NATIVE_KEYSTORE" \
+      -storepass:env VV_NATIVE_STORE_PASSWORD -alias "$VV_NATIVE_ALIAS" |
+      sha256sum | cut -d ' ' -f1
+  )"
+  printf 'Configured release signer SHA-256: %s\n' "$keystore_digest"
+  [[ "$keystore_digest" == "${VV_NATIVE_SIGNER_SHA256,,}" ]] || {
+    echo 'The configured release key differs from the existing Android release signer.' >&2
+    exit 1
+  }
   "$gradle" --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
   original=app/build/outputs/apk/release/app-release.apk
-  output=$("$sdk/build-tools/37.0.0/apksigner" verify --print-certs "$original")
-  [[ "$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' <<<"$output")" == "${VV_NATIVE_SIGNER_SHA256,,}" ]] || {
-    echo 'Original APK signer does not match; release not copied.' >&2; exit 1;
-  }
-  cp "$original" out/VVVionNative-2.0.1.apk
-  apk=out/VVVionNative-2.0.1.apk
+  # Read the signer from the verified APK via apksig instead of parsing apksigner stdout.
+  java -cp "$sdk/build-tools/37.0.0/lib/apksigner.jar" VerifyReleaseSigner.java "$original" "$VV_NATIVE_SIGNER_SHA256"
+  cp "$original" out/VVVionSpaceNative-4.0.0.apk
+  apk=out/VVVionSpaceNative-4.0.0.apk
 fi
 # Verify the delivered APK itself, not just the intermediate native library.
 entries="$(unzip -Z -1 "$apk")"
@@ -41,5 +50,6 @@ if grep -q '^application-debuggable' <<<"$badging"; then
 fi
 printf '%s\n' "$badging" | grep -E '^package:|^minSdkVersion:|^targetSdkVersion:|^native-code:'
 "$sdk/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+"$sdk/build-tools/37.0.0/zipalign" -c -P 16 4 "$apk"
 wc -c "$apk"
 sha256sum "$apk"

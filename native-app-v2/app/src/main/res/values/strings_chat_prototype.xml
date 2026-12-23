@@ -1,0 +1,27 @@
+<resources>
+    <string name="chat_proto_assistant">Assistant</string>
+    <string name="chat_proto_like">Good answer</string>
+    <string name="chat_proto_dislike">Poor answer</string>
+    <string name="chat_proto_live_label">Generating a reply</string>
+    <string name="chat_proto_memory_label">This chat history is kept in memory</string>
+    <string name="chat_proto_input">Ask anything…</string>
+    <string name="chat_proto_idea_learn">Learn something new</string>
+    <string name="chat_proto_idea_write">Help me write</string>
+    <string name="chat_proto_idea_plan">Make a plan</string>
+    <string name="chat_proto_idea_code">Explain some code</string>
+    <string name="chat_proto_prompt_code">Show me a clear example in JavaScript</string>
+    <string name="chat_proto_welcome_copy">Ask a question or pick an idea to start the conversation.</string>
+    <string name="chat_proto_thinking">Thinking…</string>
+    <string name="chat_proto_progress">Response progress</string>
+    <string name="chat_proto_stream">Receiving the model response.</string>
+    <string name="chat_proto_wait">Waiting for the first text from the model.</string>
+    <string name="chat_proto_ended">The response ended.</string>
+    <string name="chat_proto_received">Response received.</string>
+    <string name="chat_proto_expanded">Expanded</string>
+    <string name="chat_proto_collapsed">Collapsed</string>
+    <string name="chat_proto_not_reasoning">These are connection statuses, not the model\'s hidden reasoning.</string>
+    <string name="chat_proto_code">Code</string>
+    <string name="chat_proto_copy_code">Copy code</string>
+    <string name="chat_proto_more_hint">Feed, files, player and settings</string>
+    <string name="chat_proto_feed_hint">Open the community feed</string>
+</resources>

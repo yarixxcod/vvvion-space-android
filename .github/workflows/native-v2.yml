@@ -1,12 +1,12 @@
-name: VVVion Native 2 preview
+name: VVVion Space Native
 on:
   push:
-    branches: [feat/native-v2-compose, feat/native-v2-adaptive-redesign]
+    branches: [feat/native-v2-compose, feat/native-v2-adaptive-redesign, feat/native-v2-prototype-parity]
     paths:
       - 'native-app-v2/**'
       - '.github/workflows/native-v2.yml'
   pull_request:
-    branches: [feat/native-v2-adaptive-redesign]
+    branches: [feat/native-v2-adaptive-redesign, feat/native-v2-chat-connect]
     paths:
       - 'native-app-v2/**'
       - '.github/workflows/native-v2.yml'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/native-v2-chat-connect')
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'feat/native-v2-chat-connect' || github.event.pull_request.head.ref == 'feat/native-v2-prototype-parity'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -86,11 +86,46 @@ jobs:
           fi
           ANDROID_HOME="$sdk" bash native-app-v2/install-ci-sdk.sh
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
-      - name: Unit tests, lint, R8 and APK signature
+      - name: Prepare Android release keystore
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/native-v2-prototype-parity'
+        env:
+          VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${VV_KEYSTORE_B64:?Existing Android release keystore is required}"
+          umask 077
+          printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/vvvion-native-release.keystore"
+      - name: Unit tests, lint, R8 and signed release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/native-v2-prototype-parity'
+        working-directory: native-app-v2
+        env:
+          VV_NATIVE_KEYSTORE: ${{ runner.temp }}/vvvion-native-release.keystore
+          VV_NATIVE_STORE_PASSWORD: ${{ secrets.VV_STORE_PASS }}
+          VV_NATIVE_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
+          VV_NATIVE_KEY_PASSWORD: ${{ secrets.VV_KEY_PASS }}
+          VV_NATIVE_SIGNER_SHA256: 60fcb8c366daec4394478d441e3efec5b00a2df5942bf37194674d5ea781b950
+        run: ./make-apk.sh
+      - name: Upload verified release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/native-v2-prototype-parity'
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 7
+          name: VVVionSpaceNative-4.0.0
+          path: native-app-v2/out/VVVionSpaceNative-4.0.0.apk
+          if-no-files-found: error
+          compression-level: 0
+      - name: Remove temporary Android release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/vvvion-native-release.keystore"
+      - name: Unit tests, lint, R8 and preview APK signature
+        if: github.event_name != 'push' || github.ref != 'refs/heads/feat/native-v2-prototype-parity'
         working-directory: native-app-v2
         run: ./make-apk.sh --preview
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/feat/native-v2-prototype-parity'
         with:
-          name: VVVionNative-2.0.1-product-preview
-          path: native-app-v2/out/*.apk
+          retention-days: 7
+          name: VVVionSpaceNative-4.0.0-preview
+          path: native-app-v2/out/VVVionSpaceNative-4.0.0-preview.apk
           if-no-files-found: error

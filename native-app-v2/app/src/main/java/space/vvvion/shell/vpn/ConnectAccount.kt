@@ -15,7 +15,36 @@ import kotlinx.coroutines.sync.withLock
 import space.vvvion.shell.ApiFailure
 import space.vvvion.shell.NativeApi
 
-internal enum class ConnectFault { LOGIN, UNSUPPORTED, NETWORK, SERVER, INVALID, STALE }
+internal enum class ConnectFault {
+    LOGIN, UNSUPPORTED, NETWORK, SERVER, INVALID, STALE, CANONICAL, TIMEOUT, SECURE, RATE_LIMITED, DENIED
+}
+
+private val deniedSubscriptionCodes = setOf(
+    "account_restricted", "subscription_missing", "subscription_expired", "subscription_blocked", "quota_exhausted",
+)
+
+internal fun connectFault(error: Throwable): ConnectFault {
+    // ApiFailure is itself an IOException. Check its HTTP/API code first.
+    if (error is ApiFailure) return when {
+        error.code == "session_changed" -> ConnectFault.STALE
+        error.status == 401 -> ConnectFault.LOGIN
+        error.code in setOf("canonical_required", "invalid_origin", "unexpected_redirect") ||
+            error.status in 300..399 -> ConnectFault.CANONICAL
+        error.code in deniedSubscriptionCodes -> ConnectFault.DENIED
+        error.code == "server_unavailable" || error.code == "config_unavailable" -> ConnectFault.SERVER
+        error.status == 404 -> ConnectFault.UNSUPPORTED
+        error.status == 429 -> ConnectFault.RATE_LIMITED
+        error.status >= 500 -> ConnectFault.SERVER
+        error.status == 403 -> ConnectFault.DENIED
+        else -> ConnectFault.INVALID
+    }
+    return when (error) {
+        is javax.net.ssl.SSLException -> ConnectFault.SECURE
+        is java.net.SocketTimeoutException -> ConnectFault.TIMEOUT
+        is java.io.IOException -> ConnectFault.NETWORK
+        else -> ConnectFault.INVALID
+    }
+}
 
 internal class ConnectAccount internal constructor(private val context: Context, private val api: NativeApi) {
     private val requests = Mutex()
@@ -172,22 +201,20 @@ internal class ConnectAccount internal constructor(private val context: Context,
             return
         }
         val failure = error as? ApiFailure
+        val classified = connectFault(error)
         when {
-            failure?.status == 401 -> { reset(); fault = ConnectFault.LOGIN }
-            failure?.code in setOf("account_restricted", "subscription_missing", "subscription_expired",
-                "subscription_blocked", "quota_exhausted") -> { reset(); fault = ConnectFault.SERVER }
-            failure?.status == 404 && failure.code != "server_unavailable" -> {
-                reset(); fault = ConnectFault.UNSUPPORTED
+            classified in setOf(ConnectFault.LOGIN, ConnectFault.UNSUPPORTED, ConnectFault.DENIED, ConnectFault.STALE) -> reset()
+            classified == ConnectFault.CANONICAL -> {
+                // Keep manual profiles untouched, but never present account data as fresh after
+                // canonical routing rejected verification.
+                reset()
             }
             failure?.code in setOf("server_unavailable", "config_unavailable") -> {
                 if (activeServer != null && activeServer == selected) invalidateTunnel()
                 status = null
-                fault = ConnectFault.SERVER
             }
-            failure?.status in setOf(429, 503) || error is java.io.IOException ->
-                fault = ConnectFault.NETWORK
-            else -> fault = ConnectFault.INVALID
         }
+        fault = classified
     }
 
     private fun reset() {

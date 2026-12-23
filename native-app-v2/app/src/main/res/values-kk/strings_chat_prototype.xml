@@ -1,0 +1,27 @@
+<resources>
+    <string name="chat_proto_assistant">Көмекші</string>
+    <string name="chat_proto_like">Жақсы жауап</string>
+    <string name="chat_proto_dislike">Нашар жауап</string>
+    <string name="chat_proto_live_label">Жауап жасалып жатыр</string>
+    <string name="chat_proto_memory_label">Осы чаттың тарихы жадта сақталады</string>
+    <string name="chat_proto_input">Кез келген сұрақ қойыңыз…</string>
+    <string name="chat_proto_idea_learn">Жаңа нәрсе түсіндір</string>
+    <string name="chat_proto_idea_write">Мәтін жазуға көмектес</string>
+    <string name="chat_proto_idea_plan">Жоспар құр</string>
+    <string name="chat_proto_idea_code">Кодты түсіндір</string>
+    <string name="chat_proto_prompt_code">JavaScript тілінде түсінікті мысал көрсет</string>
+    <string name="chat_proto_welcome_copy">Әңгіме бастау үшін сұрақ қойыңыз немесе идея таңдаңыз.</string>
+    <string name="chat_proto_thinking">Ойланып жатыр…</string>
+    <string name="chat_proto_progress">Жауап барысы</string>
+    <string name="chat_proto_stream">Модельден жауап мәтіні келіп жатыр.</string>
+    <string name="chat_proto_wait">Модельдің алғашқы мәтіні күтілуде.</string>
+    <string name="chat_proto_ended">Жауап аяқталды.</string>
+    <string name="chat_proto_received">Жауап алынды.</string>
+    <string name="chat_proto_expanded">Ашылды</string>
+    <string name="chat_proto_collapsed">Жабылды</string>
+    <string name="chat_proto_not_reasoning">Бұл модельдің ішкі ойы емес, сұраудың күйлері.</string>
+    <string name="chat_proto_code">Код</string>
+    <string name="chat_proto_copy_code">Кодты көшіру</string>
+    <string name="chat_proto_more_hint">Таспа, файлдар, ойнатқыш және баптаулар</string>
+    <string name="chat_proto_feed_hint">Қауымдастық таспасын ашу</string>
+</resources>

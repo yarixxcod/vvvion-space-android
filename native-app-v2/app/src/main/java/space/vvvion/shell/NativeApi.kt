@@ -23,7 +23,10 @@ import javax.net.ssl.HttpsURLConnection
 
 class ApiFailure(val status: Int, val code: String, message: String, val redirectOrigin: String? = null) : IOException(message)
 data class ChatEvent(val id: String?, val delta: String?, val done: Boolean, val messageId: String?,
-    val code: String?, val error: String?, val input: Int?, val output: Int?)
+    val code: String?, val error: String?, val input: Int?, val output: Int?,
+    val toolStep: ChatToolStep? = null, val sources: List<ChatSource> = emptyList(), val image: String? = null)
+data class ChatToolStep(val id: String, val label: String, val status: String, val detail: String?)
+data class ChatSource(val title: String, val url: String)
 
 data class NativeMediaInfo(val mimeType: String?, val contentDisposition: String?, val sizeBytes: Long?)
 
@@ -379,8 +382,21 @@ internal data class SseFrame(val id: String?, val type: String?, val data: Strin
         val usage = json.optJSONObject("usage")
         val code = json.stringOrNull("code")
         val error = if (type == "error") json.stringOrNull("message") ?: "Stream error" else null
+        val step = if (type == "step") {
+            val stepId = json.stringOrNull("id")
+            val label = json.stringOrNull("label")
+            val status = json.stringOrNull("status")
+            if (stepId.isNullOrBlank() || label.isNullOrBlank() || status !in setOf("running", "done", "error")) null
+            else ChatToolStep(stepId.take(120), label.take(160), status.orEmpty(), json.stringOrNull("detail")?.take(300))
+        } else null
+        val sources = if (type == "sources") json.sectionRows("sources").take(8).mapNotNull { row ->
+            val url = row.stringOrNull("url")?.let(::safeChatUrl) ?: return@mapNotNull null
+            ChatSource(row.stringOrNull("title")?.take(160).orEmpty().ifBlank { url }, url)
+        } else emptyList()
         return ChatEvent(id, json.stringOrNull("delta"), json.optBoolean("done"), json.stringOrNull("messageId"),
-            code, error, (usage?.opt("in") as? Number)?.toInt(), (usage?.opt("out") as? Number)?.toInt())
+            code, error, (usage?.opt("in") as? Number)?.toInt(), (usage?.opt("out") as? Number)?.toInt(),
+            toolStep = step, sources = sources,
+            image = if (type == "image") json.stringOrNull("url") else null)
     }
 }
 

@@ -46,13 +46,13 @@ fun NativeSections(
     var reload by remember { mutableIntStateOf(0) }
     val path = when (page) {
         "feed" -> "/feed?limit=20"
-        "services" -> "/services?base=RUB" + if (city.isBlank()) "" else "&city=${Uri.encode(city)}"
+        "services", "weather", "rates", "calendar" -> "/services?base=RUB" + if (city.isBlank()) "" else "&city=${Uri.encode(city)}"
         "apps", "widgets" -> "/apps/widgets"
         "shop" -> "/shop"
         "bank" -> "/bank"
         "disk" -> "/disk?path=${Uri.encode(folder)}"
         "books" -> "/play/books"
-        "more" -> "/me"
+        "more", "profile" -> "/me"
         else -> null
     }
     var data by remember(api, path, refreshKey) { mutableStateOf<JSONObject?>(null) }
@@ -66,7 +66,7 @@ fun NativeSections(
         if (data != null || (failure as? ApiFailure)?.status in listOf(401, 403)) return@LaunchedEffect
         val snapshot = when (page) {
             "feed" -> bootstrap?.optJSONObject("feed")?.takeIf { bootstrap?.optBoolean("reset") == true }
-            "services" -> bootstrap?.optJSONObject("services")?.takeIf { city.isBlank() }
+            "services", "weather", "rates", "calendar" -> bootstrap?.optJSONObject("services")?.takeIf { city.isBlank() }
             "bank" -> bootstrap?.optJSONObject("bank")
             "disk" -> bootstrap?.optJSONObject("disk")?.takeIf { folder == "/" }
             "apps", "widgets" -> bootstrap?.optJSONArray("widgets")?.let { JSONObject().put("widgets", it) }
@@ -106,7 +106,9 @@ fun NativeSections(
     }
 
     val webPath = when(page) {
-        "books" -> "/?place=play"
+        "books", "play" -> "/?place=play"
+        "weather", "rates", "calendar" -> "/?place=services"
+        "messages" -> "/c/messages"
         "widgets" -> "/?place=apps"
         "more" -> "/"
         else -> "/?place=${Uri.encode(page)}"
@@ -138,12 +140,30 @@ fun NativeSections(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (page == "more" || page == "apps" || page == "widgets" || page == "services") {
+            when (page) {
+                "services" -> {
+                    sectionFull {
+                        SectionJump(stringResource(R.string.shell_connect), stringResource(R.string.next_connect_intro)) { onNavigate("vpn") }
+                    }
+                    item { SectionJump(stringResource(R.string.native_section_weather)) { onNavigate("weather") } }
+                    item { SectionJump(stringResource(R.string.native_section_currency)) { onNavigate("rates") } }
+                    item { SectionJump(stringResource(R.string.native_section_calendar)) { onNavigate("calendar") } }
+                }
+                "play" -> {
+                    sectionFull { SectionJump(stringResource(R.string.shell_books)) { onNavigate("books") } }
+                    item { SectionJump(stringResource(R.string.native_media_player)) { onNavigate("player") } }
+                }
+                "messages" -> sectionFull {
+                    SectionCard(stringResource(R.string.next_messages), stringResource(R.string.next_messages_note))
+                }
+                "settings" -> sectionFull { AppearanceOptions(theme, onTheme) }
+            }
+            if (page == "more" || page == "apps" || page == "widgets" || page == "weather") {
                 sectionFull {
                     when(page) {
-                        "more" -> SectionsMore(data, theme, onTheme, onNavigate, onLogin)
+                        "more" -> SectionsMore(data, onNavigate, onLogin)
                         "apps", "widgets" -> SectionJump(stringResource(R.string.native_section_disk), stringResource(R.string.native_section_disk_short_note)) { onNavigate("disk") }
-                        "services" -> FlowRow(
+                        "weather" -> FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.CenterVertically,
@@ -206,6 +226,13 @@ fun NativeSections(
                             },
                         ) { Text(if (paging) stringResource(R.string.native_section_loading) else stringResource(R.string.native_section_load_more)) }
                     }
+                } else if (page == "profile") {
+                    payload.optJSONObject("user")?.let { user ->
+                        sectionFull {
+                            SectionCard(user.sectionText("name"), user.sectionText("handle"))
+                            SectionJump(stringResource(R.string.next_settings)) { onNavigate("settings") }
+                        }
+                    }
                 } else if (page != "more") {
                     SectionContents(page, payload, diskActions, folder, { folder = it }, { onWeb(webPath) },
                         onDiskPreview = { diskPreview = it })
@@ -215,7 +242,8 @@ fun NativeSections(
                 FlowRow(
                     Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    TextButton(onClick = { onWeb(webPath) }) { Text(stringResource(R.string.native_section_open_web)) }
+                    if (page in setOf("messages", "play", "books", "shop", "bank", "apps", "widgets", "calendar"))
+                        TextButton(onClick = { onWeb(webPath) }) { Text(stringResource(R.string.native_section_open_web)) }
                     if (path != null && (data != null || page == "more")) {
                         TextButton(onClick = { reload++ }, enabled = !busy && !paging && mutations.values.none { it.busy }) { Text(stringResource(R.string.native_section_refresh)) }
                     }

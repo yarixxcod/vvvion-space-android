@@ -8,4 +8,9 @@
     <string name="vpn_account_signin">Sign in at vvvion.space</string>
     <string name="vpn_account_mode">Use account subscription</string>
     <string name="vpn_manual_mode">Use manual import</string>
+    <string name="vpn_account_gateway">Connect API rejected the secure server route. This is not a network or password error. Manual import is still available.</string>
+    <string name="vpn_account_timeout">The Connect server did not reply in time.</string>
+    <string name="vpn_account_secure">Android could not verify the secure connection to Connect.</string>
+    <string name="vpn_account_rate_limited">Too many Connect requests. Wait briefly and retry.</string>
+    <string name="vpn_account_denied">This account cannot access the Connect subscription.</string>
 </resources>

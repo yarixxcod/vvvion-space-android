@@ -20,6 +20,16 @@ class NativeChatContractTest {
         assertTrue(payload.getBoolean("stream"))
     }
 
+    @Test fun diskAccessRequiresAnExplicitChatToolChoice() {
+        val defaultTools = chatPayload(emptyList(), "hi", "model", "thread").getJSONObject("agent")
+        assertFalse(defaultTools.getBoolean("files"))
+        val chosenTools = chatPayload(emptyList(), "look up my file", "model", "thread",
+            NativeAgentTools(web = false, image = false, files = true)).getJSONObject("agent")
+        assertTrue(chosenTools.getBoolean("files"))
+        assertFalse(chosenTools.getBoolean("web"))
+        assertFalse(chosenTools.getBoolean("image"))
+    }
+
     @Test fun respectsServerMessageAndTotalSizeBounds() {
         val preview = "𐀀".repeat(12_000)
         val turns = (0..60).map { NativeTurn(it.toString(), "question $it", preview, true) }

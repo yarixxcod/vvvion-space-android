@@ -1,0 +1,17 @@
+<resources>
+    <string name="next_messages">Хабарлар</string>
+    <string name="next_entertainment">Ойын-сауық</string>
+    <string name="next_settings">Баптаулар</string>
+    <string name="next_connect_intro">Жазылым, қалған трафик және серверлер</string>
+    <string name="next_messages_note">Хабарларды оқу және жіберу үшін сайттағы Шеңберді ашыңыз.</string>
+    <string name="next_agent">Агент құралдары</string>
+    <string name="next_web">Интернеттен іздеу</string>
+    <string name="next_image">Кескін жасау</string>
+    <string name="next_files">Осы чатқа Дискіге рұқсат беру</string>
+    <string name="next_brand">Классика</string>
+    <string name="next_step_done">Дайын</string>
+    <string name="next_step_error">Қате</string>
+    <string name="next_step_working">Орындалуда</string>
+    <string name="next_step">%1$s · %2$s</string>
+    <string name="next_image_open">Кескінді ашу</string>
+</resources>
