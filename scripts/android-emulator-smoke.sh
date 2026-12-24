@@ -111,6 +111,13 @@ adb pull /sdcard/window.xml emulator-evidence/portrait.xml >/dev/null
 adb exec-out screencap -p > emulator-evidence/portrait.png
 # Focus a real web input; exercise native IME resizing without sending a message.
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# The composer opens for typing a moment after the page is drawn.
+for attempt in {1..15}; do
+  if grep -Eq 'class="android.widget.EditText"[^>]*enabled="true"' emulator-evidence/portrait.xml; then break; fi
+  sleep 1
+  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/window.xml emulator-evidence/portrait.xml >/dev/null 2>&1 || true
+done
 python3 - <<'PYINPUT' > emulator-evidence/input-tap.txt
 import re, xml.etree.ElementTree as ET
 nodes = ET.parse('emulator-evidence/portrait.xml').getroot().iter('node')
