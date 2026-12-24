@@ -9,8 +9,8 @@ android {
         applicationId 'space.vvvion.app'
         minSdk 24
         targetSdk 36
-        versionCode 32
-        versionName '4.0.5'
+        versionCode 33
+        versionName '4.0.6'
         manifestPlaceholders = [pushService: fcm ? '.PushService' : '.PushServiceStub', appLabel: '@string/app_name']
     }
     if (providers.gradleProperty('vvVpnReleaseSplits').isPresent()) {

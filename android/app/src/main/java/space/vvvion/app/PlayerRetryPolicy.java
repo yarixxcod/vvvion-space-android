@@ -3,7 +3,7 @@ package space.vvvion.app;
 /**
  * 3.0.7: decides whether a NativePlayer failure should be retried inside the service
  * (timeouts, HTTP 5xx, connection reset) instead of being reported to the page at once —
- * while the WebView is paused that report would start a Howler fallback that cannot play.
+ * while the WebView is paused that report would start the page's own player, which cannot play there.
  * Pure Java (no Media3 / Android types) so unit tests run on the JVM.
  *
  * {@code errorCode} values are the Media3 1.8 {@code PlaybackException} constants, copied

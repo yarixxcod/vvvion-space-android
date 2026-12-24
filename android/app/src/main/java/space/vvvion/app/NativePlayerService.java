@@ -51,6 +51,9 @@ public class NativePlayerService extends MediaSessionService {
     private MediaSession session;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable idleStop = this::shutdown;
+    private final PlayerSound sound = new PlayerSound();
+
+    void applySound() { ExoPlayer p = player; if (p != null) sound.apply(this, p.getAudioSessionId()); }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -76,10 +79,10 @@ public class NativePlayerService extends MediaSessionService {
                 return chain.proceed(clean.build());
             }).build();
         DataSource.Factory df = new androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client)
-            .setUserAgent(ua + " vvvionApp/3.0.7");
+            .setUserAgent(ua + " vvvionApp/3.0");
         player = new ExoPlayer.Builder(this)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(this)
-                .setDataSourceFactory(df)
+                .setDataSourceFactory(PlayerCache.wrap(this, df))
                 .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(5)))
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
@@ -99,7 +102,10 @@ public class NativePlayerService extends MediaSessionService {
             @Override public void onTimelineChanged(androidx.media3.common.Timeline t, int reason) { saveSoon(); }
             @Override public void onPositionDiscontinuity(Player.PositionInfo o, Player.PositionInfo n, int reason) { rememberPosition(); if (reason == Player.DISCONTINUITY_REASON_SEEK) saveSoon(); }
             @Override public void onPlayerError(PlaybackException e) { consumeError(e); }
+            @Override public void onAudioSessionIdChanged(int id) { sound.apply(NativePlayerService.this, id); }
         });
+        player.setPlaybackSpeed(PlayerSound.savedSpeed(this));
+        applySound();
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         session = new MediaSession.Builder(this, player).setSessionActivity(pi).setId("vvvion-native").setCallback(new MediaSession.Callback() {
@@ -195,6 +201,7 @@ public class NativePlayerService extends MediaSessionService {
 
     @Override public void onDestroy() {
         clearRetry("destroy");
+        sound.release();
         h.removeCallbacksAndMessages(null);
         if (!explicitStop) saveNow();
         inst = null;
@@ -287,7 +294,7 @@ public class NativePlayerService extends MediaSessionService {
         Diag.count("exoGiveUp");
         MainActivity a = MainActivity.inst;
         if (a != null && a.resumed) NativePlayer.reportError(errorCode, errorName, message);
-        // In the background we keep the queue and the notification; a Howler fallback would be silent.
+        // In the background we keep the queue and the notification; the page could not play it either.
     }
 
     private void clearRetry(String reason) {

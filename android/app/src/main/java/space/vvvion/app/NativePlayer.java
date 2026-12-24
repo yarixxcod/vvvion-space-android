@@ -48,7 +48,7 @@ final class NativePlayer {
         boolean active, playing, playWhenReady, buffering; String state = "idle";
         int index = -1, count = 0, repeat = 0; boolean shuffle;
         String id = "", url = "", title = "", artist = "", album = "";
-        long pos, dur, buffered, at = SystemClock.elapsedRealtime();
+        long pos, dur, buffered, at = SystemClock.elapsedRealtime(); float speed = 1f;
     }
     private static volatile Snap snap = new Snap();
     private static volatile boolean live = false;      // there is a loaded queue (or a start request in flight)
@@ -159,6 +159,23 @@ final class NativePlayer {
         c.replaceMediaItem(i, old.buildUpon().setMediaMetadata(mb.build()).build());
     }
 
+    // ---------------- 4.0.6: queue edits (playback is not interrupted) ----------------
+    static void insert(MediaController c, List<MediaItem> items, int at) {
+        int room = MAX_ITEMS - c.getMediaItemCount();
+        if (room > 0) c.addMediaItems(Math.max(0, Math.min(at, c.getMediaItemCount())), items.subList(0, Math.min(room, items.size())));
+    }
+    static void move(MediaController c, int from, int to) {
+        int n = c.getMediaItemCount();
+        if (from >= 0 && to >= 0 && from < n && to < n && from != to) c.moveMediaItem(from, to);
+    }
+    static void remove(MediaController c, int at) { if (at >= 0 && at < c.getMediaItemCount()) c.removeMediaItem(at); }
+    static void jump(MediaController c, int at) {
+        if (at < 0 || at >= c.getMediaItemCount()) return;
+        c.seekToDefaultPosition(at);
+        if (c.getPlaybackState() == Player.STATE_IDLE) c.prepare();
+        c.play();
+    }
+
     // ---------------- parsing ----------------
     /** Relative paths resolve against https://vvvion.space; only https URLs are accepted (blob:/data:/http: cannot be played natively). */
     static Uri resolve(String u) {
@@ -261,6 +278,7 @@ final class NativePlayer {
         long d = c.getDuration(); s.dur = d == C.TIME_UNSET ? 0 : Math.max(0, d);
         s.buffered = Math.max(0, c.getBufferedPosition());
         s.at = SystemClock.elapsedRealtime();
+        s.speed = c.getPlaybackParameters().speed;
         boolean was = snap.playing;
         snap = s;
         live = s.active;
@@ -288,13 +306,13 @@ final class NativePlayer {
         JSONObject o = new JSONObject();
         try {
             long now = SystemClock.elapsedRealtime();
-            long pos = s.playing ? s.pos + (now - s.at) : s.pos;
+            long pos = s.playing ? s.pos + (long) ((now - s.at) * s.speed) : s.pos;
             if (s.dur > 0) pos = Math.min(pos, s.dur);
             o.put("event", ev).put("available", true).put("active", s.active).put("playing", s.playing).put("playWhenReady", s.playWhenReady)
                 .put("buffering", s.buffering).put("state", s.state).put("index", s.index).put("count", s.count)
                 .put("id", s.id).put("url", s.url).put("title", s.title).put("artist", s.artist).put("album", s.album)
                 .put("positionMs", pos).put("durationMs", s.dur).put("bufferedMs", s.buffered)
-                .put("repeat", repeatName(s.repeat)).put("shuffle", s.shuffle).put("updatedAt", System.currentTimeMillis());
+                .put("repeat", repeatName(s.repeat)).put("shuffle", s.shuffle).put("speed", s.speed).put("updatedAt", System.currentTimeMillis());
         } catch (Exception ignored) {}
         return o;
     }

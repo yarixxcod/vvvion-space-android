@@ -1,10 +1,10 @@
 # VVVion Space — Android
 
-> **Текущая база Android: `android-4` (4.0.5).** Новые ветки и PR направляйте сюда. [Правила Android 4.x](AGENTS.md).
+> **Текущая база Android: `android-4` (4.0.6).** Новые ветки и PR направляйте сюда. [Правила Android 4.x](AGENTS.md).
 
 Самостоятельный Gradle-проект приложения `space.vvvion.app`. Рабочая ветка: **`uiux-polish-3.0.1`**. Исходники находятся в [`android/`](android/).
 
-Android 7+ · compile/target SDK 36 · Java 17 · Gradle 8.13 · AGP 8.11.1 · версия 4.0.5 (32).
+Android 7+ · compile/target SDK 36 · Java 17 · Gradle 8.13 · AGP 8.11.1 · версия 4.0.6 (33).
 
 ## Сборка и установка
 

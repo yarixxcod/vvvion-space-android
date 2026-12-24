@@ -212,6 +212,42 @@ final class Bridge {
         if (!ok(capability) || json == null || json.length() > 8_000_000 || !NativePlayer.active()) return;
         try { final JSONObject o = new JSONObject(json); final int idx = o.optInt("index", -1); NativePlayer.exec(a, c -> NativePlayer.updateMeta(c, idx, o)); } catch (Throwable ignored) {}
     }
+    // ----- 4.0.6: queue edits, speed and sound of the native player -----
+    /** JSON {items:[...], at}. Items as in plQueue; data: pictures are left out, they come later through plMeta. */
+    @JavascriptInterface public void plInsert(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 2_000_000 || !NativePlayer.active()) return;
+        try {
+            JSONObject o = new JSONObject(json);
+            JSONArray arr = o.optJSONArray("items");
+            if (arr == null || arr.length() == 0 || arr.length() > NativePlayer.MAX_ITEMS) return;
+            final java.util.List<androidx.media3.common.MediaItem> items = new java.util.ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject io = arr.optJSONObject(i);
+                androidx.media3.common.MediaItem it = io == null ? null : NativePlayer.item(io, false);
+                if (it != null) items.add(it);
+            }
+            final int at = o.optInt("at", Integer.MAX_VALUE);
+            if (!items.isEmpty()) NativePlayer.exec(a, c -> NativePlayer.insert(c, items, at));
+        } catch (Throwable ignored) {}
+    }
+    @JavascriptInterface public void plMove(String capability, int from, int to) { if (ok(capability) && NativePlayer.active()) NativePlayer.exec(a, c -> NativePlayer.move(c, from, to)); }
+    @JavascriptInterface public void plRemove(String capability, int index) { if (ok(capability) && NativePlayer.active()) NativePlayer.exec(a, c -> NativePlayer.remove(c, index)); }
+    @JavascriptInterface public void plJump(String capability, int index) { if (ok(capability) && NativePlayer.active()) NativePlayer.exec(a, c -> NativePlayer.jump(c, index)); }
+    @JavascriptInterface public void plSpeed(String capability, double rate) {
+        if (!ok(capability)) return;
+        final float speed = PlayerSound.speed(rate);
+        PlayerSound.saveSpeed(a, speed);
+        if (NativePlayer.active()) NativePlayer.exec(a, c -> c.setPlaybackSpeed(speed));
+    }
+    /** JSON {preset, even}. */
+    @JavascriptInterface public void plSound(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 500) return;
+        try { PlayerSound.saveSound(a, new JSONObject(json)); } catch (Throwable e) { return; }
+        a.ui.post(() -> { NativePlayerService s = NativePlayerService.inst; if (s != null) s.applySound(); });
+    }
+    /** The person leaves the account: the music kept on the phone goes too. */
+    @JavascriptInterface public void plForget(String capability) { if (ok(capability)) { NativePlayer.stopIfAny(a); PlayerCache.clear(a); } }
+
     /** 3.0.0-beta3: the page tells the weather widget which city to show (the user's first saved city). Same validation as the site's cleanCity(). */
     @JavascriptInterface public void setWidgetCity(String capability, String city) { if (ok(capability) && city != null && city.length() <= 200) Widgets.setCity(a, city); }
 

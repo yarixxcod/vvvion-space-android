@@ -38,7 +38,7 @@
     <application android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:hardwareAccelerated="true"
         android:enableOnBackInvokedCallback="true">
-        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages"/>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages_2"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_logo"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/accent"/>
         <activity android:name=".MainActivity" android:exported="true" android:resizeableActivity="true" android:launchMode="singleTask" android:label="${appLabel}"

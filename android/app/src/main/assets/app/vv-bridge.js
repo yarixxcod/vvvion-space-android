@@ -93,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.0.5';
+  var VERSION = '4.0.6';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -160,7 +160,8 @@
       /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore',
       /* 3.0.5: notify() accepts preview/chat/model/ts/icon/group/actions/kind */ 'richNotify',
       /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar',
-      /* 4.0.5 */ 'attachPanel', 'camera', 'notifyReply', 'shareTarget'],
+      /* 4.0.5 */ 'attachPanel', 'camera', 'notifyReply', 'shareTarget',
+      /* 4.0.6 */ 'playerTools', 'musicForget'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   // VPN uses the separately origin-scoped WebView message channel.
@@ -497,6 +498,17 @@
   App.setShuffle = function (on) { safe(function () { N.plShuffle(!!on); }); };
   /** updateMeta({index?, title?, artist?, album?, artwork?}) -> late tags / cover for a queued item (playback is not interrupted). */
   App.updateMeta = function (o) { var j = o && plJson(o); if (j) safe(function () { N.plMeta(j); }); };
+  /** 4.0.6 (feature 'playerTools'): edits of the running queue without a break in the music. Items as in setQueue. */
+  App.insertTracks = function (items, at) { if (!Array.isArray(items) || !items.length) return; var j = plJson({ items: items, at: at | 0 }); if (j) safe(function () { N.plInsert(j); }); };
+  App.moveTrack = function (from, to) { safe(function () { N.plMove(from | 0, to | 0); }); };
+  App.removeTrack = function (index) { safe(function () { N.plRemove(index | 0); }); };
+  App.jumpTo = function (index) { safe(function () { N.plJump(index | 0); }); };
+  /** 0.5 … 2, kept between launches. */
+  App.setSpeed = function (rate) { rate = +rate; if (isFinite(rate)) safe(function () { N.plSpeed(rate); }); };
+  /** {preset: 'flat'|'bass'|'vocal'|'bright'|'warm'|'night', even: boolean}, kept between launches. */
+  App.setSound = function (o) { var j = o && plJson({ preset: String(o.preset || 'flat'), even: !!o.even }); if (j) safe(function () { N.plSound(j); }); };
+  /** 4.0.6 (feature 'musicForget'): sign-out. Stops the player and deletes the music kept on the phone. */
+  App.forgetMusic = function () { safe(function () { N.plForget(); }); };
   /** {available, active, playing, playWhenReady, buffering, state:'idle'|'buffering'|'ready'|'ended', index, count, id, url, title, artist, album, positionMs, durationMs, bufferedMs, repeat, shuffle, updatedAt} */
   App.getState = function () { return safe(function () { return JSON.parse(N.plState() || '{}'); }) || { available: false, active: false }; };
   /** 3.0.3: savedQueue() -> {has, count, index, id, title, artist, positionMs, savedAt}: the queue the native player had before the app/service was killed. */
