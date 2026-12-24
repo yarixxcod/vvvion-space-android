@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 70
     env:
       # The site release whose files go inside the APK.
-      SITE_SHA: c1013bacde92c7ebc08e6e9bb97e3f0575264cf5
+      SITE_SHA: 2aff83b291fe379ffcfbea2fc9a38225862ff6db
       ANDROID_SDK_BUILD_TOOLS: "35.0.0"
     steps:
       - uses: actions/checkout@v4
