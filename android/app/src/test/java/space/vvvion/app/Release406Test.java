@@ -39,9 +39,9 @@ public class Release406Test {
     }
 
     @Test public void onlyTheTwoChannelsWithOwnSoundsWereRenamed() {
-        assertEquals("messages_2", AppNotifier.wire("messages"));
-        assertEquals("ai_2", AppNotifier.wire("ai"));
-        for (String ch : new String[]{"subs", "player", "money", "calendar", "security", "system", "badge", "downloads"}) assertEquals(ch, AppNotifier.wire(ch));
+        assertEquals("messages_2", NotifySpec.wire("messages"));
+        assertEquals("ai_2", NotifySpec.wire("ai"));
+        for (String ch : new String[]{"subs", "player", "money", "calendar", "security", "system", "badge", "downloads"}) assertEquals(ch, NotifySpec.wire(ch));
     }
 
     @Test public void playerToolsAreAdvertisedAndDefined() throws Exception {

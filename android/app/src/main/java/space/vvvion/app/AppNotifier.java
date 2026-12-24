@@ -46,18 +46,12 @@ final class AppNotifier {
         nm.createNotificationChannel(d);
     }
 
-    /**
-     * 4.0.6: messages and AI answers have the sounds of VVVion. Android never changes the sound of an existing channel, so these two got new
-     * names in the system; the rest of the app and the server go on saying "messages" and "ai".
-     */
-    static String wire(String channel) { return CH_MESSAGES.equals(channel) ? "messages_2" : CH_AI.equals(channel) ? "ai_2" : channel; }
-
     /** Creates the new channel once and moves over what the person had set for the old one. */
     @androidx.annotation.RequiresApi(26)
     private static void ownSound(Context c, NotificationManager nm, String id, int name, int importance, String raw, long[] buzz) {
-        if (nm.getNotificationChannel(wire(id)) != null) return;
+        if (nm.getNotificationChannel(NotifySpec.wire(id)) != null) return;
         NotificationChannel old = nm.getNotificationChannel(id);
-        NotificationChannel ch = new NotificationChannel(wire(id), c.getString(name), old == null ? importance : old.getImportance());
+        NotificationChannel ch = new NotificationChannel(NotifySpec.wire(id), c.getString(name), old == null ? importance : old.getImportance());
         ch.setLightColor(Color.parseColor("#c4b5e8"));
         ch.setDescription(c.getString(describe(id)));
         Uri usual = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
@@ -126,7 +120,7 @@ final class AppNotifier {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return false;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = nm.getNotificationChannel(wire(s.channel));
+            NotificationChannel channel = nm.getNotificationChannel(NotifySpec.wire(s.channel));
             if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         }
         final long revision = REVISION.incrementAndGet();
@@ -170,7 +164,7 @@ final class AppNotifier {
     }
 
     private static Notification.Builder builder(Context c, String channel) {
-        return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, wire(channel)) : new Notification.Builder(c);
+        return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, NotifySpec.wire(channel)) : new Notification.Builder(c);
     }
 
     private static Intent openIntent(Context c, String url) {

@@ -87,7 +87,7 @@ def main():
         if st == 200 and d and not (h.get("content-type") or "").lower().startswith("text/html"): static[p] = d
         else: rejected.append((p, st))
     # known folders on the site (names are not listed anywhere): the sound effects and persona art the repository ships; each is fetched from LIVE
-    for p in ["/sounds/message.mp3", "/sounds/notice.mp3", "/sounds/fail.mp3"] + ["/personas/%s.svg" % n for n in
+    for p in ["/sounds/message.mp3"] + ["/personas/%s.svg" % n for n in
               "archivist chef coach detective editor gardener historian jungkook lawyer navigator night poet psych socrates stoic translator tutor".split()]:
         if p in static: continue
         st, d, h = get(BASE + p)

@@ -163,6 +163,12 @@ final class NotifySpec {
         return clip(s, n);
     }
 
+    /**
+     * 4.0.6: messages and AI answers have the sounds of VVVion. Android never changes the sound of an existing channel, so these two got new
+     * names in the system; the rest of the app and the server go on saying "messages" and "ai".
+     */
+    static String wire(String channel) { return AppNotifier.CH_MESSAGES.equals(channel) ? "messages_2" : AppNotifier.CH_AI.equals(channel) ? "ai_2" : channel; }
+
     static String normalizeChannel(String ch) {
         if (AppNotifier.CH_AI.equals(ch) || AppNotifier.CH_SUBS.equals(ch) || AppNotifier.CH_PLAYER.equals(ch) || AppNotifier.CH_MONEY.equals(ch)
             || AppNotifier.CH_CALENDAR.equals(ch) || AppNotifier.CH_SECURITY.equals(ch) || AppNotifier.CH_SYSTEM.equals(ch)
