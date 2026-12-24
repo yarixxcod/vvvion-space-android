@@ -51,7 +51,10 @@ final class AssetCache {
 
     /** Public static folders of the site (public/ in the web repo). Only these plain files are cached stale-while-revalidate: any other path
      *  (/d/, /s/, /p/, /disk, user files, share links ...) may be personal and is never kept by the app. */
-    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og.", "/sounds/"};
+    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og.", "/sounds/",
+        "/gifts/", "/games/", "/stickers/", "/services/"};
+    /** The name changes with the content: /fonts/exo2-latin.36cd6f64d1.woff2, /gifts/cat-v2-384.webp. Never asked again. */
+    private static final Pattern VERSIONED = Pattern.compile("^/fonts/[a-z0-9_-]+\\.[0-9a-f]{8,}\\.woff2$|^/(gifts|games|stickers|services|personas)/[a-z0-9_-]+-v[0-9]+(-[0-9]+)?\\.(webp|png|svg)$");
 
     /** Stops the I/O thread (one per Activity instance, otherwise every recreate() would leak a parked thread). */
     void close() { io.shutdown(); }
@@ -85,6 +88,7 @@ final class AssetCache {
         if (lp.contains("..") || lp.contains("//")) return 0;
         if (lp.startsWith("/api/") || lp.equals("/api") || lp.startsWith("/_serverfn") || lp.startsWith("/auth") || lp.startsWith("/app/")) return 0;
         if (lp.startsWith("/assets/") && BUILD_EXT.matcher(lp).find() && HASHED.matcher(p).find()) return 1;
+        if (u.getRawQuery() == null && VERSIONED.matcher(lp).matches()) return 1;
         if (u.getRawQuery() == null && PLAIN_EXT.matcher(lp).find()) {
             for (String pre : STATIC_PREFIXES) if (lp.startsWith(pre)) return 2;
         }

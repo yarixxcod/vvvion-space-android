@@ -21,7 +21,7 @@ import java.util.List;
  */
 final class Chooser {
     private Chooser() {}
-    static final int REQ = 1;
+    static final int REQ = 1, REQ_SHOT = 4, REQ_PICK = 5, REQ_SHORTCUT = 6;
     private static File pendingImg, pendingVid;
 
     static final int REQ_CAMERA = 103;
@@ -47,8 +47,31 @@ final class Chooser {
         return !specified;
     }
 
+    /** What the input accepts: {pictures, videos, only those two}. Pictures and videos are both offered when nothing is named. */
+    static boolean[] visual(String[] accept) {
+        boolean image = false, video = false, other = false, named = false;
+        if (accept != null) for (String chunk : accept) {
+            if (chunk == null) continue;
+            for (String raw : chunk.split(",")) {
+                String t = raw.trim().toLowerCase(java.util.Locale.ROOT);
+                if (t.isEmpty()) continue;
+                named = true;
+                if (t.equals("*/*")) { image = video = other = true; }
+                else if (t.startsWith("image/") && !t.contains("svg")) image = true;
+                else if (t.startsWith("video/")) video = true;
+                else if (t.equals(".jpg") || t.equals(".jpeg") || t.equals(".png") || t.equals(".webp") || t.equals(".heic")) image = true;
+                else if (t.equals(".mp4") || t.equals(".webm") || t.equals(".mov")) video = true;
+                else other = true;
+            }
+        }
+        return named ? new boolean[]{image, video, !other} : new boolean[]{true, true, false};
+    }
+
     /** @return the intent to start for result {@link #REQ}. */
-    static Intent build(Activity a, FileChooserParams p) {
+    static Intent build(Activity a, FileChooserParams p) { return build(a, p, true); }
+
+    /** @param cameras false: the attachment panel has its own camera, only the system file list is needed. */
+    static Intent build(Activity a, FileChooserParams p, boolean cameras) {
         boolean multiple = p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
         List<String> mimes = new ArrayList<>();
         boolean unknown = false;
@@ -70,7 +93,7 @@ final class Chooser {
         List<Intent> cams = new ArrayList<>();
         boolean cap = p.isCaptureEnabled();
         boolean none = mimes.isEmpty() && !unknown;
-        boolean cameraAllowed = a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        boolean cameraAllowed = cameras && a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         if (cameraAllowed && (anyImg || (cap && (none || mimes.contains("*/*"))))) cams.add(imageIntent(a));
         if (cameraAllowed && anyVid) cams.add(videoIntent(a));
         if (cap && anyAud && !anyImg && !anyVid) cams.add(new Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION));

@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <!-- Latest photos inside the attachment panel. Asked only by a tap there; the system photo picker works without it. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Background music: foreground service of type mediaPlayback + visible media notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -73,6 +78,24 @@
                 <data android:pathPrefix="/r"/>
             </intent-filter>
         </activity>
+        <!-- «Поделиться» and «Спросить VVVion» from other apps -->
+        <activity-alias android:name=".ShareTarget" android:targetActivity=".MainActivity" android:exported="true" android:label="${appLabel}">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".AskTarget" android:targetActivity=".MainActivity" android:exported="true" android:label="@string/share_ask">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity-alias>
+        <activity android:name=".CameraActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <activity android:name=".DesktopQrActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"/>
         <!-- content:// URIs for the system camera to write into (cacheDir/captures only) -->
@@ -102,6 +125,7 @@
         <receiver android:name=".WidgetActions" android:exported="false"/>
         <receiver android:name=".DownloadActions" android:exported="false"/>
         <receiver android:name=".NotifyActionReceiver" android:exported="false"/>
+        <receiver android:name=".NotifyReply" android:exported="false"/>
         <!-- 3.0.8: local calendar reminders (inexact alarms, no extra permission) -->
         <receiver android:name=".Reminders$Receiver" android:exported="false"/>
         <!-- Resolves to the real FCM service when app/google-services.json exists, otherwise to an inert stub -->

@@ -93,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.0.4';
+  var VERSION = '4.0.5';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -159,7 +159,8 @@
       'backFallback', 'fileChooser', 'capture', 'deepLinks', 'fullscreenVideo', 'pullToRefresh', 'tablet', 'screen', 'nativePlayer', 'openExternal', 'bundledStatic', 'widgets',
       /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore',
       /* 3.0.5: notify() accepts preview/chat/model/ts/icon/group/actions/kind */ 'richNotify',
-      /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar'],
+      /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar',
+      /* 4.0.5 */ 'attachPanel', 'camera', 'notifyReply', 'shareTarget'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   // VPN uses the separately origin-scoped WebView message channel.
@@ -330,6 +331,40 @@
   document.addEventListener('visibilitychange', scheduleChromeChange);
   scheduleChromeChange();
   window.VvvionApp = App;
+
+  /* ---------- 4.0.5: text and files shared from another app, or a photo from the shortcut ---------- */
+  /* Fills the composer of the open chat the way a person would: a draft and attachments. Nothing is sent. */
+  window.__vvIncoming = function (data) {
+    if (!data || location.origin !== 'https://vvvion.space') return;
+    var wanted = Array.isArray(data.files) ? data.files : [];
+    var files = Promise.all(wanted.map(function (f) {
+      if (!/^\/__vv\/incoming\/[0-9a-f]{32}\/[0-9]$/.test(f.url)) return null;
+      return fetch(f.url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.blob() : null; })
+        .then(function (b) { return b && new File([b], String(f.name || 'file'), { type: String(f.type || b.type) }); })
+        .catch(function () { return null; });
+    }));
+    var tries = 0;
+    function ready(node) { return node && Object.keys(node).some(function (k) { return k.indexOf('__reactProps') === 0; }); }
+    (function look() {
+      var input = document.getElementById('chat-file');
+      var form = input && input.closest('form');
+      var field = form && form.querySelector('textarea');
+      if (!ready(input) || (data.text && !ready(field))) { if (++tries < 80) setTimeout(look, 150); return; }
+      if (data.text && field) {
+        var old = field.value ? field.value + '\n' : '';
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, old + data.text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      files.then(function (list) {
+        list = list.filter(Boolean);
+        if (!list.length) return;
+        var box = new DataTransfer();
+        list.forEach(function (f) { box.items.add(f); });
+        input.files = box.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    })();
+  };
 
   /* ---------- message hold compatibility ---------- */
   (function installMessageHold() {

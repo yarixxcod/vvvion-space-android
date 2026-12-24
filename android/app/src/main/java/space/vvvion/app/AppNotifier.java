@@ -130,6 +130,19 @@ final class AppNotifier {
         return true;
     }
 
+    /** After an answer from the shade: the same notification, quietly, with the answer under the message. An empty answer only stops the spinner. */
+    static void replied(Context c, NotifySpec s, String mine, String status) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        String tag = "vv:" + s.id;
+        long revision = REVISION.incrementAndGet();
+        synchronized (POSTS) {
+            try {
+                nm.notify(tag, ID_CHILD, build(c, s, null, true, revision, mine, status));
+            } catch (RuntimeException e) { nm.cancel(tag, ID_CHILD); }
+        }
+    }
+
     private static Notification.Builder builder(Context c, String channel) {
         return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, channel) : new Notification.Builder(c);
     }
@@ -169,7 +182,7 @@ final class AppNotifier {
         }
     }
 
-    private static void styleMessage(Context c, Notification.Builder b, NotifySpec s, String text, long when, android.graphics.Bitmap avatar) {
+    private static void styleMessage(Context c, Notification.Builder b, NotifySpec s, String text, long when, android.graphics.Bitmap avatar, String mine) {
         String me = c.getString(R.string.notify_me);
         Notification.MessagingStyle style;
         if (Build.VERSION.SDK_INT >= 28) {
@@ -177,16 +190,22 @@ final class AppNotifier {
             android.app.Person.Builder sender = new android.app.Person.Builder().setName(s.title);
             if (avatar != null) sender.setIcon(Icon.createWithBitmap(avatar));
             style.addMessage(new Notification.MessagingStyle.Message(text, when, sender.build()));
+            if (!mine.isEmpty()) style.addMessage(new Notification.MessagingStyle.Message(mine, System.currentTimeMillis(), (android.app.Person) null));
             style.setGroupConversation(!s.chat.isEmpty());
         } else {
             style = new Notification.MessagingStyle(me);
             style.addMessage(text, when, s.title);
+            if (!mine.isEmpty()) style.addMessage(mine, System.currentTimeMillis(), (CharSequence) null);
         }
         if (!s.chat.isEmpty()) style.setConversationTitle(s.chat);
         b.setStyle(style);
     }
 
     private static Notification build(Context c, NotifySpec s, android.graphics.Bitmap avatar, boolean quiet, long revision) {
+        return build(c, s, avatar, quiet, revision, "", null);
+    }
+
+    private static Notification build(Context c, NotifySpec s, android.graphics.Bitmap avatar, boolean quiet, long revision, String mine, String status) {
         String title = displayTitle(c, s), text = displayText(c, s, false), big = displayText(c, s, true);
         long when = s.whenMs > 0 ? s.whenMs : System.currentTimeMillis();
         int color = tint(s.channel);
@@ -202,17 +221,22 @@ final class AppNotifier {
         if (Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
         if (conversation) {
             if (avatar != null && Build.VERSION.SDK_INT < 28) b.setLargeIcon(avatar);
-            styleMessage(c, b, s, big, when, avatar);
+            styleMessage(c, b, s, big, when, avatar, mine);
         } else {
             b.setLargeIcon(avatar != null ? avatar : NotifyIcon.logo(c))
-                .setStyle(new Notification.BigTextStyle().bigText(big).setBigContentTitle(title));
+                .setStyle(new Notification.BigTextStyle().bigText(mine.isEmpty() ? big : big + "\n\n" + c.getString(R.string.notify_me) + ": " + mine).setBigContentTitle(title));
             if (!s.subText().isEmpty()) b.setSubText(s.subText());
+        }
+        if (status != null) {
+            b.setSubText(status);
+            if (!conversation) b.setContentText(status);
         }
         // Lock screen never shows a sender, title, amount, conversation name or message contents.
         b.setPublicVersion(builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(color)
             .setContentTitle(c.getString(R.string.app_name)).setContentText(publicText(c, s))
             .setVisibility(Notification.VISIBILITY_PUBLIC).setWhen(when).build());
         int n = 0;
+        if (s.reply && NotifyReply.allowed(s.url)) { b.addAction(NotifyReply.action(c, s)); n++; }
         if (!s.url.isEmpty() || conversation || "ai_ready".equals(s.kind) || "ai_fail".equals(s.kind)) {
             b.addAction(action(c, R.drawable.ic_notify_open, c.getString(R.string.notify_open), open(c, s.id + "|a0", s.url)));
             n++;
