@@ -82,6 +82,15 @@ jobs:
         run: |
           sdkmanager "ndk;${{ steps.vpn.outputs.ndk }}"
           bash scripts/build-android-libbox.sh
+      - name: Keep libbox for the next builds of this branch
+        if: steps.libbox.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: ${{ steps.libbox.outputs.cache-primary-key }}
       - name: Verify cached library and routing assets
         run: |
           cmp android/libbox.lock.json android/app/build/vpn/libbox.lock.json
