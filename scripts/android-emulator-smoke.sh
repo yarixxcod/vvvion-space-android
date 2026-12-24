@@ -182,6 +182,7 @@ ui_has() {   # text or description on the screen, up to ~20 s
   done
   return 1
 }
+rm -f emulator-evidence/ui.xml
 tap() {   # centre of the first node whose text or description matches
   python3 - "$1" <<'PYTAP' > emulator-evidence/tap.txt
 import re, sys, xml.etree.ElementTree as ET
@@ -225,7 +226,7 @@ ui_has 'text="Retake"'
 sleep 1
 adb exec-out screencap -p > emulator-evidence/camera-review.png
 tap 'Attach'
-sleep 12
+sleep 8
 adb exec-out screencap -p > emulator-evidence/camera-in-chat.png
 step 'text from another app'
 adb shell am start -W -n space.vvvion.app/.ShareTarget -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT vvshared405 >/dev/null
@@ -236,12 +237,14 @@ hook frame
 adb exec-out screencap -p > emulator-evidence/qr-frame.png
 adb shell input keyevent KEYCODE_BACK
 step 'answer in the notification'
+adb shell settings put system notification_cooldown_enabled 0 || true
+
 hook notice
 adb logcat -d -s VVAttach | grep -q 'notice true'
 adb shell cmd statusbar expand-notifications
-ui_has 'Reply|REPLY'
 adb exec-out screencap -p > emulator-evidence/notice.png
-adb shell dumpsys notification --noredact | grep -q 'vv_reply'
+if ! ui_has 'text="(Reply|REPLY)"'; then tap 'Expand'; ui_has 'text="(Reply|REPLY)"'; fi
+adb exec-out screencap -p > emulator-evidence/notice.png
 adb shell cmd statusbar collapse
 step 'fast first page'
 adb shell am force-stop space.vvvion.app

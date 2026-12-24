@@ -76,6 +76,7 @@ final class AttachSheet {
     private TextView recentTitle;
     private RecyclerView grid;
     private TextView send;
+    private int cell, room;
     private boolean closing;
     private boolean answered;
 
@@ -176,11 +177,14 @@ final class AttachSheet {
         grid.setHasFixedSize(true);
         grid.setItemViewCacheSize(12);
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        grid.setPadding(p.dp(12), 0, p.dp(12), p.dp(12));
+        grid.setPadding(p.dp(12), 0, p.dp(12), p.dp(multiple ? 76 : 12));
         grid.setClipToPadding(false);
-        int cell = (Math.min(a.getResources().getDisplayMetrics().widthPixels, p.dp(640)) - p.dp(24)) / columns;
-        int room = Math.round(a.getResources().getDisplayMetrics().heightPixels * .42f);
-        sheet.addView(grid, new LinearLayout.LayoutParams(-1, Math.max(cell, Math.min(room, Math.round(cell * 3.4f)))));
+        cell = (Math.min(a.getResources().getDisplayMetrics().widthPixels, p.dp(640)) - p.dp(24)) / columns;
+        room = Math.round(a.getResources().getDisplayMetrics().heightPixels * .42f);
+        // The button lies over the list: the photos must not jump under the finger at the first choice.
+        FrameLayout list = new FrameLayout(a);
+        list.addView(grid, new FrameLayout.LayoutParams(-1, gridHeight(columns * 3)));
+        sheet.addView(list, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout ask = new LinearLayout(a);
         ask.setOrientation(LinearLayout.VERTICAL);
@@ -200,9 +204,16 @@ final class AttachSheet {
         send = (TextView) p.button("", true, 16, p.accFg, null);
         send.setOnClickListener(v -> finish());
         send.setVisibility(View.GONE);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.setMargins(p.dp(16), p.dp(4), p.dp(16), p.dp(14));
-        sheet.addView(send, sp);
+        send.setElevation(p.dp(6));
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        sp.setMargins(p.dp(16), 0, p.dp(16), p.dp(12));
+        list.addView(send, sp);
+    }
+
+    /** As tall as the photos need, about three and a half rows at most, with room for the button below a short list. */
+    private int gridHeight(int count) {
+        int columns = a.isTablet() ? 6 : 4, rows = (count + columns - 1) / columns;
+        return Math.min(Math.min(room, Math.round(cell * 3.4f)), rows * cell + p.dp(multiple ? 76 : 12));
     }
 
     private void tile(LinearLayout row, int icon, int label, Runnable action) {
@@ -264,6 +275,9 @@ final class AttachSheet {
                 media.clear();
                 media.addAll(found);
                 adapter.notifyDataSetChanged();
+                ViewGroup.LayoutParams size = grid.getLayoutParams();
+                size.height = gridHeight(found.size());
+                grid.setLayoutParams(size);
                 if (found.isEmpty()) grid.setVisibility(View.GONE);
             });
         });
@@ -467,7 +481,8 @@ final class AttachSheet {
         }
 
         private boolean overGrid(MotionEvent e) {
-            return grid.getVisibility() == VISIBLE && e.getY() >= grid.getTop() && e.getY() <= grid.getBottom();
+            View list = (View) grid.getParent();
+            return grid.getVisibility() == VISIBLE && e.getY() >= list.getTop() && e.getY() <= list.getBottom();
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {

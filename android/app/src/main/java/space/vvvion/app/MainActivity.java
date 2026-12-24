@@ -1265,6 +1265,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         current.evaluateJavascript(js, r -> {
             if (web != current || sequence != navigateSequence) return;
             if (!"\"ok\"".equals(r)) { current.loadUrl(url); return; }
+            // The site removes ?new=1 as soon as the chat is open. Taking that for a failure reloaded the page and lost the draft.
+            if (url.equals(HOME + "?new=1")) return;
             ui.postDelayed(() -> {
                 if (web != current || sequence != navigateSequence) return;
                 current.evaluateJavascript("(location.pathname+location.search+location.hash)", raw -> {
