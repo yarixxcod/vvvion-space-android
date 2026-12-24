@@ -4,6 +4,16 @@
         <intent android:action="android.intent.action.VIEW" android:data="https://vvvion.space/?new=1"
             android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
     </shortcut>
+    <shortcut android:shortcutId="camera" android:enabled="true" android:icon="@drawable/ic_sc_camera"
+        android:shortcutShortLabel="@string/sc_camera_short" android:shortcutLongLabel="@string/sc_camera_long">
+        <intent android:action="space.vvvion.app.action.CAMERA"
+            android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="desktop_qr" android:enabled="true" android:icon="@drawable/ic_sc_qr"
+        android:shortcutShortLabel="@string/sc_qr_short" android:shortcutLongLabel="@string/sc_qr_long">
+        <intent android:action="space.vvvion.app.action.DESKTOP_QR"
+            android:targetPackage="space.vvvion.app" android:targetClass="space.vvvion.app.MainActivity"/>
+    </shortcut>
     <shortcut android:shortcutId="vpn" android:enabled="true" android:icon="@drawable/ic_vpn"
         android:shortcutShortLabel="@string/vpn_shortcut">
         <intent android:action="space.vvvion.app.action.VPN"

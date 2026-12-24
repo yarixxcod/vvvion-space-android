@@ -51,7 +51,10 @@ final class AssetCache {
 
     /** Public static folders of the site (public/ in the web repo). Only these plain files are cached stale-while-revalidate: any other path
      *  (/d/, /s/, /p/, /disk, user files, share links ...) may be personal and is never kept by the app. */
-    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og.", "/sounds/"};
+    private static final String[] STATIC_PREFIXES = {"/assets/", "/personas/", "/fonts/", "/images/", "/icons/", "/icon-", "/favicon", "/og.", "/sounds/",
+        "/gifts/", "/games/", "/stickers/", "/services/"};
+    /** The name changes with the content: /fonts/exo2-latin.36cd6f64d1.woff2, /gifts/cat-v2-384.webp. Never asked again. */
+    private static final Pattern VERSIONED = Pattern.compile("^/fonts/[a-z0-9_-]+\\.[0-9a-f]{8,}\\.woff2$|^/(gifts|games|stickers|services|personas)/[a-z0-9_-]+-v[0-9]+(-[0-9]+)?\\.(webp|png|svg)$");
 
     /** Stops the I/O thread (one per Activity instance, otherwise every recreate() would leak a parked thread). */
     void close() { io.shutdown(); }
@@ -85,6 +88,7 @@ final class AssetCache {
         if (lp.contains("..") || lp.contains("//")) return 0;
         if (lp.startsWith("/api/") || lp.equals("/api") || lp.startsWith("/_serverfn") || lp.startsWith("/auth") || lp.startsWith("/app/")) return 0;
         if (lp.startsWith("/assets/") && BUILD_EXT.matcher(lp).find() && HASHED.matcher(p).find()) return 1;
+        if (u.getRawQuery() == null && VERSIONED.matcher(lp).matches()) return 1;
         if (u.getRawQuery() == null && PLAIN_EXT.matcher(lp).find()) {
             for (String pre : STATIC_PREFIXES) if (lp.startsWith(pre)) return 2;
         }
@@ -339,11 +343,13 @@ final class AssetCache {
         return new WebResourceResponse(mime, charset, 200, "OK", h, in);
     }
 
-    private static String key(String url) throws Exception {
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
+    /** Runs for every static request of a page, so it avoids String.format (names on disk are unchanged). */
+    static String key(String url) throws Exception {
         byte[] d = MessageDigest.getInstance("SHA-1").digest(url.getBytes("UTF-8"));
-        StringBuilder sb = new StringBuilder();
-        for (byte b : d) sb.append(String.format("%02x", b));
-        return sb.toString();
+        char[] out = new char[d.length * 2];
+        for (int i = 0; i < d.length; i++) { out[i * 2] = HEX[(d[i] >> 4) & 15]; out[i * 2 + 1] = HEX[d[i] & 15]; }
+        return new String(out);
     }
 
     private static String mimeOf(String ct) { if (ct == null) return null; int i = ct.indexOf(';'); return (i < 0 ? ct : ct.substring(0, i)).trim().toLowerCase(Locale.ROOT); }

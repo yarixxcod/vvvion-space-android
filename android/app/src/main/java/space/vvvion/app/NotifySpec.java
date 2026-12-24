@@ -27,6 +27,8 @@ final class NotifySpec {
     String id = "", channel = "messages", title = "", body = "", url = "", preview = "", chat = "", model = "", icon = "", group = "", kind = "info";
     long whenMs = 0;
     boolean onlyWhenBackground = true;
+    /** 4.0.5: the server accepts an answer to this notification. */
+    boolean reply = false;
     final List<String[]> actions = new ArrayList<>();   // {title, url}
 
     static NotifySpec fromJson(JSONObject o) {
@@ -36,6 +38,7 @@ final class NotifySpec {
         s.preview = o.optString("preview", ""); s.chat = o.optString("chat", ""); s.model = o.optString("model", "");
         s.icon = o.optString("icon", ""); s.group = o.optString("group", ""); s.kind = o.optString("kind", "");
         s.whenMs = o.optLong("ts", 0);
+        s.reply = "1".equals(o.optString("reply")) || o.optBoolean("reply", false);
         s.onlyWhenBackground = o.optBoolean("onlyWhenBackground", true);
         JSONArray a = o.optJSONArray("actions");
         if (a != null) for (int i = 0; i < a.length() && s.actions.size() < 2; i++) {
@@ -43,6 +46,17 @@ final class NotifySpec {
             if (x != null) s.addAction(x.optString("title", ""), x.optString("url", ""));
         }
         return s.normalize();
+    }
+
+    /** Kept inside the app's own reply intent, to redraw the notification after sending. */
+    String toJson() {
+        try {
+            JSONArray links = new JSONArray();
+            for (String[] a : actions) links.put(new JSONObject().put("title", a[0]).put("url", a[1]));
+            return new JSONObject().put("id", id).put("channel", channel).put("title", title).put("body", body).put("url", url)
+                .put("preview", preview).put("chat", chat).put("model", model).put("icon", icon).put("group", group).put("kind", kind)
+                .put("ts", whenMs).put("reply", reply).put("actions", links).toString();
+        } catch (org.json.JSONException e) { return "{}"; }
     }
 
     /** FCM data messages are flat string maps; "actions" is a JSON array string. */

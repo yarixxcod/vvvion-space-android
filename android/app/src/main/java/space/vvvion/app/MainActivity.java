@@ -47,7 +47,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         + "function has(){var b=document.body;return !!b&&(b.innerText||'').trim().length>0&&b.getBoundingClientRect().height>0}"
         + "function go(){requestAnimationFrame(function(){requestAnimationFrame(function(){try{VVLoad.ready()}catch(e){}})})}"
         + "(function w(){if(document.readyState!=='loading'&&(has()||Date.now()-t0>4000)){var d=0;function f(){if(!d){d=1;go()}}"
-        + "if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);setTimeout(f,1200)}else setTimeout(w,60)})()})()";
+        + "if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);setTimeout(f,500)}else setTimeout(w,60)})()})()";
     static volatile MainActivity inst;
     /** True while the top-level page is https://vvvion.space (or a subdomain). The JS bridge ignores calls otherwise. */
     static volatile boolean trustedPage = false;
@@ -80,6 +80,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private boolean bridgeLoadStarted, bundleIndexStarted, bridgeDocumentReady;
     private String submittedBridgeCapability;
     space.vvvion.app.vpn.VpnScreen vpnScreen;
+    AttachSheet attach;
+    private Incoming incoming;
     final BridgeCapability bridgeCapability = new BridgeCapability();
     WebView web;
     WebChromeClient chrome;
@@ -90,6 +92,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private long navigateSequence;
     View customView;
     WebChromeClient.CustomViewCallback customCb;
+    private volatile String userAgent = "";
     ValueCallback<Uri[]> fileCb;
     WebChromeClient.FileChooserParams pendingCameraCapture;
     PermissionRequest pendingPerm;
@@ -107,8 +110,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         super.onCreate(state);
         vpnScreen = new space.vvvion.app.vpn.VpnScreen(this);
         inst = this;
-        // DNS and private bridge asset I/O are not needed for the first frame.
-        new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
+        // The request for the first page goes out before Android starts building the WebView.
+        if (state == null && isOnline()) HtmlPrefetch.start(this, startUrl(null));
         SharedPreferences ap = getSharedPreferences("app", Context.MODE_PRIVATE);
         assistantHaptics = ap.getBoolean(PREF_ASSISTANT_HAPTICS, true);
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
@@ -203,6 +206,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
+        userAgent = s.getUserAgentString();
         if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(!lowEnd());   // pre-raster costs RAM: not on 4 GB-class devices
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         if (Build.VERSION.SDK_INT >= 26) web.setDefaultFocusHighlightEnabled(false);
@@ -218,6 +222,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new VpnBridge().install(this, web);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (r.isForMainFrame() && isTrusted(r.getUrl().toString())) {
+                    HtmlPrefetch.remember(MainActivity.this, r.getRequestHeaders(), userAgent);
+                    WebResourceResponse first = HtmlPrefetch.take(r);
+                    if (first != null) return first;
+                }
                 return SiteIntercept.handle(MainActivity.this, cache, r);   // bundled file -> disk cache -> network (see SiteIntercept)
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -335,6 +344,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (pendingCameraCapture != null) { cb.onReceiveValue(null); return true; }
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
+                if (attach != null) { attach.dismissNow(); attach = null; }
+                boolean[] visual = Chooser.visual(p.getAcceptTypes());
+                if (MainActivity.isTrusted(v.getUrl()) && (visual[0] || visual[1])) {
+                    if (!p.isCaptureEnabled()) { showAttach(p, visual); return true; }
+                    if (visual[0] && !visual[1]) { takePhoto(Chooser.REQ_SHOT); return true; }
+                }
                 if (MainActivity.isTrusted(v.getUrl()) && Chooser.captureRequestsCamera(MainActivity.this, p)) {
                     pendingCameraCapture = p;
                     try { requestPermissions(new String[]{Manifest.permission.CAMERA}, Chooser.REQ_CAMERA); }
@@ -379,10 +394,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setOnLongClickListener(v -> onWebLongPress());
 
         if (state == null || web.restoreState(state) == null) {
-            Uri data = getIntent().getData();
-            String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
-            if (isVpnLink(data)) data = null;   // handled by handleSettingsIntent below
-            String start = data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
+            String start = startUrl(state);
             if (isOnline()) web.loadUrl(start);
             else showOfflineScreen(start);
         }
@@ -401,6 +413,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder()
                     .detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build());
         }
+    }
+
+    private String startUrl(Bundle state) {
+        Intent intent = getIntent();
+        if (Incoming.handles(intent.getAction()) || ACTION_CAMERA.equals(intent.getAction())) return HOME + "?new=1";
+        Uri data = intent.getData();
+        String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
+        if (isVpnLink(data)) data = null;   // handled by handleSettingsIntent below
+        return data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
     }
 
     void reportContentWhenDrawn(View view) {
@@ -518,6 +539,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Fit the native view once. React's viewport is already the remaining usable area.
             setRootPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime));
             imeBottom = ime;
+            if (nativeShell != null) nativeShell.view.setKeyboardVisible(ime > safe.bottom);
             postKeyboard(ime);
             applyBarColors();
             return androidx.core.view.WindowInsetsCompat.CONSUMED;
@@ -604,10 +626,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ui.removeCallbacks(readyAfterLoaderMinimum);
         if (wait > 0) { ui.postDelayed(readyAfterLoaderMinimum, wait); return; }
         coldLoaderDone = true;
+        riseWeb();
         hideLoader();
         if (nativeShell != null && web != null) nativeShell.webRouteChanged(web.getUrl());
         reportContentWhenDrawn(web);
-        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // dormant until the site publishes /app/assets.json
+        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // new site files, on unmetered networks only
         if (launches >= 2) ui.postDelayed(() -> askNotifications(false), 3000);   // from the 2nd launch on, once
     }
 
@@ -736,6 +759,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vpnLink(link);
             return true;
         }
+        if (Incoming.handles(act)) {
+            Incoming next = Incoming.from(this, intent);
+            intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not attach again
+            openIncoming(next);
+            return true;
+        }
+        if (ACTION_CAMERA.equals(act)) {
+            intent.setAction(Intent.ACTION_MAIN);
+            takePhoto(Chooser.REQ_SHORTCUT);
+            return true;
+        }
+        if (ACTION_QR.equals(act)) {
+            intent.setAction(Intent.ACTION_MAIN);
+            startActivity(new Intent(this, DesktopQrActivity.class));
+            return true;
+        }
         if (ACTION_SETTINGS.equals(act) || Intent.ACTION_APPLICATION_PREFERENCES.equals(act)) {
             intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not show the sheet again
             ui.postDelayed(() -> AppSettings.show(this), 350);
@@ -769,8 +808,82 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (intent.getData() != null) navigateTo(safeUrl(intent.getData()));
     }
 
-    private void launchFileChooser(WebChromeClient.FileChooserParams params) {
-        try { startActivityForResult(Chooser.build(this, params), Chooser.REQ); }
+    // ---------- 4.0.5: attachment panel, camera, sharing from other apps ----------
+    private void showAttach(WebChromeClient.FileChooserParams params, boolean[] visual) {
+        boolean multiple = params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+        View focused = web == null ? null : web.findFocus();
+        if (focused != null) androidx.core.view.WindowCompat.getInsetsController(getWindow(), focused).hide(androidx.core.view.WindowInsetsCompat.Type.ime());
+        attach = new AttachSheet(this, multiple, visual[0], visual[1], new AttachSheet.Host() {
+            @Override public void picked(Uri[] uris) { attach = null; answerFiles(uris); }
+            @Override public void cancelled() { attach = null; answerFiles(null); }
+            @Override public void camera() { attach = null; takePhoto(Chooser.REQ_SHOT); }
+            @Override public void files() { attach = null; launchFileChooser(params, false); }
+            @Override public void gallery() {
+                attach = null;
+                androidx.activity.result.PickVisualMediaRequest request = new androidx.activity.result.PickVisualMediaRequest.Builder()
+                    .setMediaType(visual[0] && visual[1] ? androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo.INSTANCE
+                        : visual[0] ? androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE
+                        : androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly.INSTANCE).build();
+                try {
+                    startActivityForResult(multiple
+                        ? new androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(AttachSheet.MAX).createIntent(MainActivity.this, request)
+                        : new androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia().createIntent(MainActivity.this, request), Chooser.REQ_PICK);
+                } catch (RuntimeException e) { launchFileChooser(params, false); }
+            }
+            @Override public void allowMedia() {
+                String[] wanted = AttachSheet.mediaPermissions(visual[0], visual[1]);
+                SharedPreferences sp = getSharedPreferences("app", Context.MODE_PRIVATE);
+                boolean canAsk = !sp.getBoolean("mediaAsked", false) || shouldShowRequestPermissionRationale(wanted[0])
+                    || (Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED);
+                sp.edit().putBoolean("mediaAsked", true).apply();
+                if (canAsk) requestPermissions(wanted, REQ_MEDIA);
+                else try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (RuntimeException ignored) {}
+            }
+        });
+        try { attach.show(); }
+        catch (RuntimeException e) { AttachSheet broken = attach; attach = null; if (broken != null) broken.dismissNow(); launchFileChooser(params, true); }
+    }
+
+    private static final int REQ_MEDIA = 104;
+    static final String ACTION_CAMERA = "space.vvvion.app.action.CAMERA", ACTION_QR = "space.vvvion.app.action.DESKTOP_QR";
+
+    private void answerFiles(Uri[] uris) {
+        ValueCallback<Uri[]> callback = fileCb;
+        fileCb = null;
+        if (callback != null) callback.onReceiveValue(uris);
+    }
+
+    private void takePhoto(int request) {
+        try {
+            startActivityForResult(new Intent(this, CameraActivity.class), request);
+            overridePendingTransition(android.R.anim.fade_in, 0);
+        } catch (RuntimeException e) { if (request == Chooser.REQ_SHOT) answerFiles(null); }
+    }
+
+    /** Opens a new chat and puts the shared text and files into its composer. The person reads the draft and sends it. */
+    private void openIncoming(Incoming next) {
+        if (next == null) return;
+        if (next.skipped) android.widget.Toast.makeText(this, R.string.share_too_big, android.widget.Toast.LENGTH_LONG).show();
+        if (next.text.isEmpty() && next.items.isEmpty()) return;
+        incoming = next;
+        if (web == null) return;
+        String url = web.getUrl();
+        // A cold start is already loading the new chat; inject() delivers there.
+        if (url != null && isTrusted(url) && !loaderVisible) { navigateTo(Uri.parse(HOME + "?new=1")); ui.postDelayed(this::deliverIncoming, 250); }
+        else if (submittedBridgeCapability != null) ui.postDelayed(this::deliverIncoming, 250);
+    }
+
+    private void deliverIncoming() {
+        if (incoming == null || web == null || !trustedPage || !bridgeDocumentReady) return;
+        String payload = incoming.publish();
+        incoming = null;
+        web.evaluateJavascript("window.__vvIncoming&&window.__vvIncoming(" + payload + ")", null);
+    }
+
+    private void launchFileChooser(WebChromeClient.FileChooserParams params) { launchFileChooser(params, true); }
+
+    private void launchFileChooser(WebChromeClient.FileChooserParams params, boolean cameras) {
+        try { startActivityForResult(Chooser.build(this, params, cameras), Chooser.REQ); }
         catch (Exception ex) {
             ValueCallback<Uri[]> callback = fileCb;
             fileCb = null;
@@ -783,6 +896,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (req == Chooser.REQ) {
             Uri[] r = Chooser.result(this, res, data);
             if (fileCb != null) { fileCb.onReceiveValue(r); fileCb = null; }
+        } else if (req == Chooser.REQ_SHOT || req == Chooser.REQ_PICK) answerFiles(multi(res, data));
+        else if (req == Chooser.REQ_SHORTCUT) {
+            Uri photo = res == RESULT_OK && data != null ? data.getData() : null;
+            if (photo != null) openIncoming(Incoming.photo(this, photo));
         }
     }
 
@@ -799,6 +916,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (code == 3) { emitNotificationState(); if (r.length > 0 && r[0] != PackageManager.PERMISSION_GRANTED) android.widget.Toast.makeText(this, R.string.activity_notification_denied, android.widget.Toast.LENGTH_LONG).show(); return; }
+        if (code == REQ_MEDIA) { if (attach != null) attach.refresh(); return; }
         if (code == Chooser.REQ_CAMERA) {
             WebChromeClient.FileChooserParams params = pendingCameraCapture;
             pendingCameraCapture = null;
@@ -888,6 +1006,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onDestroy() {
         VvDialog.dismissActive();
+        if (attach != null) { attach.dismissNow(); attach = null; }
+        HtmlPrefetch.drop();
         if (nativeShell != null) nativeShell.close();
         if (nativeCalendar != null) nativeCalendar.shutdown();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
@@ -1118,6 +1238,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             } else {
                 kbSent = -1; sendKeyboard();
                 if (nativeShell != null) nativeShell.schedulePageObservation();
+                deliverIncoming();
                 if (trustedPage && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     // Non-sensitive emulator evidence: prove authenticated and forged bridge calls reach native code.
                     v.evaluateJavascript("(function(){try{return JSON.stringify({version:window.VvvionApp.info().version,forgedRejected:window.VvvionNative.info('')==='{}'})}catch(e){return 'bridge-not-ready'}})()",
@@ -1144,6 +1265,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         current.evaluateJavascript(js, r -> {
             if (web != current || sequence != navigateSequence) return;
             if (!"\"ok\"".equals(r)) { current.loadUrl(url); return; }
+            // The site removes ?new=1 as soon as the chat is open. Taking that for a failure reloaded the page and lost the draft.
+            if (url.equals(HOME + "?new=1")) return;
             ui.postDelayed(() -> {
                 if (web != current || sequence != navigateSequence) return;
                 current.evaluateJavascript("(location.pathname+location.search+location.hash)", raw -> {
@@ -1289,6 +1412,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.animate().cancel();
         web.setAlpha(from);
         web.animate().alpha(1f).setDuration(ms).setInterpolator(new DecelerateInterpolator()).withEndAction(() -> web.setAlpha(1f)).start();
+    }
+
+    /** The page comes forward a little while the loader fades: one movement instead of a cut. */
+    private void riseWeb() {
+        if (web == null || !animationsOn() || lowEnd()) return;
+        web.animate().cancel();
+        web.setAlpha(1f);
+        web.setScaleX(.985f); web.setScaleY(.985f);
+        web.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new DecelerateInterpolator(1.8f))
+            .withEndAction(() -> { if (web != null) { web.setScaleX(1f); web.setScaleY(1f); } }).start();
     }
 
     void hideLoaderNow() {

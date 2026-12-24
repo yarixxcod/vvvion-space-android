@@ -12,9 +12,6 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
@@ -40,11 +37,13 @@ final class NativeLoader extends FrameLayout {
     private final Button retry;
     private boolean errored;
     private int transition;
+    private final Runnable slowHint;
 
     NativeLoader(Context context, boolean light, BooleanSupplier motion, Runnable onRetry) {
         super(context);
         this.density = getResources().getDisplayMetrics().density;
         this.motion = motion;
+        slowHint = this::showSlow;
         setClickable(true); // Don't pass touches through the startup overlay.
 
         ScrollView scroll = new ScrollView(context);
@@ -108,10 +107,8 @@ final class NativeLoader extends FrameLayout {
         int accent = light ? VvDialog.L_ACC : VvDialog.D_ACC;
         setBackgroundColor(light ? VvDialog.L_CARD : MainActivity.BG);
         mark.setAccent(accent);
-        SpannableString wordmark = new SpannableString("VVVION ! SPACE");
-        wordmark.setSpan(new ForegroundColorSpan(accent), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         logo.setTextColor(fg);
-        logo.setText(wordmark);
+        logo.setText("VVVion");   // the same wordmark as the site's own page loader
         status.setTextColor(light ? VvDialog.L_MUTED : VvDialog.D_MUTED);
         heading.setTextColor(fg);
         message.setTextColor(light ? VvDialog.L_MUTED : VvDialog.D_MUTED);
@@ -138,11 +135,24 @@ final class NativeLoader extends FrameLayout {
         setVisibility(VISIBLE);
         error.setVisibility(isError ? VISIBLE : GONE);
         loading.setVisibility(isError ? GONE : VISIBLE);
+        removeCallbacks(slowHint);
+        if (!isError) {
+            status.setText(R.string.native_loader_progress);
+            loading.setContentDescription(getContext().getString(R.string.native_loader_loading));
+            postDelayed(slowHint, NativeLoaderTiming.SLOW_MS);
+        }
         updateMotion();
+    }
+
+    private void showSlow() {
+        if (errored || getVisibility() != VISIBLE) return;
+        status.setText(R.string.native_loader_slow);
+        loading.setContentDescription(getContext().getString(R.string.native_loader_slow));
     }
 
     void hideImmediately() {
         transition++;
+        removeCallbacks(slowHint);
         animate().cancel();
         mark.stop();
         setVisibility(GONE);
@@ -169,6 +179,7 @@ final class NativeLoader extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         transition++;
+        removeCallbacks(slowHint);
         animate().cancel();
         mark.stop();
         super.onDetachedFromWindow();

@@ -40,6 +40,10 @@ public final class DesktopQrActivity extends ComponentActivity {
     private boolean resumed;
     private String inspectedBearer;
     private String accountName;
+    private androidx.core.graphics.Insets inset = androidx.core.graphics.Insets.NONE;
+    private QrFrameView frame;
+    private View safeArea;
+    private boolean torch;
 
     private final androidx.activity.result.ActivityResultLauncher<String> cameraPermission =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -52,6 +56,9 @@ public final class DesktopQrActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(0);
+        getWindow().setNavigationBarColor(0);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         palette = new VvDialog(this);
         root = new FrameLayout(this);
@@ -59,12 +66,15 @@ public final class DesktopQrActivity extends ComponentActivity {
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets safe = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            // The camera runs under the bars, the panels keep clear of them.
+            inset = safe;
+            place();
             return insets;
         });
         setContentView(root);
         ViewCompat.requestApplyInsets(root);
         if (session() == null) { showSignIn(); return; }
+        DesktopQrClient.warm();
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
             showPanel("Камера недоступна", "На этом устройстве нет камеры для сканирования QR-кода.",
                     "Закрыть", this::finish, false);
@@ -113,7 +123,17 @@ public final class DesktopQrActivity extends ComponentActivity {
         } catch (RuntimeException ignored) { return null; }
     }
 
+    private void place() { if (safeArea != null) safeArea.setPadding(inset.left, inset.top, inset.right, inset.bottom); }
+
+    private void bars(boolean dark) {
+        androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.setAppearanceLightStatusBars(!dark && palette.light);
+        c.setAppearanceLightNavigationBars(!dark && palette.light);
+    }
+
     private void clearScreen() {
+        if (frame != null) { frame.stop(); frame = null; }
+        torch = false;
         if (scanner != null) { scanner.pause(); scanner = null; }
         root.removeAllViews();
     }
@@ -128,30 +148,79 @@ public final class DesktopQrActivity extends ComponentActivity {
     private void showScanner() {
         if (!flow.isScanning()) return;
         clearScreen();
-        LinearLayout row = column();
-        row.addView(palette.text("Вход на компьютере", 22, palette.fg, true));
-        TextView hint = palette.text("Откройте QR-код в VVVion Space на компьютере и наведите камеру.",
-                15, palette.muted, false);
-        hint.setPadding(0, palette.dp(10), 0, palette.dp(14));
-        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        row.addView(hint);
+        bars(true);
+        root.setBackgroundColor(android.graphics.Color.BLACK);
         scanner = new DecoratedBarcodeView(this);
         scanner.setStatusText("");
+        scanner.getViewFinder().setVisibility(View.GONE);
         scanner.getBarcodeView().setDecoderFactory(new DefaultDecoderFactory(Collections.singletonList(BarcodeFormat.QR_CODE)));
-        row.addView(scanner, new LinearLayout.LayoutParams(-1, 0, 1f));
-        button(row, "Отмена", false, this::finish);
-        root.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        // The whole picture is read, not only the frame: the code is caught while the phone is still moving.
+        scanner.getBarcodeView().setPreviewScalingStrategy(new com.journeyapps.barcodescanner.camera.CenterCropStrategy());
+        scanner.getBarcodeView().setMarginFraction(0d);
+        com.journeyapps.barcodescanner.camera.CameraSettings camera = scanner.getBarcodeView().getCameraSettings();
+        camera.setContinuousFocusEnabled(true);
+        root.addView(scanner, new FrameLayout.LayoutParams(-1, -1));
+        frame = new QrFrameView(this, !palette.animationsOff());
+        root.addView(frame, new FrameLayout.LayoutParams(-1, -1));
+
+        FrameLayout chrome = new FrameLayout(this);
+        safeArea = chrome;
+        chrome.addView(icon(R.drawable.ic_at_close, R.string.at_close, v -> finish()), corner(Gravity.START));
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) {
+            android.widget.ImageButton light = icon(R.drawable.ic_at_flash_off, R.string.qr_light_on, null);
+            light.setOnClickListener(v -> {
+                if (scanner == null) return;
+                torch = !torch;
+                if (torch) scanner.setTorchOn(); else scanner.setTorchOff();
+                light.setImageResource(torch ? R.drawable.ic_at_flash : R.drawable.ic_at_flash_off);
+                light.setContentDescription(getString(torch ? R.string.qr_light_off : R.string.qr_light_on));
+            });
+            chrome.addView(light, corner(Gravity.END));
+        }
+        TextView title = palette.text(getString(R.string.qr_title), 22, android.graphics.Color.WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        tp.topMargin = palette.dp(84);
+        chrome.addView(title, tp);
+        TextView hint = palette.text(getString(R.string.qr_hint), 15, 0xFFE6E2EE, false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(palette.dp(18), palette.dp(12), palette.dp(18), palette.dp(12));
+        hint.setBackground(palette.round(0x99101014, 22));
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        hp.setMargins(palette.dp(24), 0, palette.dp(24), palette.dp(56));
+        chrome.addView(hint, hp);
+        root.addView(chrome, new FrameLayout.LayoutParams(-1, -1));
+        place();
         scanner.decodeContinuous((BarcodeResult result) -> {
             if (!resumed || !flow.isScanning() || isFinishing() || isDestroyed()) return;
             if (!flow.frame(result.getText())) {
-                String invalid = "Это не код входа в VVVion Space. Покажите QR-код с компьютера.";
+                String invalid = getString(R.string.qr_invalid);
                 if (!invalid.contentEquals(hint.getText())) hint.setText(invalid);
                 return;
             }
             scanner.pause();
+            root.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+            if (frame != null) frame.found();
             inspect();
         });
         if (resumed) scanner.resume();
+    }
+
+    private android.widget.ImageButton icon(int image, int label, View.OnClickListener action) {
+        android.widget.ImageButton b = new android.widget.ImageButton(this);
+        b.setImageResource(image);
+        b.setContentDescription(getString(label));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF),
+                palette.round(0x66000000, 26), palette.round(android.graphics.Color.WHITE, 26)));
+        b.setOnClickListener(action);
+        return b;
+    }
+
+    private FrameLayout.LayoutParams corner(int side) {
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(palette.dp(52), palette.dp(52), Gravity.TOP | side);
+        l.setMargins(palette.dp(12), palette.dp(12), palette.dp(12), 0);
+        return l;
     }
 
     private void button(LinearLayout col, String label, boolean filled, Runnable action) {
@@ -164,7 +233,13 @@ public final class DesktopQrActivity extends ComponentActivity {
     }
 
     private void showPanel(String title, String message, String actionTitle, Runnable action, boolean cancel) {
+        showPanel(title, message, null, actionTitle, action, cancel);
+    }
+
+    private void showPanel(String title, String message, String digits, String actionTitle, Runnable action, boolean cancel) {
         clearScreen();
+        bars(false);
+        root.setBackgroundColor(palette.card);
         // Scrollable on short/landscape displays and at large font scales.
         android.widget.ScrollView scroller = new android.widget.ScrollView(this);
         scroller.setFillViewport(true);
@@ -175,17 +250,43 @@ public final class DesktopQrActivity extends ComponentActivity {
         description.setPadding(0, palette.dp(14), 0, palette.dp(10));
         description.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(description);
+        if (digits != null) panel.addView(digitRow(digits), new LinearLayout.LayoutParams(-1, -2));
         if (action != null) button(panel, actionTitle, true, action);
         else panel.addView(new ProgressBar(this), new LinearLayout.LayoutParams(palette.dp(36), palette.dp(36)));
         if (cancel) button(panel, "Отмена", false, this::finish);
         scroller.addView(panel, new FrameLayout.LayoutParams(-1, -2));
         root.addView(scroller, new FrameLayout.LayoutParams(-1, -1));
+        safeArea = scroller;
+        place();
+        if (palette.animationsOff()) return;
+        panel.setAlpha(0f);
+        panel.setTranslationY(palette.dp(20));
+        panel.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+    }
+
+    /** Six separate cells, the same as on the computer: easier to compare at a glance. Read aloud as one number. */
+    private View digitRow(String digits) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(0, palette.dp(12), 0, palette.dp(18));
+        row.setContentDescription(digits.replaceAll("(.)", "$1 ").trim());
+        for (int i = 0; i < digits.length(); i++) {
+            TextView cell = palette.text(digits.substring(i, i + 1), 26, palette.fg, true);
+            cell.setGravity(Gravity.CENTER);
+            cell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            android.graphics.drawable.GradientDrawable box = palette.round(palette.light ? 0xFFF1EBE2 : 0xFF1E1E23, 14);
+            box.setStroke(palette.dp(1), palette.line);
+            cell.setBackground(box);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, palette.dp(58), 1f);
+            lp.setMargins(palette.dp(3), 0, palette.dp(i == 2 ? 11 : 3), 0);
+            row.addView(cell, lp);
+        }
+        return row;
     }
 
     private void showConfirm() {
         showPanel("Подтверждение входа",
-                "Сверьте код с компьютером, в который входите:\n\n" + flow.displayCode()
-                        + "\n\nАккаунт: " + accountName,
+                "Аккаунт: " + accountName + "\n\nНа компьютере должны быть такие же цифры:", flow.displayCode(),
                 "Разрешить вход", this::approve, true);
     }
 
@@ -257,6 +358,7 @@ public final class DesktopQrActivity extends ComponentActivity {
                 flow.cancel();
                 inspectedBearer = null;
                 accountName = null;
+                root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 showPanel("Вход подтверждён", "Откройте VVVion Space на компьютере.",
                         "Готово", this::finish, false);
                 return;

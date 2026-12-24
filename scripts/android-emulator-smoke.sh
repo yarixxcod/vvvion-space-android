@@ -8,6 +8,7 @@ collect_evidence() {
   adb shell dumpsys activity activities > emulator-evidence/final-activity.txt 2>&1 || true
 }
 trap collect_evidence EXIT
+step() { echo "$*" >> emulator-evidence/step.txt; echo "== $*"; }
 # Android's first immersive-mode tutorial is a system overlay, not app content.
 adb shell settings put secure immersive_mode_confirmations confirmed
 # A boot-completed property can precede launcher/System UI readiness on hosted API 36 devices.
@@ -110,6 +111,13 @@ adb pull /sdcard/window.xml emulator-evidence/portrait.xml >/dev/null
 adb exec-out screencap -p > emulator-evidence/portrait.png
 # Focus a real web input; exercise native IME resizing without sending a message.
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# The composer opens for typing a moment after the page is drawn.
+for attempt in {1..15}; do
+  if grep -Eq 'class="android.widget.EditText"[^>]*enabled="true"' emulator-evidence/portrait.xml; then break; fi
+  sleep 1
+  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/window.xml emulator-evidence/portrait.xml >/dev/null 2>&1 || true
+done
 python3 - <<'PYINPUT' > emulator-evidence/input-tap.txt
 import re, xml.etree.ElementTree as ET
 nodes = ET.parse('emulator-evidence/portrait.xml').getroot().iter('node')
@@ -168,6 +176,91 @@ adb shell am start -W -n space.vvvion.app/.MainActivity > emulator-evidence/rela
 sleep 2
 adb shell dumpsys activity activities > emulator-evidence/relaunch-activity.txt
 grep -q 'space.vvvion.app/.MainActivity' emulator-evidence/relaunch-activity.txt
+adb shell settings put system user_rotation 0
+sleep 2
+# ---------- 4.0.5 ----------
+ui_has() {   # text or description on the screen, up to ~20 s
+  local attempt
+  for attempt in {1..10}; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml emulator-evidence/ui.xml >/dev/null 2>&1 || true
+    if grep -Eq "$1" emulator-evidence/ui.xml 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+rm -f emulator-evidence/ui.xml
+tap() {   # centre of the first node whose text or description matches
+  python3 - "$1" <<'PYTAP' > emulator-evidence/tap.txt
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse('emulator-evidence/ui.xml').getroot().iter('node'):
+    if re.fullmatch(sys.argv[1], n.get('text') or '') or re.fullmatch(sys.argv[1], n.get('content-desc') or ''):
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds'))); print((x1 + x2) // 2, (y1 + y2) // 2); break
+else: raise SystemExit('Not on the screen: ' + sys.argv[1])
+PYTAP
+  local x y; read -r x y < emulator-evidence/tap.txt; adb shell input tap "$x" "$y"
+}
+hook() { adb logcat -c; adb shell am start -W -n space.vvvion.app/.UiTestHook --es op "$1" >/dev/null; sleep 2; }
+step 'panel without access to photos'
+hook sheet
+ui_has 'text="Camera"'
+ui_has 'text="Show recent photos"'
+adb exec-out screencap -p > emulator-evidence/sheet-empty.png
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+adb logcat -d -s VVAttach | grep -q cancelled
+step 'panel with photos'
+for n in 1 2 3 4 5 6; do adb push "$(ls android/app/src/main/res/mipmap-xxxhdpi/*.png android/app/src/main/assets/www/static/*.png 2>/dev/null | sed -n "$(( (n - 1) % 2 + 1 ))p")" "/sdcard/Pictures/vv-$n.png" >/dev/null; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/vv-$n.png" >/dev/null; done
+adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null 2>&1 || true
+for right in READ_MEDIA_IMAGES READ_MEDIA_VIDEO CAMERA; do adb shell pm grant space.vvvion.app "android.permission.$right"; done
+adb shell am start -W -n space.vvvion.app/.MainActivity >/dev/null
+sleep 3
+hook sheet
+ui_has 'content-desc="Photo 1"'
+tap 'Photo 1'; sleep 1; tap 'Photo 2'; sleep 1
+ui_has 'text="Attach · 2"'
+adb exec-out screencap -p > emulator-evidence/sheet-photos.png
+tap 'Attach · 2'
+sleep 1
+adb logcat -d -s VVAttach | grep -q 'picked 2'
+step 'camera'
+adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.CAMERA >/dev/null
+ui_has 'content-desc="Take photo"'
+sleep 4
+adb exec-out screencap -p > emulator-evidence/camera.png
+tap 'Take photo'
+ui_has 'text="Retake"'
+sleep 1
+adb exec-out screencap -p > emulator-evidence/camera-review.png
+tap 'Attach'
+sleep 8
+adb exec-out screencap -p > emulator-evidence/camera-in-chat.png
+step 'text from another app'
+adb shell am start -W -n space.vvvion.app/.ShareTarget -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT vvshared405 >/dev/null
+ui_has 'vvshared405'
+adb exec-out screencap -p > emulator-evidence/shared-text.png
+step 'scanner frame'
+hook frame
+adb exec-out screencap -p > emulator-evidence/qr-frame.png
+adb shell input keyevent KEYCODE_BACK
+step 'answer in the notification'
+adb shell settings put system notification_cooldown_enabled 0 || true
+
+hook notice
+adb logcat -d -s VVAttach | grep -q 'notice true'
+adb shell cmd statusbar expand-notifications
+adb exec-out screencap -p > emulator-evidence/notice.png
+if ! ui_has 'text="(Reply|REPLY)"'; then tap 'Expand'; ui_has 'text="(Reply|REPLY)"'; fi
+adb exec-out screencap -p > emulator-evidence/notice.png
+adb shell cmd statusbar collapse
+step 'fast first page'
+adb shell am force-stop space.vvvion.app
+adb logcat -c
+adb shell am start -W -n space.vvvion.app/.MainActivity >/dev/null
+sleep 12
+adb logcat -d -s VVFirstPage > emulator-evidence/first-page.txt
+adb logcat -d | grep -E 'Fully drawn space.vvvion.app|Displayed space.vvvion.app' >> emulator-evidence/first-page.txt || true
+step 'offline'
 # A fresh offline launch must reach the native recovery screen, without a blank browser error page.
 adb shell svc wifi disable
 adb shell svc data disable
