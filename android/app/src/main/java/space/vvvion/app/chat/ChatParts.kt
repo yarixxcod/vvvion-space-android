@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -91,9 +92,12 @@ internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, 
             if (state.currentValue == SheetValue.Hidden && state.targetValue == SheetValue.Hidden) try { state.show() } catch (stopped: CancellationException) { currentCoroutineContext().ensureActive() }
         }
     }
+    // The same for content that grew afterwards (an answer in place of the spinner): the sheet moves up to show all of it.
+    var tall by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tall) { if (tall > 0) { delay(80); if (state.targetValue != SheetValue.Hidden) state.show() } }
     ModalBottomSheet(onClose, sheetState = state, containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-        Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { tall = it.height }.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
             if (title != null) Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             content()
         }

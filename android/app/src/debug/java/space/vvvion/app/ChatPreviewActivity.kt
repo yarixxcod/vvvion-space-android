@@ -67,6 +67,7 @@ private class SampleWire : ChatWire {
             .put(message("m8", true, "Завтра созвон в 11:00, ок?", 2)))
         path.startsWith("/circle/peek") -> JSONObject().put("text", "# Перезапуск и проверка SSH\nsudo systemctl restart sshd\nsudo ufw allow 22/tcp && ufw status")
         path.startsWith("/circle/link") -> JSONObject().put("title", "Мобильные приложения, HeadHunter").put("description", "Откликайтесь на вакансии и общайтесь с работодателями.")
+        path == "/circle/stickers" -> JSONObject().put("packs", JSONArray().put(JSONObject().put("title", "Коты").put("items", JSONArray().put(JSONObject().put("code", "cat").put("url", "").put("label", "Кот")))))
         path == "/models" -> JSONObject("""{"default":"m","models":[{"id":"m","displayName":"GPT-5","type":"chat","contextKb":400,"premium":false}]}""")
         path == "/ai/chats" -> JSONObject().put("chats", JSONArray().put(JSONObject().put("id", "chat-sample-1").put("title", "План релиза").put("preview", "Готово").put("at", System.currentTimeMillis())))
         path.startsWith("/ai/chat?") -> JSONObject().put("title", "План релиза").put("messages", JSONArray()

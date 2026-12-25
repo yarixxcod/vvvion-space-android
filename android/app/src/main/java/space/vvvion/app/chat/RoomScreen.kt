@@ -453,7 +453,7 @@ private fun StickerSheet(onClose: () -> Unit, onPick: (String, String) -> Unit) 
     val pictures = LocalPictures.current
     var failed by remember { mutableStateOf(false) }
     val packs by produceState(stickerPacks) {
-        if (value == null) try { value = wire.get("/circle/stickers").optJSONArray("packs").each { pack -> StickerPack(pack.optString("title"), pack.optJSONArray("items").each { Triple(it.optString("code"), it.optString("url"), it.optString("label")) }) }.also { stickerPacks = it } } catch (_: WireError) { failed = true }
+        if (value == null) try { value = wire.get("/circle/stickers").optJSONArray("packs").each { pack -> StickerPack(pack.optString("title"), pack.optJSONArray("items").each { Triple(it.optString("code"), it.optString("url"), it.optString("label")) }) }.filter { it.items.isNotEmpty() }.takeIf { it.isNotEmpty() }.also { stickerPacks = it; if (it == null) failed = true } } catch (_: WireError) { failed = true }
     }
     var at by remember { mutableIntStateOf(0) }
     Sheet(null, onClose, scroll = false) {

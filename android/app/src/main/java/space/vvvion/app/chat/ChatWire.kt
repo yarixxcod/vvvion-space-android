@@ -62,7 +62,7 @@ internal class BackendWire(context: Context) : ChatWire {
     private val slow = http.newBuilder().readTimeout(100, TimeUnit.SECONDS).build()
 
     /** Pictures of people live on the site itself and need its cookie. */
-    val pictures: OkHttpClient = http.newBuilder().followRedirects(true).addInterceptor { chain ->
+    val pictures: OkHttpClient = http.newBuilder().followRedirects(true).addNetworkInterceptor { chain -> // for every hop, so a redirect to another host gets no cookie
         val asked = chain.request()
         val cookie = if (asked.url.host == SITE_HOST) siteCookie() else null
         chain.proceed(if (cookie == null) asked else asked.newBuilder().header("Cookie", cookie).build())

@@ -95,7 +95,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     private var opening: Job? = null
     private var stopping = false
 
-    val modelName get() = models.firstOrNull { it.id == model }?.name ?: tr("Выбрать модель", "Choose a model", "Модельді таңдау")
+    val modelName get() = models.firstOrNull { it.id == model }?.name ?: if (models.isEmpty()) "" else tr("Выбрать модель", "Choose a model", "Модельді таңдау")
 
     fun start() {
         scope.launch { refreshChats() }
