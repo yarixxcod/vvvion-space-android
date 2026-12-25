@@ -2,6 +2,7 @@
 # Pictures of the native chats with sample data: no account and no network. A crash or a missing word fails the check.
 set -euo pipefail
 mkdir -p shots
+bad=0
 trap 'adb logcat -d -b crash > shots/crash.txt 2>&1 || true' EXIT
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put system screen_off_timeout 1800000
@@ -17,7 +18,7 @@ look() { # name, screen, light, word that must be on the screen
     if grep -qF "$4" shots/w.xml; then break; fi
   done
   adb exec-out screencap -p > "shots/$1.png"
-  grep -qF "$4" shots/w.xml || { echo "No \"$4\" on $1"; return 1; }
+  grep -qF "$4" shots/w.xml || { echo "No \"$4\" on $1"; cp shots/w.xml "shots/$1.xml.txt"; bad=1; }
 }
 look list list false "Felmochka"
 look room room false "ssh-fix-commands.txt"
@@ -27,6 +28,13 @@ look ai ai false "Blue-green"
 look ai-light ai true "Blue-green"
 look ask ask false "11:00"
 look welcome none true "VVVion"
+tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 4; adb shell input tap $4; sleep 4; adb exec-out screencap -p > "shots/$1.png"; }
+tap room-about room false "1012 204"
+tap room-attach room true "74 2198"
+tap room-emoji room false "868 2198"
+tap more list false "990 2190"
+tap ai-attach ai false "74 2030"
 rm -f shots/w.xml
 adb logcat -d -b crash > shots/crash.txt 2>&1 || true
-if grep -q 'space.vvvion.app' shots/crash.txt; then exit 1; fi
+if grep -q 'space.vvvion.app' shots/crash.txt; then head -c 3000 shots/crash.txt; exit 1; fi
+[[ $bad == 0 ]]

@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
@@ -57,7 +58,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -76,7 +82,16 @@ internal fun openAddress(context: android.content.Context, address: String) = tr
 @Composable
 internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Content that changes size while the sheet opens can leave it below the screen, with its window still catching every touch.
+    LaunchedEffect(state) {
+        while (true) {
+            snapshotFlow { state.currentValue == SheetValue.Hidden && state.targetValue == SheetValue.Hidden }.first { it }
+            delay(350)
+            if (state.currentValue == SheetValue.Hidden && state.targetValue == SheetValue.Hidden) try { state.show() } catch (stopped: CancellationException) { currentCoroutineContext().ensureActive() }
+        }
+    }
+    ModalBottomSheet(onClose, sheetState = state, containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
         Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
             if (title != null) Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
