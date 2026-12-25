@@ -55,6 +55,15 @@ final class AppSettings {
                 a.nativeShell.openCalendar();
             }));
         }
+        if (a.nativeChats != null) {
+            final VvDialog.Row[] chats = new VvDialog.Row[1];
+            chats[0] = new VvDialog.Row(a.getString(R.string.ns_setting_chats),
+                    a.getString(a.nativeChats.enabled() ? R.string.ns_setting_chats_on : R.string.ns_setting_chats_off), () -> {
+                a.nativeChats.setEnabled(!a.nativeChats.enabled());
+                chats[0].sub(a.getString(a.nativeChats.enabled() ? R.string.ns_setting_chats_on : R.string.ns_setting_chats_off));
+            });
+            d.row(chats[0]);
+        }
         if (a.nativeShell != null && NativeChatSpike.available(a)) {
             d.row(new VvDialog.Row(a.getString(R.string.native_chat_title), a.getString(R.string.native_chat_local), () -> {
                 VvDialog.dismissActive();

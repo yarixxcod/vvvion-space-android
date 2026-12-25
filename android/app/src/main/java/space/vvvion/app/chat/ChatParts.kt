@@ -1,0 +1,317 @@
+package space.vvvion.app
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** What a screen may ask of the app around it. */
+internal class ChatHost(
+    /** Opens an address of vvvion.space in the site part of the app, others in the browser. */ val open: (String) -> Unit,
+    val pickFiles: (((List<Uri>) -> Unit) -> Unit), val pickPhotos: (((List<Uri>) -> Unit) -> Unit), val askMicrophone: ((Boolean) -> Unit) -> Unit,
+    val settings: () -> Unit, val account: () -> Unit,
+)
+internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
+internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no voice") }
+
+internal fun openAddress(context: android.content.Context, address: String) = try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) } catch (_: android.content.ActivityNotFoundException) { }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
+        Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
+            if (title != null) Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+}
+@Composable
+internal fun ActionRow(icon: ImageVector, text: String, danger: Boolean = false, note: String? = null, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Glyph(icon, 21.dp, if (danger) p.danger else p.accentText)
+        Column(Modifier.weight(1f)) {
+            Text(text, color = if (danger) p.danger else p.fg)
+            if (note != null) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
+}
+@Composable
+internal fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.accent.copy(alpha = .2f) else Color.Transparent).clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp), Alignment.Center) {
+        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (on) p.accentText else p.muted, maxLines = 1)
+    }
+}
+@Composable
+internal fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(15.dp)).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, RoundedCornerShape(15.dp)) else Modifier)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) { Text(text, color = if (quiet) p.fg else p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+}
+@Composable
+internal fun Hint(title: String?, text: String?, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    val p = LocalPalette.current
+    Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title != null) Text(title, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (text != null) Text(text, color = p.muted, fontSize = 14.5.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (action != null) Text(action, Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontWeight = FontWeight.SemiBold)
+    }
+}
+@Composable
+internal fun Spinner(size: Dp = 24.dp, tint: Color = LocalPalette.current.accent) = CircularProgressIndicator(Modifier.size(size), tint, 2.dp)
+
+/** A text field without its own frame, with a hint inside. */
+@Composable
+internal fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, lines: Int = 1, capital: Boolean = true) {
+    val p = LocalPalette.current
+    BasicTextField(value, onChange, modifier.semantics { contentDescription = hint }, textStyle = TextStyle(color = p.fg, fontSize = 16.sp, lineHeight = 22.sp), cursorBrush = SolidColor(p.accent), singleLine = lines == 1, maxLines = lines,
+        keyboardOptions = KeyboardOptions(capitalization = if (capital) KeyboardCapitalization.Sentences else KeyboardCapitalization.None),
+        decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Text(hint, color = p.faint, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } })
+}
+@Composable
+internal fun SearchField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Row(modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(Icons.Search, 18.dp, p.faint)
+        Field(value, onChange, hint, Modifier.weight(1f), capital = false)
+        if (value.isNotEmpty()) RoundButton(Icons.Close, tr("Очистить", "Clear", "Тазалау"), { onChange("") }) else Spacer(Modifier.width(14.dp))
+    }
+}
+
+// ---------- rich text ----------
+
+private val INLINE = Regex("!?\\[([^\\]\\n]{1,256})]\\(([^()\\s]{1,2048})\\)|`([^`\\n]{1,1024})`|\\*\\*([^*\\n]{1,1024})\\*\\*|__([^_\\n]{1,1024})__|(?<![\\w*])\\*([^*\\n]{1,1024})\\*(?![\\w*])|(https?://[^\\s<>\"`]{4,2048})")
+/** Bold, italics, code and links of one line. [chips]: only the first plain address stays whole. */
+@Composable
+internal fun rich(raw: String, chips: Boolean = false): AnnotatedString {
+    val p = LocalPalette.current
+    val host = LocalHost.current
+    return remember(raw, chips, p) {
+        buildAnnotatedString {
+            var next = 0
+            var seen = 0
+            for (m in INLINE.findAll(raw)) {
+                append(raw.substring(next, m.range.first))
+                next = m.range.last + 1
+                val g = m.groupValues
+                fun link(url: String, text: String, chip: Boolean = false) = withLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(color = p.accentText, textDecoration = if (chip) null else TextDecoration.Underline, background = if (chip) p.soft else Color.Unspecified))) { host.open(url) }) { append(text) }
+                when {
+                    g[2].isNotEmpty() -> safeChatUrl(g[2])?.let { link(it, g[1]) } ?: append(if (g[2].startsWith("/")) g[1] else m.value)
+                    g[3].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = p.soft, fontSize = .92.em)) { append(g[3]) }
+                    g[4].isNotEmpty() || g[5].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(g[4].ifEmpty { g[5] }) }
+                    g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
+                    else -> {
+                        val url = g[7].trimEnd('.', ',', '!', '?', ';', ':', ')')
+                        next -= g[7].length - url.length
+                        link(url, if (chips && seen > 0) " ${shortLink(url)} " else url, chips && seen > 0)
+                        seen++
+                    }
+                }
+            }
+            append(raw.substring(minOf(next, raw.length)))
+        }
+    }
+}
+private val Double.em get() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
+
+/** An answer of a model: headings, lists, tables and code, drawn natively. */
+@Composable
+internal fun Markdown(source: String, live: Boolean, onWeb: (() -> Unit)? = null) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    var blocks by remember { mutableStateOf<List<ChatBlock>>(emptyList()) }
+    // A long answer is not laid out anew on every letter: at most a few times a second, away from the screen.
+    LaunchedEffect(source, live) {
+        if (live && blocks.isNotEmpty()) kotlinx.coroutines.delay(90)
+        blocks = withContext(Dispatchers.Default) { parseChatMarkdown(source) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        for (block in blocks) when (block) {
+            is ChatBlock.Heading -> Text(rich(block.text), Modifier.semantics { heading() }.padding(top = 4.dp), fontSize = if (block.level == 1) 21.sp else if (block.level == 2) 19.sp else 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+            is ChatBlock.Paragraph -> Text(rich(block.text), lineHeight = 24.sp)
+            is ChatBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Text(block.marker, color = p.accentText, fontWeight = FontWeight.SemiBold); Text(rich(block.text), Modifier.weight(1f), lineHeight = 24.sp) }
+            is ChatBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(11.dp)) { Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.accent)); Text(rich(block.text), Modifier.weight(1f), color = p.muted) }
+            is ChatBlock.Code -> CodeBox(block.text, block.language) { copyText(context, block.text) }
+            is ChatBlock.Table -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
+                Column { (listOf(block.header) + block.rows).forEachIndexed { index, cells ->
+                    Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { Text(rich(it), Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
+                } }
+            }
+            is ChatBlock.Unformatted -> Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = p.muted)
+            ChatBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+        }
+        if (!live && onWeb != null && blocks.any { it is ChatBlock.Unformatted }) Text(tr("Открыть формулы и карточки в полной версии", "Open formulas and cards in the full version", "Формулалар мен карталарды толық нұсқада ашу"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onWeb).padding(vertical = 10.dp), color = p.accentText, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+    }
+}
+@Composable
+internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.well).border(1.dp, p.hair, RoundedCornerShape(15.dp))) {
+        Row(Modifier.fillMaxWidth().background(p.soft).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(language.ifBlank { tr("код", "code", "код") }, Modifier.weight(1f), fontSize = 13.sp, color = p.muted)
+            RoundButton(Icons.Copy, tr("Копировать код", "Copy the code", "Кодты көшіру"), onCopy)
+        }
+        CodeText(code, Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
+    }
+}
+@Composable
+internal fun CodeText(code: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val text = remember(code, p) { buildAnnotatedString {
+        code.lines().forEachIndexed { index, line ->
+            if (index > 0) append('\n')
+            if (Regex("^\\s*(#|//|--|;)").containsMatchIn(line)) withStyle(SpanStyle(color = p.ok)) { append(line) } else append(line)
+        }
+    } }
+    Box(Modifier.horizontalScroll(rememberScrollState())) { Text(text, modifier, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp) }
+}
+internal fun copyText(context: android.content.Context, text: String) {
+    context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("VVVion", text))
+    // Android 13 and newer show their own note about copying.
+    if (android.os.Build.VERSION.SDK_INT < 33) context.toast(tr("Скопировано", "Copied", "Көшірілді"))
+}
+
+// ---------- voice ----------
+
+@Composable
+internal fun Wave(levels: FloatArray?, done: Float, modifier: Modifier, label: String, onSeek: (Float) -> Unit) {
+    val p = LocalPalette.current
+    val seek by rememberUpdatedState(onSeek)
+    Canvas(modifier.semantics { contentDescription = label }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            seek((down.position.x / size.width).coerceIn(0f, 1f))
+            while (true) { val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; if (!change.pressed) break; change.consume(); seek((change.position.x / size.width).coerceIn(0f, 1f)) }
+        }
+    }) {
+        val gap = 2.5.dp.toPx()
+        val width = (size.width - gap * (WAVE_BARS - 1)) / WAVE_BARS
+        for (index in 0 until WAVE_BARS) {
+            val tall = size.height * (levels?.getOrNull(index) ?: .22f)
+            drawRoundRect(if ((index + .5f) / WAVE_BARS <= done) p.accent else p.fg.copy(alpha = .24f), Offset(index * (width + gap), (size.height - tall) / 2), Size(width, tall), CornerRadius(width / 2))
+        }
+    }
+}
+
+// ---------- pictures and texts over the chat ----------
+
+@Composable
+internal fun FullPicture(models: List<Any>, first: Int, onSave: (Int) -> Unit, onClose: () -> Unit) {
+    val pictures = LocalPictures.current
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val pager = androidx.compose.foundation.pager.rememberPagerState(first) { models.size }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .94f))) {
+            var zoomed by remember { mutableStateOf(false) }
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed) { page ->
+                var scale by remember { mutableFloatStateOf(1f) }
+                var move by remember { mutableStateOf(Offset.Zero) }
+                val state = rememberTransformableState { zoom, pan, _ -> scale = (scale * zoom).coerceIn(1f, 5f); move = if (scale == 1f) Offset.Zero else move + pan * scale; zoomed = scale > 1f }
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; move = Offset.Zero; zoomed = scale > 1f }, onTap = { if (scale == 1f) onClose() }) }.transformable(state, canPan = { scale > 1f }), Alignment.Center) {
+                    if (pictures != null) AsyncImage(models[page], null, pictures, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = move.x; translationY = move.y }, contentScale = ContentScale.Fit)
+                }
+            }
+            Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose, tint = Color.White)
+                Text(if (models.size > 1) "${pager.currentPage + 1} / ${models.size}" else "", Modifier.weight(1f), color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 14.sp)
+                RoundButton(Icons.Save, tr("Сохранить", "Save", "Сақтау"), { onSave(pager.currentPage) }, tint = Color.White)
+            }
+        }
+    }
+}
+@Composable
+internal fun TextFileSheet(name: String, file: File, onSave: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val text by produceState<String?>(null, file) { value = withContext(Dispatchers.IO) { file.inputStream().use { String(it.readNBytesCompat(400_000), Charsets.UTF_8) } } }
+    Sheet(name, onClose) {
+        SelectionContainer { CodeText(text ?: "…") }
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MainButton(tr("Копировать", "Copy", "Көшіру"), enabled = text != null) { text?.let { copyText(context, it) } }
+            MainButton(tr("Сохранить", "Save", "Сақтау"), quiet = true, onClick = onSave)
+        }
+    }
+}
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (out.size() < limit) { val n = read(buffer, 0, minOf(buffer.size, limit - out.size())); if (n < 0) break; out.write(buffer, 0, n) }
+    return out.toByteArray()
+}
+
+/** Files picked for the next message. */
+@Composable
+internal fun PickedRow(files: List<Picked>, onRemove: (Picked) -> Unit) {
+    val p = LocalPalette.current
+    val pictures = LocalPictures.current
+    AnimatedVisibility(files.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (file in files) Row(Modifier.height(56.dp).widthIn(max = 220.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)).background(p.tint), Alignment.Center) {
+                    if (file.mime.startsWith("image/") && pictures != null) AsyncImage(file.file, null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(Icons.File, 20.dp, p.accentText)
+                }
+                Column(Modifier.weight(1f, false)) { Text(file.name, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(sizeText(file.size), fontSize = 12.sp, lineHeight = 16.sp, color = p.muted) }
+                RoundButton(Icons.Close, tr("Убрать файл", "Remove the file", "Файлды алып тастау") + ": " + file.name, { onRemove(file) })
+            }
+        }
+    }
+}

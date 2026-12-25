@@ -87,6 +87,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     WebChromeClient chrome;
     FrameLayout root;
     NativeShellController nativeShell;
+    /** 4.1.0: the chats of people and of the models, drawn natively over the page. */
+    NativeChats nativeChats;
     private NativeCalendarScreen nativeCalendar;
     private boolean contentReported;
     private long navigateSequence;
@@ -137,6 +139,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         offline = new OfflineScreen(this, () -> { autoRetries = 0; retryLoad(); });
         root.addView(offline, new FrameLayout.LayoutParams(-1, -1));   // above everything
         updater = new Updater(this);
+        nativeChats = new NativeChats(this, root);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { handleBack(); }
         });
@@ -255,6 +258,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 trustedPage = isTrusted(url);
                 rememberSection(url);
                 if (nativeShell != null) nativeShell.webRouteChanged(url);
+                if (nativeChats != null) nativeChats.route(url);
             }
             @Override public void onPageCommitVisible(WebView v, String url) {
                 bridgeDocumentReady = v == web && isTrusted(url);
@@ -276,6 +280,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 inject(v);   // fallback for documents that did not report onPageCommitVisible
                 kbSent = -1; sendKeyboard();   // new document: CSS var --vv-kb / class vv-kb-open start from the real state
                 if (nativeShell != null) nativeShell.webRouteChanged(url);
+                if (nativeChats != null) nativeChats.route(url);
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
                 // Android can kill the Chromium renderer under memory pressure (or it crashes). A WebView whose renderer is gone cannot be
@@ -395,6 +400,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
         if (state == null || web.restoreState(state) == null) {
             String start = startUrl(state);
+            nativeChats.atStart(start);
             if (isOnline()) web.loadUrl(start);
             else showOfflineScreen(start);
         }
@@ -457,13 +463,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     void reapplyPadding() { setRootPadding(lastPad[0], lastPad[1], lastPad[2], lastPad[3]); }
 
+    private boolean chatsOnTop() { return nativeChats != null && nativeChats.active() && !splashHeld && customView == null; }
+    /** The page under the native chats neither draws nor speaks, but keeps running: music, the account and notifications live there. */
+    void chatsShown(boolean on) {
+        if (nativeShell != null) {
+            nativeShell.view.setVisibility(on && !loaderVisible ? View.INVISIBLE : View.VISIBLE);
+            nativeShell.view.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
+        applyBarColors(); applySystemBars();
+    }
+
     /** Match the active overlay; the offline screen and fullscreen video still use a dark background. */
     int barColor() {
+        if (chatsOnTop()) return nativeChats.barColor();
         if (splashHeld || offlineVisible || customView != null) return BG;
         if (loaderVisible) return themeLight ? VvDialog.L_CARD : BG;
         return themeColor;
     }
-    boolean barLight() { return !(splashHeld || offlineVisible || customView != null) && themeLight; }
+    boolean barLight() { return chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight; }
 
     /** Site theme from the injected script (meta[name=theme-color] / html.light). Untrusted pages are filtered in Bridge. */
     void setTheme(String color, boolean light) {
@@ -475,6 +492,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (loader != null) loader.setLight(light);
         getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("themeColor", c).putBoolean("themeLight", light).apply();
         if (nativeShell != null) nativeShell.refreshChrome();
+        if (nativeChats != null) nativeChats.syncTheme();
         applyBarColors();
         if (Build.VERSION.SDK_INT < 30) applySystemBars();   // re-sets the legacy system-UI flags including the light-icon bits
     }
@@ -540,6 +558,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             setRootPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime));
             imeBottom = ime;
             if (nativeShell != null) nativeShell.view.setKeyboardVisible(ime > safe.bottom);
+            if (nativeChats != null) nativeChats.keyboard(ime > safe.bottom);
             postKeyboard(ime);
             applyBarColors();
             return androidx.core.view.WindowInsetsCompat.CONSUMED;
@@ -640,6 +659,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ui.removeCallbacks(readyAfterLoaderMinimum);
         ui.removeCallbacks(loaderTimeout);
         if (loader != null) loader.fadeOut();
+        if (nativeChats != null && nativeChats.active()) chatsShown(true);
     }
 
     void onLoaderTimeout() {
@@ -865,6 +885,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (next == null) return;
         if (next.skipped) android.widget.Toast.makeText(this, R.string.share_too_big, android.widget.Toast.LENGTH_LONG).show();
         if (next.text.isEmpty() && next.items.isEmpty()) return;
+        if (nativeChats != null) {
+            java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+            for (Incoming.Item item : next.items) uris.add(item.uri);
+            if (nativeChats.receive(next.text, uris)) return;
+        }
         incoming = next;
         if (web == null) return;
         String url = web.getUrl();
@@ -941,6 +966,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // AndroidX dispatches both legacy buttons and Android 16 predictive back to handleBack.
 
     void handleBack() {
+        if (customView == null && nativeChats != null && nativeChats.back()) return;
         if (web == null) { moveTaskToBack(true); return; }   // renderer is being replaced
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (nativeShell != null && nativeShell.back()) return;
@@ -985,6 +1011,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String recoveryUrl;
     @Override protected void onPause() {
         super.onPause(); resumed = false;
+        if (nativeChats != null) nativeChats.resumed(false);
         // While either player needs the page (Howler keepalive, or native play/retry), the WebView must keep running.
         updateWebPause();
         if (nativeShell != null) nativeShell.observe();
@@ -993,6 +1020,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (nativeChats != null) nativeChats.resumed(true);
         updateWebPause();
         if (nativeShell != null) nativeShell.observe();
         applyBarColors(); applySystemBars(); if (updater != null) updater.onResume();
@@ -1008,6 +1036,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         VvDialog.dismissActive();
         if (attach != null) { attach.dismissNow(); attach = null; }
         HtmlPrefetch.drop();
+        if (nativeChats != null) { nativeChats.close(); nativeChats = null; }
         if (nativeShell != null) nativeShell.close();
         if (nativeCalendar != null) nativeCalendar.shutdown();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
@@ -1251,6 +1280,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Opens a link (notification tap, VIEW intent) without reloading the SPA, so music/streams keep running. */
     void navigateTo(Uri target) {
         if (web == null || target == null || !isTrusted(target.toString())) return;
+        if (nativeChats != null && nativeChats.open(target)) return;
         if (nativeShell != null) nativeShell.beforeWebNavigation();
         final WebView current = web;
         final long sequence = ++navigateSequence;
@@ -1429,6 +1459,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ui.removeCallbacks(loaderTimeout);
         ui.removeCallbacks(readyAfterLoaderMinimum);
         if (loader != null) loader.hideImmediately();
+        if (nativeChats != null && nativeChats.active()) chatsShown(true);
     }
 
     // ---------- thin top progress bar (only for navigations slower than 300 ms) ----------

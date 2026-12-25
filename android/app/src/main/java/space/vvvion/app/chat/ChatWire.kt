@@ -1,0 +1,202 @@
+package space.vvvion.app
+
+import android.content.Context
+import android.webkit.CookieManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** The answer of the server said no, or there was no answer at all ([status] 0). */
+internal class WireError(val status: Int, message: String) : IOException(message) {
+    /** The connection failed: the same step may be repeated. */
+    val offline get() = status == 0 || status >= 500
+}
+
+internal data class ServerEvent(val name: String, val data: String, val id: String)
+
+/** Everything the chats need from the outside. The device preview puts sample answers behind it. */
+internal interface ChatWire {
+    fun signedIn(): Boolean
+    suspend fun get(path: String): JSONObject
+    suspend fun post(path: String, body: JSONObject, key: String = UUID.randomUUID().toString()): JSONObject
+    /** Server-sent events. With a body it is a POST, such as a question to a model. */
+    fun events(path: String, body: JSONObject? = null, key: String = "", after: String = ""): Flow<ServerEvent>
+    suspend fun download(path: String, into: File, onProgress: (Float) -> Unit = {})
+    suspend fun transcribe(file: File, mime: String): String
+    /** The full address of a picture, and whether it needs the account. */
+    fun picture(address: String): String
+}
+
+/** backend.vvvion.space, the address made for the native app. The account is the one of the page inside this app. */
+internal class BackendWire(context: Context) : ChatWire {
+    private val app = context.applicationContext
+    private val json = "application/json; charset=utf-8".toMediaType()
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .addInterceptor { chain ->
+            val asked = chain.request()
+            val bearer = if (asked.url.host == HOST) token() else null
+            chain.proceed(if (bearer == null) asked else asked.newBuilder().header("Authorization", "Bearer $bearer").build())
+        }.build()
+    private val live = http.newBuilder().readTimeout(35, TimeUnit.SECONDS).build()
+    private val slow = http.newBuilder().readTimeout(100, TimeUnit.SECONDS).build()
+
+    /** Pictures of people live on the site itself and need its cookie. */
+    val pictures: OkHttpClient = http.newBuilder().followRedirects(true).addInterceptor { chain ->
+        val asked = chain.request()
+        val cookie = if (asked.url.host == SITE_HOST) siteCookie() else null
+        chain.proceed(if (cookie == null) asked else asked.newBuilder().header("Cookie", cookie).build())
+    }.build()
+
+    private fun siteCookie(): String? = try { CookieManager.getInstance().getCookie(DesktopQrProtocol.ORIGIN) } catch (_: RuntimeException) { null }
+    private fun token(): String? = DesktopQrProtocol.sessionBearer(siteCookie())
+    override fun signedIn() = token() != null
+
+    private fun request(path: String) = Request.Builder().url(BASE + path)
+        .header("Accept", "application/json").header("Origin", DesktopQrProtocol.ORIGIN)
+        .header("X-VVVion-App", "1").header("X-VVVion-Lang", chatLang())
+
+    private suspend fun call(client: OkHttpClient, request: Request): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            runInterruptible { client.newCall(request).execute().use(::answer) }
+        } catch (error: WireError) { throw error }
+        catch (error: IOException) { throw WireError(0, tr("Нет связи", "No connection", "Байланыс жоқ")) }
+    }
+
+    private fun answer(response: Response): JSONObject {
+        val text = response.body?.string().orEmpty()
+        val body = try { JSONObject(text) } catch (_: org.json.JSONException) { JSONObject() }
+        if (response.isSuccessful) return body
+        throw WireError(response.code, body.optString("message").ifBlank { httpText(response.code) })
+    }
+
+    override suspend fun get(path: String) = call(http, request(path).build())
+
+    override suspend fun post(path: String, body: JSONObject, key: String) = call(
+        if (path == "/circle/ask") slow else http,
+        request(path).header("Idempotency-Key", key).post(body.toString().toRequestBody(json)).build(),
+    )
+
+    override fun events(path: String, body: JSONObject?, key: String, after: String): Flow<ServerEvent> = callbackFlow {
+        val builder = request(path).header("Accept", "text/event-stream")
+        if (key.isNotEmpty()) builder.header("Idempotency-Key", key)
+        if (after.isNotEmpty()) builder.header("Last-Event-ID", after)
+        if (body != null) builder.post(body.toString().toRequestBody(json))
+        val call = live.newCall(builder.build())
+        val reader = Thread({
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) answer(response)
+                    val source = response.body?.source() ?: throw IOException("empty")
+                    val frames = EventReader()
+                    while (true) frames.line(source.readUtf8Line() ?: break)?.let { trySendBlocking(it) }
+                }
+                close()
+            } catch (error: WireError) { close(error) }
+            catch (error: IOException) { close(if (call.isCanceled()) null else WireError(0, tr("Нет связи", "No connection", "Байланыс жоқ"))) }
+        }, "vv-events")
+        reader.start()
+        awaitClose { call.cancel() }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        val part = File(into.path + ".part")
+        val call = http.newCall(request(path).build())
+        try {
+            runInterruptible {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) answer(response)
+                    val body = response.body ?: throw IOException("empty")
+                    val total = body.contentLength()
+                    into.parentFile?.mkdirs()
+                    part.outputStream().use { out ->
+                        val buffer = ByteArray(64 * 1024)
+                        var done = 0L
+                        val input = body.byteStream()
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            done += n
+                            if (total > 0) onProgress(done.toFloat() / total)
+                        }
+                    }
+                }
+            }
+            if (!part.renameTo(into)) throw IOException("rename")
+        } catch (error: CancellationException) { call.cancel(); part.delete(); throw error }
+        catch (error: IOException) { part.delete(); throw error as? WireError ?: WireError(0, tr("Файл не загрузился", "The file did not load", "Файл жүктелмеді")) }
+    }
+
+    override suspend fun transcribe(file: File, mime: String): String {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", file.name, file.asRequestBody(mime.toMediaType())).build()
+        val said = call(slow, Request.Builder().url(DesktopQrProtocol.ORIGIN + "/api/transcribe").header("Origin", DesktopQrProtocol.ORIGIN).post(form).build())
+        return said.optString("text").trim()
+    }
+
+    override fun picture(address: String): String = when {
+        address.startsWith("/api/mobile/v1") -> "https://$HOST$address"
+        address.startsWith("/") -> DesktopQrProtocol.ORIGIN + address
+        else -> address
+    }
+
+    private fun httpText(code: Int) = when (code) {
+        401 -> tr("Войдите в аккаунт", "Sign in to your account", "Аккаунтқа кіріңіз")
+        404 -> tr("Не найдено", "Not found", "Табылмады")
+        413 -> tr("Файл слишком большой", "The file is too large", "Файл тым үлкен")
+        429 -> tr("Слишком часто. Подождите немного", "Too many requests. Wait a little", "Тым жиі. Сәл күтіңіз")
+        else -> tr("Сервер не ответил. Попробуйте ещё раз", "The server did not answer. Try again", "Сервер жауап бермеді. Қайталап көріңіз")
+    }
+
+    companion object {
+        const val HOST = "backend.vvvion.space"
+        const val SITE_HOST = "vvvion.space"
+        const val BASE = "https://$HOST/api/mobile/v1"
+    }
+}
+
+/** Puts server-sent events together from lines. */
+internal class EventReader {
+    private var name = ""
+    private var id = ""
+    private val data = StringBuilder()
+
+    fun line(raw: String): ServerEvent? {
+        if (raw.isEmpty()) {
+            val ready = if (name.isEmpty() && data.isEmpty()) null else ServerEvent(name, data.toString(), id)
+            name = ""
+            data.setLength(0)
+            return ready
+        }
+        if (raw.startsWith(":")) return null
+        val at = raw.indexOf(':')
+        val field = if (at < 0) raw else raw.substring(0, at)
+        val value = if (at < 0) "" else raw.substring(at + 1).removePrefix(" ")
+        when (field) {
+            "event" -> name = value
+            "id" -> id = value
+            "data" -> { if (data.isNotEmpty()) data.append('\n'); data.append(value) }
+        }
+        return null
+    }
+}

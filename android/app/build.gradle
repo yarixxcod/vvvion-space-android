@@ -1,4 +1,8 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
 // Push (FCM) is compiled in only when app/google-services.json is present. Without it the build is push-free and identical in behaviour otherwise.
 def fcm = file('google-services.json').exists()
 android {
@@ -9,8 +13,8 @@ android {
         applicationId 'space.vvvion.app'
         minSdk 24
         targetSdk 36
-        versionCode 33
-        versionName '4.0.6'
+        versionCode 34
+        versionName '4.1.0'
         manifestPlaceholders = [pushService: fcm ? '.PushService' : '.PushServiceStub', appLabel: '@string/app_name']
     }
     if (providers.gradleProperty('vvVpnReleaseSplits').isPresent()) {
@@ -51,6 +55,7 @@ android {
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { compose true }
     sourceSets {
         main.assets.srcDir layout.buildDirectory.dir('vpn/assets')
         if (fcm) main.java.srcDir 'src/fcm/java'
@@ -78,12 +83,22 @@ dependencies {
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.camera:camera-view:1.4.2'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    // 4.1.0: native chats (all Apache-2.0)
+    implementation platform('androidx.compose:compose-bom:2025.08.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'io.coil-kt:coil-compose:2.7.0'
+    implementation 'io.coil-kt:coil-svg:2.7.0'
     if (fcm) {
         implementation platform('com.google.firebase:firebase-bom:33.7.0')
         implementation 'com.google.firebase:firebase-messaging'
     }
 }
 if (fcm) apply plugin: 'com.google.gms.google-services'
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
 // Path-valued CI inputs allow JVM tests to export validated configuration fixtures.
 tasks.withType(Test).configureEach {
