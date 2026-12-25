@@ -72,7 +72,8 @@ jobs:
 
       - name: Compile the native chats
         working-directory: android
-        run: ./gradlew --no-daemon :app:compileDebugKotlin :app:compileDebugJavaWithJavac > /tmp/k.log 2>&1 || { grep -E '^e: |error:|What went wrong|Could not' -A2 /tmp/k.log | head -80; exit 1; }
+        run: |
+          ./gradlew --no-daemon :app:compileDebugKotlin :app:compileDebugJavaWithJavac > /tmp/k.log 2>&1 || { grep -E '^e: |error:|What went wrong|Could not' -A2 /tmp/k.log | head -80; exit 1; }
       - name: Unit tests, lint and APK
         working-directory: android
         run: |
