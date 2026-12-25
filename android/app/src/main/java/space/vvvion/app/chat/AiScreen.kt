@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,25 +52,36 @@ internal class AiDoors { /** Set by the screen so that Back closes the list firs
 
 /** The conversation with a model. Everything here is drawn by the phone; the account keeps the text. */
 @Composable
-internal fun AiScreen(store: AiStore, doors: AiDoors) {
+internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
-    var models by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
+    val opened = store.turns.isNotEmpty() || store.chatId != null
     DisposableEffect(drawer) { doors.closeList = { if (drawer.isOpen) { scope.launch { drawer.close() }; true } else false }; onDispose { doors.closeList = null } }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) store.refreshChats() }
-    ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
+    ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
         Column(Modifier.fillMaxSize().background(p.bg)) {
-            Row(Modifier.fillMaxWidth().background(p.elev).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Menu, tr("Диалоги", "Chats", "Чаттар"), { scope.launch { drawer.open() } }) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(p.accent)) }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { models = true }.padding(horizontal = 8.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(store.title.ifEmpty { "VVVion" }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text(store.modelName, Modifier.weight(1f, false), color = p.accentText, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Glyph(Icons.ArrowDown, 13.dp, p.accentText) }
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(if (narrow) 6.dp else 8.dp), Alignment.CenterVertically) {
+                IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), { scope.launch { drawer.open() } }) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
+                Box(Modifier.weight(1f)) { Column(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { scope.launch { drawer.open() } }.padding(horizontal = 16.dp), Arrangement.Center) {
+                    Text("VVVion", fontSize = if (store.title.isEmpty()) 17.sp else 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } }
+                if (opened) IsleButton(Icons.Edit, tr("Новый чат", "New chat", "Жаңа чат"), { store.fresh() })
+                if (!opened || !narrow) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+                val circle = tr("Круг", "Circle", "Шеңбер")
+                Row(Modifier.height(44.dp).widthIn(min = 44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { menus.go("chat") }.semantics { contentDescription = circle + if (unread > 0) ": $unread" else "" }.padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Glyph(Lucide.Ring, 19.dp, p.fg)
+                    if (!opened && !narrow) Text(circle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    if (unread > 0) Box(Modifier.heightIn(min = 19.dp).widthIn(min = 19.dp).clip(CircleShape).background(p.accent).padding(horizontal = 5.dp), Alignment.Center) { Text(if (unread > 9) "9+" else "$unread", color = p.accentFg, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
-                RoundButton(Icons.Edit, tr("Новый диалог", "New chat", "Жаңа чат"), { store.fresh() })
+                IsleButton(Lucide.Dots, tr("Ещё", "More", "Тағы"), { more = true })
             }
-            Line()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     store.turns.isNotEmpty() -> Turns(store)
@@ -77,16 +89,30 @@ internal fun AiScreen(store: AiStore, doors: AiDoors) {
                     store.problem != null && store.chatId != null -> Hint(tr("Диалог не загрузился", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { store.reload() }
                     else -> Welcome(store)
                 }
+                Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
-            AiComposer(store)
+            AiComposer(store, menus) { settings = true }
         }
     }
-    if (models) Sheet(tr("Модель", "Model", "Модель"), { models = false }) {
-        if (store.models.isEmpty()) Hint(null, tr("Список моделей не загрузился", "The list of models did not load", "Модельдер тізімі жүктелмеді"), action = tr("Повторить", "Try again", "Қайталау")) { store.start() }
-        for (model in store.models) Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(15.dp)).background(if (model.id == store.model) p.tint else Color.Transparent).clickable(role = Role.RadioButton) { store.choose(model); models = false }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(model.name, fontWeight = FontWeight.Medium); val note = listOfNotNull(if (model.contextKb > 0) tr("контекст ${model.contextKb}K", "${model.contextKb}K context", "контекст ${model.contextKb}K") else null, if (model.premium) "Premium" else null).joinToString(", "); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
-            if (model.id == store.model) Glyph(Icons.Check, 20.dp, p.accentText)
+    if (settings) {
+        fun add(uris: List<Uri>) { scope.launch { store.attach(context, uris) } }
+        ChatSettings(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { menus.page("call") }, { settings = false; menus.go("shop") }) { settings = false }
+    }
+    if (more) Sheet(tr("Ещё", "More", "Тағы"), { more = false }) {
+        fun then(run: () -> Unit): () -> Unit = { more = false; run() }
+        val empty = store.turns.none { it.text.isNotBlank() }
+        ActionRow(Icons.Edit, tr("Новый чат", "New chat", "Жаңа чат"), onClick = then { store.fresh() })
+        ActionRow(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onClick = then { menus.page("search") })
+        if (!empty) {
+            ActionRow(Lucide.ShareAll, tr("Поделиться диалогом", "Share the chat", "Диалогпен бөлісу"), onClick = then { ChatFiles.shareText(context, store.markdown().take(100_000)) })
+            ActionRow(Lucide.Fetch, tr("Скачать Markdown", "Download Markdown", "Markdown жүктеу"), onClick = then { scope.launch {
+                val file = File(ChatFiles.folder(context, "export"), "chat.md").apply { writeText(store.markdown()) }
+                context.toast(if (ChatFiles.save(context, file, ChatFile("", store.title.ifEmpty { "VVVion" }.take(60) + ".md", "text/markdown", file.length()))) tr("Файл в папке «Загрузки»", "Saved to Downloads", "Файл «Жүктеулер» қалтасында") else tr("Не удалось сохранить", "Could not save", "Сақтау мүмкін болмады"))
+            } })
         }
+        ActionRow(Lucide.Robot, tr("Задания агента", "Agent jobs", "Агент тапсырмалары"), onClick = then { menus.page("jobs") })
+        ActionRow(Lucide.Cog, tr("Настройки ИИ-чата", "AI chat settings", "ЖИ чат баптаулары"), onClick = then { menus.page("chat-settings") })
+        ActionRow(Lucide.Sliders, tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар"), onClick = then { menus.account() })
     }
 }
 
@@ -111,14 +137,18 @@ private fun Turns(store: AiStore) {
     val shown = remember(store.turns) { store.turns.asReversed() }
     LaunchedEffect(shown.firstOrNull()?.id) { list.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(14.dp, 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> if (turn.question) Asked(turn) else Answered(store, turn, index == 0) }
+        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0) }
     }
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 900 } }
     if (far) Box(Modifier.fillMaxSize().padding(14.dp), Alignment.BottomEnd) { Box(Modifier.size(46.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = tr("К последним", "To the latest", "Соңғыларға") }, Alignment.Center) { Glyph(Icons.Down, 20.dp, p.accentText) } }
 }
 
 @Composable
-private fun Asked(turn: AiTurn) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Asked(store: AiStore, turn: AiTurn) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val wire = LocalWire.current
     val p = LocalPalette.current
     val pictures = LocalPictures.current
     Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
@@ -127,28 +157,43 @@ private fun Asked(turn: AiTurn) {
                 if (file.picture && file.local != null && pictures != null) AsyncImage(remember(file.local) { file.local.let { if (it.startsWith("data:")) decodeData(it) else if (it.startsWith("/api/")) DesktopQrProtocol.ORIGIN + it else File(it) } }, file.name, pictures, Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
                 else Row(Modifier.widthIn(max = 230.dp).clip(RoundedCornerShape(14.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(Icons.File, 18.dp, p.accentText); Text(file.name, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             } }
-            SelectionContainer { Text(turn.text, Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(p.outgoing).border(1.dp, p.edge, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).padding(horizontal = 14.dp, vertical = 10.dp), lineHeight = 23.sp) }
+            val hold = Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })
+            val sticker = stickerOnly(turn.text)
+            if (sticker != null) { if (pictures != null) AsyncImage(wire.picture(stickerAddress(sticker)), null, pictures, Modifier.size(128.dp).then(hold)) }
+            else Text(rich(turn.text), Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(p.outgoing).border(1.dp, p.edge, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).then(hold).padding(horizontal = 14.dp, vertical = 10.dp), lineHeight = 23.sp)
+            Reactions(store, turn)
         }
     }
+    if (menu) TurnMenu(store, turn, false) { menu = false }
 }
-private fun decodeData(address: String): ByteArray = try { android.util.Base64.decode(address.substringAfter(','), android.util.Base64.DEFAULT) } catch (_: IllegalArgumentException) { ByteArray(0) }
+internal fun decodeData(address: String): ByteArray = try { android.util.Base64.decode(address.substringAfter(','), android.util.Base64.DEFAULT) } catch (_: IllegalArgumentException) { ByteArray(0) }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
+    var menu by remember { mutableStateOf(false) }
+    var smile by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
-    val context = LocalContext.current
     val host = LocalHost.current
     val wire = LocalWire.current
     val pictures = LocalPictures.current
     var picture by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().then(if (turn.live) Modifier else Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glyph(Icons.Spark, 17.dp, p.accentText)
             Text(turn.model.ifEmpty { "VVVion AI" }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (turn.steps.isNotEmpty()) Steps(turn)
-        if (turn.live && turn.text.isEmpty() && turn.image == null) Waiting(turn, store.preparing)
-        if (turn.text.isNotEmpty()) SelectionContainer { Markdown(turn.text, turn.live) { host.open("https://vvvion.space/?chat=${store.chatId}&web=1") } }
+        if (turn.reasoning.isNotBlank()) Thoughts(turn)
+        if (turn.live && turn.text.isEmpty() && turn.image == null && turn.taskId == null) Waiting(turn, store.preparing)
+        val placeholder = turn.taskId != null && turn.text.length < 90
+        if (turn.text.isNotEmpty() && !placeholder) for (piece in remember(turn.text) { answerPieces(turn.text) }) when (piece) {
+            is AnswerPiece.Words -> Markdown(piece.text, turn.live) { host.open("https://vvvion.space/?chat=${store.chatId}&web=1") }
+            is AnswerPiece.Sticker -> if (pictures != null) AsyncImage(wire.picture(stickerAddress(piece.code)), null, pictures, Modifier.size(136.dp))
+            is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !turn.live) { store.say(it) } else if (turn.live) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
+        }
+        if (turn.taskId != null) TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty())
         turn.image?.let { address ->
             if (pictures != null) AsyncImage(wire.picture(address), tr("Готовая картинка", "The finished picture", "Дайын сурет"), pictures, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Image) { picture = true }, contentScale = ContentScale.FillWidth)
             if (picture) FullPicture(listOf(wire.picture(address)), 0, { host.open(wire.picture(address)) }) { picture = false }
@@ -157,13 +202,73 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
             Glyph(Icons.Globe, 16.dp, p.accentText)
             Column { Text(source.title, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Uri.parse(source.url).host.orEmpty().removePrefix("www."), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1) }
         } }
-        if (turn.taskId != null) MainButton(tr("Открыть ход работы", "Open the progress", "Жұмыс барысын ашу"), quiet = true) { host.open("https://vvvion.space/?chat=${store.chatId}&web=1") }
         turn.error?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.danger.copy(alpha = .1f)).border(1.dp, p.danger.copy(alpha = .3f), RoundedCornerShape(15.dp)).padding(13.dp)) { Text(it, fontSize = 15.sp, lineHeight = 21.sp) } }
         if (turn.stopped && turn.text.isNotEmpty()) Text(tr("Остановлено", "Stopped", "Тоқтатылды"), color = p.muted, fontSize = 13.sp)
-        if (!turn.live) Row(Modifier.offset(x = (-10).dp)) {
-            if (turn.text.isNotEmpty()) { RoundButton(Icons.Copy, tr("Копировать", "Copy", "Көшіру"), { copyText(context, turn.text) }); RoundButton(Icons.Share, tr("Поделиться", "Share", "Бөлісу"), { ChatFiles.shareText(context, turn.text) }) }
-            if (last && !store.running) RoundButton(Icons.Again, tr("Ответить заново", "Answer again", "Қайта жауап беру"), { store.again() })
+        if (!turn.live) Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Lucide.Face, tr("Поставить реакцию", "Add a reaction", "Реакция қою"), { smile = !smile }, on = smile)
+            RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер"), { menu = true })
+            val speaker = LocalSpeaker.current
+            if (speaker?.on == turn.id) { if (speaker.loading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(18.dp) }; RoundButton(Icons.Stop, tr("Остановить озвучку", "Stop reading", "Оқуды тоқтату"), { speaker.stop() }, tint = p.accentText) }
         }
+        if (smile) ReactionBar(turn) { store.react(turn, it); smile = false }
+        Reactions(store, turn)
+    }
+    if (menu) TurnMenu(store, turn, last) { menu = false }
+}
+
+internal val LocalSpeaker = staticCompositionLocalOf<Speaker?> { null }
+@Composable
+private fun ReactionBar(turn: AiTurn, onPick: (String) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.isle(p, RoundedCornerShape(28.dp)).padding(4.dp)) { for ((kind, emoji) in REACTIONS) Box(Modifier.size(46.dp).clip(CircleShape).background(if (kind in turn.reactions) p.tint else Color.Transparent).clickable(role = Role.Button) { onPick(kind) }, Alignment.Center) { Text(emoji, fontSize = 22.sp) } }
+}
+@Composable
+private fun Reactions(store: AiStore, turn: AiTurn) {
+    val p = LocalPalette.current
+    if (turn.reactions.isEmpty() && turn.given == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { for ((kind, emoji) in REACTIONS) {
+        val mine = kind in turn.reactions
+        if (mine || turn.given == kind) Row(Modifier.heightIn(min = 32.dp).clip(CircleShape).background(if (mine) p.tint else p.elev).border(1.dp, if (mine) p.accent else p.hair, CircleShape).clickable(role = Role.Button) { store.react(turn, kind) }.padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Text(emoji, fontSize = 14.sp); if (turn.given == kind) Glyph(Icons.Spark, 12.dp, p.accentText) }
+    } }
+}
+/** The same actions as on the site: read aloud, select, copy, reply, answer again, delete. */
+@Composable
+private fun TurnMenu(store: AiStore, turn: AiTurn, last: Boolean, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val speaker = LocalSpeaker.current
+    var select by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    val words = remember(turn.text) { plainText(turn.text) }
+    if (select) { Sheet(tr("Выделить", "Select text", "Мәтінді таңдау"), onClose) {
+        SelectionContainer { Text(words, lineHeight = 24.sp) }
+        MainButton(tr("Скопировать всё", "Copy everything", "Бәрін көшіру"), Modifier.padding(top = 14.dp).fillMaxWidth()) { copyText(context, words); onClose() }
+    }; return }
+    Sheet(null, onClose) {
+        ReactionBar(turn) { store.react(turn, it); onClose() }
+        Spacer(Modifier.height(8.dp))
+        if (words.isNotEmpty()) {
+            if (!turn.question && speaker != null) ActionRow(Lucide.Waves, if (speaker.on == turn.id) tr("Остановить", "Stop", "Тоқтату") else tr("Озвучить", "Read aloud", "Дауыстап оқу")) { speaker.toggle(turn.id, turn.text); onClose() }
+            ActionRow(Lucide.Lines, tr("Выделить", "Select text", "Мәтінді таңдау")) { select = true }
+            ActionRow(Icons.Copy, tr("Скопировать", "Copy", "Көшіру")) { copyText(context, words); onClose() }
+            ActionRow(Icons.Reply, tr("Ответить", "Reply", "Жауап беру")) { store.quote(turn); onClose() }
+            ActionRow(Icons.Share, tr("Поделиться", "Share", "Бөлісу")) { ChatFiles.shareText(context, words); onClose() }
+        }
+        if (last && !store.running) ActionRow(Icons.Again, tr("Ответить заново", "Answer again", "Қайта жауап беру")) { store.again(); onClose() }
+        ActionRow(Icons.Trash, if (sure) tr("Нажмите ещё раз, чтобы удалить", "Tap again to delete", "Өшіру үшін тағы басыңыз") else tr("Удалить", "Delete", "Жою"), true) { if (sure) { store.remove(turn); onClose() } else sure = true }
+    }
+}
+/** How the model thought: folded, as on the site. */
+@Composable
+private fun Thoughts(turn: AiTurn) {
+    val p = LocalPalette.current
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp))) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { open = !open }.padding(horizontal = 13.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Glyph(Lucide.Brain, 17.dp, p.accentText)
+            Text(if (turn.live && turn.text.isEmpty()) tr("Рассуждает", "Reasoning", "Ойлануда") else tr("Ход рассуждения", "How it reasoned", "Ойлау барысы"), Modifier.weight(1f), fontSize = 14.sp)
+            Glyph(Icons.ArrowDown, 16.dp, p.muted, Modifier.rotate(if (open) 180f else 0f))
+        }
+        if (open) Text(turn.reasoning.trim(), Modifier.padding(start = 13.dp, end = 13.dp, bottom = 12.dp), color = p.muted, fontSize = 13.5.sp, lineHeight = 20.sp)
     }
 }
 @Composable
@@ -196,7 +301,7 @@ private fun Steps(turn: AiTurn) {
 }
 
 @Composable
-private fun AiComposer(store: AiStore) {
+private fun AiComposer(store: AiStore, menus: Menus, onSettings: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
@@ -207,9 +312,8 @@ private fun AiComposer(store: AiStore) {
     val recorder = remember { VoiceRecorder(context) }
     var listening by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
-    var plus by remember { mutableStateOf(false) }
+    var stickers by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
-    fun add(uris: List<Uri>) = scope.launch { for (uri in uris.take(10 - store.picked.size)) ChatFiles.take(context, uri)?.let { store.picked = store.picked + it } ?: context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) }
     fun dictate() {
         if (listening) {
             listening = false
@@ -219,34 +323,43 @@ private fun AiComposer(store: AiStore) {
         } else host.askMicrophone { if (it) { voice.stop(); listening = recorder.start(); if (listening) haptic.performHapticFeedback(HapticFeedbackType.LongPress) } }
     }
     LaunchedEffect(listening) { if (listening) { delay(120_000); if (listening) dictate() } }
-    Column(Modifier.fillMaxWidth().background(p.bg).padding(horizontal = 10.dp).padding(top = 4.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)) {
         PickedRow(store.picked) { store.picked = store.picked - it }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, if (listening) p.danger else p.line, RoundedCornerShape(24.dp)).padding(4.dp)) {
-            Field(store.draft, { store.draft = it.take(24_000) }, if (listening) tr("Говорите…", "Speak…", "Сөйлеңіз…") else if (reading) tr("Разбираю речь…", "Listening back…", "Сөзді танудамын…") else tr("Спросите что угодно", "Ask anything", "Кез келген нәрсені сұраңыз"), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), lines = 8)
+        Column(Modifier.fillMaxWidth().isle(p, RoundedCornerShape(26.dp)).then(if (listening) Modifier.border(1.5.dp, p.danger, RoundedCornerShape(26.dp)) else Modifier).padding(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                @Composable fun mode(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, off: () -> Unit) = Row(Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp).height(34.dp).clip(CircleShape).background(p.tint).border(1.dp, p.accent, CircleShape).clickable(role = Role.Button, onClick = off).semantics { contentDescription = text + ". " + tr("Выключить", "Turn off", "Өшіру") }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(icon, 14.dp, p.fg); Text(text, fontSize = 12.5.sp, lineHeight = 16.sp); Glyph(Icons.Close, 12.dp, p.muted) }
+                if (store.agent) mode(Lucide.Robot, tr("Агент: сделает в фоне", "Agent: works in the background", "Агент: фонда орындайды")) { store.agent = false }
+                if (store.format == "image") mode(Lucide.Photo, tr("Картинка", "Image", "Сурет")) { store.format = "" }
+                if (store.format == "scenario") mode(Lucide.Clapper, tr("Сценарий", "Script", "Сценарий")) { store.format = "" }
+                if (store.web) mode(Lucide.Web, tr("Поиск", "Search", "Іздеу")) { store.web = false }
+            }
+            Field(store.draft, { store.draft = it.take(24_000) }, if (listening) tr("Говорите…", "Speak…", "Сөйлеңіз…") else if (reading) tr("Разбираю речь…", "Listening back…", "Сөзді танудамын…") else if (store.agent) tr("Опишите задание", "Describe the job", "Тапсырманы сипаттаңыз") else if (store.format == "image") tr("Опишите картинку", "Describe the picture", "Суретті сипаттаңыз") else tr("Напишите сообщение", "Write a message", "Хабарлама жазыңыз"), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), lines = 8)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Plus, tr("Приложить", "Attach", "Тіркеу"), { plus = true })
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(44.dp).clip(CircleShape).background(p.soft).clickable(role = Role.Button, onClick = onSettings).semantics { contentDescription = tr("Настройки чата", "Chat settings", "Чат баптаулары") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.fg) }
+                RoundButton(Lucide.Face, tr("Стикеры", "Stickers", "Стикерлер"), { stickers = true })
+                Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onSettings).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
+                    Text(if (store.format == "image") store.images.firstOrNull { it.id == store.imageModel }?.name ?: store.modelName else store.modelName, Modifier.weight(1f, false), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Glyph(Lucide.Chevron, 14.dp, p.muted)
+                }
                 if (reading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(20.dp) } else RoundButton(if (listening) Icons.Stop else Icons.Mic, if (listening) tr("Закончить", "Finish", "Аяқтау") else tr("Надиктовать", "Dictate", "Айтып жазу"), ::dictate, tint = if (listening) p.danger else p.muted)
                 Spacer(Modifier.width(4.dp))
                 if (store.running) AccentButton(Icons.Stop, tr("Остановить ответ", "Stop the answer", "Жауапты тоқтату"), { store.stop() })
+                else if (store.draft.isBlank() && store.picked.isEmpty() && !listening && !reading) Box(Modifier.size(44.dp).clip(CircleShape).background(p.fg).clickable(role = Role.Button) { menus.page("call") }.semantics { contentDescription = tr("Звонок", "Call", "Қоңырау") }, Alignment.Center) { Glyph(Lucide.Waves, 20.dp, p.bg) }
                 else AccentButton(Icons.Up, tr("Отправить", "Send", "Жіберу"), { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.submit() }, enabled = store.draft.isNotBlank() || store.picked.isNotEmpty())
             }
         }
     }
-    if (plus) Sheet(null, { plus = false }) {
-        ActionRow(Icons.Image, tr("Фото", "Photos", "Фото"), note = tr("До 4 к вопросу", "Up to 4 with a question", "Сұраққа 4-ке дейін")) { plus = false; host.pickPhotos(::add) }
-        ActionRow(Icons.File, tr("Файл", "File", "Файл"), note = tr("PDF, Word, Excel, текст и код", "PDF, Word, Excel, text and code", "PDF, Word, Excel, мәтін және код")) { plus = false; host.pickFiles(::add) }
-        ActionRow(Icons.Globe, tr("Открыть полную версию чата", "Open the full version of the chat", "Чаттың толық нұсқасын ашу"), note = tr("Персонажи, большие задания, режим голоса", "Personas, long jobs, voice mode", "Кейіпкерлер, үлкен тапсырмалар, дауыс режимі")) { plus = false; host.open("https://vvvion.space/" + (store.chatId?.let { "?chat=$it&web=1" } ?: "?web=1")) }
-    }
+    if (stickers) StickerSheet({ stickers = false }, ai = true) { code, _ -> stickers = false; store.say("[[sticker:$code]]") }
 }
 
 @Composable
-private fun ChatList(store: AiStore, onClose: () -> Unit) {
+private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     var query by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf<AiChatRow?>(null) }
     Column(Modifier.fillMaxHeight().padding(top = 12.dp)) {
-        Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr("Диалоги", "Chats", "Чаттар"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold); RoundButton(Icons.Edit, tr("Новый диалог", "New chat", "Жаңа чат"), { store.fresh(); onClose() }) }
+        Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr("Диалоги", "Chats", "Чаттар"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold); RoundButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch) }
+        Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(p.accent).clickable(role = Role.Button) { store.fresh(); onClose() }, Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Новый чат", "New chat", "Жаңа чат"), color = p.accentFg, fontWeight = FontWeight.SemiBold) }
         SearchField(query, { query = it }, tr("Найти диалог", "Find a chat", "Чат табу"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         val rows = store.chats.orEmpty().filter { query.isBlank() || query.trim().lowercase() in (it.title + " " + it.preview).lowercase() }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {

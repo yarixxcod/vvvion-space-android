@@ -135,6 +135,12 @@ final class Bridge {
         });
     }
 
+    /** What the page's own header and menu show (JSON); the app draws them. */
+    @JavascriptInterface public void bars(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 4000) return;
+        a.ui.post(() -> { if (ok(capability) && a.nativeChats != null) a.nativeChats.pageBars(json); });
+    }
+
     @JavascriptInterface public String webViewVersion(String capability) { return ok(capability) ? a.wvVersion : ""; }
 
     /** 2.9.2: true on tablets (shorter display side >= 600 dp). The user agent carries the token "VvvionTablet" too. */

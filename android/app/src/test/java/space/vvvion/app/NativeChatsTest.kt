@@ -76,6 +76,34 @@ class NativeChatsTest {
         assertEquals("/stickers/c.webp", m.sticker); assertNull(m.image); assertFalse(m.edited); assertEquals(2, m.likes)
         assertTrue(m.files.single().picture); assertEquals("B", m.quote?.name); assertEquals(Reaction("wow", 1, true), m.reactions.single())
     }
+    @Test fun `the page tells what its bars show`() {
+        val bars = PageBars.parse("""{"v":1,"tabs":"circle","tab":"play","title":"Досуг","head":true,"back":"home","unread":4,"admin":true,"over":true,"low":12,"cover":false}""")!!
+        assertEquals(PageBars("circle", "play", "Досуг", true, "home", 4, true, false, 12), bars)
+        assertNull(PageBars.parse("""{"v":1,"tabs":"work","tab":"forge","low":null}""")!!.low)
+        for (text in listOf(null, "", "null", "[]", """{"v":2}""")) assertNull(PageBars.parse(text))
+    }
+    @Test fun `pictures keep their shape and albums have full rows`() {
+        val (width, height) = shotSize(.46f)
+        assertEquals(380f, height, .5f); assertEquals(190f, width, .5f)
+        assertEquals(268f, shotSize(1.78f).first, .1f); assertTrue(shotSize(9f).second > 100)
+        for (count in 1..10) assertEquals(count, albumRows(count).sum())
+    }
+    @Test fun `answers are cut into words, stickers and a question`() {
+        val card = "```vvvion-question\n{\"v\":1,\"steps\":[{\"id\":\"a\",\"title\":\"Стиль?\",\"type\":\"multi\",\"options\":[{\"label\":\"Строгий\"},{\"label\":\"Игривый\"},]}]}\n```"
+        val parts = answerPieces("Привет [[sticker:cosmo-hi]]\n$card")
+        assertEquals(listOf("Words", "Sticker", "Ask"), parts.map { it.javaClass.simpleName })
+        val question = (parts[2] as AnswerPiece.Ask).question!!
+        assertEquals("Строгий", questionAnswer(question, listOf(listOf("Строгий")), listOf("")))
+        assertEquals("• Стиль? — Строгий; Игривый; своё: «синий»", questionAnswer(question, listOf(listOf("Строгий", "Игривый")), listOf("синий")))
+        assertNull((answerPieces("```vvvion-question\n{\"v\":1").single() as AnswerPiece.Ask).question)
+        assertNull(readQuestion("{\"v\":1,\"steps\":[{\"title\":\"x\",\"options\":[]}]}"))
+        assertEquals("cosmo-hi", stickerOnly(" [[sticker:cosmo-hi]] ")); assertEquals("/api/sticker/" + "a".repeat(24), stickerAddress("u-" + "a".repeat(24)))
+        assertEquals("Итог\nжирный и ссылка", plainText("## Итог\n**жирный** и [ссылка](https://a.b)"))
+        assertTrue(speechPieces("Раз. ".repeat(400)).all { it.length <= 900 })
+    }
+    @Test fun `music and voice are not the same`() {
+        assertTrue(ChatFile("", "song.mp3", "audio/mpeg", 1).music); assertFalse(ChatFile("", "voice.ogg", "audio/ogg", 1).music); assertTrue(ChatFile("", "a.mp4", "video/mp4", 1).video)
+    }
     @Test fun `a wave keeps its shape`() {
         val wave = waveOf(List(100) { if (it < 50) .1f else .5f }, 4)
         assertEquals(4, wave.size); assertEquals(1f, wave[3], .001f); assertTrue(wave[0] < .4f)

@@ -16,6 +16,8 @@ internal data class Room(
 )
 internal data class ChatFile(val id: String, val name: String, val mime: String, val size: Long, val local: String? = null) {
     val picture get() = mime.startsWith("image/")
+    val video get() = mime.startsWith("video/")
+    val music get() = !voice && (mime.startsWith("audio/") || Regex("\\.(mp3|m4a|flac|aac|wav)$", RegexOption.IGNORE_CASE).containsMatchIn(name))
     val voice get() = Regex("^voice\\.|\\.(ogg|opus)$", RegexOption.IGNORE_CASE).containsMatchIn(name)
     val extension get() = name.substringAfterLast('.', "").takeIf { it.length in 1..5 }.orEmpty()
     val readable get() = CODE.containsMatchIn(name) || mime.startsWith("text/")

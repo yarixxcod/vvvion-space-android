@@ -184,6 +184,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setBackgroundColor(BG);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         nativeShell.content().addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+        if (nativeChats != null) nativeChats.attach(nativeShell.content());
         nativeCalendar = new NativeCalendarScreen(this, nativeShell::openWebCalendar);
         nativeShell.register(nativeCalendar);
         ptr = new PullToRefresh(nativeShell.content(), web);
@@ -208,7 +209,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         s.setDisplayZoomControls(false);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
+        s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled() && !isTablet()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
         userAgent = s.getUserAgentString();
         if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(!lowEnd());   // pre-raster costs RAM: not on 4 GB-class devices
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -252,6 +253,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 submittedBridgeCapability = null;
                 trustedPage = isTrusted(url);
                 if (nativeShell != null) nativeShell.pageStarted();
+                if (nativeChats != null) nativeChats.pageStarted();
                 navStart();
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
@@ -502,6 +504,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Re-asserts every colour the window could show behind/around the page. Cheap and idempotent, so it is safe in the insets listener. */
     void applyBarColors() {
         Window w = getWindow();
+        if (nativeChats != null) nativeChats.refreshBars();
         final int bc = barColor(); final boolean lt = barLight();
         if (appliedBar != bc) {
             appliedBar = bc;
@@ -1243,7 +1246,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void syncShellUserAgent(boolean enabled) {
         if (web == null) return;
         String current = web.getSettings().getUserAgentString();
-        String next = NativeRoute.shellUserAgent(current, enabled);
+        String next = NativeRoute.shellUserAgent(current, enabled && !isTablet());
         if (!current.equals(next)) web.getSettings().setUserAgentString(next);
     }
 

@@ -9,24 +9,12 @@ import android.widget.FrameLayout
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
@@ -35,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
 
 /** The state of both chats and what is on the screen. Knows nothing of the activity, so the device preview can use it too. */
@@ -43,75 +32,50 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val people = PeopleStore(scope, wire, context)
     val ai = AiStore(scope, wire, context)
     val voice = VoicePlayback(scope)
+    val speaker = Speaker(scope, wire, context)
     val doors = AiDoors()
     /** "ai" or "people". */
     var place by mutableStateOf("ai")
     var palette by mutableStateOf(ChatPalette.Dark)
     var keyboard by mutableStateOf(false)
     var visible by mutableStateOf(false)
+    /** The sheet of the menus that is open: "more", "account" or none. */
+    var sheet by mutableStateOf("")
+    var admin by mutableStateOf(false)
 
     fun back(): Boolean = when {
         place == "ai" -> doors.closeList?.invoke() == true
         people.open != null -> { voice.stop(); people.close(); true }
         else -> { place = "ai"; true }
     }
-    fun close() { voice.stop(); people.stop(); scope.cancel() }
+    fun close() { voice.stop(); speaker.stop(); people.stop(); scope.cancel() }
 }
 
 @Composable
-internal fun ChatRoot(desk: ChatDesk, host: ChatHost, onSection: (String) -> Unit) {
+internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
-        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice) {
+        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker) {
             val p = LocalPalette.current
-            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else desk.voice.stop() }
+            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
-            Column(Modifier.fillMaxSize().background(p.bg)) {
-                Box(Modifier.weight(1f)) {
-                    val room = desk.people.open
-                    when {
-                        desk.place == "ai" -> AiScreen(desk.ai, desk.doors)
-                        room != null -> key(room.room.id) { RoomScreen(desk.people, room) { desk.back() } }
-                        else -> PeopleScreen(desk.people) { desk.place = "ai" }
+            Box(Modifier.fillMaxSize().background(p.bg)) {
+                val room = desk.people.open
+                val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
+                when {
+                    desk.place == "ai" -> Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) { AiScreen(desk.ai, desk.doors, menus, unread) }
+                        if (!desk.keyboard) Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                    }
+                    room != null -> key(room.room.id) { RoomScreen(desk.people, room) { desk.back() } }
+                    else -> Column(Modifier.fillMaxSize()) {
+                        SectionHeader(sectionTitle("chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
+                        PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
                     }
                 }
-                if (!desk.keyboard && !(desk.place == "people" && desk.people.open != null)) Bar(desk, host, onSection)
+                if (desk.place == "people" && room == null && !desk.keyboard) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) { CircleMenu("chat", unread, { desk.sheet = "more" }) { if (it != "chat") menus.go(it) } }
             }
+            if (desk.visible) MenuSheets(desk, menus)
         }
-    }
-}
-
-@Composable
-private fun Bar(desk: ChatDesk, host: ChatHost, onSection: (String) -> Unit) {
-    val p = LocalPalette.current
-    var more by remember { mutableStateOf(false) }
-    val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
-    Line()
-    Row(Modifier.fillMaxWidth().background(p.elev).padding(horizontal = 4.dp, vertical = 4.dp)) {
-        Tab(Icons.Spark, tr("ИИ", "AI", "ЖИ"), desk.place == "ai") { desk.place = "ai" }
-        Tab(Icons.Chat, tr("Чаты", "Chats", "Чаттар"), desk.place == "people", unread) { desk.place = "people" }
-        Tab(Icons.News, tr("Лента", "Feed", "Таспа"), false) { onSection("/?place=feed") }
-        Tab(Icons.Grid, tr("Сервисы", "Services", "Сервис"), false) { onSection("/?place=services") }
-        Tab(Icons.More, tr("Ещё", "More", "Тағы"), false) { more = true }
-    }
-    if (more) Sheet(null, { more = false }) {
-        fun go(path: String): () -> Unit = { more = false; onSection(path) }
-        ActionRow(Icons.Play, tr("Музыка, книги и видео", "Music, books and video", "Музыка, кітап және видео"), onClick = go("/?place=play"))
-        ActionRow(Icons.File, tr("Диск", "Disk", "Диск"), onClick = go("/?place=disk"))
-        ActionRow(Icons.Bookmark, tr("Артефакты", "Artifacts", "Артефактілер"), onClick = go("/artifacts"))
-        ActionRow(Icons.Code, "Forge", onClick = go("/forge"))
-        ActionRow(Icons.Image, "Studio", onClick = go("/studio"))
-        ActionRow(Icons.Copy, tr("Банк", "Bank", "Банк"), onClick = go("/?place=bank"))
-        ActionRow(Icons.Grid, tr("Магазин", "Shop", "Дүкен"), onClick = go("/?place=shop"))
-        ActionRow(Icons.Lock, "Connect", note = "VPN") { more = false; host.account() }
-        ActionRow(Icons.Gear, tr("Настройки приложения", "App settings", "Қолданба баптаулары")) { more = false; host.settings() }
-    }
-}
-@Composable
-private fun RowScope.Tab(icon: ImageVector, text: String, on: Boolean, count: Int = 0, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Column(Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(vertical = 6.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Box { Glyph(icon, 23.dp, if (on) p.accentText else p.muted); if (count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-4).dp).heightIn(min = 17.dp).widthIn(min = 17.dp).clip(CircleShape).background(p.accent).padding(horizontal = 4.dp), Alignment.Center) { Text(if (count > 99) "99+" else "$count", color = p.accentFg, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold) } }
-        Text(text, color = if (on) p.accentText else p.muted, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -133,15 +97,23 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** The person asked for the page itself; it stays until they leave this address. */
     private var pageWanted = false
     private var passing = false
+    private var bars: SiteBars? = null
+    /** 0: nothing. 1: the page was asked to open a panel over the chat. 2: the panel is open. */
+    private var peek = 0
+    private var peekFrom = ""
+    private var peekEnd: Runnable? = null
     private var leftAt = 0L
     private var closed = false
 
+    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" })
+
     init {
+        desk.admin = prefs.getBoolean(ADMIN, false)
         desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
         view.visibility = View.GONE
         view.setContent {
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
-            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, { AppSettings.show(activity) }, { activity.vpnScreen.show() })) { section(it) }
+            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         Thread({ ChatFiles.tidy(activity.applicationContext) }, "vv-chat-tidy").start()
@@ -153,9 +125,84 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private fun usable() = !closed && enabled() && !desk.people.missing && backend.signedIn()
     fun active() = view.visibility == View.VISIBLE
 
+    /** The page exists: its own header and menu are drawn by the app from now on. */
+    fun attach(host: FrameLayout) { bars?.close(); bars = SiteBars(activity, host, desk, menus); free() }
+    fun pageStarted() { bars?.update(null) }
+    /** The page told what its header and menu show. */
+    fun pageBars(text: String?) {
+        val now = PageBars.parse(text)
+        if (now != null && now.tabs == "circle" && now.admin != desk.admin) { desk.admin = now.admin; prefs.edit().putBoolean(ADMIN, now.admin).apply() }
+        bars?.update(now)
+        if (peek > 0) {
+            if (now?.cover == true) { peek = 2; peekEnd?.let(activity.ui::removeCallbacks) } else if (peek == 2) endPeek(350)
+        }
+    }
+    private fun free() {
+        val on = !closed && !active() && peek != 1 && !desk.keyboard && !activity.loaderVisible && !activity.offlineVisible
+        bars?.free = on
+        if (on && desk.people.me == null && backend.signedIn()) desk.scope.launch { desk.people.refresh() }
+    }
+    fun sounds() { desk.sheet = "sounds" }
+    /** Called when the loader, the offline screen or a full-screen video comes or goes. */
+    fun refreshBars() = free()
+
+    /** A button of a menu. The chats open here, everything else is a section of the page. */
+    private fun go(where: String) {
+        when (where) {
+            "ai", "home" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Ai()); follow("/") } else if (where == "home") act("back") else section("/")
+            "service" -> act("back")
+            "chat" -> if (usable()) { pageWanted = false; endPeekNow(); desk.people.close(); show(ChatPlace.People()) } else act("tab", "chat")
+            in SiteBars.WORK -> { bars?.expect(where, sectionTitle(where)); section("/$where") }
+            else -> if (active() || bars?.now?.tabs != "circle") { bars?.expect(where, sectionTitle(where)); section("/?place=$where") } else act("tab", where)
+        }
+    }
+    /** The page under the chats goes back to its own chat, so that its panels can open there. */
+    private fun follow(path: String) {
+        val url = Uri.parse(activity.web?.url ?: return)
+        if (url.path == "/" && url.getQueryParameter("place") == null && path == "/") return
+        passing = true
+        try { activity.navigateTo(Uri.parse(MainActivity.HOME + path.removePrefix("/"))) } finally { passing = false }
+    }
+    private fun act(name: String, value: String = "") {
+        val detail = JSONObject().put("name", name).put("value", value)
+        activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("window.dispatchEvent(new CustomEvent('vv-native-act',{detail:$detail}))", null)
+    }
+    /** A panel of the page: settings, the profile, the search, a call. Over the chats it opens for a while, then the chat comes back. */
+    private fun page(name: String) {
+        if (!active()) { act(name); return }
+        val url = Uri.parse(activity.web?.url ?: "")
+        // The search, a call and the jobs belong to the page with the models; the account panels are everywhere.
+        val chat = desk.ai.chatId
+        val home = name == "call" || name == "jobs" || name == "chat-settings" || name == "search" && url.path != "/"
+        val ready = !home || url.path == "/" && url.getQueryParameter("place") == null && (name != "call" || chat == null || url.getQueryParameter("chat") == chat)
+        if (!ready) follow(if (chat != null) "/?chat=$chat" else "/")
+        activity.ui.postDelayed({
+            if (closed) return@postDelayed
+            peek = 1
+            peekFrom = activity.web?.url.orEmpty()
+            hide()
+            leftAt = 0
+            free()
+            act(name)
+            endPeek(6_000)
+        }, if (ready) 0L else 700L)
+    }
+    private fun endPeek(after: Long) {
+        peekEnd?.let(activity.ui::removeCallbacks)
+        peekEnd = Runnable {
+            if (peek == 0 || bars?.now?.cover == true && peek == 2) return@Runnable
+            val here = activity.web?.url.orEmpty()
+            peek = 0
+            // The search may have led to another section: then the page stays.
+            if (usable() && (here == peekFrom || chatPlace(here) != null)) wake() else free()
+        }.also { activity.ui.postDelayed(it, after) }
+    }
+    private fun endPeekNow() { peekEnd?.let(activity.ui::removeCallbacks); peek = 0 }
+
     /** The page moved to an address. The chats take the ones they can show. */
     fun route(address: String?) {
         val place = chatPlace(address)
+        if (peek > 0) { if (address == peekFrom || place == null || !usable()) return; endPeekNow(); show(place); return }
         if (place == null) { pageWanted = false; if (active() && address != null && address != "about:blank") hide(); return }
         if (pageWanted || !usable() || System.currentTimeMillis() - leftAt < 1_500) return
         // While the chats are open they decide themselves what to show; the page below only follows.
@@ -183,9 +230,14 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             is ChatPlace.People -> { desk.place = "people"; place.roomId?.let { AppNotifier.cancel(activity, "msg:$it"); desk.people.show(it) } }
         }
         desk.keyboard = false
+        wake()
+    }
+    private fun wake() {
         view.visibility = View.VISIBLE
         view.bringToFront()
         desk.visible = activity.resumed
+        desk.sheet = ""
+        free()
         activity.chatsShown(true)
         syncTheme()
     }
@@ -194,6 +246,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         leftAt = System.currentTimeMillis()
         view.visibility = View.GONE
         desk.visible = false
+        desk.sheet = ""
+        free()
         activity.chatsShown(false)
     }
     private fun section(path: String) {
@@ -227,7 +281,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         return true
     }
     fun resumed(on: Boolean) { desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
-    fun keyboard(on: Boolean) { desk.keyboard = on }
+    fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */
     fun syncTheme() {
@@ -243,14 +297,14 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             if (active()) activity.chatsShown(true)
         }
     }
-    fun barColor(): Int = android.graphics.Color.rgb((desk.palette.elev.red * 255).toInt(), (desk.palette.elev.green * 255).toInt(), (desk.palette.elev.blue * 255).toInt())
+    fun barColor(): Int = android.graphics.Color.rgb((desk.palette.bg.red * 255).toInt(), (desk.palette.bg.green * 255).toInt(), (desk.palette.bg.blue * 255).toInt())
 
     private fun askMicrophone(answer: (Boolean) -> Unit) {
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { answer(true); return }
         microphone = answer
         permission.launch(Manifest.permission.RECORD_AUDIO)
     }
-    fun close() { closed = true; desk.close(); view.disposeComposition(); root.removeView(view) }
+    fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view) }
 
-    companion object { private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens" }
+    companion object { private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin" }
 }

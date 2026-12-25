@@ -78,6 +78,10 @@ final class AppSettings {
         });
         d.row(responseHaptics[0]);
         d.row(new VvDialog.Row(a.getString(R.string.settings_notifications), notifState(a), () -> onNotifications(a)));
+        if (a.nativeChats != null) d.row(new VvDialog.Row(a.getString(R.string.settings_sounds), a.getString(R.string.settings_sounds_description), () -> {
+            VvDialog.dismissActive();
+            a.nativeChats.sounds();
+        }));
         d.row(new VvDialog.Row(a.getString(R.string.settings_notification_channels), a.getString(R.string.settings_notification_channels_description), () -> openChannels(a)));
         d.row(new VvDialog.Row(a.getString(R.string.settings_background), a.getString(R.string.settings_background_description), () -> openBattery(a)));
         final VvDialog.Row[] cache = new VvDialog.Row[1];

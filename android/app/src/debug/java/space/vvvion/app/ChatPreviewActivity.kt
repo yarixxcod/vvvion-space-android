@@ -28,12 +28,22 @@ class ChatPreviewActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         window.decorView.setBackgroundColor(if (light) 0xFFFFFCF8.toInt() else 0xFF141417.toInt())
-        desk = ChatDesk(this, SampleWire(), coil.ImageLoader.Builder(this).build())
+        desk = ChatDesk(this, SampleWire(this), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(false) }, { }, { })
-        setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host) { } } } })
-        when (intent.getStringExtra("screen")) {
+        val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
+        setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host, menus) } } })
+        val screen = intent.getStringExtra("screen")
+        val start = { chat: String -> desk.ai.open(chat) }
+        when (screen) {
+            "account", "more", "sounds" -> { desk.place = "people"; desk.admin = true; desk.scope.launch { delay(1_500); desk.sheet = screen } }
+            "media" -> { desk.place = "people"; desk.people.show("room-media") }
+            "question" -> start("chat-question")
+            "task" -> start("chat-task")
+            "drawing" -> { desk.ai.format = "image"; desk.ai.web = true }
+        }
+        when (screen) {
             "list" -> desk.place = "people"
             "room" -> { desk.place = "people"; desk.people.show("room-felmochka") }
             "digest" -> { desk.place = "people"; desk.scope.launch { desk.people.show("room-felmochka").join(); delay(400); desk.people.open?.ask("") } }
@@ -44,7 +54,12 @@ class ChatPreviewActivity : ComponentActivity() {
     override fun onDestroy() { desk.close(); super.onDestroy() }
 }
 
-private class SampleWire : ChatWire {
+private class SampleWire(private val context: android.content.Context) : ChatWire {
+    private fun shot(name: String, width: Int, height: Int): String {
+        val file = File(context.cacheDir, "$name.png")
+        if (!file.exists()) { val picture = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(picture).run { drawColor(0xFF243B53.toInt()); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); paint.color = 0xFFC4B5E8.toInt(); drawCircle(width / 2f, height * .3f, width * .3f, paint); paint.color = 0xFF9DCCB6.toInt(); drawRect(0f, height * .8f, width.toFloat(), height.toFloat(), paint) }; file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
+        return "file://" + file.path
+    }
     private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS'+00'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
     private fun ago(minutes: Int) = stamp.format(Date(System.currentTimeMillis() - minutes * 60_000L))
     private fun room(id: String, title: String, preview: String, minutes: Int, extra: JSONObject.() -> Unit = {}) = JSONObject().put("id", id).put("kind", "dm").put("title", title).put("preview", preview).put("at", ago(minutes)).put("unread", 0).put("peerId", "u-$id").apply(extra)
@@ -53,9 +68,20 @@ private class SampleWire : ChatWire {
     override fun signedIn() = true
     override suspend fun get(path: String): JSONObject = when {
         path == "/circle/rooms" -> JSONObject().put("me", JSONObject().put("id", "me").put("name", "Ярослав"))
-            .put("rooms", JSONArray().put(room("room-felmochka", "Felmochka", "Наброски нового экрана", 3) { put("online", true) }).put(room("room-core", "Разработка Core", "ssh-fix-commands.txt", 95) { put("kind", "group"); put("unread", 3); put("files", true) })
+            .put("rooms", JSONArray().put(room("room-felmochka", "Felmochka", "Наброски нового экрана", 3) { put("online", true) }).put(room("room-core", "Разработка Core", "ssh-fix-commands.txt", 95) { put("kind", "group"); put("unread", 3); put("files", true) }).put(room("room-media", "Айша", "Альбом", 400))
                 .put(room("room-aigerim", "Айгерим", "Утвердили лавандовый акцент, завтра отдаю макеты", 1500) { put("mine", true) }).put(room("room-saved", "Избранное", "Чек-лист релиза", 3000) { put("saved", true); put("peerId", JSONObject.NULL) }))
             .put("friends", JSONArray().put(JSONObject().put("id", "u-room-felmochka").put("name", "Felmochka"))).put("requests", JSONArray().put(JSONObject().put("id", "u9").put("name", "Борис")))
+        path.startsWith("/circle/room?id=room-media") -> JSONObject().put("hasMore", false).put("rows", JSONArray()
+            .put(message("p1", false, "", 30) { put("files", file("pic-tall", "Screenshot.png", "image/png", 800_000)) })
+            .put(message("p2", true, "Так теперь выглядит альбом", 20) { put("files", JSONArray().apply { for (name in listOf("tall", "wide", "square", "wide2", "tall2")) put(JSONObject().put("id", "pic-$name").put("name", "$name.png").put("mime", "image/png").put("size", 90_000)) }) })
+            .put(message("p3", false, "", 15) { put("files", file("song", "Полночный эфир.mp3", "audio/mpeg", 7_400_000)) })
+            .put(message("p4", true, "", 10) { put("files", file("film", "отпуск.mp4", "video/mp4", 38_000_000)) }))
+        path == "/ai/options" -> JSONObject("""{"models":[{"id":"m","name":"GPT-5","premium":false,"icon":"","reasoning":["auto","low","medium","high"]}],"images":[{"id":"i","name":"Flux","icon":""}],"personas":[{"id":"calm","name":"Спокойный","role":"Отвечает коротко и по делу","face":"","open":true,"price":0},{"id":"captain","name":"Капитан","role":"Шутит и держит курс","face":"","open":false,"price":120}],"persona":"calm"}""")
+        path.startsWith("/ai/task") -> JSONObject().put("task", JSONObject("""{"id":"t","title":"Собрать отчёт о рынке подкастов","status":"running","plan":[{"title":"Найти источники","status":"done"},{"title":"Сравнить цифры","status":"doing"},{"title":"Собрать файл Word","status":"todo"}],"steps":[{"id":"1","tool":"web_search","detail":"podcast market 2026","status":"done"},{"id":"2","tool":"fetch_url","detail":"edisonresearch.com","status":"running"}],"question":null,"result":"","images":[],"files":[],"next":[],"canResume":false,"rev":3}"""))
+        path.startsWith("/ai/chat?id=chat-task") -> JSONObject().put("title", "Отчёт").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Собери отчёт о рынке подкастов").put("at", 1).put("modelReaction", "thumbs"))
+            .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Взялся за задание. Результат появится здесь.").put("taskId", "t")))
+        path.startsWith("/ai/chat?id=chat-question") -> JSONObject().put("title", "Логотип").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Придумай логотип").put("at", 1))
+            .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("reasoning", "Нужно узнать стиль.").put("reactions", JSONArray().put("heart")).put("text", "Уточню одну вещь.\n\n```vvvion-question\n{\"v\":1,\"steps\":[{\"id\":\"a\",\"title\":\"Какой стиль ближе?\",\"type\":\"single\",\"allowCustom\":true,\"options\":[{\"id\":\"1\",\"label\":\"Строгий\",\"hint\":\"Линии и воздух\"},{\"id\":\"2\",\"label\":\"Игривый\"}]}]}\n```")))
         path.startsWith("/circle/room?") -> JSONObject().put("hasMore", false).put("rows", JSONArray()
             .put(message("m1", true, "Посмотри вакансию https://hh.kz/vacancy/140210611 и приложение https://hh.kz/mobile", 1500))
             .put(message("m2", false, "Круто, сейчас гляну! Скинь ещё команды для SSH и голосовое с пояснением", 1490) { put("likes", 1); put("liked", true) })
@@ -67,7 +93,7 @@ private class SampleWire : ChatWire {
             .put(message("m8", true, "Завтра созвон в 11:00, ок?", 2)))
         path.startsWith("/circle/peek") -> JSONObject().put("text", "# Перезапуск и проверка SSH\nsudo systemctl restart sshd\nsudo ufw allow 22/tcp && ufw status")
         path.startsWith("/circle/link") -> JSONObject().put("title", "Мобильные приложения, HeadHunter").put("description", "Откликайтесь на вакансии и общайтесь с работодателями.")
-        path == "/circle/stickers" -> JSONObject().put("packs", JSONArray().put(JSONObject().put("title", "Коты").put("items", JSONArray().put(JSONObject().put("code", "cat").put("url", "").put("label", "Кот")))))
+        path == "/circle/stickers" -> JSONObject().put("packs", JSONArray().put(JSONObject().put("id", "cats").put("title", "Коты").put("items", JSONArray().put(JSONObject().put("code", "cat").put("url", "").put("label", "Кот")))))
         path == "/models" -> JSONObject("""{"default":"m","models":[{"id":"m","displayName":"GPT-5","type":"chat","contextKb":400,"premium":false}]}""")
         path == "/ai/chats" -> JSONObject().put("chats", JSONArray().put(JSONObject().put("id", "chat-sample-1").put("title", "План релиза").put("preview", "Готово").put("at", System.currentTimeMillis())))
         path.startsWith("/ai/chat?") -> JSONObject().put("title", "План релиза").put("messages", JSONArray()
@@ -84,5 +110,5 @@ private class SampleWire : ChatWire {
     }
     override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) { throw WireError(0, "sample") }
     override suspend fun transcribe(file: File, mime: String) = ""
-    override fun picture(address: String) = address
+    override fun picture(address: String) = Regex("id=pic-([a-z0-9]+)").find(address)?.groupValues?.get(1)?.let { when (it) { "tall", "tall2" -> shot(it, 540, 1170); "square" -> shot(it, 600, 600); else -> shot(it, 960, 540) } } ?: address
 }

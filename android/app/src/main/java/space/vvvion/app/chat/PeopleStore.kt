@@ -41,6 +41,8 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
     private val kept = HashMap<String, RoomStore>()
     private var polling: Job? = null
     private var searching: Job? = null
+    /** Unread messages at the last look; -1 before the first one. */
+    private var heard = -1
 
     internal data class Found(val people: List<Person>, val messages: List<Triple<String, String, String>>)
 
@@ -55,6 +57,9 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
             requests = home.optJSONArray("requests").each(::readPerson)
             problem = null
             val fresh = rooms.orEmpty().associateBy { it.id }
+            val waiting = fresh.values.filter { it.id != open?.room?.id }.sumOf { it.unread }
+            if (heard in 0 until waiting && polling?.isActive == true) NotifySound.touch(context)
+            heard = waiting
             for (store in kept.values) fresh[store.room.id]?.let(store::update)
         } catch (error: WireError) {
             if (error.status == 404 && rooms == null) missing = true

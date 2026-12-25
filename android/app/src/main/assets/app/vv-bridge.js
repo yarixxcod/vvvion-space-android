@@ -93,7 +93,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.1.0';
+  var VERSION = '4.2.0';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -317,6 +317,10 @@
       }
     });
     shellObserver.observe(H, { attributes: true, attributeFilter: ['class'] });
+    // The header and the menu of a section are drawn by the app; the page only says what they show.
+    var sendBars = function () { safe(function () { N.bars(H.dataset.vvBars || ''); }); };
+    new MutationObserver(sendBars).observe(H, { attributes: true, attributeFilter: ['data-vv-bars'] });
+    sendBars();
     function watchChrome() {
       if (document.body) shellObserver.observe(document.body, {
         childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class']

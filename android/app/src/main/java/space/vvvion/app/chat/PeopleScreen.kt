@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 
 /** The list of chats: tabs, search in chats, messages and people, friends and requests. */
 @Composable
-internal fun PeopleScreen(store: PeopleStore, onAi: () -> Unit) {
+internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAi: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     var tab by remember { mutableStateOf("all") }
@@ -41,23 +41,23 @@ internal fun PeopleScreen(store: PeopleStore, onAi: () -> Unit) {
     val saved = rooms.firstOrNull { it.saved }
     val savedName = tr("Избранное", "Saved", "Таңдаулы")
 
-    Column(Modifier.fillMaxSize().background(p.bg)) {
-        Column(Modifier.fillMaxWidth().background(p.elev)) {
-            Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (friends) tr("Друзья", "Friends", "Достар") else tr("Сообщения", "Messages", "Хабарламалар"), Modifier.semantics { heading() }, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("VVVion Messenger", color = p.accentText, fontSize = 12.5.sp, lineHeight = 16.sp)
-                }
-                RoundButton(Icons.People, tr("Друзья", "Friends", "Достар"), { friends = !friends }, on = friends) { if (store.requests.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(p.accent)) }
-                RoundButton(Icons.Plus, tr("Новая группа", "New group", "Жаңа топ"), { group = true })
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Glyph(Lucide.Find, 17.dp, p.faint)
+                Field(query, { query = it.take(120) }, tr("Чаты, сообщения, люди", "Chats, messages, people", "Чаттар, хабарламалар, адамдар"), Modifier.weight(1f), capital = false)
+                if (query.isNotEmpty()) RoundButton(Icons.Close, tr("Очистить", "Clear", "Тазалау"), { query = "" }) else Spacer(Modifier.width(12.dp))
             }
-            SearchField(query, { query = it.take(120) }, tr("Чаты, сообщения, люди", "Chats, messages, people", "Чаттар, хабарламалар, адамдар"), Modifier.padding(horizontal = 14.dp))
-            if (friends) Spacer(Modifier.height(12.dp)) else Row(Modifier.padding(14.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(3.dp)) {
-                for ((id, name) in listOf("all" to tr("Все", "All", "Бәрі"), "personal" to tr("Личные", "Direct", "Жеке"), "ai" to tr("ИИ", "AI", "ЖИ"), "files" to tr("Файлы", "Files", "Файлдар"))) Pill(name, tab == id, Modifier.weight(1f).semantics { selected = tab == id }) { tab = id }
-            }
-            Line()
+            IsleButton(Icons.People, tr("Друзья", "Friends", "Достар"), { friends = !friends }, on = friends) { if (store.requests.isNotEmpty()) Dot() }
+            IsleButton(Icons.Plus, tr("Новая группа", "New group", "Жаңа топ"), { group = true })
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 20.dp)) {
+        if (!friends) Row(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp).fillMaxWidth().isle(p, RoundedCornerShape(24.dp)).padding(4.dp)) {
+            for ((id, name) in listOf("all" to tr("Все", "All", "Бәрі"), "personal" to tr("Личные", "Direct", "Жеке"), "ai" to tr("ИИ", "AI", "ЖИ"), "files" to tr("Файлы", "Files", "Файлдар"))) {
+                val on = tab == id
+                Box(Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(20.dp)).background(if (on) androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f) else Color.Transparent).clickable(role = Role.Tab) { tab = id }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.fg else p.muted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+            }
+        } else Text(tr("Друзья", "Friends", "Достар"), Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp)) {
             if (store.problem != null) item { Hint(null, store.problem, action = if (store.rooms == null) tr("Повторить", "Try again", "Қайталау") else null) { store.watch(false); store.watch(true) } }
             items(store.requests, key = { "ask" + it.id }) { who ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

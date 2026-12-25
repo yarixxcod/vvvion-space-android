@@ -21,7 +21,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -137,7 +137,21 @@ internal fun Hint(title: String?, text: String?, modifier: Modifier = Modifier, 
     }
 }
 @Composable
-internal fun Spinner(size: Dp = 24.dp, tint: Color = LocalPalette.current.accent) = CircularProgressIndicator(Modifier.size(size), tint, 2.dp)
+internal fun Spinner(size: Dp = 24.dp, tint: Color = LocalPalette.current.accent) {
+    val turn by androidx.compose.animation.core.rememberInfiniteTransition(label = "loader").animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_500, easing = androidx.compose.animation.core.LinearEasing)), label = "turn")
+    // The mark of the whole system, small: one orbit and the core (page-loader.tsx).
+    Canvas(Modifier.size(size)) {
+        val line = this.size.minDimension * .075f
+        val radius = this.size.minDimension / 2 - line * 1.4f
+        val frame = Size(radius * 2, radius * 2)
+        val corner = Offset(center.x - radius, center.y - radius)
+        drawCircle(tint.copy(alpha = tint.alpha * .22f), radius, style = androidx.compose.ui.graphics.drawscope.Stroke(line * .7f))
+        for (part in 0 until 6) drawArc(tint.copy(alpha = tint.alpha * (part + 1) / 6f), turn - 90f + part * 12f, 13f, false, corner, frame, style = androidx.compose.ui.graphics.drawscope.Stroke(line * 1.25f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val angle = Math.toRadians((turn - 18.0))
+        drawCircle(tint, line * 1.35f, Offset(center.x + radius * kotlin.math.cos(angle).toFloat(), center.y + radius * kotlin.math.sin(angle).toFloat()))
+        drawCircle(tint, radius * .36f)
+    }
+}
 
 /** A text field without its own frame, with a hint inside. */
 @Composable

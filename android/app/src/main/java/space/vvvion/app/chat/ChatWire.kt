@@ -41,6 +41,13 @@ internal interface ChatWire {
     fun events(path: String, body: JSONObject? = null, key: String = "", after: String = ""): Flow<ServerEvent>
     suspend fun download(path: String, into: File, onProgress: (Float) -> Unit = {})
     suspend fun transcribe(file: File, mime: String): String
+    /** Speech for a short piece of text. */
+    suspend fun speak(text: String, into: File) { throw WireError(0, "") }
+    /** One file as the whole body of a request. */
+    suspend fun send(path: String, bytes: ByteArray, mime: String): JSONObject = throw WireError(0, "")
+    /** For players that open an address themselves. */
+    fun headers(): Map<String, String> = emptyMap()
+    val client: OkHttpClient? get() = null
     /** The full address of a picture, and whether it needs the account. */
     fun picture(address: String): String
 }
@@ -153,6 +160,21 @@ internal class BackendWire(context: Context) : ChatWire {
         val said = call(slow, Request.Builder().url(DesktopQrProtocol.ORIGIN + "/api/transcribe").header("Origin", DesktopQrProtocol.ORIGIN).post(form).build())
         return said.optString("text").trim()
     }
+
+    override suspend fun speak(text: String, into: File) = withContext(Dispatchers.IO) {
+        val asked = Request.Builder().url(DesktopQrProtocol.ORIGIN + "/api/tts").header("Origin", DesktopQrProtocol.ORIGIN).post(JSONObject().put("text", text).toString().toRequestBody(json)).build()
+        try {
+            runInterruptible { slow.newCall(asked).execute().use { response ->
+                if (!response.isSuccessful) answer(response)
+                into.parentFile?.mkdirs()
+                into.outputStream().use { out -> (response.body ?: throw IOException("empty")).byteStream().copyTo(out) }
+            } }
+            Unit
+        } catch (error: WireError) { throw error } catch (error: IOException) { throw WireError(0, tr("Озвучка не загрузилась", "The speech did not load", "Дыбыс жүктелмеді")) }
+    }
+    override suspend fun send(path: String, bytes: ByteArray, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(bytes.toRequestBody(mime.toMediaType())).build())
+    override fun headers(): Map<String, String> = token()?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
+    override val client get() = http
 
     override fun picture(address: String): String = when {
         address.startsWith("/api/mobile/v1") -> "https://$HOST$address"

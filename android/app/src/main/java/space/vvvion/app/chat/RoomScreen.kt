@@ -13,9 +13,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +48,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
-private val REACTIONS = listOf("heart" to "❤️", "thumbs" to "👍", "laugh" to "😂", "sparkles" to "✨", "wow" to "😮")
+internal val REACTIONS = listOf("heart" to "❤️", "thumbs" to "👍", "laugh" to "😂", "sparkles" to "✨", "wow" to "😮")
 
 /** An open chat, as in the prototype: glass bars, soft bubbles, file cards with code, voice with text, a digest. */
 @Composable
@@ -63,6 +60,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
     var menu by remember { mutableStateOf<Message?>(null) }
     var about by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
+    var pack by remember { mutableStateOf<String?>(null) }
     var lit by remember { mutableStateOf<String?>(null) }
     val shown = remember(rows) { rows.orEmpty().asReversed() }
     LaunchedEffect(store.target, shown) {
@@ -75,26 +73,25 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
     val nearEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 6 } == true } }
     LaunchedEffect(nearEnd, shown.size) { if (nearEnd && shown.isNotEmpty()) store.loadMore() }
 
-    Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(Modifier.fillMaxWidth().background(p.elev).padding(horizontal = 4.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Back, tr("К списку", "Back to chats", "Чаттарға оралу"), onBack)
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { about = true }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (store.room.saved) SavedBadge(40.dp) else Face(store.room.title, store.room.image, 40.dp, store.room.online)
+    Column(Modifier.fillMaxSize().background(p.bg).drawBehind {
+        drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = .08f), Color.Transparent), Offset(size.width * .78f, size.height * .12f), size.width * .8f))
+        drawRect(Brush.radialGradient(listOf(p.ok.copy(alpha = .06f), Color.Transparent), Offset(size.width * .12f, size.height * .88f), size.width * .7f))
+    }) {
+        Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+            IsleButton(Icons.Back, tr("К списку", "Back to chats", "Чаттарға оралу"), onBack)
+            Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(role = Role.Button) { about = true }.padding(start = 4.dp, end = 13.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                if (store.room.saved) SavedBadge(39.dp) else Face(store.room.title, store.room.image, 39.dp, store.room.online)
                 Column(Modifier.weight(1f)) {
-                    Text(roomTitle(store.room), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(roomTitle(store.room), fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when { store.room.saved -> tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"); store.room.group -> tr("Группа", "Group", "Топ"); store.room.online -> tr("В сети", "Online", "Желіде"); else -> tr("Личный диалог", "Direct message", "Жеке чат") },
-                        color = if (store.room.online) p.ok else p.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1)
+                        color = if (store.room.online) p.ok else p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(p.tint).border(1.dp, p.edge, RoundedCornerShape(14.dp)).clickable(role = Role.Button) { store.ask("") }.semantics { contentDescription = tr("AI-выжимка диалога", "AI digest of the chat", "Чаттың AI түйіні") }, Alignment.Center) { Glyph(Icons.Spark, 19.dp, p.accentText) }
-            RoundButton(Icons.Search, tr("Поиск в чате", "Search the chat", "Чаттан іздеу"), { search = true })
-            RoundButton(Icons.Panel, tr("О чате и файлы", "Chat info and files", "Чат және файлдар"), { about = true })
+            IsleButton(Icons.Spark, tr("AI-выжимка диалога", "AI digest of the chat", "Чаттың AI түйіні"), { store.ask("") }, on = true)
+            IsleButton(Lucide.Find, tr("Поиск в чате", "Search the chat", "Чаттан іздеу"), { search = true })
+            IsleButton(Icons.Panel, tr("О чате и файлы", "Chat info and files", "Чат және файлдар"), { about = true })
         }
-        Line()
-        Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
-            drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = .08f), Color.Transparent), Offset(size.width * .78f, size.height * .08f), size.width * .8f))
-            drawRect(Brush.radialGradient(listOf(p.ok.copy(alpha = .06f), Color.Transparent), Offset(size.width * .12f, size.height * .92f), size.width * .7f))
-        }) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 rows == null && store.problem != null -> Hint(tr("Переписка не загрузилась", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.refresh() } }
                 rows == null -> Box(Modifier.align(Alignment.Center)) { Spinner() }
@@ -103,7 +100,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
                     itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                         Column {
                             if (index == shown.lastIndex || dayKey(shown[index + 1].at) != dayKey(row.at)) DayPill(row.at)
-                            MessageRow(store, row, lit == row.id, { menu = row }, { store.reply = row })
+                            MessageRow(store, row, lit == row.id, { menu = row }, { store.reply = row }) { pack = it }
                         }
                     }
                     if (store.loadingMore) item { Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Spinner(20.dp) } }
@@ -111,13 +108,14 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
             }
             val far by remember { derivedStateOf { list.firstVisibleItemIndex > 6 } }
             if (far) Box(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(46.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = tr("К последним", "To the latest", "Соңғыларға") }, Alignment.Center) { Glyph(Icons.Down, 20.dp, p.accentText) }
+            Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             // A heavy file scrolled out of sight still shows how far it is.
             val going = rows?.lastOrNull { it.local && it.sending != null }
             if (going != null && far) SendingStrip(going, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 72.dp, bottom = 14.dp)) { store.discard(going) }
         }
-        Line()
-        if (store.canWrite) Composer(store) else Text(tr("Писать сюда могут только друзья. История остаётся.", "Only friends can write here. The history stays.", "Мұнда тек достар жаза алады. Тарих сақталады."), Modifier.fillMaxWidth().background(p.elev).padding(16.dp), color = p.muted, fontSize = 14.sp)
+        if (store.canWrite) Composer(store) else Text(tr("Писать сюда могут только друзья. История остаётся.", "Only friends can write here. The history stays.", "Мұнда тек достар жаза алады. Тарих сақталады."), Modifier.padding(10.dp).fillMaxWidth().isle(p, RoundedCornerShape(22.dp)).padding(15.dp), color = p.muted, fontSize = 14.sp)
     }
+    pack?.let { PackSheet(people, it) { pack = null } }
     menu?.let { MessageMenu(people, store, it) { menu = null } }
     store.digest?.let { DigestSheet(store, it) }
     if (search) RoomSearch(store) { search = false }
@@ -148,15 +146,17 @@ private fun SendingStrip(row: Message, modifier: Modifier, onStop: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () -> Unit, onReply: () -> Unit) {
+private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () -> Unit, onReply: () -> Unit, onPack: (String) -> Unit) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val shift = remember { Animatable(0f) }
     val limit = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
-    val images = row.files.filter { it.picture }
-    val voices = row.files.filter { it.voice && !it.picture }
+    val images = row.files.filter { it.picture || it.video }
+    val voices = row.files.filter { it.voice && !it.picture && !it.video }
     val others = row.files - images.toSet() - voices.toSet()
+    /** Only pictures: no bubble around them, the time stands on the picture. */
+    val bare = images.isNotEmpty() && voices.isEmpty() && others.isEmpty() && row.text.isEmpty() && row.quote == null && row.cards.isEmpty() && row.problem == null && (row.mine || !store.room.group)
     val shape = if (row.mine) RoundedCornerShape(19.dp, 19.dp, 6.dp, 19.dp) else RoundedCornerShape(19.dp, 19.dp, 19.dp, 6.dp)
     Row(Modifier.fillMaxWidth().offset { IntOffset(shift.value.roundToInt(), 0) }.then(if (row.local || !store.canWrite) Modifier else Modifier.pointerInput(row.id) {
         detectHorizontalDragGestures(onDragEnd = { if (shift.value <= -limit * .8f) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onReply() }; scope.launch { shift.animateTo(0f) } }, onDragCancel = { scope.launch { shift.animateTo(0f) } }) { change, dx ->
@@ -165,13 +165,14 @@ private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () 
     }), if (row.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
         if (!row.mine && store.room.group) { Face(row.name, row.image, 30.dp); Spacer(Modifier.width(7.dp)) }
         Column(Modifier.fillMaxWidth(if (voices.isNotEmpty() || others.isNotEmpty()) .92f else .86f), horizontalAlignment = if (row.mine) Alignment.End else Alignment.Start) {
-            val hold = Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = tr("Действия", "Actions", "Әрекеттер"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() }, onClick = { if (row.problem != null) store.retry(row) })
+            val hold = Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = tr("Действия", "Actions", "Әрекеттер"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() }, onClick = { if (row.problem != null) store.retry(row) else row.sticker?.let { Regex("/api/sticker/([0-9a-f]{24})$").find(it) }?.let { onPack("u-" + it.groupValues[1]) } })
             if (row.sticker != null) Column(hold, horizontalAlignment = Alignment.End) {
                 val pictures = LocalPictures.current
                 if (pictures != null) AsyncImage(LocalWire.current.picture(row.sticker), row.stickerLabel, pictures, Modifier.size(136.dp))
                 Meta(store, row)
-            } else Column(Modifier.clip(shape).then(if (row.mine) Modifier.background(p.outgoing) else Modifier.background(p.incoming)).border(if (lit) 2.dp else 1.dp, if (lit) p.accent else if (row.mine) p.edge else p.hair, shape).then(hold)
-                .padding(if (images.isNotEmpty()) PaddingValues(6.dp) else PaddingValues(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp)).then(if (voices.isNotEmpty() || others.isNotEmpty()) Modifier.fillMaxWidth() else Modifier.width(IntrinsicSize.Max).widthIn(min = 64.dp))) {
+            } else if (bare) Box(Modifier.then(if (lit) Modifier.border(2.dp, p.accent, RoundedCornerShape(18.dp)) else Modifier).then(hold)) { Shots(store, row, images, true) { Meta(store, row, Modifier.padding(bottom = 2.dp), Color.White) } }
+            else Column(Modifier.clip(shape).then(if (row.mine) Modifier.background(p.outgoing) else Modifier.background(p.incoming)).border(if (lit) 2.dp else 1.dp, if (lit) p.accent else if (row.mine) p.edge else p.hair, shape).then(hold)
+                .padding(if (images.isNotEmpty()) PaddingValues(5.dp) else PaddingValues(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp)).then(if (voices.isNotEmpty() || others.isNotEmpty()) Modifier.fillMaxWidth() else if (images.isNotEmpty()) Modifier.widthIn(max = 290.dp) else Modifier.width(IntrinsicSize.Max).widthIn(min = 64.dp))) {
                 val inner = Modifier.padding(horizontal = if (images.isNotEmpty()) 7.dp else 0.dp)
                 if (!row.mine && store.room.group) Text(row.name, inner.padding(bottom = 2.dp), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
                 row.quote?.let { quote -> Row(inner.padding(bottom = 6.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(9.dp)).background(p.well).clickable { store.jump(quote.id) }) {
@@ -179,12 +180,12 @@ private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () 
                     Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) { Text(quote.name, color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(quote.text.ifEmpty { tr("Вложение", "Attachment", "Тіркеме") }, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 } }
                 if (row.ai) Row(inner.padding(bottom = 6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(p.accent.copy(alpha = .2f), p.ok.copy(alpha = .2f)))).border(1.dp, p.edge, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(Icons.Spark, 13.dp, p.accentText); Text("VVVion AI", color = p.accentText, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) }
-                if (images.isNotEmpty()) Pictures(store, row, images)
+                if (images.isNotEmpty()) Shots(store, row, images, false) { }
                 voices.forEach { VoiceNote(store, it, row) }
                 if (row.text.isNotEmpty()) Box(inner.padding(top = if (images.isNotEmpty()) 6.dp else if (voices.isNotEmpty()) 8.dp else 0.dp)) { if (row.ai) Markdown(row.text, false) else Text(rich(row.text, chips = true), lineHeight = 22.sp) }
                 if (!row.ai) links(row.text).firstOrNull()?.let { LinkCard(it) }
                 row.cards.forEach { PlaceView(it) }
-                others.forEachIndexed { index, file -> if (index > 0) Spacer(Modifier.height(12.dp)); FileCard(store, file, row) }
+                others.forEachIndexed { index, file -> if (index > 0) Spacer(Modifier.height(12.dp)); if (file.music) MusicCard(store, file, row) else FileCard(store, file, row) }
                 Meta(store, row, inner.align(Alignment.End))
             }
             if (row.likes > 0 || row.reactions.isNotEmpty()) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(5.dp)) {
@@ -199,56 +200,25 @@ private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () 
 }
 
 @Composable
-private fun Meta(store: RoomStore, row: Message, modifier: Modifier = Modifier) {
+private fun Meta(store: RoomStore, row: Message, modifier: Modifier = Modifier, ink: Color? = null) {
     val p = LocalPalette.current
+    val faint = ink ?: p.muted
     Row(modifier.padding(top = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         if (row.problem != null) { Text(tr("Не отправлено. Нажмите, чтобы повторить", "Not sent. Tap to try again", "Жіберілмеді. Қайталау үшін басыңыз"), color = p.danger, fontSize = 12.sp, lineHeight = 16.sp); return@Row }
-        if (row.waiting && row.sending == null) Text(tr("ждёт сеть", "no network", "желі күтуде"), color = p.muted, fontSize = 11.5.sp, lineHeight = 14.sp)
-        if (row.edited) Text(tr("изменено", "edited", "өңделген"), color = p.muted, fontSize = 11.5.sp, lineHeight = 14.sp)
-        Text(clock(row.at), color = p.muted, fontSize = 11.5.sp, lineHeight = 14.sp)
+        if (row.waiting && row.sending == null) Text(tr("ждёт сеть", "no network", "желі күтуде"), color = faint, fontSize = 11.5.sp, lineHeight = 14.sp)
+        if (row.edited) Text(tr("изменено", "edited", "өңделген"), color = faint, fontSize = 11.5.sp, lineHeight = 14.sp)
+        Text(clock(row.at), color = faint, fontSize = 11.5.sp, lineHeight = 14.sp)
         if (row.mine && !store.room.saved) {
-            if (row.local) CircularProgressIndicator(Modifier.size(10.dp), p.muted, 1.4.dp)
+            if (row.local) CircularProgressIndicator(Modifier.size(10.dp), faint, 1.4.dp)
             else androidx.compose.foundation.Canvas(Modifier.size(16.dp, 11.dp).semantics { contentDescription = if (row.read) tr("Прочитано", "Read", "Оқылды") else tr("Отправлено", "Sent", "Жіберілді") }) {
                 val unit = size.width / 16f
-                val tint = if (row.read) p.ok else p.muted
+                val tint = ink ?: if (row.read) p.ok else p.muted
                 fun line(a: Offset, b: Offset) = drawLine(tint, a * unit, b * unit, 1.5f * unit, androidx.compose.ui.graphics.StrokeCap.Round)
                 line(Offset(1.2f, 5.6f), Offset(3.4f, 7.9f)); line(Offset(3.4f, 7.9f), Offset(8.2f, 2.4f))
                 if (row.read) { line(Offset(5.8f, 6.4f), Offset(7.3f, 7.9f)); line(Offset(7.3f, 7.9f), Offset(12.1f, 2.4f)) }
             }
         }
     }
-}
-
-@Composable
-private fun Pictures(store: RoomStore, row: Message, images: List<ChatFile>) {
-    val p = LocalPalette.current
-    val context = LocalContext.current
-    val wire = LocalWire.current
-    val pictures = LocalPictures.current
-    var open by remember { mutableStateOf<Int?>(null) }
-    fun model(file: ChatFile): Any = file.local?.let(::File) ?: wire.picture("/api/mobile/v1/circle/file?id=${file.id}")
-    Column(Modifier.widthIn(max = 330.dp), Arrangement.spacedBy(5.dp)) {
-        images.chunked(2).forEachIndexed { line, pair -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            pair.forEachIndexed { at, file ->
-                val index = line * 2 + at
-                Box(Modifier.weight(1f).height(if (images.size == 1) 230.dp else if (pair.size == 1) 160.dp else 122.dp).clip(RoundedCornerShape(13.dp)).background(p.soft).clickable(role = Role.Image) { open = index }, Alignment.Center) {
-                    if (pictures != null) AsyncImage(model(file), file.name, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (row.local && row.sending != null && row.files.indexOf(file) >= row.sendingFile) Ring(if (row.files.indexOf(file) == row.sendingFile) row.sending else 0f, row.waiting) { store.discard(row) }
-                }
-            }
-        } }
-    }
-    open?.let { first -> FullPicture(images.map(::model), first, { at -> store.scope.launch { save(context, wire, images[at]) } }) { open = null } }
-}
-private suspend fun save(context: android.content.Context, wire: ChatWire, file: ChatFile) = try {
-    val ok = ChatFiles.save(context, ChatFiles.get(context, wire, file), file)
-    context.toast(if (ok) if (file.picture) tr("Сохранено в галерею", "Saved to the gallery", "Галереяға сақталды") else tr("Файл в папке «Загрузки»", "Saved to Downloads", "Файл «Жүктеулер» қалтасында") else tr("Не удалось сохранить", "Could not save", "Сақтау мүмкін болмады"))
-} catch (error: WireError) { context.toast(error.message.orEmpty()) }
-
-@Composable
-private fun Ring(ratio: Float?, waiting: Boolean, onStop: () -> Unit) = Box(Modifier.size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = .6f)).clickable(role = Role.Button, onClick = onStop).semantics { contentDescription = tr("Остановить загрузку", "Stop the upload", "Жүктеуді тоқтату") }, Alignment.Center) {
-    if (waiting || ratio == null || ratio <= 0f || ratio >= 1f) CircularProgressIndicator(Modifier.size(40.dp), Color.White, 2.dp) else CircularProgressIndicator({ ratio }, Modifier.size(40.dp), Color.White, 2.dp, Color.White.copy(alpha = .2f))
-    Glyph(Icons.Close, 16.dp, Color.White)
 }
 
 /** A file: its type, size, first lines and what can be done with it. */
@@ -394,29 +364,28 @@ private fun Composer(store: RoomStore) {
     LaunchedEffect(recording) { seconds = 0; while (recording) { delay(250); seconds = recorder.seconds; if (seconds >= 300) finish(true) } }
     fun add(uris: List<Uri>) = scope.launch { for (uri in uris.take(10 - store.picked.size)) ChatFiles.take(context, uri)?.let { store.picked = store.picked + it } ?: context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) }
 
-    Column(Modifier.fillMaxWidth().background(p.elev).padding(horizontal = 6.dp, vertical = 7.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 4.dp, bottom = 10.dp)) {
         val about = store.editing ?: store.reply
-        if (about != null) Row(Modifier.padding(horizontal = 6.dp).padding(bottom = 7.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(p.soft), verticalAlignment = Alignment.CenterVertically) {
+        if (about != null) Row(Modifier.padding(horizontal = 6.dp).padding(bottom = 7.dp).fillMaxWidth().height(IntrinsicSize.Min).isle(p, RoundedCornerShape(18.dp)), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent))
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 6.dp)) { Text(if (store.editing != null) tr("Изменить сообщение", "Edit the message", "Хабарламаны өзгерту") else tr("Ответ", "Reply", "Жауап") + ": " + about.name.ifEmpty { tr("Вы", "You", "Сіз") }, color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold); Text(about.text.ifEmpty { tr("Вложение", "Attachment", "Тіркеме") }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             RoundButton(Icons.Close, tr("Отменить", "Cancel", "Бас тарту"), { if (store.editing != null) { store.editing = null; store.draft = "" } else store.reply = null })
         }
         PickedRow(store.picked) { store.picked = store.picked - it }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (recording) {
-                Row(Modifier.weight(1f).height(46.dp).padding(start = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(46.dp).isle(p, RoundedCornerShape(23.dp)).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(p.danger))
                     Text(duration(seconds), fontFamily = FontFamily.Monospace)
                     Text(tr("Отпустите, чтобы отправить. Влево: отмена", "Release to send. Left: cancel", "Жіберу үшін босатыңыз. Солға: бас тарту"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
                 }
             } else {
-                RoundButton(Icons.Clip, tr("Добавить", "Add", "Қосу"), { plus = true })
-                Row(Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(23.dp)).padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
+                IsleButton(Lucide.Clip, tr("Добавить", "Add", "Қосу"), { plus = true })
+                Row(Modifier.weight(1f).heightIn(min = 46.dp).isle(p, RoundedCornerShape(23.dp)).padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
                     Field(store.draft, { store.draft = it.take(4000) }, tr("Сообщение", "Message", "Хабарлама"), Modifier.weight(1f).padding(vertical = 12.dp), lines = 6)
-                    RoundButton(Icons.Smile, tr("Стикеры", "Stickers", "Стикерлер"), { stickers = true })
+                    RoundButton(Lucide.Face, tr("Стикеры", "Stickers", "Стикерлер"), { stickers = true })
                 }
             }
-            Spacer(Modifier.width(4.dp))
             if (!recording && (store.draft.isNotBlank() || store.picked.isNotEmpty())) AccentButton(if (store.editing != null) Icons.Check else Icons.Send, tr("Отправить", "Send", "Жіберу"), { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.submit() })
             else Box(Modifier.size(if (recording) 54.dp else 44.dp).clip(CircleShape).background(if (recording) p.danger else p.accent).semantics { contentDescription = tr("Удерживайте для голосового", "Hold to record a voice message", "Дауыс жазу үшін басып тұрыңыз") }.pointerInput(Unit) {
                 awaitEachGesture {
@@ -443,27 +412,6 @@ private fun Composer(store: RoomStore) {
         ActionRow(Icons.Spark, tr("Спросить ИИ о переписке", "Ask AI about the chat", "ЖИ-ден чат туралы сұрау"), note = tr("Ответ увидите только вы", "Only you will see the answer", "Жауапты тек сіз көресіз")) { plus = false; store.draft = "/ai " }
     }
     if (stickers) StickerSheet({ stickers = false }) { code, address -> stickers = false; store.sendSticker(code, address) }
-}
-
-private data class StickerPack(val title: String, val items: List<Triple<String, String, String>>)
-private var stickerPacks: List<StickerPack>? = null
-@Composable
-private fun StickerSheet(onClose: () -> Unit, onPick: (String, String) -> Unit) {
-    val wire = LocalWire.current
-    val pictures = LocalPictures.current
-    var failed by remember { mutableStateOf(false) }
-    val packs by produceState(stickerPacks) {
-        if (value == null) try { value = wire.get("/circle/stickers").optJSONArray("packs").each { pack -> StickerPack(pack.optString("title"), pack.optJSONArray("items").each { Triple(it.optString("code"), it.optString("url"), it.optString("label")) }) }.filter { it.items.isNotEmpty() }.takeIf { it.isNotEmpty() }.also { stickerPacks = it; if (it == null) failed = true } } catch (_: WireError) { failed = true }
-    }
-    var at by remember { mutableIntStateOf(0) }
-    Sheet(null, onClose, scroll = false) {
-        val ready = packs
-        if (ready == null) { if (failed) Hint(null, tr("Стикеры не загрузились", "The stickers did not load", "Стикерлер жүктелмеді")) else Box(Modifier.fillMaxWidth().height(260.dp), Alignment.Center) { Spinner() }; return@Sheet }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) { ready.forEachIndexed { index, pack -> Pill(pack.title, index == at) { at = index } } }
-        LazyVerticalGrid(GridCells.Fixed(4), Modifier.height(320.dp)) { gridItems(ready.getOrNull(at)?.items.orEmpty(), key = { it.first }) { (code, address, label) ->
-            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onPick(code, address) }.padding(8.dp)) { if (pictures != null) AsyncImage(wire.picture(address), label, pictures, Modifier.fillMaxSize()) }
-        } }
-    }
 }
 
 // ---------- sheets of a chat ----------

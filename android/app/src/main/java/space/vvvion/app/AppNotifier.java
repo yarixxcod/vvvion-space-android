@@ -26,17 +26,10 @@ final class AppNotifier {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        ownSound(c, nm, CH_MESSAGES, R.string.ch_messages, NotificationManager.IMPORTANCE_HIGH, "vv_message", new long[]{0, 45, 70, 45});
-        ownSound(c, nm, CH_AI, R.string.ch_ai, NotificationManager.IMPORTANCE_DEFAULT, "vv_ready", null);
-        nm.createNotificationChannel(channel(c, CH_SUBS, R.string.ch_subs, NotificationManager.IMPORTANCE_DEFAULT));
-        NotificationChannel calendar = channel(c, CH_CALENDAR, R.string.ch_calendar, NotificationManager.IMPORTANCE_HIGH);
-        calendar.setDescription(c.getString(R.string.ch_calendar_description));
-        nm.createNotificationChannel(calendar);
+        for (String kind : NotifySound.KINDS) NotifySound.ensure(c, nm, kind, channelName(kind), describe(kind));
         NotificationChannel p = channel(c, CH_PLAYER, R.string.ch_player, NotificationManager.IMPORTANCE_LOW);
         p.setShowBadge(false);
         nm.createNotificationChannel(p);
-        nm.createNotificationChannel(channel(c, CH_MONEY, R.string.ch_money, NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(channel(c, CH_SECURITY, R.string.ch_security, NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(channel(c, CH_SYSTEM, R.string.ch_system, NotificationManager.IMPORTANCE_LOW));
         NotificationChannel bg = channel(c, CH_BADGE, R.string.ch_badge, NotificationManager.IMPORTANCE_LOW);
         bg.setShowBadge(true); bg.setSound(null, null); bg.enableVibration(false); bg.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
@@ -44,26 +37,6 @@ final class AppNotifier {
         NotificationChannel d = channel(c, CH_DOWNLOADS, R.string.ch_downloads, NotificationManager.IMPORTANCE_LOW);
         d.setShowBadge(false);
         nm.createNotificationChannel(d);
-    }
-
-    /** Creates the new channel once and moves over what the person had set for the old one. */
-    @androidx.annotation.RequiresApi(26)
-    private static void ownSound(Context c, NotificationManager nm, String id, int name, int importance, String raw, long[] buzz) {
-        if (nm.getNotificationChannel(NotifySpec.wire(id)) != null) return;
-        NotificationChannel old = nm.getNotificationChannel(id);
-        NotificationChannel ch = new NotificationChannel(NotifySpec.wire(id), c.getString(name), old == null ? importance : old.getImportance());
-        ch.setLightColor(Color.parseColor("#c4b5e8"));
-        ch.setDescription(c.getString(describe(id)));
-        Uri usual = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
-        if (old != null && !usual.equals(old.getSound())) ch.setSound(old.getSound(), old.getAudioAttributes());   // their own melody, or silence
-        else ch.setSound(Uri.parse("android.resource://" + c.getPackageName() + "/raw/" + raw), new android.media.AudioAttributes.Builder()
-            .setUsage(CH_MESSAGES.equals(id) ? android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT : android.media.AudioAttributes.USAGE_NOTIFICATION)
-            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-        if (buzz != null) ch.setVibrationPattern(buzz);   // also turns the vibration on
-        else if (old != null) ch.enableVibration(old.shouldVibrate());
-        if (old != null) { ch.setShowBadge(old.canShowBadge()); ch.enableLights(old.shouldShowLights()); ch.setLockscreenVisibility(old.getLockscreenVisibility()); }
-        nm.createNotificationChannel(ch);
-        if (old != null) nm.deleteNotificationChannel(id);
     }
 
     @androidx.annotation.RequiresApi(26)
@@ -82,6 +55,7 @@ final class AppNotifier {
             case CH_SYSTEM: return R.string.ch_system_description;
             case CH_MONEY: return R.string.ch_money_description;
             case CH_SECURITY: return R.string.ch_security_description;
+            case CH_CALENDAR: return R.string.ch_calendar_description;
             default: return 0;
         }
     }
@@ -97,6 +71,8 @@ final class AppNotifier {
     static final int ACCENT = Color.parseColor("#c4b5e8");
     private static final int ID_CHILD = 2001, ID_SUMMARY = 2003;
     private static final Object POSTS = new Object();
+    private static final long BURST_MS = 8_000;
+    private static final java.util.HashMap<String, Long> HEARD = new java.util.HashMap<>();
     private static final AtomicLong REVISION = new AtomicLong();
     private static final String EXTRA_REVISION = "space.vvvion.app.notice_revision";
 
@@ -120,7 +96,7 @@ final class AppNotifier {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return false;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = nm.getNotificationChannel(NotifySpec.wire(s.channel));
+            NotificationChannel channel = nm.getNotificationChannel(NotifySound.wire(c, s.channel));
             if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
         }
         final long revision = REVISION.incrementAndGet();
@@ -129,8 +105,11 @@ final class AppNotifier {
             long now = SystemClock.elapsedRealtime();
             if (PushDedupe.INSTANCE.isDuplicate(key, now)) { Diag.count("pushDuplicate"); return false; }
             try {
-                boolean calendarRepeat = CH_CALENDAR.equals(s.channel) && activeChild(nm, tag) != null;
-                nm.notify(tag, ID_CHILD, build(c, s, null, calendarRepeat, revision));
+                // A reminder repeats quietly, and several messages of one chat in a row sound once.
+                Long heard = HEARD.get(tag);
+                boolean quiet = activeChild(nm, tag) != null && (CH_CALENDAR.equals(s.channel) || heard != null && now - heard < BURST_MS);
+                nm.notify(tag, ID_CHILD, build(c, s, null, quiet, revision));
+                if (!quiet) { if (HEARD.size() > 200) HEARD.clear(); HEARD.put(tag, now); }
                 PushDedupe.INSTANCE.remember(key, now);
                 updateSummary(c, nm, s);
                 Diag.count("pushShown");
@@ -164,7 +143,7 @@ final class AppNotifier {
     }
 
     private static Notification.Builder builder(Context c, String channel) {
-        return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, NotifySpec.wire(channel)) : new Notification.Builder(c);
+        return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, NotifySound.wire(c, channel)) : new Notification.Builder(c);
     }
 
     private static Intent openIntent(Context c, String url) {

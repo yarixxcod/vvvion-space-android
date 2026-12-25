@@ -44,6 +44,15 @@ public class Release406Test {
         for (String ch : new String[]{"subs", "player", "money", "calendar", "security", "system", "badge", "downloads"}) assertEquals(ch, NotifySpec.wire(ch));
     }
 
+    @Test public void everyTunableKindHasItsOwnChannelMelodyAndVibration() {
+        assertEquals("messages_3", NotifySound.channelId("messages", 0));
+        assertEquals("ai_7", NotifySound.channelId("ai", 7));
+        assertEquals("downloads", NotifySound.channelId("downloads", 7));
+        for (String kind : NotifySound.KINDS) assertTrue(kind, new File("src/main/res/raw/" + NotifySound.usualTone(kind) + ".ogg").isFile());
+        for (String tone : NotifySound.TONES) assertTrue(tone, !tone.startsWith("vv_") || new File("src/main/res/raw/" + tone + ".ogg").isFile());
+        for (String buzz : NotifySound.BUZZES) if (!"off".equals(buzz)) assertEquals(buzz, NotifySound.buzzOf(NotifySound.pattern(buzz)));
+    }
+
     @Test public void playerToolsAreAdvertisedAndDefined() throws Exception {
         String js = new String(Files.readAllBytes(new File("src/main/assets/app/vv-bridge.js").toPath()), StandardCharsets.UTF_8);
         assertTrue(js.contains("'playerTools'"));

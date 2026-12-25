@@ -15,10 +15,10 @@ look() { # name, screen, light, word that must be on the screen
     adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
     adb exec-out cat /sdcard/w.xml > shots/w.xml 2>/dev/null || true
     if grep -q "isn't responding\|не отвечает" shots/w.xml; then adb shell input keyevent KEYCODE_ENTER; fi
-    if grep -qF "$4" shots/w.xml; then break; fi
+    if grep -q "$4" shots/w.xml; then break; fi
   done
   adb exec-out screencap -p > "shots/$1.png"
-  grep -qF "$4" shots/w.xml || { echo "No \"$4\" on $1"; cp shots/w.xml "shots/$1.xml.txt"; bad=1; }
+  grep -q "$4" shots/w.xml || { echo "No \"$4\" on $1"; cp shots/w.xml "shots/$1.xml.txt"; bad=1; }
 }
 look list list false "Felmochka"
 look room room false "ssh-fix-commands.txt"
@@ -29,11 +29,20 @@ look ai-light ai true "Blue-green"
 look ask ask false "11:00"
 look welcome none true "VVVion"
 tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 4; adb shell input tap $4; sleep 4; adb exec-out screencap -p > "shots/$1.png"; }
-tap room-about room false "1012 204"
+look account account false "Поддержка\|Support"
+look more more true "Админ\|Admin"
+look sounds sounds false "ибрац\|ibration"
+look media media false "эфир"
+look media-light media true "эфир"
+look question question false "Игривый"
+look task task true "Сравнить"
+look drawing drawing false "VVVion"
+tap room-about room false "1010 170"
 tap room-attach room true "74 2198"
-tap room-emoji room false "868 2198"
-tap more list false "990 2190"
-tap ai-attach ai false "74 2030"
+tap room-emoji room false "860 2198"
+tap ai-settings ai false "104 2010"
+tap ai-more ai false "1005 170"
+tap ai-list ai false "85 170"
 rm -f shots/w.xml
 adb logcat -d -b crash > shots/crash.txt 2>&1 || true
 if grep -q 'space.vvvion.app' shots/crash.txt; then head -c 3000 shots/crash.txt; exit 1; fi
