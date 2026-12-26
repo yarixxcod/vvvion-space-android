@@ -72,6 +72,7 @@ import java.io.File
 internal class ChatHost(
     /** Opens an address of vvvion.space in the site part of the app, others in the browser. */ val open: (String) -> Unit,
     val pickFiles: (((List<Uri>) -> Unit) -> Unit), val pickPhotos: (((List<Uri>) -> Unit) -> Unit), val askMicrophone: ((Boolean) -> Unit) -> Unit,
+    /** The camera together with the microphone. */ val askCamera: ((Boolean) -> Unit) -> Unit,
     val settings: () -> Unit, val account: () -> Unit,
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }

@@ -45,6 +45,8 @@ internal interface ChatWire {
     suspend fun speak(text: String, into: File) { throw WireError(0, "") }
     /** One file as the whole body of a request. */
     suspend fun send(path: String, bytes: ByteArray, mime: String): JSONObject = throw WireError(0, "")
+    /** The same for a big file: it is read while it goes. */
+    suspend fun sendFile(path: String, file: File, mime: String): JSONObject = throw WireError(0, "")
     /** For players that open an address themselves. */
     fun headers(): Map<String, String> = emptyMap()
     val client: OkHttpClient? get() = null
@@ -155,6 +157,17 @@ internal class BackendWire(context: Context) : ChatWire {
         catch (error: IOException) { part.delete(); throw error as? WireError ?: WireError(0, tr("Файл не загрузился", "The file did not load", "Файл жүктелмеді")) }
     }
 
+    /** A file of the site by its own address, up to 80 MB. */
+    suspend fun fetch(address: String, into: File) = withContext(Dispatchers.IO) {
+        try {
+            runInterruptible { pictures.newCall(Request.Builder().url(address).build()).execute().use { response ->
+                if (!response.isSuccessful) throw WireError(response.code, httpText(response.code))
+                into.parentFile?.mkdirs()
+                into.outputStream().use { out -> val input = (response.body ?: throw IOException("empty")).byteStream(); val buffer = ByteArray(64 * 1024); var total = 0L
+                    while (true) { val n = input.read(buffer); if (n < 0) break; total += n; if (total > DOC_BYTES) throw WireError(413, httpText(413)); out.write(buffer, 0, n) } }
+            } }
+        } catch (error: WireError) { throw error } catch (error: IOException) { throw WireError(0, tr("Файл не загрузился", "The file did not load", "Файл жүктелмеді")) }
+    }
     override suspend fun transcribe(file: File, mime: String): String {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", file.name, file.asRequestBody(mime.toMediaType())).build()
         val said = call(slow, Request.Builder().url(DesktopQrProtocol.ORIGIN + "/api/transcribe").header("Origin", DesktopQrProtocol.ORIGIN).post(form).build())
@@ -173,6 +186,7 @@ internal class BackendWire(context: Context) : ChatWire {
         } catch (error: WireError) { throw error } catch (error: IOException) { throw WireError(0, tr("Озвучка не загрузилась", "The speech did not load", "Дыбыс жүктелмеді")) }
     }
     override suspend fun send(path: String, bytes: ByteArray, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(bytes.toRequestBody(mime.toMediaType())).build())
+    override suspend fun sendFile(path: String, file: File, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(file.asRequestBody(mime.toMediaType())).build())
     override fun headers(): Map<String, String> = token()?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
     override val client get() = http
 

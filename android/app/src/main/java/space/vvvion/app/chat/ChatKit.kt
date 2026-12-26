@@ -156,6 +156,8 @@ internal object Icons {
     val Globe by lazy { of("globe", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.400 5.600 12 3") }
     val Image by lazy { of("image", "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3.500 17l5-5 4 4 3-3 5 5M15 8.500h.01") }
     val ArrowDown by lazy { of("chevron", "M6 9.5l6 6 6-6") }
+    /** A round video message. */
+    val Circle by lazy { of("circle", "M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4M12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 1 0 0-7.6M16.8 7.2h.01") }
     val Gear by lazy { of("gear", "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5") }
 }
 

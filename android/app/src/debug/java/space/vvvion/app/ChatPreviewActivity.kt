@@ -31,7 +31,7 @@ class ChatPreviewActivity : ComponentActivity() {
         desk = ChatDesk(this, SampleWire(this), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
-        val host = ChatHost({ }, { }, { }, { it(false) }, { }, { })
+        val host = ChatHost({ }, { }, { }, { it(false) }, { it(false) }, { }, { })
         val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
         setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host, menus) } } })
         val screen = intent.getStringExtra("screen")
@@ -39,6 +39,11 @@ class ChatPreviewActivity : ComponentActivity() {
         when (screen) {
             "account", "more", "sounds" -> { desk.place = "people"; desk.admin = true; desk.scope.launch { delay(1_500); desk.sheet = screen } }
             "media" -> { desk.place = "people"; desk.people.show("room-media") }
+            "stories" -> desk.place = "people"
+            "circle" -> { desk.place = "people"; desk.people.show("room-circle") }
+            "look" -> { desk.place = "people"; desk.scope.launch { delay(1_500); desk.sheet = "look" } }
+            "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
+            "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "question" -> start("chat-question")
             "task" -> start("chat-task")
             "drawing" -> { desk.ai.format = "image"; desk.ai.web = true }
@@ -53,6 +58,8 @@ class ChatPreviewActivity : ComponentActivity() {
     }
     override fun onDestroy() { desk.close(); super.onDestroy() }
 }
+
+private fun sample(context: android.content.Context, name: String) = File(context.cacheDir, "sample-$name").apply { context.assets.open("samples/$name").use { input -> outputStream().use { input.copyTo(it) } } }
 
 private class SampleWire(private val context: android.content.Context) : ChatWire {
     private fun shot(name: String, width: Int, height: Int): String {
@@ -76,6 +83,11 @@ private class SampleWire(private val context: android.content.Context) : ChatWir
             .put(message("p2", true, "Так теперь выглядит альбом", 20) { put("files", JSONArray().apply { for (name in listOf("tall", "wide", "square", "wide2", "tall2")) put(JSONObject().put("id", "pic-$name").put("name", "$name.png").put("mime", "image/png").put("size", 90_000)) }) })
             .put(message("p3", false, "", 15) { put("files", file("song", "Полночный эфир.mp3", "audio/mpeg", 7_400_000)) })
             .put(message("p4", true, "", 10) { put("files", file("film", "отпуск.mp4", "video/mp4", 38_000_000)) }))
+        path == "/circle/stories" -> JSONObject().put("viewerId", "me").put("stories", JSONArray().apply { for ((id, who, seen) in listOf(Triple("pic-tall", "Felmochka", false), Triple("pic-square", "Felmochka", false), Triple("pic-wide", "Айгерим", true), Triple("pic-tall2", "me", true)))
+            put(JSONObject().put("id", id).put("author", JSONObject().put("id", who).put("name", if (who == "me") "Ярослав" else who)).put("kind", "photo").put("createdAt", ago(90)).put("seen", seen)) })
+        path.startsWith("/circle/room?id=room-circle") -> JSONObject().put("hasMore", false).put("rows", JSONArray()
+            .put(message("c1", false, "", 9) { put("files", file("circle1", "circle-4.mp4", "video/mp4", 300_000)) })
+            .put(message("c2", true, "", 5) { put("files", file("circle2", "circle-4.mp4", "video/mp4", 300_000)) }))
         path == "/ai/options" -> JSONObject("""{"models":[{"id":"m","name":"GPT-5","premium":false,"icon":"","reasoning":["auto","low","medium","high"]}],"images":[{"id":"i","name":"Flux","icon":""}],"personas":[{"id":"calm","name":"Спокойный","role":"Отвечает коротко и по делу","face":"","open":true,"price":0},{"id":"captain","name":"Капитан","role":"Шутит и держит курс","face":"","open":false,"price":120}],"persona":"calm"}""")
         path.startsWith("/ai/task") -> JSONObject().put("task", JSONObject("""{"id":"t","title":"Собрать отчёт о рынке подкастов","status":"running","plan":[{"title":"Найти источники","status":"done"},{"title":"Сравнить цифры","status":"doing"},{"title":"Собрать файл Word","status":"todo"}],"steps":[{"id":"1","tool":"web_search","detail":"podcast market 2026","status":"done"},{"id":"2","tool":"fetch_url","detail":"edisonresearch.com","status":"running"}],"question":null,"result":"","images":[],"files":[],"next":[],"canResume":false,"rev":3}"""))
         path.startsWith("/ai/chat?id=chat-task") -> JSONObject().put("title", "Отчёт").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Собери отчёт о рынке подкастов").put("at", 1).put("modelReaction", "thumbs"))
@@ -108,7 +120,7 @@ private class SampleWire(private val context: android.content.Context) : ChatWir
         for (part in listOf("Решили ", "созвониться ", "**завтра в 11:00**.")) { delay(120); emit(ServerEvent("", JSONObject().put("delta", part).toString(), "1")) }
         emit(ServerEvent("", """{"done":true}""", "2"))
     }
-    override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) { throw WireError(0, "sample") }
+    override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) { if ("id=circle" !in path) throw WireError(0, "sample"); into.parentFile?.mkdirs(); sample(context, "circle.mp4").copyTo(into, true) }
     override suspend fun transcribe(file: File, mime: String) = ""
     override fun picture(address: String) = Regex("id=pic-([a-z0-9]+)").find(address)?.groupValues?.get(1)?.let { when (it) { "tall", "tall2" -> shot(it, 540, 1170); "square" -> shot(it, 600, 600); else -> shot(it, 960, 540) } } ?: address
 }

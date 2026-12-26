@@ -160,7 +160,7 @@ private fun Asked(store: AiStore, turn: AiTurn) {
             } }
             val hold = Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })
             val sticker = stickerOnly(turn.text)
-            if (sticker != null) { if (pictures != null) AsyncImage(wire.picture(stickerAddress(sticker)), null, pictures, Modifier.size(128.dp).then(hold)) }
+            if (sticker != null) StickerArt(stickerAddress(sticker), "", 128.dp, hold)
             else Text(rich(turn.text), Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(p.outgoing).border(1.dp, p.edge, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).then(hold).padding(horizontal = 14.dp, vertical = 10.dp), lineHeight = 23.sp)
             Reactions(store, turn)
         }
@@ -191,7 +191,7 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
         val placeholder = turn.taskId != null && turn.text.length < 90
         if (turn.text.isNotEmpty() && !placeholder) for (piece in remember(turn.text) { answerPieces(turn.text) }) when (piece) {
             is AnswerPiece.Words -> Markdown(piece.text, turn.live) { host.open("https://vvvion.space/?chat=${store.chatId}&web=1") }
-            is AnswerPiece.Sticker -> if (pictures != null) AsyncImage(wire.picture(stickerAddress(piece.code)), null, pictures, Modifier.size(136.dp))
+            is AnswerPiece.Sticker -> StickerArt(stickerAddress(piece.code), "", 136.dp)
             is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !turn.live) { store.say(it) } else if (turn.live) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
         }
         if (turn.taskId != null) TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty())

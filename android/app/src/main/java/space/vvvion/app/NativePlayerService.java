@@ -218,6 +218,7 @@ public class NativePlayerService extends MediaSessionService {
     private long lastPositionMs;
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
+    private static boolean onSite(MediaItem item) { return item != null && item.localConfiguration != null && PlayerCache.keeps(item.localConfiguration.uri); }
     private final Runnable retryR = this::runRetry;
 
     /**
@@ -273,7 +274,8 @@ public class NativePlayerService extends MediaSessionService {
         if (p == null) { retrying = false; updateLocks(); return; }
         try {
             if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
-            if (lastPositionMs > 0) p.seekTo(lastPositionMs);
+            // A live station goes on from now: there is nothing to seek to in it.
+            if (lastPositionMs > 0 && onSite(p.getCurrentMediaItem())) p.seekTo(lastPositionMs);
             p.setPlayWhenReady(true);
         } catch (Throwable t) {
             giveUp(-1, "retry", String.valueOf(t));

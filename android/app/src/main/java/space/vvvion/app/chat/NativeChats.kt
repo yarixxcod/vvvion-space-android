@@ -54,7 +54,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
 @Composable
 internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
-        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker) {
+        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible) {
             val p = LocalPalette.current
             LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
@@ -92,6 +92,14 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private val photos = activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked?.invoke(it); picked = null }
     private val files = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked?.invoke(it); picked = null }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (!allowed) activity.toast(tr("Без микрофона голос не записать", "Recording needs the microphone", "Микрофонсыз дауыс жазылмайды")); microphone = null }
+    private var camera: ((Boolean) -> Unit)? = null
+    private val cameraPermission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val all = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        if (!all) activity.toast(tr("Для видеосообщения нужны камера и микрофон", "A video message needs the camera and the microphone", "Бейнехабарға камера мен микрофон керек"))
+        camera?.invoke(all); camera = null
+    }
+    private val lookFile = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) desk.scope.launch { Viewer.openUri(activity, uri) } }
+    private val lookFolder = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { activity.toast(tr("Открываю папку…", "Opening the folder…", "Қалта ашылуда…")); desk.scope.launch { Viewer.openTree(activity, uri) } } }
     private val view = ComposeView(activity)
     /** The person asked for the page itself; it stays until they leave this address. */
     private var pageWanted = false
@@ -104,7 +112,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var leftAt = 0L
     private var closed = false
 
-    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" })
+    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" }, { folder -> launchPicker { if (folder) lookFolder.launch(null) else lookFile.launch(arrayOf("*/*")) } })
 
     init {
         desk.admin = prefs.getBoolean(ADMIN, false)
@@ -112,7 +120,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         view.visibility = View.GONE
         view.setContent {
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
-            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
+            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         Thread({ ChatFiles.tidy(activity.applicationContext) }, "vv-chat-tidy").start()
@@ -303,7 +311,20 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         microphone = answer
         permission.launch(Manifest.permission.RECORD_AUDIO)
     }
+    private fun askCamera(answer: (Boolean) -> Unit) {
+        if (listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) { answer(true); return }
+        camera = answer
+        cameraPermission.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+    }
+    /** A file of the site, opened over it. The account goes only to the site itself. */
+    fun look(address: String, name: String) {
+        if (closed || !NativeUrlPolicy.isTrusted(address) || docKind(name) == null) return
+        desk.scope.launch {
+            val file = File(ChatFiles.folder(activity, "in"), "site-" + System.nanoTime())
+            try { backend.fetch(address, file); Viewer.open(activity, name, listOf(name to file)) } catch (error: WireError) { activity.toast(error.message.orEmpty()) } finally { file.delete() }
+        }
+    }
     fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view) }
 
-    companion object { private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin" }
+    companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin" }
 }

@@ -57,7 +57,7 @@ internal fun readMessage(row: JSONObject): Message {
         row.optJSONArray("reactions").each { Reaction(it.optString("reaction"), it.optInt("count"), it.optBoolean("mine")) },
         row.optJSONArray("files").each { ChatFile(it.optString("id"), it.optString("name"), it.optString("mime"), it.optLong("size")) },
         row.optJSONObject("replyTo")?.let { Quote(it.optString("id"), it.optString("name"), it.optString("body")) },
-        sticker?.optString("url"), sticker?.optString("label").orEmpty(),
+        sticker?.let { it.optString("url").ifEmpty { stickerGlyph(it.optString("code")) } }?.ifEmpty { null }, sticker?.optString("label").orEmpty(),
         row.optJSONArray("cards").each { PlaceCard(it.optString("kind"), it.optString("title"), it.optString("note"), it.optString("path")) },
     )
 }

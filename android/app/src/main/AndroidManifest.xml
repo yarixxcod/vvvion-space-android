@@ -97,6 +97,9 @@
         </activity-alias>
         <activity android:name=".CameraActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
+        <!-- 4.3.0: documents, pages and folders with a site. Opens only files the app has copied for it. -->
+        <activity android:name=".ViewerActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <activity android:name=".DesktopQrActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"/>
         <!-- content:// URIs for the system camera to write into (cacheDir/captures only) -->

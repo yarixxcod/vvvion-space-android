@@ -27,6 +27,7 @@ internal data class Picked(val file: File, val name: String, val mime: String) {
 
 /** The list of chats, friends and requests. */
 internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val context: Context) {
+    val stories by lazy { StoryStore(this) }
     var me by mutableStateOf<Person?>(null); private set
     var rooms by mutableStateOf<List<Room>?>(null); private set
     var friends by mutableStateOf<List<Person>>(emptyList()); private set

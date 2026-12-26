@@ -285,6 +285,18 @@ final class Bridge {
         try { return f.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (Throwable e) { return true; }
     }
 
+    /** 4.3.0: a document of the site in the viewer of the app. */
+    @JavascriptInterface public boolean viewFile(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 9000) return false;
+        try {
+            JSONObject o = new JSONObject(json);
+            final String url = o.optString("url"), name = o.optString("name");
+            if (!NativeUrlPolicy.isTrusted(url) || !NativeChats.Companion.viewable(name)) return false;
+            a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.look(url, name); });
+            return true;
+        } catch (org.json.JSONException e) { return false; }
+    }
+
     // ----- 3.0.8 -----
     /** Saves an https file natively (cookies only for vvvion.space): photos to the gallery, the rest to Downloads. blob:/data: go through the page. */
     @JavascriptInterface public boolean saveUrl(String capability, String url, String name) {

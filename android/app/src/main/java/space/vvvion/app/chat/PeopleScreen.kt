@@ -58,6 +58,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAi: () -> Uni
             }
         } else Text(tr("Друзья", "Friends", "Достар"), Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp)) {
+            if (!friends && needle.isEmpty() && tab == "all") item(key = "stories") { StoriesRow(store.stories, store.me) }
             if (store.problem != null) item { Hint(null, store.problem, action = if (store.rooms == null) tr("Повторить", "Try again", "Қайталау") else null) { store.watch(false); store.watch(true) } }
             items(store.requests, key = { "ask" + it.id }) { who ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

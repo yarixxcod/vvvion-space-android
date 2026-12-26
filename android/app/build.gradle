@@ -82,6 +82,9 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.4.2'
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.camera:camera-view:1.4.2'
+    // 4.3.0: round video messages; the turn of a photo for stories
+    implementation 'androidx.camera:camera-video:1.4.2'
+    implementation 'androidx.exifinterface:exifinterface:1.4.1'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
     // 4.1.0: native chats (all Apache-2.0)
     implementation platform('androidx.compose:compose-bom:2025.08.00')

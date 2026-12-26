@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,8 +51,17 @@ private val STICKER = Regex("\\[\\[sticker:([A-Za-z0-9_-]{3,80})]]")
 /** The picture of a sticker by its code, as the site names its files. */
 internal fun stickerAddress(code: String) = when {
     Regex("^u-[0-9a-f]{24}$").matches(code) -> "/api/sticker/" + code.removePrefix("u-")
-    code.startsWith("cosmo-") || code.startsWith("winter-") -> "/stickers/$code-v1.webp"
-    else -> "/stickers/openmoji/$code.svg"
+    Regex("^(?:cosmo|winter|neko|coffee|blob|fox|arcade)-[a-z0-9-]+$").matches(code) -> "/stickers/$code-v1.webp"
+    else -> stickerGlyph(code)
+}
+/** Stickers of the first versions were single emoji and were named by their number: they are drawn as that emoji. */
+internal fun stickerGlyph(code: String): String = if (!Regex("^[0-9A-Fa-f]{4,5}(?:-[0-9A-Fa-f]{4,5}){0,7}$").matches(code)) "" else
+    code.split('-').joinToString("") { part -> part.toInt(16).let { if (Character.isValidCodePoint(it)) String(Character.toChars(it)) else "" } }.let { if (code.length == 4) it + "\uFE0F" else it }
+@Composable
+internal fun StickerArt(address: String, label: String, size: Dp, modifier: Modifier = Modifier) {
+    val pictures = LocalPictures.current
+    if ('/' !in address) Text(address, modifier.semantics { contentDescription = label.ifEmpty { address } }, fontSize = (size.value * .62f).sp, lineHeight = (size.value * .8f).sp)
+    else if (pictures != null) AsyncImage(LocalWire.current.picture(address), label, pictures, modifier.size(size))
 }
 internal fun stickerOnly(text: String): String? = STICKER.matchEntire(text.trim())?.groupValues?.get(1)
 

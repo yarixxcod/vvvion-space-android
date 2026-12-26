@@ -32,7 +32,22 @@ final class PlayerCache {
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
                 .setCacheKeyFactory(spec -> { Uri u = spec.uri; return key(String.valueOf(u.getPath()), u.getQueryParameter("r")); });
         } catch (RuntimeException e) { return network; }   // a full or broken storage must not stop the music
-        return cached;
+        // A station never ends and has no place to come back to: it goes past the storage. So does anything that is not of the site.
+        return () -> new Split(network.createDataSource(), cached.createDataSource());
+    }
+
+    static boolean keeps(Uri uri) { return uri != null && NativeUrlPolicy.isTrusted(uri.toString()); }
+
+    private static final class Split implements DataSource {
+        private final DataSource network, cached;
+        private DataSource now;
+        Split(DataSource network, DataSource cached) { this.network = network; this.cached = cached; }
+        @Override public void addTransferListener(androidx.media3.datasource.TransferListener listener) { network.addTransferListener(listener); cached.addTransferListener(listener); }
+        @Override public long open(androidx.media3.datasource.DataSpec spec) throws java.io.IOException { now = keeps(spec.uri) ? cached : network; return now.open(spec); }
+        @Override public int read(byte[] buffer, int offset, int length) throws java.io.IOException { return now.read(buffer, offset, length); }
+        @Override public Uri getUri() { return now == null ? null : now.getUri(); }
+        @Override public java.util.Map<String, java.util.List<String>> getResponseHeaders() { return now == null ? java.util.Collections.emptyMap() : now.getResponseHeaders(); }
+        @Override public void close() throws java.io.IOException { DataSource was = now; now = null; if (was != null) was.close(); }
     }
 
     /** Another person signs in: nothing of the previous one may be left. */
