@@ -84,6 +84,9 @@ internal fun applyEvent(turn: AiTurn, event: ServerEvent): AiTurn? {
 /** The conversation with a model and the list of earlier ones, all kept in the account. */
 internal class AiStore(private val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
     private val prefs = context.getSharedPreferences("nativeChats", Context.MODE_PRIVATE)
+    /** No account: one conversation that lives in this phone, without files, pictures and agent jobs. */
+    val guest = !wire.signedIn()
+    private val kept = File(context.filesDir, "guest-chat.json")
     var chats by mutableStateOf<List<AiChatRow>?>(null); private set
     var models by mutableStateOf<List<AiModel>>(emptyList()); private set
     var model by mutableStateOf(prefs.getString("model", "").orEmpty()); private set
@@ -127,8 +130,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     }
 
     fun start() {
-        scope.launch { refreshChats() }
-        if (roles.isEmpty()) scope.launch { readOptions() }
+        if (guest) recall() else scope.launch { refreshChats() }
+        if (!guest && roles.isEmpty()) scope.launch { readOptions() }
         if (models.isEmpty()) scope.launch {
             try {
                 val answer = wire.get("/models")
@@ -152,7 +155,21 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             role = answer.optString("persona")
         } catch (_: WireError) { }
     }
+    private fun recall() {
+        if (turns.isNotEmpty() || !kept.isFile) return
+        try {
+            val rows = JSONArray(kept.readText())
+            turns = (0 until rows.length()).map { rows.getJSONObject(it) }.map { AiTurn(it.optString("id"), it.optBoolean("q"), it.optString("text"), it.optLong("at"), it.optString("model")) }
+            title = turns.firstOrNull()?.text.orEmpty().replace(Regex("\\s+"), " ").take(60)
+        } catch (_: Exception) { kept.delete() }
+    }
+    private fun remember() {
+        val rows = JSONArray()
+        for (turn in turns.filter { it.text.isNotBlank() && !it.live }.takeLast(40)) rows.put(JSONObject().put("id", turn.id).put("q", turn.question).put("text", turn.text.take(24_000)).put("at", turn.at).put("model", turn.model))
+        scope.launch(Dispatchers.IO) { try { kept.writeText(rows.toString()) } catch (_: java.io.IOException) { } }
+    }
     suspend fun refreshChats() {
+        if (guest) return
         try {
             chats = wire.get("/ai/chats").optJSONArray("chats").each { AiChatRow(it.optString("id"), it.optString("title"), it.optString("preview"), it.optLong("at"), it.optBoolean("unread"), it.optBoolean("live")) }
         } catch (error: WireError) { if (chats == null) problem = error.message }
@@ -161,6 +178,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
 
     fun fresh() {
         detach()
+        if (guest) kept.delete()
         chatId = null; title = ""; turns = emptyList(); problem = null; loading = false
     }
     /** Leaving an answer does not stop it: the server finishes and saves it. */
@@ -245,10 +263,10 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         stopping = false
         job = scope.launch {
             try {
-                val request = JSONObject().put("kind", "builtin").put("model", model).put("stream", true).put("save", true).put("chatId", id).put("messageId", answerId)
+                val request = JSONObject().put("kind", "builtin").put("model", model).put("stream", true).put("save", !guest).put("chatId", id).put("messageId", answerId)
                     .put("messages", aiHistory(before, text)).put("timeZone", TimeZone.getDefault().id)
-                    .put("agent", JSONObject().put("autonomy", "auto").put("web", true).put("image", true).put("files", true).put("fallback", true))
-                    .put("trace", true)
+                    .put("agent", JSONObject().put("autonomy", "auto").put("web", true).put("image", !guest).put("files", !guest).put("fallback", true))
+                if (!guest) request.put("trace", true)
                 if (voice) request.put("voice", true) else if (agent) request.put("format", "job") else if (format.isNotEmpty()) request.put("format", format)
                 if (format == "image" && imageModel.isNotEmpty()) request.put("imageModel", imageModel)
                 if (web) request.put("webSearch", true)
@@ -271,7 +289,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
                 follow(answerId, request)
             } catch (error: WireError) { settle(answerId) { it.copy(live = false, error = error.message) } }
             finally { if (turns.any { it.id == answerId }) { running = false; preparing = null } }
-            refreshChats()
+            if (guest) remember() else refreshChats()
         }
     }
 

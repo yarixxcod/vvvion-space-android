@@ -122,7 +122,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
 // ---------- pieces ----------
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(24.dp)).padding(6.dp), content = content)
 }
@@ -151,7 +151,7 @@ private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 12.dp)
 
 /** A field with its name above, as big as a finger. */
 @Composable
-private fun Line(name: String, value: String, hint: String = "", kind: KeyboardType = KeyboardType.Text, secret: Boolean = false, prefix: String = "", onChange: (String) -> Unit) {
+internal fun Line(name: String, value: String, hint: String = "", kind: KeyboardType = KeyboardType.Text, secret: Boolean = false, prefix: String = "", onChange: (String) -> Unit) {
     val p = LocalPalette.current
     var seen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {

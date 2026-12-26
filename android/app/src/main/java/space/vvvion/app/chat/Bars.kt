@@ -45,13 +45,15 @@ internal data class PageBars(
     val tabs: String, val tab: String, val title: String, val head: Boolean, val back: String, val unread: Int, val admin: Boolean, val cover: Boolean,
     /** The gap under the menu in dp. Null: the page shows no menu now. */
     val low: Int?,
+    /** The player, a film or a book has the whole window. */
+    val full: Boolean = false,
 ) {
     companion object {
         fun parse(text: String?): PageBars? {
             val row = try { JSONObject(text?.takeIf { it.length in 2..4000 } ?: return null) } catch (_: JSONException) { return null }
             if (row.optInt("v") != 1) return null
             return PageBars(row.optString("tabs"), row.optString("tab"), row.optString("title").take(80), row.optBoolean("head"), row.optString("back"),
-                row.optInt("unread").coerceIn(0, 999), row.optBoolean("admin"), row.optBoolean("cover"), if (row.isNull("low")) null else row.optInt("low").coerceIn(0, 400))
+                row.optInt("unread").coerceIn(0, 999), row.optBoolean("admin"), row.optBoolean("cover"), if (row.isNull("low")) null else row.optInt("low").coerceIn(0, 400), row.optBoolean("full"))
         }
     }
 }
@@ -170,6 +172,8 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     val p = LocalPalette.current
     fun close() { desk.sheet = "" }
     fun then(run: () -> Unit): () -> Unit = { close(); run() }
+    // Without an account there is nothing to set up yet: the way in opens.
+    if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, ::close); return }
     if (desk.sheet == "more") Sheet(tr("Ещё", "More", "Тағы"), ::close) {
         ActionRow(Lucide.Drive, tr("Диск", "Disk", "Диск"), onClick = then { menus.go("disk") })
         ActionRow(Lucide.Bank, tr("Банк", "Bank", "Банк"), onClick = then { menus.go("bank") })

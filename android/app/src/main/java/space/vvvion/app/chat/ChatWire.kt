@@ -60,6 +60,19 @@ internal interface ChatWire {
     fun picture(address: String): String
 }
 
+/** Without an account the server knows this phone by two cookies of its own address: they count the free questions. */
+private class GuestJar(context: Context) : okhttp3.CookieJar {
+    private val prefs = context.getSharedPreferences("guestChat", Context.MODE_PRIVATE)
+    override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
+        if (url.host != "backend.vvvion.space") return
+        val edit = prefs.edit()
+        for (cookie in cookies) if (cookie.name in NAMES) edit.putString(cookie.name, cookie.toString())
+        edit.apply()
+    }
+    override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> = if (url.host != "backend.vvvion.space") emptyList() else NAMES.mapNotNull { name -> prefs.getString(name, null)?.let { okhttp3.Cookie.parse(url, it) }?.takeIf { it.expiresAt > System.currentTimeMillis() } }
+    private companion object { val NAMES = listOf("__Host-vvvion_mobile_guest", "vvvion_guest") }
+}
+
 /** backend.vvvion.space, the address made for the native app. The account is the one of the page inside this app. */
 internal class BackendWire(context: Context) : ChatWire {
     private val app = context.applicationContext
@@ -68,6 +81,7 @@ internal class BackendWire(context: Context) : ChatWire {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(false)
+        .cookieJar(GuestJar(app))
         .addInterceptor { chain ->
             val asked = chain.request()
             val bearer = if (asked.url.host == HOST) token() else null
@@ -86,6 +100,8 @@ internal class BackendWire(context: Context) : ChatWire {
     private fun siteCookie(): String? = try { CookieManager.getInstance().getCookie(DesktopQrProtocol.ORIGIN) } catch (_: RuntimeException) { null }
     private fun token(): String? = DesktopQrProtocol.sessionBearer(siteCookie())
     override fun signedIn() = token() != null
+    /** Changes when another account, or none, comes to this phone. */
+    fun who(): String = token().orEmpty()
 
     private fun request(path: String) = Request.Builder().url(BASE + path)
         .header("Accept", "application/json").header("Origin", DesktopQrProtocol.ORIGIN)

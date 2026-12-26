@@ -38,6 +38,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val voice = VoicePlayback(scope)
     val speaker = Speaker(scope, wire, context)
     val doors = AiDoors()
+    val door = Door(wire)
     /** "ai", "people" or "feed". */
     var place by mutableStateOf("ai")
     var palette by mutableStateOf(ChatPalette.Dark)
@@ -65,7 +66,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
         CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible, LocalRail provides desk.rail) {
             val p = LocalPalette.current
-            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
+            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible && !desk.ai.guest); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
             BoxWithConstraints(Modifier.fillMaxSize().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
                 val pair = twoPanes(desk.rail, maxWidth.value)
@@ -126,8 +127,12 @@ private fun Reading(narrow: Boolean = true, content: @Composable ColumnScope.() 
 internal class NativeChats(private val activity: MainActivity, private val root: FrameLayout) {
     private val prefs = activity.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val backend = BackendWire(activity)
-    private val desk = ChatDesk(activity, backend, ImageLoader.Builder(activity).okHttpClient(backend.pictures).components { add(SvgDecoder.Factory()) }
-        .diskCache { DiskCache.Builder().directory(File(activity.cacheDir, "chat-pictures")).maxSizeBytes(80L * 1024 * 1024).build() }.respectCacheHeaders(false).crossfade(true).build())
+    private val loader = ImageLoader.Builder(activity).okHttpClient(backend.pictures).components { add(SvgDecoder.Factory()) }
+        .diskCache { DiskCache.Builder().directory(File(activity.cacheDir, "chat-pictures")).maxSizeBytes(80L * 1024 * 1024).build() }.respectCacheHeaders(false).crossfade(true).build()
+    /** Another account is another desk: nothing of the previous person stays on it. */
+    private var desk by mutableStateOf(ChatDesk(activity, backend, loader))
+    private var who = backend.who()
+    private var place: FrameLayout? = null
     private var picked: ((List<Uri>) -> Unit)? = null
     private var microphone: ((Boolean) -> Unit)? = null
     private val photos = activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked?.invoke(it); picked = null }
@@ -163,7 +168,14 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (name == "lang") { ownLang = value; prefs.edit().putString(LANG, value).apply(); if (android.os.Build.VERSION.SDK_INT >= 33) try { activity.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales = android.os.LocaleList.forLanguageTags(value) } catch (_: RuntimeException) { } }
         act(name, value)
         if (name == "theme") for (after in listOf(250L, 900L)) activity.ui.postDelayed({ if (!closed) syncTheme() }, after)
-        if (name == "sign-out" || name == "signed-out") { desk.sheet = ""; hide() }
+        if (name == "web-login") { webLogin = true; section("/login") }
+        if (name == "signed-in") { syncWho(); activity.navigateTo(Uri.parse(MainActivity.HOME)); activity.web?.reload() }
+        if (name == "sign-out" || name == "signed-out") {
+            desk.sheet = ""
+            // The page ends its session itself; if it could not, the app does.
+            for (after in listOf(700L, 1_600L)) activity.ui.postDelayed({ if (!closed) syncWho() }, after)
+            activity.ui.postDelayed({ if (!closed && backend.signedIn()) desk.scope.launch { desk.door.leave(); syncWho(); activity.web?.loadUrl(MainActivity.HOME) } }, 2_600)
+        }
     }
     private fun pageLook(back: (PageLook) -> Unit) {
         activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("(function(){try{var r=document.documentElement;return (localStorage.getItem('yaronetic.theme.auto')==='1'?'system':r.classList.contains('light')?'light':'dark')+':'+(r.dataset.paper||'plain')}catch(e){return ''}})()") { raw ->
@@ -172,18 +184,44 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         }
     }
 
-    init {
-        ownLang = prefs.getString(LANG, "").orEmpty()
+    private var webLogin = false
+    /** Someone signed in or out, here or on the page. */
+    private fun syncWho() {
+        val now = backend.who()
+        if (closed || now == who) return
+        val before = desk
+        val changed = who.isEmpty() || now.isEmpty() || before.people.me != null
+        who = now
+        if (!changed) return
+        webLogin = false
+        prefs.edit().putBoolean(ADMIN, false).apply()
+        val next = ChatDesk(activity, backend, loader)
+        next.palette = before.palette; next.keyboard = before.keyboard; next.rail = before.rail; next.shown = before.shown; next.visible = before.visible
+        desk = next
+        dress()
+        before.close()
+        place?.let(::attach)
+        Widgets.onSessionMaybeChanged(activity)
+        if (Widgets.hasSession()) Widgets.refreshAccountNow(activity)
+        CallCenter.listen(activity, activity.resumed && now.isNotEmpty())
+        if (now.isEmpty() && usable()) show(ChatPlace.Ai()) else free()
+    }
+    private fun dress() {
         desk.account.tell = { name -> ask(name, ""); if (name == "refresh") desk.scope.launch { desk.people.refresh() } }
         desk.admin = prefs.getBoolean(ADMIN, false)
+    }
+
+    init {
+        ownLang = prefs.getString(LANG, "").orEmpty()
+        dress()
         desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
         view.visibility = View.GONE
-        view.setContent {
+        view.setContent { androidx.compose.runtime.key(desk) {
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.place = "people"; section("/?place=feed") } }
             ChatRoot(desk, doors, menus)
-        }
+        } }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         rail.visibility = View.GONE
         rail.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { Box(Modifier.tapBuzz(activity)) {
@@ -212,28 +250,32 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("document.documentElement.classList.toggle('vv-native-rail',$on)", null)
             bars?.place()
         }
-        rail.visibility = if (on && !activity.loaderVisible && !activity.offlineVisible) View.VISIBLE else View.GONE
+        // The player, a film or a book has the whole screen, the menu too steps aside.
+        val beside = on && !(!active() && bars?.now?.full == true)
+        rail.visibility = if (beside && !activity.loaderVisible && !activity.offlineVisible) View.VISIBLE else View.GONE
         rail.layoutParams.takeIf { it.width != wide }?.let { it.width = wide; rail.layoutParams = it }
         for (part in listOfNotNull(view, activity.nativeShell?.view)) {
             val box = part.layoutParams as? FrameLayout.LayoutParams ?: continue
-            val margin = if (on) wide else 0
+            val margin = if (beside) wide else 0
             if (box.leftMargin != margin) { box.leftMargin = margin; part.layoutParams = box }
         }
     }
 
     fun enabled() = prefs.getBoolean(PREF, true)
     fun setEnabled(on: Boolean) { prefs.edit().putBoolean(PREF, on).apply(); if (!on) hide() else { pageWanted = false; route(activity.web?.url) } }
-    private fun usable() = !closed && enabled() && !desk.people.missing && backend.signedIn()
+    private fun usable() = !closed && enabled() && !desk.people.missing
     fun active() = view.visibility == View.VISIBLE
 
     /** The page exists: its own header and menu are drawn by the app from now on. */
-    fun attach(host: FrameLayout) { bars?.close(); bars = SiteBars(activity, host, desk, menus, doors); free() }
+    fun attach(host: FrameLayout) { place = host; bars?.close(); bars = SiteBars(activity, host, desk, menus, doors); free() }
     fun pageStarted() { bars?.update(null) }
     /** The page told what its header and menu show. */
     fun pageBars(text: String?) {
         val now = PageBars.parse(text)
         if (now != null && now.tabs == "circle" && now.admin != desk.admin) { desk.admin = now.admin; prefs.edit().putBoolean(ADMIN, now.admin).apply() }
         bars?.update(now)
+        syncWho()
+        fitRail()
         if (peek > 0) {
             if (now?.cover == true) { peek = 2; peekEnd?.let(activity.ui::removeCallbacks) } else if (peek == 2) endPeek(350)
         }
@@ -305,6 +347,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
 
     /** The page moved to an address. The chats take the ones they can show. */
     fun route(address: String?) {
+        syncWho()
+        if (!backend.signedIn() && !webLogin && enabled() && address?.removePrefix("https://vvvion.space")?.substringBefore('?') == "/login") { show(ChatPlace.Ai()); desk.sheet = "login"; return }
         val place = placeOf(address)
         if (peek > 0) { if (address == peekFrom || place == null || !usable()) return; endPeekNow(); show(place); return }
         if (place == null) { pageWanted = false; if (active() && address != null && address != "about:blank") hide(); return }
@@ -328,7 +372,10 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         show(place)
         return true
     }
-    private fun show(place: ChatPlace) {
+    private fun show(wanted: ChatPlace) {
+        // People and their feed need an account: the chat opens and offers the way in.
+        val stranger = wanted !is ChatPlace.Ai && !backend.signedIn()
+        val place = if (stranger) ChatPlace.Ai() else wanted
         when (place) {
             is ChatPlace.Ai -> { desk.place = "ai"; place.chatId?.let { desk.ai.open(it) } }
             is ChatPlace.Feed -> { desk.place = "feed"; if (place.postId != null) desk.feed.open(place.postId) else desk.feed.close() }
@@ -336,6 +383,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         }
         desk.keyboard = false
         wake()
+        if (stranger) desk.sheet = "login"
     }
     /** An address the native part shows now. The feed needs a server that has it. */
     private fun placeOf(address: String?) = chatPlace(address)?.takeIf { it !is ChatPlace.Feed || !desk.feed.missing }
@@ -396,7 +444,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!desk.back()) activity.moveTaskToBack(true)
         return true
     }
-    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
+    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); if (on) syncWho(); desk.visible = on && active() }
     fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */

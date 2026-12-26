@@ -30,7 +30,7 @@ class ChatPreviewActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         window.decorView.setBackgroundColor(if (light) 0xFFFFFCF8.toInt() else 0xFF141417.toInt())
-        desk = ChatDesk(this, SampleWire(this), coil.ImageLoader.Builder(this).build())
+        desk = ChatDesk(this, SampleWire(this, intent.getStringExtra("screen") !in setOf("guest", "login")), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
@@ -53,6 +53,8 @@ class ChatPreviewActivity : ComponentActivity() {
             "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "me", "edit", "settings" -> { desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = screen } }
+            "guest" -> desk.place = "ai"
+            "login" -> desk.scope.launch { delay(1_200); desk.sheet = "login" }
             "code" -> start("chat-code")
             "photo", "face" -> { val file = File(cacheDir, "edit.jpg"); file.outputStream().use { out -> scene().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out) }; startActivity(PhotoContract().createIntent(this, PhotoTask(file, screen == "face"))) }
             "call-in", "call-talk" -> {
@@ -86,7 +88,7 @@ private fun scene(): android.graphics.Bitmap = android.graphics.Bitmap.createBit
 
 private fun sample(context: android.content.Context, name: String) = File(context.cacheDir, "sample-$name").apply { context.assets.open("samples/$name").use { input -> outputStream().use { input.copyTo(it) } } }
 
-private class SampleWire(private val context: android.content.Context) : ChatWire {
+private class SampleWire(private val context: android.content.Context, private val member: Boolean = true) : ChatWire {
     private fun shot(name: String, width: Int, height: Int): String {
         val file = File(context.cacheDir, "$name.png")
         if (!file.exists()) { val picture = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(picture).run { drawColor(0xFF243B53.toInt()); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); paint.color = 0xFFC4B5E8.toInt(); drawCircle(width / 2f, height * .3f, width * .3f, paint); paint.color = 0xFF9DCCB6.toInt(); drawRect(0f, height * .8f, width.toFloat(), height.toFloat(), paint) }; file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
@@ -97,7 +99,7 @@ private class SampleWire(private val context: android.content.Context) : ChatWir
     private fun room(id: String, title: String, preview: String, minutes: Int, extra: JSONObject.() -> Unit = {}) = JSONObject().put("id", id).put("kind", "dm").put("title", title).put("preview", preview).put("at", ago(minutes)).put("unread", 0).put("peerId", "u-$id").apply(extra)
     private fun message(id: String, mine: Boolean, text: String, minutes: Int, extra: JSONObject.() -> Unit = {}) = JSONObject().put("id", id).put("userId", if (mine) "me" else "u").put("name", if (mine) "Ярослав" else "Felmochka").put("body", text).put("mine", mine).put("createdAt", ago(minutes)).put("read", minutes > 10).apply(extra)
     private fun file(id: String, name: String, mime: String, size: Int) = JSONArray().put(JSONObject().put("id", id).put("name", name).put("mime", mime).put("size", size))
-    override fun signedIn() = true
+    override fun signedIn() = member
     override suspend fun get(path: String): JSONObject = when {
         path == "/circle/rooms" -> JSONObject().put("me", JSONObject().put("id", "me").put("name", "Ярослав"))
             .put("rooms", JSONArray().put(room("room-felmochka", "Felmochka", "Наброски нового экрана", 3) { put("online", true) }).put(room("room-core", "Разработка Core", "ssh-fix-commands.txt", 95) { put("kind", "group"); put("unread", 3); put("files", true) }).put(room("room-media", "Айша", "Альбом", 400)).put(room("room-circle", "Дина", "Видеосообщение", 500))

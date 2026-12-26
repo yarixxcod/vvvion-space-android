@@ -65,18 +65,20 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
     val opened = store.turns.isNotEmpty() || store.chatId != null
     DisposableEffect(drawer) { doors.closeList = { if (drawer.isOpen) { scope.launch { drawer.close() }; true } else false }; onDispose { doors.closeList = null } }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) store.refreshChats() }
+    fun ask() = menus.account()
     ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
         Column(Modifier.fillMaxSize().background(p.bg)) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(if (narrow) 6.dp else 8.dp), Alignment.CenterVertically) {
-                IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), { scope.launch { drawer.open() } }) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
-                Box(Modifier.weight(1f)) { Column(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { scope.launch { drawer.open() } }.padding(horizontal = 16.dp), Arrangement.Center) {
+                if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), { scope.launch { drawer.open() } }) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
+                Box(Modifier.weight(1f)) { Column(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(!store.guest, role = Role.Button) { scope.launch { drawer.open() } }.padding(horizontal = 16.dp), Arrangement.Center) {
                     Text("VVVion", fontSize = if (store.title.isEmpty()) 17.sp else 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
                 if (opened) IsleButton(Icons.Edit, tr("Новый чат", "New chat", "Жаңа чат"), { store.fresh() })
-                if (!opened && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+                if (store.guest) Box(Modifier.height(44.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button, onClick = ::ask).padding(horizontal = 18.dp), Alignment.Center) { Text(tr("Войти", "Sign in", "Кіру"), color = p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                if (!opened && !store.guest && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
                 val circle = tr("Круг", "Circle", "Шеңбер")
-                if (!LocalRail.current) Row(Modifier.height(44.dp).widthIn(min = 44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { menus.go("chat") }.semantics { contentDescription = circle + if (unread > 0) ": $unread" else "" }.padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                if (!LocalRail.current && !store.guest) Row(Modifier.height(44.dp).widthIn(min = 44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { menus.go("chat") }.semantics { contentDescription = circle + if (unread > 0) ": $unread" else "" }.padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                     Glyph(Lucide.Ring, 19.dp, p.fg)
                     if (!opened && !narrow) Text(circle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     if (unread > 0) Box(Modifier.heightIn(min = 19.dp).widthIn(min = 19.dp).clip(CircleShape).background(p.accent).padding(horizontal = 5.dp), Alignment.Center) { Text(if (unread > 9) "9+" else "$unread", color = p.accentFg, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
@@ -92,11 +94,11 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
-            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { host.askMicrophone { if (it) calling = true } }) { settings = true } }
+            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { if (store.guest) ask() else host.askMicrophone { if (it) calling = true } }) { if (store.guest) ask() else settings = true } }
             dock()
         }
     }
-    if (settings) {
+    if (settings && !store.guest) {
         fun add(uris: List<Uri>) { scope.launch { store.attach(context, uris) } }
         ChatSettings(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = false; host.askMicrophone { if (it) calling = true } }, { settings = false; menus.go("shop") }) { settings = false }
     }
@@ -105,7 +107,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
         fun then(run: () -> Unit): () -> Unit = { more = false; run() }
         val empty = store.turns.none { it.text.isNotBlank() }
         ActionRow(Icons.Edit, tr("Новый чат", "New chat", "Жаңа чат"), onClick = then { store.fresh() })
-        ActionRow(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onClick = then { menus.page("search") })
+        if (!store.guest) ActionRow(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onClick = then { menus.page("search") })
         if (!empty) {
             ActionRow(Lucide.ShareAll, tr("Поделиться диалогом", "Share the chat", "Диалогпен бөлісу"), onClick = then { ChatFiles.shareText(context, store.markdown().take(100_000)) })
             ActionRow(Lucide.Fetch, tr("Скачать Markdown", "Download Markdown", "Markdown жүктеу"), onClick = then { scope.launch {
@@ -113,6 +115,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
                 context.toast(if (ChatFiles.save(context, file, ChatFile("", store.title.ifEmpty { "VVVion" }.take(60) + ".md", "text/markdown", file.length()))) tr("Файл в папке «Загрузки»", "Saved to Downloads", "Файл «Жүктеулер» қалтасында") else tr("Не удалось сохранить", "Could not save", "Сақтау мүмкін болмады"))
             } })
         }
+        if (store.guest) { ActionRow(Lucide.Person, tr("Войти или создать аккаунт", "Sign in or sign up", "Кіру немесе тіркелу"), onClick = then { ask() }); ActionRow(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), onClick = then { menus.app() }); return@Sheet }
         ActionRow(Lucide.Robot, tr("Задания агента", "Agent jobs", "Агент тапсырмалары"), onClick = then { menus.page("jobs") })
         ActionRow(Lucide.Cog, tr("Настройки ИИ-чата", "AI chat settings", "ЖИ чат баптаулары"), onClick = then { menus.page("chat-settings") })
         ActionRow(Lucide.Person, tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар"), onClick = then { menus.account() })

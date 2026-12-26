@@ -61,9 +61,19 @@ class Release450Test {
         assertEquals("Алматы", account.city); assertEquals("", account.handle); assertEquals(false, account.verified); assertNull(account.telegram); assertNull(account.push); assertNull(account.devices); assertEquals("bot", account.bot)
     }
     @Test fun theModelSpeaksWholeSentences() {
-        assertEquals("Привет, это я. ".trim(), readyToSay("Привет, это я. Сегодня", 0, false, true)?.first?.trim())
+        assertEquals("Привет, это я, VVVion.", readyToSay("Привет, это я, VVVion. Сегодня", 0, false, true)?.first?.trim())
         assertNull(readyToSay("Привет", 0, false, true)); assertEquals("Привет", readyToSay("Привет", 0, true, true)?.first)
         assertFalse("html" in spokenText("Вот код:\n```html\n<b>1</b>\n```"))
         assertEquals(44 + 8, wav(listOf(ShortArray(4)), 16_000).size)
+    }
+    @Test fun theProofOfWorkIsTheOneTheSiteChecks() {
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest("salt?expires=1&1234".toByteArray()).joinToString("") { "%02x".format(it) }
+        val task = org.json.JSONObject().put("algorithm", "SHA-256").put("challenge", hash).put("salt", "salt?expires=1&").put("signature", "s").put("maxnumber", 5000)
+        val answer = org.json.JSONObject(String(java.util.Base64.getDecoder().decode(solve(task))))
+        assertEquals(1234, answer.getInt("number")); assertEquals("s", answer.getString("signature")); assertEquals(hash, answer.getString("challenge"))
+        assertNull(solve(task.put("maxnumber", 100))); assertNull(solve(task.put("algorithm", "MD5")))
+    }
+    @Test fun aFullWindowIsSeen() {
+        assertTrue(PageBars.parse("""{"v":1,"tabs":"circle","tab":"play","title":"Досуг","head":true,"back":"home","unread":0,"low":null,"cover":true,"full":true}""")!!.full)
     }
 }
