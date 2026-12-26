@@ -154,7 +154,7 @@ internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Uni
         if (film != null || mirror) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .5f), .24f to Color.Transparent, .62f to Color.Transparent, 1f to Color.Black.copy(alpha = .66f))))
         Column(Modifier.fillMaxSize().tapBuzz(context).safeDrawingPadding()) {
             AnimatedVisibility(tools, enter = fadeIn(), exit = fadeOut()) { Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                if (look.phase != CallPhase.INCOMING && look.phase != CallPhase.OVER) Knob(Icons.ArrowDown, tr("Свернуть", "Minimise", "Жию"), Color.White.copy(alpha = .14f), 46, null, onShrink) else Spacer(Modifier.size(46.dp))
+                if (look.phase != CallPhase.INCOMING && look.phase != CallPhase.OVER) Knob(Icons.ArrowDown, tr("Свернуть", "Minimise", "Жию"), Color.White.copy(alpha = .14f), 46, null, onClick = onShrink) else Spacer(Modifier.size(46.dp))
                 if (film != null) Column(Modifier.weight(1f)) { Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(words(look, now), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 17.sp) }
             } }
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp), Arrangement.spacedBy(16.dp, if (mirror) Alignment.Top else Alignment.CenterVertically), Alignment.CenterHorizontally) { if (film == null) {
