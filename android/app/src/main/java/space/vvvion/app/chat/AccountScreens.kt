@@ -248,7 +248,7 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, go: (String)
         if (taken == null || !editable(taken.mime)) { taken?.file?.delete(); context.toast(tr("Нужна фотография", "Choose a photo", "Фото таңдаңыз")) } else host.edit(taken.file, true) { ready -> taken.file.delete(); if (ready != null) store.face(ready) }
     } } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { choose() }) { Portrait(account, 112.dp, store.busy == "face" || store.busy == "avatar-clear") }
+        Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { choose() }) { Portrait(account, 112.dp, store.busy == "face" || store.busy == "avatar-clear") }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(9.dp)) {
             MainButton(tr("Сменить фото", "Change photo", "Фотоны ауыстыру"), enabled = store.busy.isEmpty()) { choose() }
             if (account.image != null) MainButton(tr("Убрать", "Remove", "Алып тастау"), enabled = store.busy.isEmpty(), quiet = true) { store.act("avatar-clear") { store.tell("refresh") } }

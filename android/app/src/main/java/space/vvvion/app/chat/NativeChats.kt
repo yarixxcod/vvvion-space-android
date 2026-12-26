@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
@@ -68,7 +69,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
             val p = LocalPalette.current
             LaunchedEffect(desk.visible) { desk.people.watch(desk.visible && !desk.ai.guest); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
-            BoxWithConstraints(Modifier.fillMaxSize().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
+            BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
                 val pair = twoPanes(desk.rail, maxWidth.value)
                 val listWidth = if (maxWidth >= 900.dp) 380.dp else 300.dp
                 val room = desk.people.open
