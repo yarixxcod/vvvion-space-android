@@ -176,7 +176,7 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, ::close); return }
     if (desk.sheet == "more") Sheet(tr("Ещё", "More", "Тағы"), ::close) {
         ActionRow(Lucide.Drive, tr("Диск", "Disk", "Диск"), onClick = then { menus.go("disk") })
-        ActionRow(Lucide.Bank, tr("Банк", "Bank", "Банк"), onClick = then { menus.go("bank") })
+        ActionRow(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян"), onClick = then { menus.go("bank") })
         ActionRow(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), onClick = then { menus.go("shop") })
         ActionRow(Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар"), onClick = then { menus.go("apps") })
         if (desk.admin) ActionRow(Lucide.Shield, tr("Админ", "Admin", "Әкімші"), onClick = then { menus.go("admin") })
@@ -272,6 +272,6 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
 
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Диск", "Disk", "Диск")
-    "bank" -> tr("Банк", "Bank", "Банк"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "apps" -> tr("Приложения", "Apps", "Қолданбалар"); "admin" -> tr("Админ", "Admin", "Әкімші")
+    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "apps" -> tr("Приложения", "Apps", "Қолданбалар"); "admin" -> tr("Админ", "Admin", "Әкімші")
     "forge" -> "Forge"; "studio" -> "Studio"; "artifacts" -> tr("Артефакты", "Artifacts", "Артефактілер"); else -> tr("Сообщения", "Messages", "Хабарламалар")
 }

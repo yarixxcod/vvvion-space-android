@@ -6,6 +6,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -35,6 +37,7 @@ import org.webrtc.MediaStream
 import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpParameters
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
@@ -78,12 +81,23 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
     private val letters = Channel<JSONObject>(Channel.UNLIMITED)
     private var posting: Job? = null
     private var restart: Job? = null
+    private var tries = 0
+    private var written = false
+    private var caring: Job? = null
+    private var thin = false
+    private val net = app.getSystemService(ConnectivityManager::class.java)
+    private var way: Network? = null
+    /** From Wi-Fi to mobile and back: the old way is dead long before the connection notices it. */
+    private val roads = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { scope.launch { val moved = way != null && way != network; way = network; if (moved && CallCenter.look?.since != 0L) again(400) } }
+    }
 
     init {
         sound.begin(video)
         if (mine) sound.ringback(true)
         if (video) scope.launch { camera(true) }
         posting = scope.launch { post() }
+        try { net?.registerDefaultNetworkCallback(roads) } catch (_: RuntimeException) { }
     }
 
     // ---------- the letters ----------
@@ -96,6 +110,8 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
         following = scope.launch {
             var state = first.optJSONObject("call")?.optString("state") ?: "ringing"
             if (state == "active") start()
+            // The caller writes the offer while it still rings, so after the answer there is nothing left to wait for.
+            else if (mine) try { offer(false) } catch (_: IOException) { }
             var misses = 0
             while (isActive && !over) {
                 try {
@@ -119,7 +135,7 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
     private suspend fun post() {
         while (true) {
             val items = JSONArray().put(letters.receive())
-            delay(if (items.getJSONObject(0).optString("kind") == "ice") 160 else 20)
+            delay(if (items.getJSONObject(0).optString("kind") == "ice") 60 else 10)
             while (items.length() < 30) items.put(letters.tryReceive().getOrNull() ?: break)
             for (attempt in 0..4) try { wire.post("/calls", body("action" to "signal", "id" to id, "device" to CallCenter.device(app), "items" to items)); break }
                 catch (error: WireError) { if (over || !error.offline && error.status != 429) break; delay(400L * (attempt + 1)) }
@@ -129,13 +145,15 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
         begun = true
         sound.ringback(false)
         CallCenter.patch { if (phase == CallPhase.DIALING || phase == CallPhase.INCOMING) copy(phase = CallPhase.CONNECTING) else this }
-        if (mine) try { offer(false) } catch (_: IOException) { finish("lost") }
+        if (mine && !written) try { offer(false) } catch (_: IOException) { finish("lost") }
     }
 
     // ---------- the connection ----------
 
     private fun build(): PeerConnection = pc ?: run {
-        val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY }
+        val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+            // One path for everything, and the addresses are looked for before they are needed.
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE; rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE; iceCandidatePoolSize = 1 }
         (factory.createPeerConnection(config, Ears()) ?: throw IOException("peer")).also { pc = it }
     }
     private inner class Ears : PeerConnection.Observer {
@@ -156,17 +174,52 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
         if (over) return
         when (state) {
             PeerConnection.PeerConnectionState.CONNECTED -> {
-                restart?.cancel()
+                restart?.cancel(); tries = 0
+                tune(); care()
                 val first = CallCenter.look?.since == 0L
                 CallCenter.patch { copy(phase = CallPhase.TALKING, since = if (since == 0L) SystemClock.elapsedRealtime() else since) }
                 if (first) { Buzz.done(app); CallService.start(app) }
             }
-            PeerConnection.PeerConnectionState.DISCONNECTED -> CallCenter.patch { copy(phase = CallPhase.WEAK) }
-            PeerConnection.PeerConnectionState.FAILED -> {
-                CallCenter.patch { copy(phase = CallPhase.WEAK) }
-                if (mine) { restart?.cancel(); restart = scope.launch { try { offer(true) } catch (_: IOException) { } } }
-            }
+            PeerConnection.PeerConnectionState.DISCONNECTED -> { CallCenter.patch { copy(phase = CallPhase.WEAK) }; again(2_500) }
+            PeerConnection.PeerConnectionState.FAILED -> { CallCenter.patch { copy(phase = CallPhase.WEAK) }; again(0) }
             else -> { }
+        }
+    }
+    /** Another way to the other side. Only the caller proposes it, so the two never argue. */
+    private fun again(after: Long) {
+        if (!mine || over) return
+        restart?.cancel()
+        restart = scope.launch {
+            delay(after)
+            while (isActive && !over && ++tries <= 8) {
+                try { offer(true) } catch (_: IOException) { }
+                delay(6_000L + 2_000L * tries)
+            }
+        }
+    }
+    /** The voice goes first, the picture takes what is left. */
+    private fun tune() {
+        for (part in pc?.transceivers.orEmpty()) try {
+            val shape = part.sender.parameters
+            val first = shape.encodings.firstOrNull() ?: continue
+            if (part.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO) { first.bitratePriority = 4.0; first.networkPriority = 3 }
+            else { first.maxBitrateBps = 1_600_000; first.maxFramerate = 30; first.active = !thin; shape.degradationPreference = RtpParameters.DegradationPreference.BALANCED }
+            part.sender.parameters = shape
+        } catch (_: RuntimeException) { }
+    }
+    /** When the net cannot carry the picture, it only spoils the voice: the picture waits until there is enough room again. */
+    private fun care() {
+        if (caring != null) return
+        caring = scope.launch {
+            var poor = 0; var fine = 0
+            while (isActive && !over) {
+                delay(2_500)
+                val peer = pc ?: return@launch
+                if (peer.connectionState() != PeerConnection.PeerConnectionState.CONNECTED || here == null && !thin) continue
+                val room = suspendCancellableCoroutine<Double?> { wait -> peer.getStats { report -> if (wait.isActive) wait.resume(report.statsMap.values.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["availableOutgoingBitrate"] is Number }?.let { (it.members["availableOutgoingBitrate"] as Number).toDouble() }) } } ?: continue
+                if (room < 110_000) { poor++; fine = 0 } else { fine++; poor = 0 }
+                if (!thin && poor >= 3 || thin && fine >= 4) { thin = !thin; poor = 0; fine = 0; tune(); if (thin) app.toast(tr("Слабая сеть: видео на паузе, голос остаётся", "Weak network: the picture is paused, the voice stays", "Желі әлсіз: бейне тоқтады, дауыс қалды")) }
+            }
         }
     }
     private fun both() = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
@@ -181,7 +234,8 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
         val letter = write { peer.createOffer(it, MediaConstraints().apply { if (again) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) }
         set { peer.setLocalDescription(it, letter) }
         say("offer", JSONObject().put("type", "offer").put("sdp", letter.description))
-        tell()
+        written = true
+        if (!again) tell()
     }
     private suspend fun take(kind: String, payload: JSONObject) {
         if (over) return
@@ -247,6 +301,7 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
         } else if (!on) dark()
         CallCenter.patch { copy(camera = here != null) }
         pc?.transceivers?.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }?.sender?.setTrack(here, false)
+        tune()
         if (begun) tell()
         if (on && here != null) CallService.start(app)
     }
@@ -266,7 +321,8 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
     fun finish(reason: String) {
         if (over) return
         over = true
-        posting?.cancel(); restart?.cancel()
+        posting?.cancel(); restart?.cancel(); caring?.cancel()
+        try { net?.unregisterNetworkCallback(roads) } catch (_: RuntimeException) { }
         sound.end()
         dark()
         there = null
