@@ -68,15 +68,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String wvVersion = "", wvPackage = ""; int wvMajor = 0;
     final Runnable backTimeout = () -> { if (backPending) { backPending = false; fallbackBack(); } };
     final Runnable kbR = this::sendKeyboard;
-    long lastAutoRetry = 0, lastHaptic = 0;
+    long lastAutoRetry = 0;
     ConnectivityManager.NetworkCallback netCb;
     final Runnable splashTimeout = this::onSplashTimeout, showBarR = this::showBar;
     int launches = 0;
     boolean coldLoaderDone = false;
     volatile String bridgeJs, typingHapticsJs;
     private static final String PREF_ASSISTANT_HAPTICS = "assistantResponseHaptics";
-    private boolean assistantHaptics = true;
-    private long lastTypingHaptic = -200;
     private boolean bridgeLoadStarted, bundleIndexStarted, bridgeDocumentReady;
     private String submittedBridgeCapability;
     space.vvvion.app.vpn.VpnScreen vpnScreen;
@@ -115,7 +113,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         // The request for the first page goes out before Android starts building the WebView.
         if (state == null && isOnline()) HtmlPrefetch.start(this, startUrl(null));
         SharedPreferences ap = getSharedPreferences("app", Context.MODE_PRIVATE);
-        assistantHaptics = ap.getBoolean(PREF_ASSISTANT_HAPTICS, true);
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
         AppNotifier.ensureChannels(this);
         themeColor = ap.getInt("themeColor", BG); themeLight = ap.getBoolean("themeLight", false);   // last site theme, applied once the launch loader is gone (no flash)
@@ -1661,52 +1658,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     // ---------- haptics (VvvionApp.haptic) ----------
-    boolean assistantHapticsEnabled() { return assistantHaptics; }
+    boolean assistantHapticsEnabled() { return Buzz.typingOn(this); }
 
     void setAssistantHapticsEnabled(boolean enabled) {
-        assistantHaptics = enabled;
         getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean(PREF_ASSISTANT_HAPTICS, enabled).apply();
     }
 
     void assistantTypingHaptic(String capability) {
         ui.post(() -> {
-            if (!assistantHaptics || !resumed || webPaused || !trustedPage || loaderVisible || offlineVisible
+            if (!resumed || webPaused || !trustedPage || loaderVisible || offlineVisible
                     || web == null || !web.isShown() || !hasWindowFocus() || VvDialog.showing()
                     || (nativeShell != null && nativeShell.active()) || !bridgeCapability.accepts(capability)) return;
-            int sdk = Build.VERSION.SDK_INT;
-            if (sdk < 27) return; // No aggressive legacy vibration fallback.
-            long now = SystemClock.uptimeMillis();
-            if (now - lastTypingHaptic < 180) return;
-            lastTypingHaptic = now;
-            web.performHapticFeedback(sdk >= 34
-                    ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+            Buzz.typing(this);
         });
     }
 
-    void haptic(String type) {
-        long now = SystemClock.uptimeMillis();
-        if (now - lastHaptic < 40) return;
-        lastHaptic = now;
-        final String t = type == null ? "light" : type;
-        ui.post(() -> {
-            if (web == null) return;
-            int sdk = Build.VERSION.SDK_INT;
-            switch (t) {
-                case "medium": web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); break;
-                case "heavy": web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); break;
-                case "success": web.performHapticFeedback(sdk >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY); break;
-                case "error":
-                    if (sdk >= 30) web.performHapticFeedback(HapticFeedbackConstants.REJECT);
-                    else { web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); ui.postDelayed(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }, 110); }
-                    break;
-                case "warning":
-                    web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                    ui.postDelayed(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }, 90);
-                    break;
-                case "selection": web.performHapticFeedback(sdk >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.CLOCK_TICK); break;
-                default: web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);   // light
-            }
-        });
-    }
+    void haptic(String type) { Buzz.named(this, type); }
 }
-

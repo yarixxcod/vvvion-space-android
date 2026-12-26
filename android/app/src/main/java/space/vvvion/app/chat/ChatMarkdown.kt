@@ -24,7 +24,7 @@ private val mdRule = Regex("^[ ]{0,3}([-*_])(?:[ \\t]*\\1){2,}[ \\t]*$")
 /** Deliberately a bounded, inert Markdown subset. Never interprets HTML or fetches URLs. */
 internal fun parseChatMarkdown(raw: String): List<ChatBlock> {
     if (raw.isEmpty()) return emptyList()
-    if (raw.length > 96_000 || raw.count { it == '\n' } > 1_500) return listOf(ChatBlock.Unformatted(raw))
+    if (raw.length > 400_000 || raw.count { it == '\n' } > 12_000) return listOf(ChatBlock.Unformatted(raw))
     val lines = raw.replace("\r\n", "\n").replace('\r', '\n').split('\n')
     val out = mutableListOf<ChatBlock>()
     var cursor = 0
@@ -37,7 +37,7 @@ internal fun parseChatMarkdown(raw: String): List<ChatBlock> {
         line.contains("\$\$") || line.contains("\\[") || line.contains("\\(") ||
             mdHtml.containsMatchIn(line) || mdImage.containsMatchIn(line)
     while (cursor < lines.size) {
-        if (out.size >= 300) {
+        if (out.size >= 600) {
             out += ChatBlock.Unformatted(lines.subList(cursor, lines.size).joinToString("\n"))
             break
         }

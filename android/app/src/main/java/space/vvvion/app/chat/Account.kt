@@ -1,0 +1,106 @@
+package space.vvvion.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+
+internal data class Gift(val sku: String, val title: String, val count: Int)
+internal data class GiftIn(val id: String, val sku: String, val title: String, val from: String, val note: String, val value: Int)
+internal data class Award(val code: String, val title: String, val text: String, val reward: Int, val done: Boolean)
+internal data class Device(val id: String, val label: String, val at: Long, val current: Boolean)
+internal data class PushRules(val on: Map<String, Boolean>, val from: Int, val to: Int) { fun has(key: String) = on[key] == true }
+internal data class Account(
+    val id: String, val name: String, val image: String?, val handle: String, val country: String, val city: String, val birth: String, val joined: Long, val admin: Boolean, val premium: Boolean, val premiumUntil: Long,
+    val gifts: List<Gift>, val inbox: List<GiftIn>, val awards: List<Award>, val mail: String, val verified: Boolean?, val telegram: String?, /** The name of the bot; empty: it is not connected. */ val bot: String, val push: PushRules?, val devices: List<Device>?,
+)
+internal val PUSH_KINDS = listOf("messages", "ai", "subs", "money", "calendar", "system", "preview")
+internal fun readPush(row: JSONObject) = PushRules(PUSH_KINDS.associateWith { row.optBoolean(it) }, row.optInt("quietFrom"), row.optInt("quietTo"))
+internal fun readAccount(row: JSONObject): Account {
+    val person = row.optJSONObject("person") ?: JSONObject()
+    val facts = row.optJSONObject("facts") ?: person
+    val mail = row.optJSONObject("mail")
+    val bot = row.optJSONObject("telegram")
+    val plus = row.optJSONObject("premium")
+    return Account(
+        person.optString("id"), person.optString("name"), person.text("image"), person.text("handle").orEmpty(), facts.text("country").orEmpty(), facts.text("city").orEmpty(), facts.text("birthDate").orEmpty(), serverTime(person.optString("joinedAt")), person.optBoolean("admin"), person.optBoolean("premium"), serverTime(plus?.text("until").orEmpty()),
+        person.optJSONArray("gifts").each { Gift(it.optString("sku"), it.optString("title"), it.optInt("count", 1)) },
+        row.optJSONArray("gifts").each { GiftIn(it.optString("id"), it.optString("sku"), it.optString("title"), it.text("fromHandle")?.let { name -> "@$name" } ?: it.optString("fromName"), it.optString("note"), it.optInt("resaleValue")) },
+        row.optJSONObject("achievements")?.optJSONArray("items").each { Award(it.optString("code"), it.optString("title"), it.optString("text"), it.optInt("reward"), it.optBoolean("done")) },
+        mail?.optString("email").orEmpty(), mail?.optBoolean("verified"), if (bot?.optBoolean("linked") == true) bot.text("handle").orEmpty() else null, if (bot?.optBoolean("configured") == true) bot.optString("username") else "",
+        row.optJSONObject("push")?.let(::readPush), if (row.isNull("sessions")) null else row.optJSONArray("sessions").each { Device(it.optString("id"), it.optString("label"), serverTime(it.optString("at")), it.optBoolean("current")) },
+    )
+}
+/** 25.07.2003 as the person writes it, and 2003-07-25 as the server keeps it. */
+internal fun birthShown(iso: String) = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$").matchEntire(iso)?.destructured?.let { (y, m, d) -> "$d.$m.$y" }.orEmpty()
+internal fun birthTyped(text: String): String { val d = text.filter(Char::isDigit).take(8); return listOf(d.take(2), d.drop(2).take(2), d.drop(4)).filter { it.isNotEmpty() }.joinToString(".") }
+internal fun birthKept(text: String): String? = if (text.isBlank()) "" else Regex("^(\\d{2})\\.(\\d{2})\\.(\\d{4})$").matchEntire(text)?.destructured?.let { (d, m, y) -> "$y-$m-$d" }
+
+/** The profile and the settings of the account, read in one go and changed piece by piece. */
+internal class AccountStore(private val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
+    var account by mutableStateOf<Account?>(null); private set
+    var problem by mutableStateOf<String?>(null); private set
+    var busy by mutableStateOf(""); private set
+    /** A server of an older version: its own pages show all this. */
+    var missing by mutableStateOf(false); private set
+    /** The page below learns about a new name or photo; "signed-out" tells it that the sessions are closed. */
+    var tell: (String) -> Unit = { }
+
+    fun refresh() = scope.launch {
+        try { account = readAccount(wire.get("/account")); problem = null }
+        catch (error: WireError) { if (error.status == 404) missing = true; problem = error.message }
+    }
+    /** One change. [done] gets the answer; the account is read again after it. */
+    fun act(action: String, vararg pairs: Pair<String, Any?>, said: String? = null, done: (JSONObject) -> Unit = { }) {
+        if (busy.isNotEmpty()) return
+        busy = action
+        scope.launch {
+            try {
+                val answer = wire.post("/account", body("action" to action, *pairs))
+                Buzz.done(context)
+                if (said != null) context.toast(said)
+                done(answer)
+                if (action == "name" || action == "handle") tell("refresh")
+                if (action == "password" || action == "delete" || action == "session-all" || action == "session-drop" && answer.optBoolean("current")) tell("signed-out") else refresh().join()
+            } catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()) } finally { busy = "" }
+        }
+    }
+    fun face(photo: File) {
+        if (busy.isNotEmpty()) return
+        busy = "face"
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { smallFace(photo) } ?: throw WireError(400, tr("Фото не прочиталось", "The photo could not be read", "Фото оқылмады"))
+                wire.send("/avatar", bytes, "image/jpeg")
+                Buzz.done(context); tell("refresh"); refresh().join()
+            } catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()) } finally { busy = ""; photo.delete() }
+        }
+    }
+    fun push(key: String, value: Any) {
+        val now = account?.push ?: return
+        // The switch moves at once and comes back if the server said no.
+        account = account?.copy(push = when (key) { "quietFrom" -> now.copy(from = value as Int); "quietTo" -> now.copy(to = value as Int); else -> now.copy(on = now.on + (key to (value as Boolean))) })
+        scope.launch { try { val kept = readPush(wire.post("/account", body("action" to "push", key to value))); account = account?.copy(push = kept) } catch (error: WireError) { account = account?.copy(push = now); context.toast(error.message.orEmpty()) } }
+    }
+    suspend fun cities(iso: String, query: String): List<Pair<String, String>> = try { wire.post("/account", body("action" to "cities", "iso" to iso, "query" to query)).optJSONArray("cities").each { it.optString("name") to it.optString("region") } } catch (_: WireError) { emptyList() }
+}
+/** The server keeps a face of at most 140 KB. */
+private fun smallFace(photo: File): ByteArray? {
+    val whole = readPhoto(photo, 640) ?: return null
+    for ((side, quality) in listOf(512 to 88, 512 to 78, 400 to 78, 320 to 70)) {
+        val k = minOf(1f, side.toFloat() / maxOf(whole.width, whole.height))
+        val out = ByteArrayOutputStream()
+        try { Bitmap.createScaledBitmap(whole, maxOf(1, (whole.width * k).toInt()), maxOf(1, (whole.height * k).toInt()), true).compress(Bitmap.CompressFormat.JPEG, quality, out) } catch (_: IOException) { return null }
+        if (out.size() < 130_000) return out.toByteArray()
+    }
+    return null
+}

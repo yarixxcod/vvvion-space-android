@@ -217,7 +217,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     fun quote(turn: AiTurn) { val line = "> " + plainText(turn.text).replace(Regex("\\s+"), " ").trim().take(240) + "\n\n"; draft = line + draft }
 
     /** An answer to a question card, an idea or a sticker: goes at once, the draft stays. */
-    fun say(text: String) { if (!running && text.isNotBlank()) ask(text, emptyList()) }
+    fun say(text: String, voice: Boolean = false) { if (!running && text.isNotBlank()) ask(text, emptyList(), voice) }
     suspend fun attach(context: Context, uris: List<android.net.Uri>) { for (uri in uris.take(10 - picked.size)) ChatFiles.take(context, uri)?.let { picked = picked + it } ?: context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) }
     /** The conversation as Markdown, to share or to keep. */
     fun markdown(): String = "# ${title.ifEmpty { "VVVion" }}\n\n" + turns.filter { it.text.isNotBlank() }.joinToString("\n\n") { "**${if (it.question) tr("Вы", "You", "Сіз") else it.model.ifEmpty { "VVVion AI" }}**\n\n${it.text}" } + "\n"
@@ -234,7 +234,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         ask(question.text, emptyList())
     }
 
-    private fun ask(text: String, files: List<Picked>) {
+    private fun ask(text: String, files: List<Picked>, voice: Boolean = false) {
         val id = chatId ?: UUID.randomUUID().toString().also { chatId = it; title = text.replace(Regex("\\s+"), " ").take(60) }
         val before = turns
         val now = System.currentTimeMillis()
@@ -249,10 +249,10 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
                     .put("messages", aiHistory(before, text)).put("timeZone", TimeZone.getDefault().id)
                     .put("agent", JSONObject().put("autonomy", "auto").put("web", true).put("image", true).put("files", true).put("fallback", true))
                     .put("trace", true)
-                if (agent) request.put("format", "job") else if (format.isNotEmpty()) request.put("format", format)
+                if (voice) request.put("voice", true) else if (agent) request.put("format", "job") else if (format.isNotEmpty()) request.put("format", format)
                 if (format == "image" && imageModel.isNotEmpty()) request.put("imageModel", imageModel)
                 if (web) request.put("webSearch", true)
-                if (questions && format != "image") request.put("ask", true)
+                if (questions && !voice && format != "image") request.put("ask", true)
                 if (reasoning != "auto") request.put("reasoning", reasoning)
                 if (role.isNotEmpty()) request.put("persona", role)
                 val pictures = files.filter { it.mime.startsWith("image/") }.take(4)

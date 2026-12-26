@@ -59,6 +59,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var settings by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    var calling by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
     val opened = store.turns.isNotEmpty() || store.chatId != null
@@ -91,14 +92,15 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
-            AiComposer(store, menus) { settings = true }
+            AiComposer(store, { host.askMicrophone { if (it) calling = true } }) { settings = true }
             dock()
         }
     }
     if (settings) {
         fun add(uris: List<Uri>) { scope.launch { store.attach(context, uris) } }
-        ChatSettings(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { menus.page("call") }, { settings = false; menus.go("shop") }) { settings = false }
+        ChatSettings(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = false; host.askMicrophone { if (it) calling = true } }, { settings = false; menus.go("shop") }) { settings = false }
     }
+    if (calling) AiCallScreen(store) { calling = false }
     if (more) Sheet(tr("Ещё", "More", "Тағы"), { more = false }) {
         fun then(run: () -> Unit): () -> Unit = { more = false; run() }
         val empty = store.turns.none { it.text.isNotBlank() }
@@ -113,7 +115,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
         }
         ActionRow(Lucide.Robot, tr("Задания агента", "Agent jobs", "Агент тапсырмалары"), onClick = then { menus.page("jobs") })
         ActionRow(Lucide.Cog, tr("Настройки ИИ-чата", "AI chat settings", "ЖИ чат баптаулары"), onClick = then { menus.page("chat-settings") })
-        ActionRow(Lucide.Sliders, tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар"), onClick = then { menus.account() })
+        ActionRow(Lucide.Person, tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар"), onClick = then { menus.account() })
     }
 }
 
@@ -190,6 +192,10 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
     val wire = LocalWire.current
     val pictures = LocalPictures.current
     var picture by remember { mutableStateOf(false) }
+    // The answer is felt while it is written, and once more when it is ready.
+    if (turn.live) LaunchedEffect(turn.text.length) { if (turn.text.isNotEmpty()) Buzz.typing(context) }
+    var wrote by remember { mutableStateOf(false) }
+    LaunchedEffect(turn.live) { if (turn.live) wrote = true else if (wrote) { wrote = false; if (turn.error == null) Buzz.done(context) else Buzz.fail(context) } }
     Column(Modifier.fillMaxWidth().then(if (turn.live) Modifier else Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glyph(Icons.Spark, 17.dp, p.accentText)
@@ -314,7 +320,7 @@ private fun Steps(turn: AiTurn) {
 }
 
 @Composable
-private fun AiComposer(store: AiStore, menus: Menus, onSettings: () -> Unit) {
+private fun AiComposer(store: AiStore, onCall: () -> Unit, onSettings: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
@@ -337,7 +343,7 @@ private fun AiComposer(store: AiStore, menus: Menus, onSettings: () -> Unit) {
     }
     LaunchedEffect(listening) { if (listening) { delay(120_000); if (listening) dictate() } }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)) {
-        PickedRow(store.picked) { store.picked = store.picked - it }
+        PickedRow(store.picked, { old, new -> store.picked = store.picked.map { if (it == old) new else it } }) { store.picked = store.picked - it }
         Column(Modifier.fillMaxWidth().isle(p, RoundedCornerShape(26.dp)).then(if (listening) Modifier.border(1.5.dp, p.danger, RoundedCornerShape(26.dp)) else Modifier).padding(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
                 @Composable fun mode(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, off: () -> Unit) = Row(Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp).height(34.dp).clip(CircleShape).background(p.tint).border(1.dp, p.accent, CircleShape).clickable(role = Role.Button, onClick = off).semantics { contentDescription = text + ". " + tr("Выключить", "Turn off", "Өшіру") }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(icon, 14.dp, p.fg); Text(text, fontSize = 12.5.sp, lineHeight = 16.sp); Glyph(Icons.Close, 12.dp, p.muted) }
@@ -357,7 +363,7 @@ private fun AiComposer(store: AiStore, menus: Menus, onSettings: () -> Unit) {
                 if (reading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(20.dp) } else RoundButton(if (listening) Icons.Stop else Icons.Mic, if (listening) tr("Закончить", "Finish", "Аяқтау") else tr("Надиктовать", "Dictate", "Айтып жазу"), ::dictate, tint = if (listening) p.danger else p.muted)
                 Spacer(Modifier.width(4.dp))
                 if (store.running) AccentButton(Icons.Stop, tr("Остановить ответ", "Stop the answer", "Жауапты тоқтату"), { store.stop() })
-                else if (store.draft.isBlank() && store.picked.isEmpty() && !listening && !reading) Box(Modifier.size(44.dp).clip(CircleShape).background(p.fg).clickable(role = Role.Button) { menus.page("call") }.semantics { contentDescription = tr("Звонок", "Call", "Қоңырау") }, Alignment.Center) { Glyph(Lucide.Waves, 20.dp, p.bg) }
+                else if (store.draft.isBlank() && store.picked.isEmpty() && !listening && !reading) Box(Modifier.size(44.dp).clip(CircleShape).background(p.fg).clickable(role = Role.Button, onClick = onCall).semantics { contentDescription = tr("Звонок", "Call", "Қоңырау") }, Alignment.Center) { Glyph(Lucide.Waves, 20.dp, p.bg) }
                 else AccentButton(Icons.Up, tr("Отправить", "Send", "Жіберу"), { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.submit() }, enabled = store.draft.isNotBlank() || store.picked.isNotEmpty())
             }
         }

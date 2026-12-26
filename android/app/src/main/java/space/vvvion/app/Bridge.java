@@ -51,7 +51,12 @@ final class Bridge {
     /** JSON: {id, channel, title, body, url, onlyWhenBackground (default true)} plus the optional 3.0.5 fields of {@link NotifySpec}: preview, chat, model, ts, icon, group, actions[{title,url}], kind. */
     @JavascriptInterface public boolean notify(String capability, String json) {
         if (!ok(capability) || json == null || json.length() > 20000) return false;
-        try { return AppNotifier.show(a, NotifySpec.fromJson(new JSONObject(json))); } catch (Exception e) { return false; }
+        try {
+            NotifySpec spec = NotifySpec.fromJson(new JSONObject(json));
+            // 4.5.0: a notice the page has made can be answered like the one from the server.
+            if (("message".equals(spec.kind) || "ai_ready".equals(spec.kind)) && NotifyReply.allowed(spec.url)) spec.reply = true;
+            return AppNotifier.show(a, spec);
+        } catch (Exception e) { return false; }
     }
 
     @JavascriptInterface public void cancelNotification(String capability, String id) { if (ok(capability)) AppNotifier.cancel(a, id); }
@@ -295,6 +300,13 @@ final class Bridge {
             a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.look(url, name); });
             return true;
         } catch (org.json.JSONException e) { return false; }
+    }
+
+    /** 4.5.0: a call to the person of a private chat, on the screen of the app. */
+    @JavascriptInterface public boolean startCall(String capability, String roomId, String video) {
+        if (!ok(capability) || roomId == null || !roomId.matches("[A-Za-z0-9_-]{8,80}") || a.nativeChats == null) return false;
+        a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.call(roomId, "1".equals(video)); });
+        return true;
     }
 
     /** 4.4.0: a page of the disk with its styles, scripts and pictures: {name, entry, files: [{path, url}]}. */

@@ -216,3 +216,47 @@ internal fun officeHtml(root: File): String? {
     if (slides.isNotEmpty()) return slides.mapIndexed { index, file -> "<section><small>${index + 1}</small>${flow("ppt/slides/${file.name}").orEmpty()}</section>" }.joinToString("")
     return if (File(root, "content.xml").isFile) flow("content.xml") else null
 }
+
+// ---------- code of an answer that can be looked at ----------
+
+private val PAGE = Regex("^\\s*(?:<!doctype html|<html[\\s>])", RegexOption.IGNORE_CASE)
+private val DRAWING = Regex("^\\s*(?:<\\?xml[^>]*>\\s*)?(?:<!--.*?-->\\s*)?<svg[\\s>]", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+/** The name of the file such code would be, or null when there is nothing to look at. */
+internal fun codeName(language: String, code: String): String? {
+    val key = language.trim().lowercase().substringBefore(' ').substringBefore(':')
+    return when {
+        code.isBlank() -> null
+        (key.isEmpty() || key in setOf("svg", "xml", "html")) && DRAWING.containsMatchIn(code) -> "image.svg"
+        key == "html" || key == "htm" || key == "xhtml" || key.isEmpty() && PAGE.containsMatchIn(code) -> "index.html"
+        key == "md" || key == "markdown" -> "document.md"
+        key == "csv" || key == "tsv" -> "table.$key"
+        else -> null
+    }
+}
+internal fun codeTitle(name: String, code: String): String = when (name.substringAfterLast('.')) {
+    "html" -> Regex("<title[^>]*>([^<]{1,120})", RegexOption.IGNORE_CASE).find(code)?.groupValues?.get(1)?.replace("&amp;", "&")?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    "md" -> Regex("(?m)^#\\s+(.{1,80})$").find(code)?.groupValues?.get(1)?.trim().orEmpty()
+    else -> ""
+}
+/** The file with the styles and scripts written beside it in the same answer. */
+internal fun pageOf(all: List<ChatBlock.Code>, page: ChatBlock.Code, name: String): List<Pair<String, String>> {
+    if (name != "index.html") return listOf(name to page.text)
+    var html = if (PAGE.containsMatchIn(page.text)) page.text else "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body>${page.text}</body></html>"
+    if (!Regex("name=[\"']?viewport", RegexOption.IGNORE_CASE).containsMatchIn(html)) html = html.replaceFirst(Regex("<head[^>]*>", RegexOption.IGNORE_CASE)) { it.value + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" }
+    val files = ArrayList<Pair<String, String>>()
+    for ((kind, languages) in listOf("css" to setOf("css"), "js" to setOf("js", "javascript"))) {
+        val parts = all.filter { it !== page && it.language.trim().lowercase().substringBefore(' ') in languages && it.text.isNotBlank() }
+        val named = Regex("(?:href|src)=[\"']?(?!https?:|//|data:)([^\"'\\s>]{1,120}\\.$kind)(?:\\?[^\"'\\s>]*)?[\"'\\s>]", RegexOption.IGNORE_CASE).findAll(html).mapNotNull { innerPath(it.groupValues[1]) }.distinct().toList()
+        parts.forEachIndexed { index, part ->
+            val path = named.getOrNull(index)
+            if (path != null) files += path to part.text
+            // Nothing in the page names this file, but it was written for it.
+            else if (named.isEmpty()) {
+                val own = "vv-$index.$kind"
+                files += own to part.text
+                html = if (kind == "css") html.replaceFirst(Regex("</head>|<body", RegexOption.IGNORE_CASE)) { "<link rel=\"stylesheet\" href=\"$own\">" + it.value } else if (html.contains("</body>", true)) html.replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE)) { "<script src=\"$own\"></script>" + it.value } else "$html<script src=\"$own\"></script>"
+            }
+        }
+    }
+    return listOf(name to html) + files.distinctBy { it.first }
+}

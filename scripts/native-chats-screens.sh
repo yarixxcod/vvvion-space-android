@@ -32,6 +32,15 @@ tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es s
 look account account false "Поддержка\|Support"
 look more more true "Админ\|Admin"
 look sounds sounds false "ибрац\|ibration"
+look me me false "Алматы"
+look me-light me true "Алматы"
+look edit edit false "Логин"
+look settings settings false "ИИ печатает\|AI writes"
+look settings-light settings true "ИИ печатает\|AI writes"
+look code code false "Посмотреть\|View"
+look photo photo false "Готово\|Done"
+look call-in call-in false "Felmochka"
+look call-talk call-talk false "Felmochka"
 look media media false "эфир"
 look media-light media true "эфир"
 look question question false "Игривый"
@@ -66,6 +75,7 @@ hold film switch "" 14
 hold film-lock keep "1005 1950" 9 "858 2190"
 hold film-cancel keep "700 2198" 9
 adb logcat -d | grep -iE "VVRound|CameraX|Recorder|VideoCapture|Camera2|CameraService" | tail -400 > shots/camera.txt || true
+look ai-call ai-call false "VVVion"
 tap room-about room false "1010 170"
 tap room-attach room true "74 2198"
 tap room-emoji room false "860 2198"

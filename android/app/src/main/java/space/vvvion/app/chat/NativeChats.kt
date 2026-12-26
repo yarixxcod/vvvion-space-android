@@ -34,6 +34,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val people = PeopleStore(scope, wire, context)
     val ai = AiStore(scope, wire, context)
     val feed = FeedStore(scope, wire, context)
+    val account = AccountStore(scope, wire, context)
     val voice = VoicePlayback(scope)
     val speaker = Speaker(scope, wire, context)
     val doors = AiDoors()
@@ -62,7 +63,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
             val p = LocalPalette.current
             LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
-            Box(Modifier.fillMaxSize().background(p.bg)) {
+            Box(Modifier.fillMaxSize().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
                 val room = desk.people.open
                 val thread = desk.feed.thread
                 val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
@@ -111,6 +112,9 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private val files = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked?.invoke(it); picked = null }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (!allowed) activity.toast(tr("Без микрофона голос не записать", "Recording needs the microphone", "Микрофонсыз дауыс жазылмайды")); microphone = null }
     private var camera: ((Boolean) -> Unit)? = null
+    private var photo: ((File?) -> Unit)? = null
+    private val photoEditor = activity.registerForActivityResult(PhotoContract()) { photo?.invoke(it); photo = null }
+    private fun edit(file: File, face: Boolean, back: (File?) -> Unit) { photo = back; photoEditor.launch(PhotoTask(file, face)) }
     private val cameraPermission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val all = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         if (!all) activity.toast(tr("Для видеосообщения нужны камера и микрофон", "A video message needs the camera and the microphone", "Бейнехабарға камера мен микрофон керек"))
@@ -128,9 +132,26 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var leftAt = 0L
     private var closed = false
 
-    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" })
+    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" }, ::ask, ::pageLook)
+
+    private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, ::edit, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) })
+    /** Something the page does for the app. It may be behind the chats; it still hears. */
+    private fun ask(name: String, value: String) {
+        if (name == "lang") { ownLang = value; prefs.edit().putString(LANG, value).apply(); if (android.os.Build.VERSION.SDK_INT >= 33) try { activity.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales = android.os.LocaleList.forLanguageTags(value) } catch (_: RuntimeException) { } }
+        act(name, value)
+        if (name == "theme") for (after in listOf(250L, 900L)) activity.ui.postDelayed({ if (!closed) syncTheme() }, after)
+        if (name == "sign-out" || name == "signed-out") { desk.sheet = ""; hide() }
+    }
+    private fun pageLook(back: (PageLook) -> Unit) {
+        activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("(function(){try{var r=document.documentElement;return (localStorage.getItem('yaronetic.theme.auto')==='1'?'system':r.classList.contains('light')?'light':'dark')+':'+(r.dataset.paper||'plain')}catch(e){return ''}})()") { raw ->
+            val parts = raw.orEmpty().trim('"').split(':')
+            if (parts.size == 2 && parts[1].isNotEmpty()) back(PageLook(parts[0], parts[1]))
+        }
+    }
 
     init {
+        ownLang = prefs.getString(LANG, "").orEmpty()
+        desk.account.tell = { name -> ask(name, ""); if (name == "refresh") desk.scope.launch { desk.people.refresh() } }
         desk.admin = prefs.getBoolean(ADMIN, false)
         desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
         view.visibility = View.GONE
@@ -138,7 +159,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.place = "people"; section("/?place=feed") } }
-            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
+            ChatRoot(desk, doors, menus)
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         Thread({ ChatFiles.tidy(activity.applicationContext) }, "vv-chat-tidy").start()
@@ -151,7 +172,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     fun active() = view.visibility == View.VISIBLE
 
     /** The page exists: its own header and menu are drawn by the app from now on. */
-    fun attach(host: FrameLayout) { bars?.close(); bars = SiteBars(activity, host, desk, menus); free() }
+    fun attach(host: FrameLayout) { bars?.close(); bars = SiteBars(activity, host, desk, menus, doors); free() }
     fun pageStarted() { bars?.update(null) }
     /** The page told what its header and menu show. */
     fun pageBars(text: String?) {
@@ -318,7 +339,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!desk.back()) activity.moveTaskToBack(true)
         return true
     }
-    fun resumed(on: Boolean) { desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
+    fun resumed(on: Boolean) { CallCenter.listen(activity, on && backend.signedIn()); desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
     fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */
@@ -362,6 +383,11 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             } catch (error: WireError) { activity.toast(error.message.orEmpty()) } finally { room.deleteRecursively() }
         }
     }
+    /** From the page: the chat is known by its address only. */
+    fun call(roomId: String, video: Boolean) { desk.scope.launch {
+        if (desk.people.rooms?.any { it.id == roomId } != true) desk.people.refresh()
+        desk.people.rooms?.firstOrNull { it.id == roomId && !it.group && !it.saved }?.let { CallCenter.dial(activity, it.id, it.peerId.orEmpty(), it.title, it.image, video) } ?: activity.toast(tr("Чат не найден", "Chat not found", "Чат табылмады"))
+    } }
     fun look(address: String, name: String) {
         if (closed || !NativeUrlPolicy.isTrusted(address) || docKind(name) == null) return
         desk.scope.launch {
@@ -371,5 +397,5 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     }
     fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view) }
 
-    companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin" }
+    companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin"; private const val LANG = "appLang" }
 }

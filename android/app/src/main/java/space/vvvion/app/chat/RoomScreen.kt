@@ -91,8 +91,13 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
                         color = if (store.room.online) p.ok else p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            IsleButton(Icons.Spark, tr("AI-выжимка диалога", "AI digest of the chat", "Чаттың AI түйіні"), { store.ask("") }, on = true)
-            IsleButton(Lucide.Find, tr("Поиск в чате", "Search the chat", "Чаттан іздеу"), { search = true })
+            val friend = !store.room.group && !store.room.saved && store.canWrite
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 460
+            val host = LocalHost.current
+            if (friend) IsleButton(Lucide.Phone, tr("Позвонить", "Call", "Қоңырау шалу"), { host.call(store.room, false) })
+            if (friend) IsleButton(Lucide.Cam, tr("Видеозвонок", "Video call", "Бейнеқоңырау"), { host.call(store.room, true) })
+            if (!friend || wide) IsleButton(Icons.Spark, tr("AI-выжимка диалога", "AI digest of the chat", "Чаттың AI түйіні"), { store.ask("") }, on = true)
+            if (!friend || wide) IsleButton(Lucide.Find, tr("Поиск в чате", "Search the chat", "Чаттан іздеу"), { search = true })
             IsleButton(Icons.Panel, tr("О чате и файлы", "Chat info and files", "Чат және файлдар"), { about = true })
         }
         Box(Modifier.weight(1f).fillMaxWidth().softTop()) {
@@ -123,7 +128,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
     menu?.let { MessageMenu(people, store, it) { menu = null } }
     store.digest?.let { DigestSheet(store, it) }
     if (search) RoomSearch(store) { search = false }
-    if (about) AboutSheet(people, store, onBack) { about = false }
+    if (about) AboutSheet(people, store, onBack, { about = false; search = true }) { about = false }
 }
 
 internal fun roomTitle(room: Room) = if (room.saved) tr("Избранное", "Saved", "Таңдаулы") else room.title
@@ -398,7 +403,7 @@ private fun Composer(store: RoomStore, take: RoundTake) {
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 6.dp)) { Text(if (store.editing != null) tr("Изменить сообщение", "Edit the message", "Хабарламаны өзгерту") else tr("Ответ", "Reply", "Жауап") + ": " + about.name.ifEmpty { tr("Вы", "You", "Сіз") }, color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold); Text(about.text.ifEmpty { tr("Вложение", "Attachment", "Тіркеме") }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             RoundButton(Icons.Close, tr("Отменить", "Cancel", "Бас тарту"), { if (store.editing != null) { store.editing = null; store.draft = "" } else store.reply = null })
         }
-        PickedRow(store.picked) { store.picked = store.picked - it }
+        PickedRow(store.picked, { old, new -> store.picked = store.picked.map { if (it == old) new else it } }) { store.picked = store.picked - it }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val filming = take.on
             if (recording || filming) {
@@ -544,7 +549,7 @@ private fun RoomSearch(store: RoomStore, onClose: () -> Unit) {
 }
 
 @Composable
-private fun AboutSheet(people: PeopleStore, store: RoomStore, onLeft: () -> Unit, onClose: () -> Unit) {
+private fun AboutSheet(people: PeopleStore, store: RoomStore, onLeft: () -> Unit, onSearch: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
@@ -562,6 +567,11 @@ private fun AboutSheet(people: PeopleStore, store: RoomStore, onLeft: () -> Unit
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(p.ok.copy(alpha = .08f)).border(1.dp, p.ok.copy(alpha = .26f), RoundedCornerShape(17.dp)).padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glyph(Icons.Lock, 17.dp, p.ok); Text(if (room.saved) tr("Видите только вы", "Only you can see it", "Тек сіз көресіз") else tr("Закрытая переписка", "Private chat", "Жабық чат"), color = p.ok, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp) }
             Text(if (room.saved) tr("Заметки и файлы для себя. Открываются на всех ваших устройствах.", "Notes and files for yourself, on all your devices.", "Өзіңізге арналған жазбалар мен файлдар, барлық құрылғыда ашылады.") else tr("Сообщения и файлы открываются только участникам и передаются по защищённому соединению.", "Messages and files open only to the members and travel over a secure connection.", "Хабарламалар мен файлдар тек қатысушыларға ашылады және қорғалған байланыспен жіберіледі."), color = p.muted, fontSize = 13.5.sp, lineHeight = 19.sp)
+        }
+        if (!room.group && !room.saved && store.canWrite) {
+            Spacer(Modifier.height(6.dp))
+            ActionRow(Icons.Spark, tr("AI-выжимка диалога", "AI digest of the chat", "Чаттың AI түйіні")) { onClose(); store.ask("") }
+            ActionRow(Lucide.Find, tr("Поиск в чате", "Search the chat", "Чаттан іздеу"), onClick = onSearch)
         }
         Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState())) {
             for ((id, name) in listOf("files" to tr("Файлы", "Files", "Файлдар"), "code" to tr("Код", "Code", "Код"), "links" to tr("Ссылки", "Links", "Сілтемелер"), "voice" to tr("Голосовые", "Voice", "Дауыстық"), "media" to tr("Медиа", "Media", "Медиа"))) Pill(name, tab == id) { tab = id }

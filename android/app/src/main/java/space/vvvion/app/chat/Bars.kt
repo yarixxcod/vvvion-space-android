@@ -62,6 +62,8 @@ internal class Menus(
     /** A panel or an action of the page: search, account, settings, call… */ val page: (String) -> Unit,
     val app: () -> Unit, val connect: () -> Unit,
     val account: () -> Unit,
+    /** Something the page itself has to do: the theme, the language, signing out. */ val act: (String, String) -> Unit = { _, _ -> },
+    /** Reads the theme of the page. */ val look: ((PageLook) -> Unit) -> Unit = { },
 )
 
 // ---------- islands ----------
@@ -175,9 +177,10 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
         if (desk.admin) ActionRow(Lucide.Shield, tr("Админ", "Admin", "Әкімші"), onClick = then { menus.go("admin") })
     }
     if (desk.sheet == "sounds") SoundSheet(::close)
+    if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
     if (desk.sheet == "account") Sheet(null, ::close) {
         val me = desk.people.me
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = then { menus.page("account") }).padding(14.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = { desk.sheet = "me" }).padding(14.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
             Face(me?.name.orEmpty().ifEmpty { "V" }, me?.image, 52.dp)
             Column(Modifier.weight(1f)) {
                 Text(me?.name.orEmpty().ifEmpty { tr("Аккаунт VVVion", "VVVion account", "VVVion аккаунты") }, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -186,9 +189,8 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
             Glyph(Lucide.Next, 18.dp, p.muted)
         }
         Spacer(Modifier.height(8.dp))
-        ActionRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), note = tr("Тема, язык, звуки, уведомления, выход", "Theme, language, sounds, notifications, sign out", "Тақырып, тіл, дыбыс, хабарландыру, шығу"), onClick = then { menus.page("settings") })
-        ActionRow(Icons.Bell, tr("Звуки и вибрация", "Sounds and vibration", "Дыбыс және діріл"), note = tr("Мелодии уведомлений приложения", "Melodies of the notifications", "Хабарландыру әуендері"), onClick = { desk.sheet = "sounds" })
-        ActionRow(Lucide.Person, tr("Редактировать профиль и аккаунт", "Edit profile and account", "Профиль мен аккаунтты өңдеу"), onClick = then { menus.page("profile") })
+        ActionRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), note = tr("Тема, язык, звуки, уведомления, выход", "Theme, language, sounds, notifications, sign out", "Тақырып, тіл, дыбыс, хабарландыру, шығу"), onClick = { desk.sheet = "settings" })
+        ActionRow(Lucide.Person, tr("Редактировать профиль и аккаунт", "Edit profile and account", "Профиль мен аккаунтты өңдеу"), onClick = { desk.sheet = "edit" })
         ActionRow(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), onClick = then { menus.page("support") })
         ActionRow(Lucide.Shield, "Connect", note = "VPN", onClick = then(menus.connect))
         ActionRow(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), onClick = then(menus.app))
@@ -200,7 +202,7 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
 /**
  * The header and the menu over the page of the site. Two small views and not one over everything: the page keeps every touch between them.
  */
-internal class SiteBars(activity: MainActivity, private val host: FrameLayout, private val desk: ChatDesk, private val menus: Menus) {
+internal class SiteBars(activity: MainActivity, private val host: FrameLayout, private val desk: ChatDesk, private val menus: Menus, private val doors: ChatHost) {
     private var bars by mutableStateOf<PageBars?>(null)
     private var shown by mutableStateOf(false)
     private val density = activity.resources.displayMetrics.density
@@ -215,12 +217,12 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
         bottom.visibility = View.GONE
         top.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) {
             val now = bars
-            if (now != null) SectionHeader(now.title, now.back, desk.people.me, menus) { desk.sheet = "account" }
-            if (shown) MenuSheets(desk, menus)
+            if (now != null) Box(Modifier.tapBuzz(activity)) { SectionHeader(now.title, now.back, desk.people.me, menus) { desk.sheet = "account" } }
+            if (shown) CompositionLocalProvider(LocalHost provides doors) { MenuSheets(desk, menus) }
         } }
         bottom.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) {
             val now = bars
-            Box(Modifier.padding(top = 14.dp, bottom = minOf(12, now?.low ?: 12).dp)) {
+            Box(Modifier.tapBuzz(activity).padding(top = 14.dp, bottom = minOf(12, now?.low ?: 12).dp)) {
                 if (now?.tabs == "circle") CircleMenu(now.tab, now.unread, { desk.sheet = "more" }) { pick(it) } else if (now != null) WorkMenu(now.tab) { pick(it) }
             }
         } }
