@@ -27,7 +27,7 @@ if [ -n "${TABLET:-}" ]; then
   see "Search or #tag" tablet-native-feed
   tap "Leisure"; see "Title play" tablet-leisure
   if grep -q 'text="More"\|content-desc="To chat"' shots/w.xml; then echo "A phone menu on the tablet"; bad=1; fi
-  tap "Bank"; see "Title bank" tablet-bank
+  tap "Wallet"; see "Title bank" tablet-bank
   tap "Forge"; see "Page forge" tablet-forge
   tap "Chats"; see "Choose a chat\|Chats, messages, people" tablet-people
   exit $bad
@@ -35,7 +35,7 @@ fi
 see "Search or #tag" native-feed
 tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch
-tap "More"; see "Bank" more; tap "Bank"; see "Title bank" bank
+tap "More"; see "Wallet" more; tap "Wallet"; see "Title bank" bank
 tap "Profile and settings"; see "Open my profile" account
 tap "Settings"; see "Panel settings" panel-over-page
 if grep -q "Title bank" shots/w.xml; then echo "The bars stay over the panel"; bad=1; fi
