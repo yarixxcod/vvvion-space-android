@@ -125,10 +125,16 @@ internal object Banners {
     }
     private fun drop() { view?.let { old -> try { home?.windowManager?.removeViewImmediate(old) } catch (_: RuntimeException) { }; old.disposeComposition() }; view = null }
 
+    /** A picture of the notice for the device preview. */
+    @Composable internal fun Sample(banner: Banner) { LaunchedEffect(Unit) { now = banner; shape = PaddingValues(10.dp, 34.dp, 10.dp, 18.dp) }; Card { } }
     @Composable
     private fun Look(activity: MainActivity) {
         val desk = desk?.invoke() ?: return
-        ChatTheme(desk.palette, desk.pictures, desk.wire) {
+        ChatTheme(desk.palette, desk.pictures, desk.wire) { Card(::drop) }
+    }
+    @Composable
+    private fun Card(drop: () -> Unit) {
+        run {
             val banner = now
             val fall = remember { Animatable(-1f) }
             val side = remember { Animatable(0f) }

@@ -126,10 +126,8 @@ internal fun chatPlace(address: String?): ChatPlace? {
     val path = rest.substringBefore('?').trimEnd('/').ifEmpty { "/" }
     val query = rest.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=', "") } - "lang"
     val id = Regex("^[A-Za-z0-9_-]{8,80}$")
-    // Announcements are a page of the site, not a conversation.
-    if (query["room"] == AGENT_ROOM) return null
     return when {
-        path.startsWith("/messages/") && query.isEmpty() -> path.removePrefix("/messages/").takeIf { id.matches(it) && it != AGENT_ROOM }?.let { ChatPlace.People(it) }
+        path.startsWith("/messages/") && query.isEmpty() -> path.removePrefix("/messages/").takeIf { id.matches(it) }?.let { ChatPlace.People(it) }
         path == "/messages" || path == "/c/messages" -> if ((query - "room").isEmpty()) ChatPlace.People(query["room"]?.takeIf(id::matches)) else null
         path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
         path != "/" -> null

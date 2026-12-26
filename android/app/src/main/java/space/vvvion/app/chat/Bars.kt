@@ -68,6 +68,7 @@ internal class Menus(
     val account: () -> Unit,
     /** Something the page itself has to do: the theme, the language, signing out. */ val act: (String, String) -> Unit = { _, _ -> },
     /** Reads the theme of the page. */ val look: ((PageLook) -> Unit) -> Unit = { },
+    val support: () -> Unit = { }, /** The camera reads the code of a sign-in page on a computer. */ val computer: () -> Unit = { },
 )
 
 // ---------- islands ----------
@@ -119,7 +120,7 @@ internal fun SectionHeader(title: String, back: String, me: Person?, menus: Menu
 // ---------- the menu at the bottom ----------
 
 private class MenuItem(val id: String, val icon: ImageVector, val name: String, val count: Int = 0)
-private val MORE = setOf("disk", "bank", "shop", "apps", "admin")
+private val MORE = setOf("disk", "bank", "shop", "apps")
 
 @Composable
 private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick: (String) -> Unit) {
@@ -177,11 +178,17 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     // Without an account there is nothing to set up yet: the way in opens.
     if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, ::close); return }
     if (desk.sheet == "more") Sheet(tr("Ещё", "More", "Тағы"), ::close) {
+        // The same groups as in the menu of the site.
+        @Composable fun group(name: String) = Text(name, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp).semantics { heading() }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+        group(tr("Досуг и инструменты", "Leisure and tools", "Демалыс пен құралдар"))
         ActionRow(Lucide.Drive, tr("Диск", "Disk", "Диск"), onClick = then { menus.go("disk") })
         ActionRow(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян"), onClick = then { menus.go("bank") })
         ActionRow(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), onClick = then { menus.go("shop") })
         ActionRow(Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар"), onClick = then { menus.go("apps") })
-        if (desk.admin) ActionRow(Lucide.Shield, tr("Админ", "Admin", "Әкімші"), onClick = then { menus.go("admin") })
+        group(tr("ИИ", "AI", "ЖИ"))
+        ActionRow(Lucide.CodeTag, "Forge", onClick = then { menus.go("forge") })
+        ActionRow(Lucide.Clapper, "Studio", onClick = then { menus.go("studio") })
+        ActionRow(Lucide.Shapes, tr("Артефакты", "Artifacts", "Артефактілер"), onClick = then { menus.go("artifacts") })
     }
     if (desk.sheet == "sounds") SoundSheet(::close)
     if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
@@ -198,8 +205,10 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
         Spacer(Modifier.height(8.dp))
         ActionRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), note = tr("Тема, язык, звуки, уведомления, выход", "Theme, language, sounds, notifications, sign out", "Тақырып, тіл, дыбыс, хабарландыру, шығу"), onClick = { desk.sheet = "settings" })
         ActionRow(Lucide.Person, tr("Редактировать профиль и аккаунт", "Edit profile and account", "Профиль мен аккаунтты өңдеу"), onClick = { desk.sheet = "edit" })
-        ActionRow(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), onClick = then { menus.page("support") })
-        ActionRow(Lucide.Shield, "Connect", note = "VPN", onClick = then(menus.connect))
+        ActionRow(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), note = tr("Наведите камеру на код со страницы входа", "Point the camera at the code of the sign-in page", "Камераны кіру бетіндегі кодқа бағыттаңыз"), onClick = then(menus.computer))
+        if (desk.admin) ActionRow(Lucide.Shield, tr("Админ-панель", "Admin panel", "Әкімші панелі"), onClick = then { menus.go("admin") })
+        ActionRow(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), onClick = then(menus.support))
+        ActionRow(Lucide.Web, "Connect", note = "VPN", onClick = then(menus.connect))
         ActionRow(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), onClick = then(menus.app))
     }
 }

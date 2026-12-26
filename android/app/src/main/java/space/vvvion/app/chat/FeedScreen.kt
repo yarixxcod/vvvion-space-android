@@ -95,7 +95,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
         PullToRefreshBox(pulled && store.loading, { pulled = true; store.refresh() }, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).softTop()) {
             val posts = store.posts
             if (posts == null && store.problem == null) LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) { items(3) { Skeleton(it) } }
-            else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 6.dp, bottom = if (keyboard) 20.dp else 104.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 6.dp, bottom = if (keyboard) 20.dp else 104.dp + LocalDock.current)) {
                 if (store.problem != null) item(key = "problem") { Hint(if (posts == null) tr("Лента не загрузилась", "The feed did not load", "Таспа жүктелмеді") else null, store.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.refresh() } }
                 items(posts.orEmpty(), key = { it.id }, contentType = { "post" }) { post ->
                     Column(Modifier.animateItem(androidx.compose.animation.core.tween(220), Motion.firm(), androidx.compose.animation.core.tween(160))) {

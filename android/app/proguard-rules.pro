@@ -13,3 +13,8 @@
 # WebRTC is called from its native part by name.
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
+
+# Formulas: the drawing finds its commands and fonts by name.
+-keep class org.scilab.forge.jlatexmath.** { *; }
+-keep class ru.noties.jlatexmath.** { *; }
+-dontwarn org.scilab.forge.jlatexmath.**

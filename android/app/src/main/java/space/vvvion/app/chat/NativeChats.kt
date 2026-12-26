@@ -40,6 +40,9 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val speaker = Speaker(scope, wire, context)
     val doors = AiDoors()
     val door = Door(wire)
+    val agentTalk = AgentStore(scope, wire, context)
+    /** VVVion Agent is open: the news of the service and the support. */
+    var agent by mutableStateOf(false)
     /** "ai", "people" or "feed". */
     var place by mutableStateOf("ai")
     var palette by mutableStateOf(ChatPalette.Dark)
@@ -53,13 +56,14 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     /** The room the small player takes over the lists. */
     var dock by mutableStateOf(0.dp)
     /** The menu at the bottom is on this screen. */
-    val menu get() = !rail && (place == "people" && people.open == null || place == "feed" && feed.thread == null)
+    val menu get() = !rail && (place == "people" && people.open == null && !agent || place == "feed" && feed.thread == null)
     /** The big screen: one menu at the left edge for everything. */
     var rail by mutableStateOf(false)
 
     fun back(): Boolean = when {
         place == "ai" -> doors.closeList?.invoke() == true
         place == "feed" -> { if (feed.thread != null) feed.close() else place = "ai"; true }
+        agent -> { if (agentTalk.open != null) agentTalk.close() else agent = false; true }
         people.open != null -> { voice.stop(); people.close(); true }
         else -> { place = "ai"; true }
     }
@@ -82,6 +86,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                 val stage = when {
                     desk.place == "ai" -> Stage("ai", 0)
                     desk.place == "feed" -> if (thread != null) Stage("post:$thread", 2, 2) else Stage("feed", 1, 2)
+                    desk.agent -> Stage("agent", 2, 1)
                     room != null && !pair -> Stage("room:" + room.room.id, 2, 1, room)
                     else -> Stage("chats", 1, 1)
                 }
@@ -91,11 +96,12 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                             if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
                         }
                         now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
+                        now.key == "agent" -> Reading { AgentScreen(desk.agentTalk) { desk.back() } }
                         now.key.startsWith("post:") -> Reading { TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() } }
                         now.key == "chats" && pair -> Row(Modifier.fillMaxSize()) {
                             Column(Modifier.width(listWidth).fillMaxHeight()) {
                                 SectionHeader(sectionTitle("chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
-                                PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
+                                PeopleScreen(desk.people, desk.keyboard, { desk.agent = true }) { desk.place = "ai" }
                             }
                             Box(Modifier.width(1.dp).fillMaxHeight().background(p.hair))
                             // Another talk takes the same place: the list beside it does not move.
@@ -107,7 +113,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                         else -> Reading(now.key == "feed") {
                             val feed = now.key == "feed"
                             SectionHeader(sectionTitle(if (feed) "feed" else "chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
-                            if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
+                            if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard, { desk.agent = true }) { desk.place = "ai" }
                         }
                     }
                 }
@@ -165,9 +171,13 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var leftAt = 0L
     private var closed = false
 
-    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" }, ::ask, ::pageLook)
+    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" }, ::ask, ::pageLook, { agent("support") }, { activity.startActivity(android.content.Intent(activity, DesktopQrActivity::class.java)) })
 
-    private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, ::edit, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) })
+    private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, ::edit, ::allowNotices, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) })
+    /** The question of Android, or its settings when it does not ask any more. */
+    private fun allowNotices() { if (android.os.Build.VERSION.SDK_INT >= 33 && activity.canAskNotifications()) activity.askNotifications(true) else AppSettings.openChannels(activity) }
+    /** The news of the service and the support, from any screen. */
+    private fun agent(tab: String) { if (!usable()) { act("support"); return }; desk.agentTalk.tab = tab; show(ChatPlace.People(AGENT_ROOM)) }
     /** Something the page does for the app. It may be behind the chats; it still hears. */
     private fun ask(name: String, value: String) {
         if (name == "lang") { ownLang = value; prefs.edit().putString(LANG, value).apply(); if (android.os.Build.VERSION.SDK_INT >= 33) try { activity.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales = android.os.LocaleList.forLanguageTags(value) } catch (_: RuntimeException) { } }
@@ -326,7 +336,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             "ai", "home" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Ai()); followPage("/") } else if (where == "home") act("back") else section("/")
             "service" -> act("back")
             "feed" -> if (usable() && !desk.feed.missing) { pageWanted = false; endPeekNow(); show(ChatPlace.Feed()) } else { bars?.expect("feed", sectionTitle("feed")); section("/?place=feed") }
-            "chat" -> if (usable()) { pageWanted = false; endPeekNow(); desk.people.close(); show(ChatPlace.People()) } else act("tab", "chat")
+            "chat" -> if (usable()) { pageWanted = false; endPeekNow(); desk.people.close(); desk.agent = false; show(ChatPlace.People()) } else act("tab", "chat")
             in SiteBars.WORK -> { bars?.expect(where, sectionTitle(where)); section("/$where") }
             else -> if (active() || bars?.now?.tabs != "circle") { bars?.expect(where, sectionTitle(where)); section("/?place=$where") } else act("tab", where)
         }
@@ -377,7 +387,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** The person looks at this very chat now. */
     fun sees(url: String): Boolean {
         if (!active()) return false
-        return when (val at = chatPlace(DesktopQrProtocol.ORIGIN + url)) { is ChatPlace.People -> desk.place == "people" && at.roomId != null && desk.people.open?.room?.id == at.roomId; is ChatPlace.Ai -> desk.place == "ai" && at.chatId != null && desk.ai.chatId == at.chatId; else -> false }
+        return when (val at = chatPlace(DesktopQrProtocol.ORIGIN + url)) { is ChatPlace.People -> if (at.roomId == AGENT_ROOM) desk.agent && desk.place == "people" else desk.place == "people" && !desk.agent && at.roomId != null && desk.people.open?.room?.id == at.roomId; is ChatPlace.Ai -> desk.place == "ai" && at.chatId != null && desk.ai.chatId == at.chatId; else -> false }
     }
     /** A notice was tapped. */
     fun follow(url: String) { music.fold(); open(DesktopQrProtocol.ORIGIN + url.ifEmpty { "/" }) }
@@ -416,7 +426,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         when (place) {
             is ChatPlace.Ai -> { desk.place = "ai"; place.chatId?.let { desk.ai.open(it) } }
             is ChatPlace.Feed -> { desk.place = "feed"; if (place.postId != null) desk.feed.open(place.postId) else desk.feed.close() }
-            is ChatPlace.People -> { desk.place = "people"; place.roomId?.let { AppNotifier.cancel(activity, "msg:$it"); desk.people.show(it) } }
+            is ChatPlace.People -> { desk.place = "people"; desk.agent = place.roomId == AGENT_ROOM; place.roomId?.takeIf { it != AGENT_ROOM }?.let { AppNotifier.cancel(activity, "msg:$it"); desk.people.show(it) } }
         }
         desk.keyboard = false
         wake()

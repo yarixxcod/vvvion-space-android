@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 
 /** The list of chats: tabs, search in chats, messages and people, friends and requests. */
 @Composable
-internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAi: () -> Unit) {
+internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAgent: () -> Unit, onAi: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     var tab by remember { mutableStateOf("all") }
@@ -34,6 +34,10 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAi: () -> Uni
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(false) }
     var person by remember { mutableStateOf<Person?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var silent by remember { mutableStateOf(Notices.missing(context)) }
+    val live = LocalShown.current
+    LaunchedEffect(live) { while (live) { silent = Notices.missing(context); kotlinx.coroutines.delay(1_500) } }
     LaunchedEffect(query) { store.search(query.trim().removePrefix("@")) }
     val needle = query.trim().lowercase()
     val rooms = store.rooms.orEmpty()
@@ -57,8 +61,15 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAi: () -> Uni
                 Box(Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(20.dp)).background(if (on) androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f) else Color.Transparent).clickable(role = Role.Tab) { tab = id }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.fg else p.muted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
             }
         } else Text(tr("Друзья", "Friends", "Достар"), Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp + LocalDock.current)) {
             if (!friends && needle.isEmpty() && tab == "all") item(key = "stories") { StoriesRow(store.stories, store.me) }
+            if (!friends && needle.isEmpty() && silent) item(key = "silent") {
+                Row(Modifier.fillMaxWidth().padding(4.dp, 2.dp, 4.dp, 8.dp).clip(RoundedCornerShape(20.dp)).background(p.tint).border(1.dp, p.edge, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { host.allowNotices() }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Glyph(Icons.Bell, 22.dp, p.accentText)
+                    Column(Modifier.weight(1f)) { Text(tr("Включите уведомления", "Turn notifications on", "Хабарландыруларды қосыңыз"), fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(tr("Иначе сообщения и звонки не будет видно, пока приложение закрыто.", "Otherwise messages and calls are not seen while the app is closed.", "Әйтпесе қолданба жабықта хабарлар мен қоңыраулар көрінбейді."), color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp) }
+                    Glyph(Lucide.Next, 18.dp, p.muted)
+                }
+            }
             if (store.problem != null) item { Hint(null, store.problem, action = if (store.rooms == null) tr("Повторить", "Try again", "Қайталау") else null) { store.watch(false); store.watch(true) } }
             items(store.requests, key = { "ask" + it.id }) { who ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -75,7 +86,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAi: () -> Uni
             }
             if (needle.isEmpty() && (tab == "all" || tab == "ai")) {
                 item { ChatRow({ Badge(Icons.Spark, 44.dp, listOf(Color(0xFF9DCCB6), Color(0xFF4F846B)), Color(0xFF0B1310)) }, "VVVion AI", tr("Спросить, найти, сделать файл", "Ask, search, make a file", "Сұрау, іздеу, файл жасау"), "", onClick = onAi) }
-                item { ChatRow({ Badge(Icons.Bell, 44.dp, listOf(p.accent, androidx.compose.ui.graphics.lerp(p.accent, Color.Black, .45f)), p.accentFg) }, "VVVion Agent", tr("Объявления и уведомления", "Announcements and notifications", "Хабарландырулар мен ескертулер"), "") { host.open("https://vvvion.space/?place=chat&room=$AGENT_ROOM&web=1") } }
+                item { ChatRow({ Badge(Icons.Bell, 44.dp, listOf(p.accent, androidx.compose.ui.graphics.lerp(p.accent, Color.Black, .45f)), p.accentFg) }, "VVVion Agent", tr("Уведомления и поддержка", "Notifications and support", "Хабарландырулар және қолдау"), "") { onAgent() } }
             }
             if (tab != "ai" && (tab != "files" || saved?.files == true) && (needle.isEmpty() || needle in savedName.lowercase() || saved != null && needle in saved.preview.lowercase()) && store.rooms != null)
                 item { ChatRow({ SavedBadge(44.dp) }, savedName, saved?.preview?.takeIf { it != "Нет сообщений" } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0)) { store.openWith(null) } }

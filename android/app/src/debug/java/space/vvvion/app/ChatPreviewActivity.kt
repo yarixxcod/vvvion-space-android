@@ -64,6 +64,11 @@ class ChatPreviewActivity : ComponentActivity() {
             "ai-call" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, SampleWire(this@ChatPreviewActivity)) { AiCallScreen(desk.ai) { } } } })
             "question" -> start("chat-question")
             "task" -> start("chat-task")
+            "cards" -> start("chat-cards")
+            "agent" -> { desk.place = "people"; desk.agent = true }
+            "connect", "connect-on" -> { space.vvvion.app.vpn.ConnectPreview.show(this, light, screen == "connect-on"); return }
+            "music", "music-queue", "music-sound", "mini" -> music(screen)
+            "notice" -> { desk.place = "people"; desk.scope.launch { delay(900); addContentView(ComposeView(this@ChatPreviewActivity).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { Banners.Sample(Banner("n", "Айгерим", "Макеты готовы, посмотри новую главную. Лавандовый акцент оставила, кнопки стали крупнее.", Lucide.Bubble, null, "Айгерим", "notice", ms = 60_000)) } } }, android.view.ViewGroup.LayoutParams(-1, -2)) } }
             "drawing" -> { desk.ai.format = "image"; desk.ai.web = true }
         }
         when (screen) {
@@ -73,6 +78,16 @@ class ChatPreviewActivity : ComponentActivity() {
             "ai" -> desk.ai.open("chat-sample-1")
             "ask" -> { desk.ai.draft = "Что решили?"; desk.ai.submit() }
         }
+    }
+    /** The player over a saved queue: the names are here, the sound is not. */
+    private fun music(screen: String) {
+        PlayerStore.save(this, PlayerStore.Saved().apply { for ((title, artist) in listOf("Полночный эфир" to "Айгерим Сейтова, Дос", "Северный ветер" to "Группа Прибой", "Lavender" to "Felmochka", "Дорога домой" to "Прибой")) items.add(PlayerStore.Entry(title, "https://vvvion.space/api/disk/sample-" + title.hashCode(), title, artist, "Тихие берега", "")); index = 1; positionMs = 83_000; savedAt = System.currentTimeMillis() })
+        val store = MusicStore(this, desk.scope, desk.wire)
+        store.attach { }
+        val stage = MusicStage(androidx.compose.animation.core.Animatable(if (screen == "mini") 0f else 1f), { }, { }, { }, { }, { }, { })
+        stage.pads = androidx.compose.foundation.layout.PaddingValues(top = 30.dp, bottom = 16.dp)
+        stage.panel = when (screen) { "music-queue" -> "queue"; "music-sound" -> "sound"; else -> "cover" }
+        setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { if (screen == "mini") Box(Modifier.safeDrawingPadding()) { MiniPlayer(store, stage) } else FullPlayer(store, stage) } } })
     }
     private fun granted(what: String) = checkSelfPermission(what) == android.content.pm.PackageManager.PERMISSION_GRANTED
     override fun onDestroy() { desk.close(); super.onDestroy() }
@@ -128,6 +143,13 @@ private class SampleWire(private val context: android.content.Context, private v
             "premium":{"until":"2027-01-26T10:00:00Z"},"sessions":[{"id":"s1","label":"Android","at":"2026-12-26T10:00:00Z","current":true},{"id":"s2","label":"Windows, Chrome","at":"2026-12-24T10:00:00Z","current":false}]}""")
         path.startsWith("/ai/chat?id=chat-code") -> JSONObject().put("title", "Страница").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Сделай страницу кафе").put("at", 1))
             .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Готово, страница работает сразу.\n\n```html\n<!doctype html>\n<html><head><title>Кафе Прибой</title><style>body{font-family:sans-serif;background:#123;color:#fff}</style></head>\n<body><h1>Кафе Прибой</h1><p>Открыто до 22:00</p><button onclick=\"this.textContent='Стол ваш'\">Забронировать</button></body></html>\n```\n\nЦвета меняются в стилях.")))
+        path == "/support" -> JSONObject("""{"agent":{"name":"VVVion Agent","image":null},"news":[{"id":"n1","title":"Приложение 4.7.0","text":"Плеер и уведомления теперь работают без сайта.","at":1798300000000},{"id":"n2","title":"Обращение принято","text":"Ответим в этом диалоге.","at":1798310000000}],"tickets":[{"id":"t1","subject":"Не приходит код","status":"open","category":"Проблема с аккаунтом","at":1798310000000}],"categories":[{"id":"tech","name":"Техническая проблема"},{"id":"idea","name":"Предложение"}]}""")
+        path == "/music" -> JSONObject("""{"lists":[{"id":"l1","kind":"liked","name":"Любимое","count":12}],"liked":[]}""")
+        path.startsWith("/ai/chat?id=chat-cards") -> JSONObject().put("title", "Сводка").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Собери сводку по откликам").put("at", 1))
+            .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Вот сводка.\n\n```vvvion-card\n<section><header><h3>Итоги недели</h3><p class=\"muted\">Обновлено сегодня</p></header><div class=\"grid\"><div class=\"metric\"><span class=\"label\">Откликов</span><strong class=\"value\">128</strong><span class=\"positive\">+12%</span></div><div class=\"metric\"><span class=\"label\">Ответов</span><strong class=\"value\">31</strong><span class=\"warning\">−4%</span></div></div><div class=\"summary\"><p>Лучше всего идут отклики <strong>до 11:00</strong>. <span class=\"badge\">совет</span></p></div><table><thead><tr><th>Площадка</th><th>Ответов</th></tr></thead><tbody><tr><td>hh.kz</td><td>24</td></tr><tr><td>LinkedIn</td><td>7</td></tr></tbody></table></section>\n```\n\nДоля ответов ${"$"}p = \\frac{31}{128} \\approx 24\\%${"$"}, а формула роста:\n\n${"$$"}r = \\sqrt[n]{\\frac{x_n}{x_0}} - 1${"$$"}\n\n- [x] Собрать отклики\n- [ ] Написать пятерым\n\n```calc\n31/128*100\n```\n\nФайлы готовы.")
+                .put("steps", JSONArray("""[{"id":"1","tool":"web_search","detail":"отклики на вакансии","status":"done","ms":2300,"note":"5","links":[{"title":"hh.kz","url":"https://hh.kz"}]},{"id":"2","tool":"calculate","detail":"31/128","status":"done"},{"id":"3","tool":"make_documents","detail":"Сводка.xlsx","status":"done","ms":4100}]"""))
+                .put("files", JSONArray("""[{"id":"f1","name":"Сводка откликов.xlsx","mime":"","size":18400,"url":"/api/disk/sample-file-1"},{"id":"f2","name":"Разбор голосом.mp3","mime":"audio/mpeg","size":2400000,"url":"/api/disk/sample-file-2"}]"""))
+                .put("usage", JSONObject("""{"in":1200,"out":640,"think":90}"""))))
         path.startsWith("/ai/task") -> JSONObject().put("task", JSONObject("""{"id":"t","title":"Собрать отчёт о рынке подкастов","status":"running","plan":[{"title":"Найти источники","status":"done"},{"title":"Сравнить цифры","status":"doing"},{"title":"Собрать файл Word","status":"todo"}],"steps":[{"id":"1","tool":"web_search","detail":"podcast market 2026","status":"done"},{"id":"2","tool":"fetch_url","detail":"edisonresearch.com","status":"running"}],"question":null,"result":"","images":[],"files":[],"next":[],"canResume":false,"rev":3}"""))
         path.startsWith("/ai/chat?id=chat-task") -> JSONObject().put("title", "Отчёт").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Собери отчёт о рынке подкастов").put("at", 1).put("modelReaction", "thumbs"))
             .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Взялся за задание. Результат появится здесь.").put("taskId", "t")))

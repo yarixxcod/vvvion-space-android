@@ -428,7 +428,7 @@ private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus
         Entry(Lucide.Shield, "Connect", "VPN") { leave(menus.connect) }
         Entry(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { leave(menus.app) }
         Entry(Lucide.Info, tr("О проекте и обновления", "About and updates", "Жоба және жаңартулар")) { leave { menus.page("about") } }
-        Entry(Lucide.Headset, tr("Поддержка", "Support", "Қолдау")) { leave { menus.page("support") } }
+        Entry(Lucide.Headset, tr("Поддержка", "Support", "Қолдау")) { leave(menus.support) }
     }
     Card { Entry(Lucide.Leave, if (sure) tr("Нажмите ещё раз, чтобы выйти", "Tap again to sign out", "Шығу үшін тағы басыңыз") else tr("Выйти из аккаунта", "Sign out", "Аккаунттан шығу"), danger = true) { if (sure) leave { menus.act("sign-out", "") } else sure = true } }
 }
@@ -438,6 +438,14 @@ private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: ()
     val context = LocalContext.current
     val allowed = AppNotifier.canNotify(context)
     if (!allowed) Card { Entry(Icons.Bell, tr("Уведомления запрещены в телефоне", "Notifications are blocked by the phone", "Телефонда хабарландыруға тыйым салынған"), tr("Нажмите, чтобы разрешить", "Tap to allow", "Рұқсат беру үшін басыңыз"), danger = true) { try { context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }
+    // Without notifications of Google the app keeps its own line, and the phone must let it live.
+    var line by remember { mutableStateOf(NoticeLine.needed(context)) }
+    var free by remember { mutableStateOf(Battery.free(context)) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_200); free = Battery.free(context) } }
+    if (allowed) Card {
+        SwitchEntry(Lucide.Web, tr("Своя линия связи", "The app's own line", "Өз байланыс желісі"), tr("Уведомления приходят сразу, даже без сервисов Google. В шторке будет тихая строка", "Notifications come at once, also without Google services. A quiet line stays in the shade", "Хабарландырулар Google қызметтерінсіз де бірден келеді. Пердеде тыныш жол тұрады"), line) { line = it; NoticeLine.wish(context, it) }
+        if (!free) Entry(Lucide.Clock, tr("Не усыплять приложение", "Do not put the app to sleep", "Қолданбаны ұйықтатпау"), tr("Иначе телефон задержит сообщения, чтобы сберечь батарею", "Otherwise the phone holds messages back to save the battery", "Әйтпесе телефон батареяны үнемдеп, хабарларды кешіктіреді")) { Battery.ask(context) }
+    }
     // Since Android 14 a call may show over the lock screen only with this permission.
     val full = Build.VERSION.SDK_INT < 34 || context.getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() != false
     if (!full) Card { Entry(Lucide.Phone, tr("Звонки на экране блокировки", "Calls on the lock screen", "Құлып экранындағы қоңырау"), tr("Разрешите показ на весь экран", "Allow full-screen notices", "Толық экранға рұқсат беріңіз")) { if (Build.VERSION.SDK_INT >= 34) try { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }

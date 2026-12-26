@@ -60,6 +60,8 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
     var settings by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var calling by remember { mutableStateOf(false) }
+    var jobs by remember { mutableStateOf(false) }
+    var rules by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
     val opened = store.turns.isNotEmpty() || store.chatId != null
@@ -102,6 +104,8 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
         fun add(uris: List<Uri>) { scope.launch { store.attach(context, uris) } }
         ChatSettings(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = false; host.askMicrophone { if (it) calling = true } }, { settings = false; menus.go("shop") }) { settings = false }
     }
+    if (jobs) JobsSheet(store) { jobs = false }
+    if (rules) AiSettingsSheet(store, { rules = false; menus.page("chat-settings") }) { rules = false }
     if (calling) AiCallScreen(store) { calling = false }
     if (more) Sheet(tr("Ещё", "More", "Тағы"), { more = false }) {
         fun then(run: () -> Unit): () -> Unit = { more = false; run() }
@@ -116,8 +120,8 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
             } })
         }
         if (store.guest) { ActionRow(Lucide.Person, tr("Войти или создать аккаунт", "Sign in or sign up", "Кіру немесе тіркелу"), onClick = then { ask() }); ActionRow(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), onClick = then { menus.app() }); return@Sheet }
-        ActionRow(Lucide.Robot, tr("Задания агента", "Agent jobs", "Агент тапсырмалары"), onClick = then { menus.page("jobs") })
-        ActionRow(Lucide.Cog, tr("Настройки ИИ-чата", "AI chat settings", "ЖИ чат баптаулары"), onClick = then { menus.page("chat-settings") })
+        ActionRow(Lucide.Robot, tr("Задания агента", "Agent jobs", "Агент тапсырмалары"), onClick = then { jobs = true })
+        ActionRow(Lucide.Cog, tr("Настройки ИИ-чата", "AI chat settings", "ЖИ чат баптаулары"), onClick = then { rules = true })
         ActionRow(Lucide.Person, tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар"), onClick = then { menus.account() })
     }
 }
@@ -143,10 +147,32 @@ private fun Turns(store: AiStore) {
     val shown = remember(store.turns) { store.turns.asReversed() }
     LaunchedEffect(shown.firstOrNull()?.id) { list.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(14.dp, 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0) }
+        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0) } }
     }
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 900 } }
     if (far) Box(Modifier.fillMaxSize().padding(14.dp), Alignment.BottomEnd) { Box(Modifier.size(46.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = tr("К последним", "To the latest", "Соңғыларға") }, Alignment.Center) { Glyph(Icons.Down, 20.dp, p.accentText) } }
+}
+
+/** A pull to the left answers a message, as between people. */
+@Composable
+private fun PullToReply(on: Boolean, onReply: () -> Unit, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val shift = remember { androidx.compose.animation.core.Animatable(0f) }
+    val reply by rememberUpdatedState(onReply)
+    Box(if (!on) Modifier else Modifier.pointerInput(Unit) {
+        val far = 58.dp.toPx()
+        androidx.compose.foundation.gestures.detectHorizontalDragGestures(onDragEnd = { if (shift.value <= -far) reply(); scope.launch { shift.animateTo(0f, Motion.firm()) } }, onDragCancel = { scope.launch { shift.animateTo(0f, Motion.firm()) } }) { change, by ->
+            val next = (shift.value + by * .7f).coerceIn(-far * 1.3f, 0f)
+            if (next != shift.value) change.consume()
+            if (shift.value > -far && next <= -far) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            scope.launch { shift.snapTo(next) }
+        }
+    }) {
+        if (shift.value < -4f) Box(Modifier.matchParentSize(), Alignment.CenterEnd) { Glyph(Icons.Reply, 22.dp, p.accentText.copy(alpha = (-shift.value / 160f).coerceIn(0f, 1f))) }
+        Box(Modifier.graphicsLayer { translationX = shift.value }) { content() }
+    }
 }
 
 @Composable
@@ -204,30 +230,36 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
             Glyph(Icons.Spark, 17.dp, p.accentText)
             Text(turn.model.ifEmpty { "VVVion AI" }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (turn.steps.isNotEmpty()) Steps(turn)
+        if (turn.steps.isNotEmpty() && turn.taskId == null) StepTrace(turn)
         if (turn.reasoning.isNotBlank()) Thoughts(turn)
         if (turn.live && turn.text.isEmpty() && turn.image == null && turn.taskId == null) Waiting(turn, store.preparing)
         val placeholder = turn.taskId != null && turn.text.length < 90
         if (turn.text.isNotEmpty() && !placeholder) for (piece in remember(turn.text) { answerPieces(turn.text) }) when (piece) {
-            is AnswerPiece.Words -> Markdown(piece.text, turn.live) { host.open("https://vvvion.space/?chat=${store.chatId}&web=1") }
+            is AnswerPiece.Words -> Markdown(piece.text, turn.live)
             is AnswerPiece.Sticker -> StickerArt(stickerAddress(piece.code), "", 136.dp)
             is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !turn.live) { store.say(it) } else if (turn.live) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
         }
-        // Files the model made are links of the site: here they are cards with an eye.
-        if (!turn.live) for ((name, address) in remember(turn.text) { answerFiles(turn.text) }) FileLine(name, "", if (docKind(name) != null) ({ host.look(wire.picture(address), name) }) else null) { scope.launch { save(context, wire, ChatFile("ai" + address.hashCode().toUInt(), name, "", 0, url = address)) } }
+        if (!turn.live) {
+            // Links of the text to the disk and files that came beside it are the same cards.
+            val linked = remember(turn.text, turn.made) { answerFiles(turn.text).filter { (_, url) -> turn.made.none { it.url?.substringBefore('?') == url.substringBefore('?') } }.map { (name, url) -> ChatFile("ai" + url.hashCode().toUInt(), name, "", 0, url = url) } }
+            MadeFiles(turn.made + linked)
+        }
         if (turn.taskId != null) TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty())
         turn.image?.let { address ->
             if (pictures != null) AsyncImage(wire.picture(address), tr("Готовая картинка", "The finished picture", "Дайын сурет"), pictures, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Image) { picture = true }, contentScale = ContentScale.FillWidth)
             if (picture) FullPicture(listOf(wire.picture(address)), 0, { host.open(wire.picture(address)) }) { picture = false }
         }
-        if (turn.sources.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) { for (source in turn.sources) Row(Modifier.widthIn(max = 220.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(14.dp)).clickable(role = Role.Button) { host.open(source.url) }.padding(horizontal = 11.dp, vertical = 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Glyph(Icons.Globe, 16.dp, p.accentText)
-            Column { Text(source.title, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Uri.parse(source.url).host.orEmpty().removePrefix("www."), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1) }
-        } }
+        if (turn.sources.isNotEmpty() || turn.search != null && !turn.live) SourcesPanel(turn.sources, turn.search)
         turn.error?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.danger.copy(alpha = .1f)).border(1.dp, p.danger.copy(alpha = .3f), RoundedCornerShape(15.dp)).padding(13.dp)) { Text(it, fontSize = 15.sp, lineHeight = 21.sp) } }
         if (turn.stopped && turn.text.isNotEmpty()) Text(tr("Остановлено", "Stopped", "Тоқтатылды"), color = p.muted, fontSize = 13.sp)
+        if (turn.error != null && last && !store.running) MainButton(tr("Повторить ответ", "Try again", "Қайталап көру"), quiet = true) { store.again() }
+        if (turn.cut && last && !turn.live && turn.error == null && !turn.stopped) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Ответ обрезан по лимиту длины.", "The reply reached the length limit.", "Жауап ұзындық шегіне жетті."), Modifier.weight(1f), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
+            MainButton(tr("Продолжить", "Continue", "Жалғастыру"), quiet = true) { store.goOn() }
+        }
         if (!turn.live) Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Lucide.Face, tr("Поставить реакцию", "Add a reaction", "Реакция қою"), { smile = !smile }, on = smile)
+            if (turn.text.isNotEmpty()) RoundButton(Icons.Copy, tr("Скопировать", "Copy", "Көшіру"), { copyText(context, plainText(turn.text)) })
             RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер"), { menu = true })
             val speaker = LocalSpeaker.current
             if (speaker?.on == turn.id) { if (speaker.loading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(18.dp) }; RoundButton(Icons.Stop, tr("Остановить озвучку", "Stop reading", "Оқуды тоқтату"), { speaker.stop() }, tint = p.accentText) }
@@ -275,7 +307,9 @@ private fun TurnMenu(store: AiStore, turn: AiTurn, last: Boolean, onClose: () ->
             ActionRow(Icons.Reply, tr("Ответить", "Reply", "Жауап беру")) { store.quote(turn); onClose() }
             ActionRow(Icons.Share, tr("Поделиться", "Share", "Бөлісу")) { ChatFiles.shareText(context, words); onClose() }
         }
-        if (last && !store.running) ActionRow(Icons.Again, tr("Ответить заново", "Answer again", "Қайта жауап беру")) { store.again(); onClose() }
+        if (turn.question && !store.running) ActionRow(Icons.Edit, tr("Изменить вопрос", "Edit the question", "Сұрақты өзгерту"), note = tr("Ответ и всё после него заменятся", "The answer and everything after it are replaced", "Жауап пен одан кейінгілері ауысады")) { store.edit(turn); onClose() }
+        if (!store.running) ActionRow(Icons.Again, tr("Ответить заново", "Answer again", "Қайта жауап беру"), note = if (last) null else tr("Диалог продолжится с этого места", "The talk goes on from here", "Диалог осы жерден жалғасады")) { store.again(turn); onClose() }
+        usageText(turn)?.let { Text(tr("Токены: ", "Tokens: ", "Токендер: ") + it, Modifier.padding(12.dp, 6.dp), color = LocalPalette.current.faint, fontSize = 12.5.sp) }
         ActionRow(Icons.Trash, if (sure) tr("Нажмите ещё раз, чтобы удалить", "Tap again to delete", "Өшіру үшін тағы басыңыз") else tr("Удалить", "Delete", "Жою"), true) { if (sure) { store.remove(turn); onClose() } else sure = true }
     }
 }
@@ -305,24 +339,6 @@ private fun Waiting(turn: AiTurn, preparing: Float?) {
     }
 }
 @Composable
-private fun Steps(turn: AiTurn) {
-    val p = LocalPalette.current
-    var open by remember { mutableStateOf(false) }
-    val now = turn.steps.lastOrNull { it.status == "running" } ?: turn.steps.last()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp))) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(role = Role.Button) { open = !open }.padding(horizontal = 13.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (turn.live && now.status == "running") Spinner(16.dp) else Glyph(Icons.Check, 17.dp, p.ok)
-            Text(if (turn.live) now.label else tr("Шаги", "Steps", "Қадамдар") + ": ${turn.steps.size}", Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Glyph(Icons.ArrowDown, 16.dp, p.muted, Modifier.rotate(if (open) 180f else 0f))
-        }
-        AnimatedVisibility(open) { Column(Modifier.padding(start = 13.dp, end = 13.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) { for (step in turn.steps) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Glyph(when (step.status) { "error" -> Icons.Close; "done" -> Icons.Check; else -> Icons.More }, 16.dp, if (step.status == "error") p.danger else p.ok, Modifier.padding(top = 2.dp))
-            Column { Text(step.label, fontSize = 14.sp, lineHeight = 19.sp); if (step.detail.isNotEmpty()) Text(step.detail, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        } } }
-    }
-}
-
-@Composable
 private fun AiComposer(store: AiStore, onCall: () -> Unit, onSettings: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
@@ -346,6 +362,11 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, onSettings: () -> Uni
     }
     LaunchedEffect(listening) { if (listening) { delay(120_000); if (listening) dictate() } }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)) {
+        store.editing?.let { old -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Glyph(Icons.Edit, 16.dp, p.accentText)
+            Column(Modifier.weight(1f)) { Text(tr("Изменяете вопрос", "Editing the question", "Сұрақты өзгертудесіз"), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold); Text(plainText(old.text), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            RoundButton(Icons.Close, tr("Не менять", "Cancel", "Болдырмау"), { store.keep() })
+        } }
         PickedRow(store.picked, { old, new -> store.picked = store.picked.map { if (it == old) new else it } }) { store.picked = store.picked - it }
         Column(Modifier.fillMaxWidth().isle(p, RoundedCornerShape(26.dp)).then(if (listening) Modifier.border(1.5.dp, p.danger, RoundedCornerShape(26.dp)) else Modifier).padding(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {

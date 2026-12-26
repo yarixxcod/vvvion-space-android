@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
@@ -79,6 +81,7 @@ internal class ChatHost(
     /** Shows a file of the site by its address and name in the viewer. */ val look: (String, String) -> Unit,
     val settings: () -> Unit, val account: () -> Unit,
     /** The photo editor over a file of the app: for a round face or for anything else. */ val edit: (File, Boolean, (File?) -> Unit) -> Unit = { _, _, _ -> },
+    /** Asks for notifications, or opens the place where they are allowed. */ val allowNotices: () -> Unit = { },
     /** A call to the person of a private chat. */ val call: (Room, Boolean) -> Unit = { _, _ -> },
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
@@ -181,7 +184,7 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, hint: String
 
 // ---------- rich text ----------
 
-private val INLINE = Regex("!?\\[([^\\]\\n]{1,256})]\\(([^()\\s]{1,2048})\\)|`([^`\\n]{1,1024})`|\\*\\*([^*\\n]{1,1024})\\*\\*|__([^_\\n]{1,1024})__|(?<![\\w*])\\*([^*\\n]{1,1024})\\*(?![\\w*])|(https?://[^\\s<>\"`]{4,2048})")
+private val INLINE = Regex("$MATH_IN([^$MATH_END]*)$MATH_END|!?\\[([^\\]\\n]{1,256})]\\(([^()\\s]{1,2048})\\)|`([^`\\n]{1,1024})`|\\*\\*([^*\\n]{1,1024})\\*\\*|__([^_\\n]{1,1024})__|(?<![\\w*])\\*([^*\\n]{1,1024})\\*(?![\\w*])|(https?://[^\\s<>\"`]{4,2048})|~~([^~\\n]{1,1024})~~")
 /** Bold, italics, code and links of one line. [chips]: only the first plain address stays whole. */
 @Composable
 internal fun rich(raw: String, chips: Boolean = false): AnnotatedString {
@@ -194,13 +197,15 @@ internal fun rich(raw: String, chips: Boolean = false): AnnotatedString {
             for (m in INLINE.findAll(raw)) {
                 append(raw.substring(next, m.range.first))
                 next = m.range.last + 1
-                val g = m.groupValues
+                if (m.value[0] == MATH_IN) { appendInlineContent("f:" + m.groupValues[1], showTex(m.groupValues[1])); continue }
+                val g = m.groupValues.drop(1)
                 fun link(url: String, text: String, chip: Boolean = false) = withLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(color = p.accentText, textDecoration = if (chip) null else TextDecoration.Underline, background = if (chip) p.soft else Color.Unspecified))) { host.open(url) }) { append(text) }
                 when {
                     g[2].isNotEmpty() -> safeChatUrl(g[2])?.let { link(it, g[1]) } ?: append(if (g[2].startsWith("/")) g[1] else m.value)
                     g[3].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = p.soft, fontSize = .92.em)) { append(g[3]) }
                     g[4].isNotEmpty() || g[5].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(g[4].ifEmpty { g[5] }) }
                     g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
+                    g[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(g[8]) }
                     else -> {
                         val url = g[7].trimEnd('.', ',', '!', '?', ';', ':', ')')
                         next -= g[7].length - url.length
@@ -215,9 +220,18 @@ internal fun rich(raw: String, chips: Boolean = false): AnnotatedString {
 }
 private val Double.em get() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
 
-/** An answer of a model: headings, lists, tables and code, drawn natively. */
+/** A line of an answer with its formulas. */
 @Composable
-internal fun Markdown(source: String, live: Boolean, onWeb: (() -> Unit)? = null) {
+internal fun RichText(raw: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = 16.sp, lineHeight: TextUnit = 24.sp, fontWeight: FontWeight? = null) {
+    val formulas = inlineFormulas(raw, fontSize.value)
+    // A formula that could not be drawn is shown as its text.
+    val text = if (MATH_IN in raw) MATH_MARK.replace(raw) { if ("f:" + it.groupValues[1] in formulas) it.value else "`" + showTex(it.groupValues[1]).replace('`', ' ').replace('\n', ' ') + "`" } else raw
+    Text(rich(text), modifier, color = color, fontSize = fontSize, lineHeight = if (formulas.isEmpty()) lineHeight else TextUnit.Unspecified, fontWeight = fontWeight, inlineContent = formulas)
+}
+
+/** An answer of a model: headings, lists, tables, code, formulas, cards and steps, all drawn by the phone. */
+@Composable
+internal fun Markdown(source: String, live: Boolean) {
     val p = LocalPalette.current
     val context = LocalContext.current
     var blocks by remember { mutableStateOf<List<ChatBlock>>(emptyList()) }
@@ -228,10 +242,14 @@ internal fun Markdown(source: String, live: Boolean, onWeb: (() -> Unit)? = null
     }
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         for (block in blocks) when (block) {
-            is ChatBlock.Heading -> Text(rich(block.text), Modifier.semantics { heading() }.padding(top = 4.dp), fontSize = if (block.level == 1) 21.sp else if (block.level == 2) 19.sp else 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-            is ChatBlock.Paragraph -> Text(rich(block.text), lineHeight = 24.sp)
-            is ChatBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Text(block.marker, color = p.accentText, fontWeight = FontWeight.SemiBold); Text(rich(block.text), Modifier.weight(1f), lineHeight = 24.sp) }
-            is ChatBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(11.dp)) { Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.accent)); Text(rich(block.text), Modifier.weight(1f), color = p.muted) }
+            is ChatBlock.Heading -> RichText(block.text, Modifier.semantics { heading() }.padding(top = 4.dp), fontSize = if (block.level == 1) 21.sp else if (block.level == 2) 19.sp else 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+            is ChatBlock.Paragraph -> RichText(block.text)
+            is ChatBlock.Item -> Row(Modifier.padding(start = (block.depth * 18).dp), Arrangement.spacedBy(9.dp)) {
+                if (block.done == null) Text(block.marker, color = p.accentText, fontWeight = FontWeight.SemiBold)
+                else Box(Modifier.padding(top = 3.dp).size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (block.done) p.accent else Color.Transparent).border(1.5.dp, if (block.done) p.accent else p.faint, RoundedCornerShape(6.dp)), Alignment.Center) { if (block.done) Glyph(Icons.Check, 13.dp, p.accentFg) }
+                RichText(block.text, Modifier.weight(1f), if (block.done == true) p.muted else Color.Unspecified)
+            }
+            is ChatBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(11.dp)) { Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.accent)); RichText(block.text, Modifier.weight(1f), p.muted) }
             is ChatBlock.Code -> {
                 val name = remember(block) { codeName(block.language, block.text) }
                 if (name == null) CodeBox(block.text, block.language) { copyText(context, block.text) }
@@ -239,13 +257,29 @@ internal fun Markdown(source: String, live: Boolean, onWeb: (() -> Unit)? = null
             }
             is ChatBlock.Table -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
                 Column { (listOf(block.header) + block.rows).forEachIndexed { index, cells ->
-                    Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { Text(rich(it), Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
+                    Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { RichText(it, Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
                 } }
             }
             is ChatBlock.Unformatted -> Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = p.muted)
+            is ChatBlock.Card -> InlineCard(block.html, block.closed, block.overflow, live)
+            is ChatBlock.Formula -> FormulaRow(block.tex)
+            is ChatBlock.Calc -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(16.dp))) { block.lines.forEachIndexed { at, line ->
+                if (at > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text(line, Modifier.weight(1f)); Text(evaluate(line)?.let(::formatCalc) ?: tr("не посчиталось", "could not count", "есептелмеді"), fontWeight = FontWeight.SemiBold) }
+            } }
+            is ChatBlock.Art -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).horizontalScroll(rememberScrollState())) { Text(block.text.trimEnd('\n'), Modifier.padding(14.dp, 13.dp), softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 14.4.sp) }
+            is ChatBlock.Picture -> LocalPictures.current?.let { coil.compose.AsyncImage(block.url, block.label, it, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) }
+            is ChatBlock.Steps -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { block.steps.forEachIndexed { at, step ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.elev).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(13.dp), Arrangement.spacedBy(9.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(p.accent), Alignment.Center) { Text("${at + 1}", color = p.accentFg, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
+                        Column(Modifier.weight(1f)) { Text(step.title.ifEmpty { tr("Шаг", "Step", "Қадам") + " ${at + 1}" }, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                    }
+                    if (step.body.isNotEmpty()) Markdown(step.body, live && at == block.steps.lastIndex)
+                }
+            } }
             ChatBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
         }
-        if (!live && onWeb != null && blocks.any { it is ChatBlock.Unformatted }) Text(tr("Открыть формулы и карточки в полной версии", "Open formulas and cards in the full version", "Формулалар мен карталарды толық нұсқада ашу"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onWeb).padding(vertical = 10.dp), color = p.accentText, fontWeight = FontWeight.Medium, fontSize = 14.sp)
     }
 }
 /** A page, a drawing or a table a model has written: it opens with a tap, its code waits folded below. */
@@ -292,13 +326,32 @@ internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
 @Composable
 internal fun CodeText(code: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val text = remember(code, p) { buildAnnotatedString {
-        code.lines().forEachIndexed { index, line ->
-            if (index > 0) append('\n')
-            if (Regex("^\\s*(#|//|--|;)").containsMatchIn(line)) withStyle(SpanStyle(color = p.ok)) { append(line) } else append(line)
-        }
-    } }
+    val text = remember(code, p.light) { paintCode(code, p.light) }
     Box(Modifier.horizontalScroll(rememberScrollState())) { Text(text, modifier, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp) }
+}
+private val CODE_TOKENS = Regex("(?<note>//[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|(?m:^\\s*#(?![0-9a-fA-F]{3,8}\\b)[^\\n]*)|(?m:^\\s*--[^\\n]*)|<!--[\\s\\S]*?(?:-->|$))|(?<text>\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*'?|`(?:\\\\.|[^`\\\\])*`?)|(?<num>\\b(?:0x[0-9a-fA-F]+|\\d[\\d_]*(?:\\.\\d+)?)\\b)|(?<tag></?[A-Za-z][\\w:-]*)|(?<word>[A-Za-z_$][\\w$]*)(?<call>\\s*\\()?")
+private val CODE_WORDS = ("abstract and as async await break case catch class const continue data def default del do elif else end enum except export extends extern final finally fn for from fun func function global goto if impl implements import in inline instanceof interface internal is lambda let match module mut namespace new not object of open operator or override package pass private protected public raise return sealed select self static struct super suspend switch template then this throw throws trait try type typedef typeof union unsafe until use using val var virtual void volatile when where while with yield " +
+    "int float double bool boolean string str char long short byte unsigned list dict set tuple echo fi done local SELECT FROM WHERE INSERT INTO UPDATE DELETE CREATE TABLE JOIN LEFT INNER ON GROUP BY ORDER LIMIT VALUES AND OR NOT AS").split(' ').toSet()
+private val CODE_CONSTANTS = setOf("true", "false", "null", "None", "True", "False", "undefined", "nil", "NaN", "NULL")
+/** The colours of code on the site, by simple signs: enough to read it, whatever the language is. */
+internal fun paintCode(code: String, light: Boolean): AnnotatedString = buildAnnotatedString {
+    append(code)
+    if (code.length > 60_000) return@buildAnnotatedString
+    val note = if (light) Color(0xFF7D7870) else Color(0xFF8A877F); val words = if (light) Color(0xFF7A5B32) else Color(0xFFE7C89A); val number = if (light) Color(0xFF1D6A46) else Color(0xFF9DCCB6)
+    val key = if (light) Color(0xFF534477) else Color(0xFFC4B5E8); val name = if (light) Color(0xFF3D5270) else Color(0xFFB7C7DE)
+    for (m in CODE_TOKENS.findAll(code)) {
+        val (from, to) = m.range.first to m.range.last + 1
+        val g = m.groupValues
+        when {
+            g[1].isNotEmpty() -> addStyle(SpanStyle(color = note, fontStyle = FontStyle.Italic), from, to)
+            g[2].isNotEmpty() -> addStyle(SpanStyle(color = words), from, to)
+            g[3].isNotEmpty() -> addStyle(SpanStyle(color = number), from, to)
+            g[4].isNotEmpty() -> addStyle(SpanStyle(color = name), from, to)
+            g[5] in CODE_WORDS -> addStyle(SpanStyle(color = key), from, from + g[5].length)
+            g[5] in CODE_CONSTANTS -> addStyle(SpanStyle(color = number), from, from + g[5].length)
+            g[6].isNotEmpty() -> addStyle(SpanStyle(color = name), from, from + g[5].length)
+        }
+    }
 }
 internal fun copyText(context: android.content.Context, text: String) {
     context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("VVVion", text))

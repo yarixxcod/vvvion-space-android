@@ -24,22 +24,24 @@ import java.util.UUID
 internal data class AiModel(val id: String, val name: String, val contextKb: Int, val premium: Boolean, val icon: String = "", /** The levels of thinking the model knows; empty: it cannot be asked. */ val reasoning: List<String> = emptyList())
 internal data class AiRole(val id: String, val name: String, val role: String, val face: String, val open: Boolean, val price: Int)
 internal data class AiChatRow(val id: String, val title: String, val preview: String, val at: Long, val unread: Boolean, val live: Boolean)
-internal data class AiStep(val id: String, val tool: String, val label: String, val detail: String, val status: String)
-internal data class AiSource(val title: String, val url: String)
 internal data class AiTurn(
     val id: String, val question: Boolean, val text: String, val at: Long, val model: String = "", val error: String? = null, val live: Boolean = false, val stopped: Boolean = false,
     val image: String? = null, val sources: List<AiSource> = emptyList(), val steps: List<AiStep> = emptyList(), val files: List<ChatFile> = emptyList(), val taskId: String? = null, val reasoning: String = "",
     val reactions: List<String> = emptyList(), /** What the model put on a question. */ val given: String? = null,
+    val search: AiSearch? = null, /** Tokens: sent, received, spent on thinking. */ val usage: Triple<Int, Int, Int>? = null, /** The answer reached the limit of length. */ val cut: Boolean = false, /** What the model made. */ val made: List<ChatFile> = emptyList(),
 )
 
 internal fun readTurn(row: JSONObject) = AiTurn(
     row.optString("id"), row.optString("role") == "user", row.optString("text"), row.optLong("at"), row.text("modelLabel") ?: row.optString("model"), row.text("error"),
     row.optBoolean("live"), row.optBoolean("stopped"), row.text("imageUrl"),
-    row.optJSONArray("sources").each { AiSource(it.optString("title"), it.optString("url")) },
-    row.optJSONArray("steps").each { AiStep(it.optString("id"), it.optString("tool"), it.optString("label"), it.optString("detail"), it.optString("status")) },
-    row.optJSONArray("files").each { ChatFile(it.optString("id"), it.optString("name"), it.optString("mime"), it.optLong("size"), it.text("thumb") ?: it.text("url")) }, row.text("taskId"), row.text("reasoning").orEmpty(),
+    row.optJSONArray("sources").each(::readSource), row.optJSONArray("steps").let { all -> (0 until (all?.length() ?: 0)).mapNotNull { at -> all!!.optJSONObject(at)?.let { readStep(it, at) } } },
+    if (row.optString("role") != "user") emptyList() else row.optJSONArray("files").each { ChatFile(it.optString("id"), it.optString("name"), it.optString("mime"), it.optLong("size"), it.text("thumb") ?: it.text("url")) }, row.text("taskId"), row.text("reasoning").orEmpty(),
     row.optJSONArray("reactions").let { list -> (0 until (list?.length() ?: 0)).map { list!!.optString(it) } }, row.text("modelReaction"),
+    readSearch(row.optJSONObject("search")), row.optJSONObject("usage")?.let { Triple(it.optInt("in"), it.optInt("out"), it.optInt("think")) }, row.optBoolean("truncated"),
+    if (row.optString("role") == "user") emptyList() else row.optJSONArray("files").each(::madeFile),
 )
+/** A file of an answer, by its address on the site. */
+internal fun madeFile(row: JSONObject): ChatFile? = row.text("url")?.takeIf { it.startsWith("/api/") }?.let { ChatFile(row.optString("id").ifEmpty { "ai" + it.hashCode().toUInt() }, row.optString("name"), row.optString("mime"), row.optLong("size"), url = it) }
 
 /** What the model is told: the latest turns that fit. The server adds files and pictures of the last question itself. */
 internal fun aiHistory(turns: List<AiTurn>, question: String, budget: Int = 44_000): JSONArray {
@@ -63,17 +65,20 @@ internal fun applyEvent(turn: AiTurn, event: ServerEvent): AiTurn? {
     val row = try { JSONObject(event.data.ifEmpty { "{}" }) } catch (_: JSONException) { return turn }
     return when (event.name) {
         "step" -> {
-            val step = AiStep(row.optString("id"), row.optString("tool"), row.optString("label"), row.optString("detail"), row.optString("status"))
+            val step = readStep(row)
             val at = turn.steps.indexOfFirst { it.id == step.id }
             turn.copy(steps = if (at < 0) turn.steps + step else turn.steps.toMutableList().also { it[at] = step })
         }
-        "sources" -> turn.copy(sources = row.optJSONArray("sources").each { AiSource(it.optString("title"), it.optString("url")) })
+        "sources" -> turn.copy(sources = row.optJSONArray("sources").each(::readSource), search = readSearch(row.optJSONObject("search")) ?: turn.search)
+        "meta" -> turn.copy(cut = turn.cut || row.optBoolean("truncated"))
+        "file" -> madeFile(row)?.let { file -> turn.copy(made = turn.made.filter { it.url != file.url } + file) } ?: turn
         "image" -> turn.copy(image = row.text("url") ?: turn.image)
         "error" -> turn.copy(error = row.text("message") ?: tr("Модель не ответила", "The model did not answer", "Модель жауап бермеді"))
         "reason" -> turn.copy(reasoning = (turn.reasoning + row.optString("text")).take(40_000))
         "task" -> turn.copy(taskId = row.text("id") ?: turn.taskId)
         "" , "message" -> when {
             row.optBoolean("done") -> null
+            row.has("usage") -> row.getJSONObject("usage").let { turn.copy(usage = Triple(it.optInt("in"), it.optInt("out"), 0)) }
             row.has("delta") -> turn.copy(text = turn.text + row.optString("delta"))
             else -> turn
         }
@@ -120,6 +125,13 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     /** The chosen level, if this model has it. */
     val reasoning get() = if (reasoningChoice in levels) reasoningChoice else "auto"
     val roleName get() = roles.firstOrNull { it.id == role }?.name.orEmpty()
+    var rules by mutableStateOf(AiRules(prefs.getString("engine", "duck").orEmpty(), prefs.getBoolean("ruleWeb", true), prefs.getBoolean("ruleImage", true), prefs.getBoolean("ruleFiles", true), prefs.getBoolean("ruleFallback", true), prefs.getBoolean("ruleAuto", true))); private set
+    fun rule(next: AiRules) { rules = next; prefs.edit().putString("engine", next.engine).putBoolean("ruleWeb", next.web).putBoolean("ruleImage", next.image).putBoolean("ruleFiles", next.files).putBoolean("ruleFallback", next.fallback).putBoolean("ruleAuto", next.auto).apply() }
+    suspend fun jobs(): List<AiJob> = wire.get("/ai/task?list=1").optJSONArray("tasks").each { AiJob(it.optString("id"), it.optString("chatId"), it.optString("title"), it.optString("status"), it.optLong("createdAt"), it.optInt("done"), it.optInt("total"), it.optString("tool")) }
+    /** A question that is being written anew. */
+    var editing by mutableStateOf<AiTurn?>(null); private set
+    fun edit(turn: AiTurn) { editing = turn; draft = turn.text }
+    fun keep() { editing = null; draft = "" }
     fun think(level: String) { reasoningChoice = level; prefs.edit().putString("reasoning", level).apply() }
     fun askBack(on: Boolean) { questions = on; prefs.edit().putBoolean("questions", on).apply() }
     fun chooseImage(next: AiModel) { imageModel = next.id; prefs.edit().putString("imageModel", next.id).apply() }
@@ -179,7 +191,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     fun fresh() {
         detach()
         if (guest) kept.delete()
-        chatId = null; title = ""; turns = emptyList(); problem = null; loading = false
+        editing = null; chatId = null; title = ""; turns = emptyList(); problem = null; loading = false
     }
     /** Leaving an answer does not stop it: the server finishes and saves it. */
     private fun detach() { opening?.cancel(); job?.cancel(); job = null; running = false; preparing = null }
@@ -217,6 +229,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         val text = draft.trim()
         val files = picked
         if (running || (text.isEmpty() && files.isEmpty())) return
+        val old = editing
+        if (old != null) { editing = null; draft = ""; picked = emptyList(); redo(old, text.ifEmpty { old.text }, files); return }
         draft = ""; picked = emptyList()
         ask(text.ifEmpty { tr("Посмотри файл", "Look at the file", "Файлды қара") }, files)
     }
@@ -248,16 +262,33 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         val at = turns.indexOfLast { it.question }
         if (at < 0) return
         val question = turns[at]
-        turns = turns.take(at)
-        ask(question.text, emptyList())
+        redo(question, question.text, emptyList())
     }
+    /** Another answer to any question of the talk, or to the question of this answer. */
+    fun again(turn: AiTurn) { if (running) return; val at = turns.indexOfFirst { it.id == turn.id }; val question = turns.take(at + 1).lastOrNull { it.question } ?: return; redo(question, question.text, emptyList()) }
+    /** The question and everything after it give place to the new one, here and in the account. */
+    private fun redo(question: AiTurn, text: String, files: List<Picked>) {
+        val at = turns.indexOfFirst { it.id == question.id }
+        if (running || at < 0) return
+        val id = chatId
+        turns = turns.take(at)
+        if (guest || id == null) { ask(text, files); return }
+        running = true
+        scope.launch {
+            // A question that never reached the account has nothing to remove there.
+            try { wire.post("/ai/act", body("action" to "trim", "chatId" to id, "messageId" to question.id)) } catch (_: WireError) { }
+            running = false
+            if (chatId == id) ask(text, files, old = question.files)
+        }
+    }
+    fun goOn() { say("Продолжи последний ответ с места обрыва. Не повторяй начало и не запускай инструменты заново.") }
 
-    private fun ask(text: String, files: List<Picked>, voice: Boolean = false) {
+    private fun ask(text: String, files: List<Picked>, voice: Boolean = false, old: List<ChatFile> = emptyList()) {
         val id = chatId ?: UUID.randomUUID().toString().also { chatId = it; title = text.replace(Regex("\\s+"), " ").take(60) }
         val before = turns
         val now = System.currentTimeMillis()
         val answerId = UUID.randomUUID().toString()
-        val question = AiTurn("q-$answerId", true, text, now, files = files.map { ChatFile("local-${it.file.name}", it.name, it.mime, it.size, it.file.path) })
+        val question = AiTurn("q-$answerId", true, text, now, files = old + files.map { ChatFile("local-${it.file.name}", it.name, it.mime, it.size, it.file.path) })
         turns = before + question + AiTurn(answerId, false, "", now + 1, modelName, live = true)
         running = true
         stopping = false
@@ -265,7 +296,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             try {
                 val request = JSONObject().put("kind", "builtin").put("model", model).put("stream", true).put("save", !guest).put("chatId", id).put("messageId", answerId)
                     .put("messages", aiHistory(before, text)).put("timeZone", TimeZone.getDefault().id)
-                    .put("agent", JSONObject().put("autonomy", "auto").put("web", true).put("image", !guest).put("files", !guest).put("fallback", true))
+                    .put("agent", JSONObject().put("autonomy", if (rules.auto) "auto" else "ask").put("web", rules.web).put("image", !guest && rules.image).put("files", !guest && rules.files).put("fallback", rules.fallback))
+                if (rules.engine != "duck") request.put("searchEngine", rules.engine)
                 if (!guest) request.put("trace", true)
                 if (voice) request.put("voice", true) else if (agent) request.put("format", "job") else if (format.isNotEmpty()) request.put("format", format)
                 if (format == "image" && imageModel.isNotEmpty()) request.put("imageModel", imageModel)
@@ -283,13 +315,30 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
                         patiently { wire.post("/circle/upload", body("op" to "finish", "id" to fileId, "scope" to "chat")) }
                         ids.put(fileId)
                     }
+                    for (kept in old) if (Regex("^[0-9a-fA-F-]{36}$").matches(kept.id) && ids.length() < 6) ids.put(kept.id)
                     request.put("files", ids)
-                }
+                } else old.filter { Regex("^[0-9a-fA-F-]{36}$").matches(it.id) }.take(6).takeIf { it.isNotEmpty() }?.let { all -> request.put("files", JSONArray(all.map { it.id })) }
                 preparing = null
                 follow(answerId, request)
             } catch (error: WireError) { settle(answerId) { it.copy(live = false, error = error.message) } }
             finally { if (turns.any { it.id == answerId }) { running = false; preparing = null } }
-            if (guest) remember() else refreshChats()
+            if (guest) remember() else { refreshChats(); enrich(id, answerId) }
+        }
+    }
+    /** The account knows more about the answer than the stream told: times of the steps, links, files, the reaction. */
+    private suspend fun enrich(id: String, answerId: String) {
+        for (pause in longArrayOf(900, 3_000)) {
+            delay(pause)
+            if (chatId != id || running) return
+            val full = try { wire.get("/ai/chat?id=${escape(id)}").optJSONArray("messages").each(::readTurn) } catch (_: WireError) { return }
+            val answer = full.firstOrNull { it.id == answerId }
+            if (answer == null || answer.live) continue
+            if (chatId != id || running) return
+            settle(answerId) { it.copy(steps = answer.steps.ifEmpty { it.steps }, sources = answer.sources.ifEmpty { it.sources }, search = answer.search ?: it.search, usage = answer.usage ?: it.usage, made = answer.made.ifEmpty { it.made }, cut = answer.cut || it.cut, taskId = answer.taskId ?: it.taskId, reasoning = answer.reasoning.ifEmpty { it.reasoning }) }
+            val asked = full.getOrNull(full.indexOf(answer) - 1)
+            // The question gets the name it has in the account, so that it can be changed later.
+            if (asked?.question == true) turns = turns.map { if (it.id == "q-$answerId") it.copy(id = asked.id, given = asked.given ?: it.given, files = asked.files.ifEmpty { it.files }.let { files -> if (it.files.size == files.size) it.files.mapIndexed { at, file -> file.copy(id = files[at].id) } else files }) else it }
+            return
         }
     }
 

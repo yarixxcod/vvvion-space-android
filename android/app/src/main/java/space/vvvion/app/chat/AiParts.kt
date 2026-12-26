@@ -156,14 +156,13 @@ internal fun QuestionCard(question: AiQuestion, open: Boolean, onAnswer: (String
 
 // ---------- the job of the agent ----------
 
-internal data class AiTaskStep(val tool: String, val detail: String, val status: String, val helper: Boolean)
 internal data class AiTaskQuestion(val id: String, val kind: String, val title: String, val lines: List<String>, val options: List<AiOption>)
 internal data class AiTask(
-    val id: String, val title: String, val status: String, val plan: List<Pair<String, String>>, val steps: List<AiTaskStep>, val question: AiTaskQuestion?,
-    val result: String, val images: List<String>, val files: List<Pair<String, String?>>, val next: List<String>, val canResume: Boolean, val rev: Int,
+    val id: String, val title: String, val status: String, val plan: List<Pair<String, String>>, val steps: List<AiStep>, val question: AiTaskQuestion?,
+    val result: String, val images: List<String>, val files: List<ChatFile>, val next: List<String>, val canResume: Boolean, val rev: Int,
 ) { val live get() = status == "running" || status == "queued" || status == "waiting" }
 
-private fun JSONArray?.words(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
+internal fun JSONArray?.words(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 internal fun readTask(row: JSONObject): AiTask {
     val asked = row.optJSONObject("question")
     val question = asked?.let {
@@ -173,8 +172,8 @@ internal fun readTask(row: JSONObject): AiTask {
             if (kind == "image_model") it.optJSONArray("options").each { option -> AiOption(option.optString("id"), option.optString("label"), "") } else it.optJSONArray("options").words().map { word -> AiOption(word, word, "") })
     }
     return AiTask(row.optString("id"), row.optString("title"), row.optString("status"), row.optJSONArray("plan").each { it.optString("title") to it.optString("status") },
-        row.optJSONArray("steps").each { AiTaskStep(it.optString("tool"), it.optString("detail"), it.optString("status"), it.has("parent")) }, question, row.optString("result"),
-        row.optJSONArray("images").words(), row.optJSONArray("files").each { it.optString("name") to it.text("url") }, row.optJSONArray("next").words(), row.optBoolean("canResume"), row.optInt("rev"))
+        row.optJSONArray("steps").let { all -> (0 until (all?.length() ?: 0)).mapNotNull { at -> all!!.optJSONObject(at)?.let { readStep(it, at) } } }, question, row.optString("result"),
+        row.optJSONArray("images").words(), row.optJSONArray("files").each(::madeFile), row.optJSONArray("next").words(), row.optBoolean("canResume"), row.optInt("rev"))
 }
 internal fun stepName(tool: String): String = when (tool) {
     "think" -> tr("Обдумывает следующий шаг", "Thinking about the next step", "Келесі қадамды ойлап жатыр")
@@ -259,15 +258,14 @@ internal fun TaskCard(store: AiStore, id: String, wordless: Boolean) {
                 Box(Modifier.padding(top = 2.dp).size(18.dp).clip(CircleShape).background(if (state == "done") p.ok.copy(alpha = .22f) else Color.Transparent).border(1.5.dp, if (state == "done") p.ok else if (state == "doing") p.accent else p.faint, CircleShape), Alignment.Center) { if (state == "done") Glyph(Icons.Check, 12.dp, p.ok) }
                 Text(title, color = if (state == "todo") p.muted else p.fg, fontSize = 14.sp, lineHeight = 20.sp)
             }
-            for (item in now.steps.filter { it.tool != "think" && !it.helper }.takeLast(8)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                if (item.status == "running") Box(Modifier.padding(top = 2.dp)) { Spinner(16.dp) } else Glyph(if (item.status == "error") Icons.Close else Icons.Check, 16.dp, if (item.status == "error") p.danger else p.ok, Modifier.padding(top = 2.dp))
-                Text(stepName(item.tool) + if (item.detail.isNotEmpty()) ": " + item.detail else "", color = p.muted, fontSize = 13.5.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            // Thinking between the steps says nothing by itself, except while it lasts.
+            val steps = now.steps.filter { it.tool != "think" || it.status == "running" }
+            if (steps.isNotEmpty()) StepRail(steps)
             if (now.status == "running" && now.plan.isEmpty()) Text(tr("Можно закрыть приложение: работа продолжится, а результат придёт уведомлением.", "You can close the app: the work goes on and the result comes as a notification.", "Қолданбаны жаба аласыз: жұмыс жалғасады, нәтиже хабарландыру болып келеді."), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
         }
         if (now.canResume) MainButton(tr("Продолжить", "Continue", "Жалғастыру"), enabled = !busy) { act("action" to "task-resume", "id" to id) }
-        for ((name, url) in now.files) if (url != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).clickable(role = Role.Button) { host.open(wire.picture(url)) }.padding(horizontal = 13.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(Icons.File, 19.dp, p.accentText); Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.MiddleEllipsis); Glyph(Lucide.Fetch, 17.dp, p.muted) }
     }
+    MadeFiles(now.files)
     if (!now.live && wordless && now.result.isNotBlank()) SelectionContainer { Markdown(now.result, false) }
     for (address in now.images) if (pictures != null) AsyncImage(wire.picture(address), null, pictures, Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit)
     if (!now.live) for (idea in now.next) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).clickable(role = Role.Button) { store.say(idea) }.padding(horizontal = 13.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(idea, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp); Glyph(Icons.Up, 16.dp, p.accentText) }
