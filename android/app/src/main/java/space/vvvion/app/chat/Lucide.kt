@@ -82,7 +82,6 @@ internal object Lucide {
     val ListAdd by lazy { of("ListAdd", "M16 5H3", "M11 12H3", "M16 19H3", "M18 9v6", "M21 12h-6") }
     val Shelf by lazy { of("Shelf", "m16 6 4 14", "M12 6v14", "M8 8v12", "M4 4v16") }
     val Grip by lazy { of("Grip", "M9 12h.01", "M9 5h.01", "M9 19h.01", "M15 12h.01", "M15 5h.01", "M15 19h.01") }
-    val Moon by lazy { of("Moon", "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401") }
     val Heart by lazy { of("Heart", "M2 9.5a5.500 5.500 0 0 1 9.591-3.676.560.560 0 0 0 .818 0A5.490 5.490 0 0 1 22 9.500c0 2.290-1.500 4-3 5.500l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.500-1.500-3-3.200-3-5.500") }
     private fun solid(name: String, vararg paths: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
         for (path in paths) addPath(addPathNodes(path), fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)

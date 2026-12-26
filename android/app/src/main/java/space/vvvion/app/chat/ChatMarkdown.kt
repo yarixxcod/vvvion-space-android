@@ -150,7 +150,7 @@ internal fun looksDrawn(text: String): Boolean {
         val clean = line.trim()
         clean.length >= 4 && (line.any { it in BOX_SIGNS } || ("  " in line.trimEnd() && signs >= 3 && !Regex("[{};]\\s*$").containsMatchIn(line)) || signs.toFloat() / clean.length >= .45f && signs >= 4 && clean.length >= 6)
     }
-    return art >= 2 && art.toFloat() / filled.size >= .45f && filled.any { line -> line.any { it in BOX_SIGNS } || Regex("[|/\\\\_+-]{2,}").containsMatchIn(line) }
+    return art >= 2 && art.toFloat() / filled.size >= .45f && filled.any { line -> line.any { it in BOX_SIGNS } || Regex("""[|/\\_+-]{2,}""").containsMatchIn(line) }
 }
 
 // ---------- <Sequence> and <Step> ----------

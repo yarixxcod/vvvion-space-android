@@ -127,8 +127,8 @@ private fun inline(node: CardNode): Boolean = node is CardNode.Words || node is 
 private fun Flow(nodes: List<CardNode>, style: TextStyle) {
     val run = ArrayList<CardNode>()
     val parts = ArrayList<Any>()
-    fun end() { if (run.any { it !is CardNode.Words || it.text.isNotBlank() }) parts += run.toList(); run.clear() }
-    for (node in nodes) if (inline(node) && !(node is CardNode.Box && ("label" in node.looks || "value" in node.looks))) run += node else { end(); parts += node }
+    fun end() { if (run.any { it !is CardNode.Words || it.text.isNotBlank() }) parts.add(run.toList()); run.clear() }
+    for (node in nodes) if (inline(node) && !(node is CardNode.Box && ("label" in node.looks || "value" in node.looks))) run += node else { end(); parts.add(node) }
     end()
     for (part in parts) if (part is List<*>) { @Suppress("UNCHECKED_CAST") Line(part as List<CardNode>, style) } else Block(part as CardNode.Box, style)
 }
