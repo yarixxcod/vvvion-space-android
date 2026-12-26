@@ -22,6 +22,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -165,7 +166,7 @@ private fun PullToReply(on: Boolean, onReply: () -> Unit, content: @Composable (
     val reply by rememberUpdatedState(onReply)
     Box(if (!on) Modifier else Modifier.pointerInput(Unit) {
         val far = 58.dp.toPx()
-        androidx.compose.foundation.gestures.detectHorizontalDragGestures(onDragEnd = { if (shift.value <= -far) reply(); scope.launch { shift.animateTo(0f, Motion.firm()) } }, onDragCancel = { scope.launch { shift.animateTo(0f, Motion.firm()) } }) { change, by ->
+        detectHorizontalDragGestures(onDragEnd = { if (shift.value <= -far) reply(); scope.launch { shift.animateTo(0f, Motion.firm()) } }, onDragCancel = { scope.launch { shift.animateTo(0f, Motion.firm()) } }) { change, by ->
             val next = (shift.value + by * .7f).coerceIn(-far * 1.3f, 0f)
             if (next != shift.value) change.consume()
             if (shift.value > -far && next <= -far) haptic.performHapticFeedback(HapticFeedbackType.LongPress)

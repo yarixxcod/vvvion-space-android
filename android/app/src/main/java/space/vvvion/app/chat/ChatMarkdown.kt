@@ -199,7 +199,8 @@ internal fun evaluate(input: String): Double? {
     calcTurn.matchEntire(input.trim().lowercase())?.let { m ->
         val value = m.groupValues[1].replace(',', '.').toDouble()
         val from = m.groupValues[2].trim().replace("°", ""); val to = m.groupValues[3].trim().replace("°", "")
-        fun cold(name: String) = name == "c" || name == "ц" || name.startsWith("цельс"); fun warm(name: String) = name == "f" || name.startsWith("фар")
+        fun cold(name: String) = name == "c" || name == "ц" || name.startsWith("цельс")
+        fun warm(name: String) = name == "f" || name.startsWith("фар")
         if (cold(from) && warm(to)) return value * 9 / 5 + 32
         if (warm(from) && cold(to)) return (value - 32) * 5 / 9
         for (table in calcUnits) { val a = table[from.replace(".", "")]; val b = table[to.replace(".", "")]; if (a != null && b != null) return value * a / b }
