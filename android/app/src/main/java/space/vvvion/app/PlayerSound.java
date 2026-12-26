@@ -46,6 +46,8 @@ final class PlayerSound {
 
     static void saveSpeed(Context c, float value) { prefs(c).edit().putFloat("speed", value).apply(); }
     static float savedSpeed(Context c) { return speed(prefs(c).getFloat("speed", 1f)); }
+    static String savedPreset(Context c) { return prefs(c).getString("preset", "flat"); }
+    static boolean savedEven(Context c) { return prefs(c).getBoolean("even", false); }
     static void saveSound(Context c, JSONObject o) { prefs(c).edit().putString("preset", NativePlayer.clip(o.optString("preset", "flat"), 20)).putBoolean("even", o.optBoolean("even", false)).apply(); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 

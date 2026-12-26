@@ -82,6 +82,12 @@ final class AppSettings {
             VvDialog.dismissActive();
             a.nativeChats.sounds();
         }));
+        final VvDialog.Row[] line = new VvDialog.Row[1];
+        line[0] = new VvDialog.Row(ChatKitKt.tr("Уведомления, когда приложение закрыто", "Notifications while the app is closed", "Қолданба жабық кездегі хабарландырулар"), lineState(a), () -> {
+            NoticeLine.INSTANCE.wish(a, !NoticeLine.needed(a));
+            line[0].sub(lineState(a));
+        });
+        d.row(line[0]);
         d.row(new VvDialog.Row(a.getString(R.string.settings_notification_channels), a.getString(R.string.settings_notification_channels_description), () -> openChannels(a)));
         d.row(new VvDialog.Row(a.getString(R.string.settings_background), a.getString(R.string.settings_background_description), () -> openBattery(a)));
         final VvDialog.Row[] cache = new VvDialog.Row[1];
@@ -103,6 +109,10 @@ final class AppSettings {
                 ? R.string.settings_response_haptics_on : R.string.settings_response_haptics_off);
     }
 
+    static String lineState(MainActivity a) {
+        return NoticeLine.needed(a) ? ChatKitKt.tr("Своя линия связи включена", "The own line is on", "Өз байланыс желісі қосулы")
+            : ChatKitKt.tr("Приходят через Google, своя линия выключена", "They come through Google, the own line is off", "Google арқылы келеді, өз желісі өшірулі");
+    }
     static String notifState(MainActivity a) {
         if (AppNotifier.canNotify(a)) return a.getString(R.string.settings_notifications_enabled);
         if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -126,7 +136,7 @@ final class AppSettings {
 
     /** Opens the system list of apps; does not request an exemption and needs no extra permission. */
     static void openBattery(MainActivity a) {
-        try { a.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        try { if (!Battery.INSTANCE.free(a)) { Battery.INSTANCE.ask(a); return; } a.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
         catch (Exception e) {
             try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {}
         }

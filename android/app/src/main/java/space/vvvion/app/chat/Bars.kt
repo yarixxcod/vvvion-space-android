@@ -47,13 +47,15 @@ internal data class PageBars(
     val low: Int?,
     /** The player, a film or a book has the whole window. */
     val full: Boolean = false,
+    /** Where the page left a place for the small player, in dp from the bottom. */
+    val mini: Int? = null,
 ) {
     companion object {
         fun parse(text: String?): PageBars? {
             val row = try { JSONObject(text?.takeIf { it.length in 2..4000 } ?: return null) } catch (_: JSONException) { return null }
             if (row.optInt("v") != 1) return null
             return PageBars(row.optString("tabs"), row.optString("tab"), row.optString("title").take(80), row.optBoolean("head"), row.optString("back"),
-                row.optInt("unread").coerceIn(0, 999), row.optBoolean("admin"), row.optBoolean("cover"), if (row.isNull("low")) null else row.optInt("low").coerceIn(0, 400), row.optBoolean("full"))
+                row.optInt("unread").coerceIn(0, 999), row.optBoolean("admin"), row.optBoolean("cover"), if (row.isNull("low")) null else row.optInt("low").coerceIn(0, 400), row.optBoolean("full"), if (row.has("mini") && !row.isNull("mini")) row.optInt("mini").coerceIn(0, 500) else null)
         }
     }
 }

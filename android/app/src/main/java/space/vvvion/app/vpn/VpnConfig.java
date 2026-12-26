@@ -29,6 +29,12 @@ final class VpnConfig {
 
     static JSONObject create(VpnProfile profile, Mode mode, int selected, String doh, File directory)
             throws JSONException {
+        return create(profile, mode, selected, doh, directory, java.util.List.of(), java.util.List.of());
+    }
+
+    /** {@code direct} and {@code proxied} are the sites of the person; they win over the mode. */
+    static JSONObject create(VpnProfile profile, Mode mode, int selected, String doh, File directory,
+                             java.util.List<String> direct, java.util.List<String> proxied) throws JSONException {
         if (profile.nodes.isEmpty()) throw new JSONException("No compatible nodes");
         JSONArray choices = array("auto");
         JSONArray tested = new JSONArray();
@@ -63,6 +69,14 @@ final class VpnConfig {
                 json("domain", array("www.gstatic.com"), "outbound", "proxy"),
                 json("ip_is_private", true, "outbound", "direct"));
         JSONArray dnsRules = array(json("domain", array("vvvion.space"), "server", "dns-direct"));
+        if (!proxied.isEmpty()) {
+            rules.put(json("domain_suffix", new JSONArray(proxied), "outbound", "proxy"));
+            dnsRules.put(json("domain_suffix", new JSONArray(proxied), "server", "dns-vpn"));
+        }
+        if (!direct.isEmpty()) {
+            rules.put(json("domain_suffix", new JSONArray(direct), "outbound", "direct"));
+            dnsRules.put(json("domain_suffix", new JSONArray(direct), "server", "dns-direct"));
+        }
         JSONArray sets = new JSONArray();
         String finalRoute = "proxy";
         if (mode == Mode.REGIONAL_DIRECT) {

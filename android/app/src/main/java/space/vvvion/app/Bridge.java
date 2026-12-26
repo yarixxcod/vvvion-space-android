@@ -257,6 +257,17 @@ final class Bridge {
         try { PlayerSound.saveSound(a, new JSONObject(json)); } catch (Throwable e) { return; }
         a.ui.post(() -> { NativePlayerService s = NativePlayerService.inst; if (s != null) s.applySound(); });
     }
+    // ----- 4.7.0: the app draws the player and the notices itself -----
+    /** "full" opens the player of the app, "mini" folds it. */
+    @JavascriptInterface public void plUi(String capability, String mode) { if (ok(capability)) a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.showPlayer("full".equals(mode)); }); }
+    /** Minutes until the music stops; -1: after this track, 0: off. */
+    @JavascriptInterface public void plSleep(String capability, double minutes) { if (ok(capability)) a.ui.post(() -> NativePlayerService.sleep((int) Math.max(-1, Math.min(600, minutes)))); }
+    /** JSON {id, type, title, text?, action?, ms?, gone?}: a short notice of the page in the look of the app. */
+    @JavascriptInterface public void toast(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 4000) return;
+        a.ui.post(() -> Banners.INSTANCE.fromPage(json));
+    }
+
     /** The person leaves the account: the music kept on the phone goes too. */
     @JavascriptInterface public void plForget(String capability) { if (ok(capability)) { NativePlayer.stopIfAny(a); PlayerCache.clear(a); } }
 

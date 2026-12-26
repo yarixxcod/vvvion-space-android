@@ -456,6 +456,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         lastPad[0] = l; lastPad[1] = t; lastPad[2] = r; lastPad[3] = b;
         if (customView != null) { l = t = r = b = 0; }   // fullscreen video: edge to edge, no status-bar strip, no keyboard padding
         root.setPadding(l, t, r, b);
+        if (nativeChats != null) nativeChats.insets(l, t, r, b);
         topScrim.setBounds(0, 0, Math.max(root.getWidth(), getResources().getDisplayMetrics().widthPixels), t);
         root.invalidate();
     }
@@ -479,7 +480,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (loaderVisible) return themeLight ? VvDialog.L_CARD : BG;
         return themeColor;
     }
-    boolean barLight() { return chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight; }
+    boolean barLight() { return (nativeChats == null || !nativeChats.playerOpen()) && (chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight); }
 
     /** Site theme from the injected script (meta[name=theme-color] / html.light). Untrusted pages are filtered in Bridge. */
     void setTheme(String color, boolean light) {
@@ -510,9 +511,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if (web != null) web.setBackgroundColor(bc);
             w.getDecorView().setBackgroundColor(bc);
         }
-        if (w.getStatusBarColor() != bc) w.setStatusBarColor(bc);
-        if (w.getNavigationBarColor() != bc) w.setNavigationBarColor(bc);
-        if (Build.VERSION.SDK_INT >= 28 && w.getNavigationBarDividerColor() != bc) w.setNavigationBarDividerColor(bc);
+        // The player goes from edge to edge: its own colours stand behind the clock and the buttons.
+        final int edge = nativeChats != null && nativeChats.playerOpen() ? 0 : bc;
+        if (w.getStatusBarColor() != edge) w.setStatusBarColor(edge);
+        if (w.getNavigationBarColor() != edge) w.setNavigationBarColor(edge);
+        if (Build.VERSION.SDK_INT >= 28 && w.getNavigationBarDividerColor() != edge) w.setNavigationBarDividerColor(edge);
         w.setBackgroundDrawable(winBg);   // same instance -> PhoneWindow ignores repeats
         View d = w.getDecorView();
         android.graphics.drawable.Drawable bg = d.getBackground();
@@ -1216,6 +1219,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     // ---------- bridge helpers ----------
+    static void ui(Runnable work) { MainActivity a = inst; if (a != null) a.ui.post(work); }
     static boolean isForeground() { MainActivity a = inst; return a != null && a.resumed; }
     static boolean hasWeb() { MainActivity a = inst; return a != null && a.web != null; }
 

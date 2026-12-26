@@ -53,6 +53,12 @@ final class NativePlayer {
     private static volatile Snap snap = new Snap();
     private static volatile boolean live = false;      // there is a loaded queue (or a start request in flight)
 
+    /** 4.7.0: the native player screen. Told on the main thread after every change, and once a second while music plays in front. */
+    static volatile java.util.function.Consumer<String> watcher;
+    /** The connected controller, or null. Main thread only. */
+    static MediaController controller() { MediaController c = ctl; return c != null && c.isConnected() ? c : null; }
+    private static void tell(String event) { java.util.function.Consumer<String> w = watcher; if (w != null) w.accept(event); }
+
     /** True while the native player owns playback (loaded queue or start in flight). Used to keep the old WebView-audio path quiet. */
     static boolean active() { return live; }
 
@@ -145,6 +151,7 @@ final class NativePlayer {
         snap = new Snap();
         Widgets.player(app, false, false, "", "", "");
         emit("stop");
+        tell("stop");
     }
 
     static void updateMeta(MediaController c, int index, JSONObject o) {
@@ -229,6 +236,16 @@ final class NativePlayer {
         } catch (Throwable t) { return null; }
     }
 
+    /** The same for a cover kept in a file. */
+    static byte[] smallJpeg(java.io.File file) {
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2;
+        Bitmap bm = BitmapFactory.decodeFile(file.getPath(), o);
+        if (bm == null) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bm.compress(Bitmap.CompressFormat.JPEG, 82, out); bm.recycle();
+        return out.size() < 300_000 ? out.toByteArray() : null;
+    }
+
     static String clip(String s, int n) { return s == null ? "" : (s.length() > n ? s.substring(0, n) : s); }
 
     static int repeatOf(String m) { return "one".equals(m) ? Player.REPEAT_MODE_ONE : "all".equals(m) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF; }
@@ -286,6 +303,7 @@ final class NativePlayer {
         if (s.playing) startTick();
         if (s.playing && !was) MainActivity.musicStarted();   // first sound: ask for the Android 13+ notification permission (once)
         if (ev != null) emit(ev);
+        tell(ev);
     }
 
     private static void startTick() {
@@ -330,6 +348,7 @@ final class NativePlayer {
             JSONObject o = json(snap, "error");
             try { o.put("errorCode", errorCode).put("errorName", errorName == null ? "" : errorName).put("message", clip(String.valueOf(message), 300)); } catch (Exception ignored) {}
             push(o);
+            tell("error");
         });
     }
     private static void push(JSONObject o) { MainActivity.emitToPage(EVENT, o.toString()); }
@@ -337,7 +356,7 @@ final class NativePlayer {
     /** The activity came back to the front: let the page re-sync its UI from the real player state. */
     static void onAppResumed() { main.post(() -> { if (live) { refresh(null); emit("sync"); } }); }
 
-    private static void gone() { ctl = null; fut = null; pending.clear(); live = false; snap = new Snap(); Widgets.player(app, false, false, "", "", ""); emit("stop"); }
+    private static void gone() { ctl = null; fut = null; pending.clear(); live = false; snap = new Snap(); Widgets.player(app, false, false, "", "", ""); emit("stop"); tell("stop"); }
     /** The service was destroyed (idle timeout, swipe while paused, stop): forget the controller. */
     static void onServiceGone() { main.post(() -> { if (ctl != null || fut != null || live) gone(); }); }
 }

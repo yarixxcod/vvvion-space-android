@@ -168,7 +168,8 @@
       /* 4.0.6 */ 'playerTools', 'musicForget',
       /* 4.3.0: a live station plays in the native player; viewFile(url, name) */ 'radio', 'viewFile',
       /* 4.4.0: viewSite(name, entry, [{path, url}]) */ 'viewSite',
-      /* 4.5.0: startCall(roomId, video) */ 'calls'],
+      /* 4.5.0: startCall(roomId, video) */ 'calls',
+      /* 4.7.0: the app draws the player and the notices */ 'playerScreen', 'toasts'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   // VPN uses the separately origin-scoped WebView message channel.
@@ -519,6 +520,9 @@
   /** {preset: 'flat'|'bass'|'vocal'|'bright'|'warm'|'night', even: boolean}, kept between launches. */
   App.setSound = function (o) { var j = o && plJson({ preset: String(o.preset || 'flat'), even: !!o.even }); if (j) safe(function () { N.plSound(j); }); };
   /** 4.0.6 (feature 'musicForget'): sign-out. Stops the player and deletes the music kept on the phone. */
+  App.playerUi = function (mode) { safe(function () { N.plUi(mode === 'full' ? 'full' : 'mini'); }); };
+  App.setSleep = function (minutes) { minutes = +minutes; if (isFinite(minutes)) safe(function () { N.plSleep(minutes); }); };
+  App.toast = function (o) { var j = o && plJson(o); if (j) safe(function () { N.toast(j); }); };
   App.forgetMusic = function () { safe(function () { N.plForget(); }); };
   /** {available, active, playing, playWhenReady, buffering, state:'idle'|'buffering'|'ready'|'ended', index, count, id, url, title, artist, album, positionMs, durationMs, bufferedMs, repeat, shuffle, updatedAt} */
   App.getState = function () { return safe(function () { return JSON.parse(N.plState() || '{}'); }) || { available: false, active: false }; };

@@ -1,0 +1,672 @@
+package space.vvvion.app
+
+import android.os.PowerManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private val NIGHT = Color(0xFF0E0D13)
+private val INK = Color(0xFF15131C)
+private val SNOW = Color.White
+
+/** What the player screen needs from the place that holds it. [part] is 0 as the small bar and 1 as the whole screen. */
+internal class MusicStage(val part: Animatable<Float, *>, val open: () -> Unit, val fold: () -> Unit, val drag: (Float) -> Unit, val drop: (Float) -> Unit, val openLink: (String) -> Unit, val place: (LayoutCoordinates) -> Unit) {
+    /** The small bar on the screen, in pixels of the window. */
+    var bar by mutableStateOf(Rect.Zero)
+    var pads by mutableStateOf(PaddingValues(0.dp))
+    var panel by mutableStateOf("cover")
+    var adding by mutableStateOf<List<Song>?>(null)
+    var artist by mutableStateOf<String?>(null)
+}
+
+private fun songClock(ms: Long): String { val all = ms / 1000; val m = all / 60; val s = (all % 60).toString().padStart(2, '0'); return if (m < 60) "$m:$s" else "${m / 60}:${(m % 60).toString().padStart(2, '0')}:$s" }
+private fun noArtist() = tr("Неизвестный исполнитель", "Unknown artist", "Белгісіз орындаушы")
+
+/** The time of the track, asked only by what shows it, so that the rest of the player is not drawn again. */
+@Composable
+private fun moment(store: MusicStore, every: Long): State<Long> = produceState(store.position(), store.playing, store.waiting, store.song?.id, every) { while (isActive) { value = store.position(); delay(if (store.playing) every else 400) } }
+
+@Composable
+internal fun Cover(store: MusicStore, song: Song, modifier: Modifier, radius: Dp, mark: Dp) {
+    LaunchedEffect(song.url) { store.describe(song) }
+    val picture = store.tags[song.url]?.cover
+    val station = remember(song.url) { stationOf(song.url) }
+    val shape = RoundedCornerShape(radius)
+    if (picture != null) AsyncImage(picture, null, modifier.clip(shape), contentScale = ContentScale.Crop)
+    else Box(modifier.clip(shape).background(if (station != null) Brush.linearGradient(listOf(Color(station.from), Color(station.to))) else SolidColor(Color(0xFF34313F))), Alignment.Center) {
+        if (station != null) Text(station.mark, color = SNOW, fontSize = (mark.value * .8f).sp, fontWeight = FontWeight.Bold) else Glyph(Lucide.Music, mark, SNOW.copy(alpha = .72f))
+    }
+}
+
+// ---------- the small bar ----------
+
+@Composable
+internal fun MiniPlayer(store: MusicStore, stage: MusicStage) {
+    val p = LocalPalette.current
+    val song = store.song ?: return
+    val shape = RoundedCornerShape(16.dp)
+    val velocity = remember { VelocityTracker() }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), Alignment.Center) { Row(Modifier.widthIn(max = 672.dp).fillMaxWidth().height(64.dp).onGloballyPositioned { stage.place(it) }.graphicsLayer { alpha = if (stage.part.value > 0f) 0f else 1f }
+        .shadow(if (p.light) 6.dp else 9.dp, shape, clip = false).background(p.isle, shape).border(1.dp, p.isleLine, shape).clip(shape)
+        .pointerInput(Unit) { detectDragGestures({ velocity.resetTracking() }, { stage.drop(velocity.calculateVelocity().y) }, { stage.drop(0f) }) { change, by -> change.consume(); velocity.addPosition(change.uptimeMillis, change.position); stage.drag(by.y) } }
+        .clickable(role = Role.Button, onClickLabel = tr("Открыть плеер", "Open the player", "Ойнатқышты ашу")) { stage.open() }
+        .padding(start = 9.dp, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        Cover(store, song, Modifier.size(46.dp), 12.dp, 18.dp)
+        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+            Text(store.title(song), color = p.fg, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val by = store.artist(song)
+            Text(if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MiniLine(store, Modifier.padding(top = 5.dp))
+        }
+        val touch = remember { MutableInteractionSource() }
+        Box(Modifier.padding(start = 6.dp).size(44.dp).springy(touch, .86f).clip(CircleShape).background(p.accent).clickable(touch, ripple(), role = Role.Button) { store.toggle() }.semantics { contentDescription = playName(store) }, Alignment.Center) {
+            if (store.waiting) Spinner(20.dp, p.accentFg) else MorphGlyph(if (store.playing) Lucide.PauseFull else Lucide.PlayFull, 17.dp, p.accentFg)
+        }
+        RoundButton(Lucide.SkipNext, tr("Дальше", "Next", "Келесі"), { store.next() }, enabled = store.songs.size > 1, tint = if (store.songs.size > 1) p.muted else p.faint.copy(alpha = .4f))
+        RoundButton(Icons.Close, tr("Закрыть плеер", "Close the player", "Ойнатқышты жабу"), { store.close() }, tint = p.muted)
+    } }
+}
+@Composable
+private fun MiniLine(store: MusicStore, modifier: Modifier) {
+    val p = LocalPalette.current
+    if (store.live) { Spacer(modifier.height(2.dp)); return }
+    val at by moment(store, 250)
+    Box(modifier.fillMaxWidth().height(2.dp).clip(CircleShape).drawBehind { drawRect(p.line); if (store.length > 0) drawRect(p.accent, size = Size(size.width * at / store.length, size.height)) })
+}
+private fun playName(store: MusicStore) = if (store.playing) tr("Пауза", "Pause", "Кідірту") else tr("Слушать", "Play", "Тыңдау")
+
+// ---------- the whole screen ----------
+
+/** Grows out of the small bar: its edge, its cover and its colours turn into the big ones and back, also under the finger. */
+@Composable
+internal fun FullPlayer(store: MusicStore, stage: MusicStage) {
+    val song = store.song ?: return
+    val tint by animateColorAsState(Color(store.tags[song.url]?.tint ?: stationOf(song.url)?.to?.let { lerp(Color(it), Color.Black, .25f).let { c -> android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) } } ?: NO_TINT), tween(600), label = "tint")
+    val isle = LocalPalette.current.isle
+    val outline = remember { Path() }
+    var frame by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var art by remember { mutableStateOf(Rect.Zero) }
+    val part = stage.part
+    fun top(height: Float) = stage.bar.top.let { if (it <= 0f) height else it } * (1f - part.value)
+    Box(Modifier.fillMaxSize().drawWithContent {
+        val f = part.value
+        if (f <= 0f) return@drawWithContent
+        val from = if (stage.bar == Rect.Zero) Rect(0f, size.height, size.width, size.height) else stage.bar
+        val box = Rect(from.left * (1 - f), from.top * (1 - f), from.right + (size.width - from.right) * f, from.bottom + (size.height - from.bottom) * f)
+        val round = 16.dp.toPx() * (1 - f) + 30.dp.toPx() * 4 * f * (1 - f)
+        outline.reset(); outline.addRoundRect(RoundRect(box, CornerRadius(round)))
+        clipPath(outline) {
+            drawRect(NIGHT)
+            drawRect(Brush.verticalGradient(0f to tint, .48f to lerp(NIGHT, tint, .45f), 1f to NIGHT, startY = box.top, endY = box.top + size.height))
+            // Close to the bar it takes the colour of the bar.
+            if (f < .35f) drawRect(isle.copy(alpha = 1f - f / .35f))
+            this@drawWithContent.drawContent()
+        }
+    }.pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }) {
+        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides SNOW) {
+            // Everything except the cover fades in on the way.
+            val fade = Modifier.graphicsLayer { alpha = ((part.value - .3f) / .6f).coerceIn(0f, 1f) }
+            Column(Modifier.fillMaxSize().onGloballyPositioned { frame = it }.graphicsLayer { translationY = top(size.height) }.padding(stage.pads)) {
+                Row(Modifier.fillMaxWidth().then(fade).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Key(Icons.ArrowDown, tr("Свернуть", "Minimise", "Жию"), 44.dp, 22.dp) { stage.fold() }
+                    Text(tr("Сейчас играет", "Now playing", "Қазір ойнап тұр"), color = SNOW.copy(alpha = .72f), fontSize = 13.sp)
+                    Key(Icons.Close, tr("Закрыть", "Close", "Жабу"), 44.dp, 20.dp) { stage.fold(); store.close() }
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val wide = maxWidth >= 860.dp
+                    val low = maxHeight < 430.dp && !wide
+                    val asked = if (store.live && stage.panel == "lyrics") "cover" else stage.panel
+                    val panel = if (wide && asked == "cover") "queue" else asked
+                    Row(Modifier.fillMaxSize().padding(horizontal = if (wide) 40.dp else 0.dp), Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally)) {
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxHeight().weight(1f, fill = false).padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                            if (wide) Art(store, stage, song, Modifier.weight(1f)) { place, size -> frame?.let { art = Rect(it.localPositionOf(place, Offset.Zero), size) } }
+                            else AnimatedContent(panel, Modifier.weight(1f).fillMaxWidth(), { (fadeIn(tween(240, 60)) + slideInVertically(tween(300, easing = Motion.ease)) { it / 14 }).togetherWith(fadeOut(tween(110))) using androidx.compose.animation.SizeTransform(clip = false) }, label = "panel") { now ->
+                                if (now == "cover") Art(store, stage, song, Modifier.fillMaxSize()) { place, size -> frame?.let { art = Rect(it.localPositionOf(place, Offset.Zero), size) } }
+                                else Box(Modifier.fillMaxSize().then(fade)) { Panel(now, store, stage, song) }
+                            }
+                            Column(fade) { Controls(store, stage, song, panel, big = wide || panel == "cover", low = low) }
+                        }
+                        if (wide) Box(Modifier.widthIn(max = 544.dp).fillMaxHeight().weight(1f, fill = false).then(fade).padding(top = 12.dp, bottom = 16.dp)) { AnimatedContent(panel, transitionSpec = { fadeIn(tween(220, 40)).togetherWith(fadeOut(tween(100))) }, label = "side") { Panel(it, store, stage, song) } }
+                    }
+                }
+            }
+            // The words of the bar leave as the screen grows.
+            if (stage.bar != Rect.Zero) with(LocalDensity.current) {
+                val p = LocalPalette.current
+                Column(Modifier.graphicsLayer { translationX = stage.bar.left * (1 - part.value) + 64.dp.toPx(); translationY = stage.bar.top * (1 - part.value) + 11.dp.toPx(); alpha = (1f - part.value * 5f).coerceIn(0f, 1f) }.width((stage.bar.width.toDp() - 210.dp).coerceAtLeast(40.dp)).clearAndSetSemantics { }) {
+                    Text(store.title(song), color = p.fg, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(store.artist(song), color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                // Another panel has no big cover: the small one fades with the words.
+                if (stage.panel != "cover") Cover(store, song, Modifier.graphicsLayer { translationX = stage.bar.left * (1 - part.value) + 9.dp.toPx(); translationY = stage.bar.top * (1 - part.value) + 9.dp.toPx(); alpha = (1f - part.value * 4f).coerceIn(0f, 1f) }.size(46.dp), 12.dp, 18.dp)
+            }
+            stage.artist?.let { ArtistSheet(store, it, stage) { stage.artist = null } }
+            stage.adding?.let { AddSheet(store, it) { stage.adding = null } }
+        }
+    }
+    LaunchedEffect(art, frame) { ArtPlace.at = art; ArtPlace.height = frame?.size?.height?.toFloat() ?: 0f }
+}
+/** Where the big cover stands; read while drawing it on its way from the bar. */
+private object ArtPlace { var at = Rect.Zero; var height = 0f }
+
+/** The cover follows the finger: sideways changes the track, down folds the player. */
+@Composable
+private fun Art(store: MusicStore, stage: MusicStage, song: Song, modifier: Modifier, onPlace: (LayoutCoordinates, Size) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val shift = remember { Animatable(0f) }
+    val breath by animateFloatAsState(if (store.playing) 1f else .9f, tween(350, easing = Motion.ease), label = "breath")
+    var last by remember { mutableStateOf(store.index) }
+    var swiped by remember { mutableStateOf(false) }
+    LaunchedEffect(song.id, store.index) {
+        val way = store.index.compareTo(last); last = store.index
+        if (way != 0 && !swiped) { shift.snapTo(way * 220f); shift.animateTo(0f, Motion.firm()) }
+        swiped = false
+    }
+    val velocity = remember { VelocityTracker() }
+    BoxWithConstraints(modifier.pointerInput(Unit) {
+        var axis = 0
+        detectDragGestures({ axis = 0; velocity.resetTracking() }, {
+            val v = velocity.calculateVelocity()
+            if (axis == 2) stage.drop(v.y)
+            else {
+                val far = this.size.width.toFloat()
+                val way = when { shift.value < -70.dp.toPx() || v.x < -900 && shift.value < 0 -> 1; shift.value > 70.dp.toPx() || v.x > 900 && shift.value > 0 -> -1; else -> 0 }
+                scope.launch {
+                    if (way != 0 && store.songs.size > 1) {
+                        swiped = true
+                        shift.animateTo(-way * far, tween(170, easing = Motion.ease))
+                        if (way > 0) store.next() else store.back()
+                        shift.snapTo(way * far * .8f)
+                    }
+                    shift.animateTo(0f, Motion.firm())
+                }
+            }
+        }, { if (axis == 2) stage.drop(0f) else scope.launch { shift.animateTo(0f, Motion.firm()) } }) { change, by ->
+            change.consume()
+            velocity.addPosition(change.uptimeMillis, change.position)
+            if (axis == 0) axis = if (abs(by.x) > abs(by.y)) 1 else 2
+            if (axis == 1) scope.launch { shift.snapTo(shift.value + by.x) } else stage.drag(by.y)
+        }
+    }, Alignment.Center) {
+        val side = minOf(maxWidth * .92f, maxHeight * .88f, 416.dp)
+        Box(Modifier.size(side).onGloballyPositioned { onPlace(it, Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer {
+            val f = stage.part.value
+            translationX = shift.value; rotationZ = shift.value / density / 40f
+            alpha = 1f - (abs(shift.value) / (this.size.width * 1.4f)).coerceIn(0f, .7f)
+            scaleX = breath; scaleY = breath
+            val at = ArtPlace.at
+            if (f < 1f && stage.bar != Rect.Zero && at != Rect.Zero) {
+                // From the small cover of the bar to its own place.
+                val small = 46.dp.toPx() / at.width
+                val top = stage.bar.top * (1 - f)
+                val now = small + (breath - small) * f
+                scaleX = now; scaleY = now
+                val fromX = stage.bar.left + 9.dp.toPx() + 23.dp.toPx(); val fromY = stage.bar.top + 9.dp.toPx() + 23.dp.toPx()
+                translationX = (fromX - at.center.x) * (1 - f)
+                translationY = fromY + (at.center.y - fromY) * f - (at.center.y + top)
+            }
+        }.shadow(28.dp, RoundedCornerShape(20.dp), clip = false)) { Cover(store, song, Modifier.fillMaxSize(), 20.dp, 56.dp) }
+    }
+}
+
+@Composable
+private fun Key(icon: ImageVector, label: String, box: Dp, size: Dp, modifier: Modifier = Modifier, tint: Color = SNOW, back: Color = Color.Transparent, enabled: Boolean = true, onClick: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    Box(modifier.size(box).springy(touch, .86f).clip(CircleShape).background(back).clickable(touch, ripple(color = SNOW), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { MorphGlyph(icon, size, tint) }
+}
+
+@Composable
+private fun ColumnScope.Controls(store: MusicStore, stage: MusicStage, song: Song, panel: String, big: Boolean, low: Boolean) {
+    LaunchedEffect(Unit) { store.load() }
+    Row(Modifier.fillMaxWidth().padding(top = if (low) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(store.title(song), Modifier.semantics { heading() }, fontSize = if (big) 24.sp else 18.sp, lineHeight = if (big) 29.sp else 23.sp, fontWeight = FontWeight.Bold, maxLines = if (big && !low) 2 else 1, overflow = TextOverflow.Ellipsis)
+            val by = store.artist(song)
+            if (store.live || by.isEmpty()) Text(by.ifEmpty { noArtist() }, color = SNOW.copy(alpha = .8f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Row(Modifier.fillMaxWidth()) { splitArtists(by).ifEmpty { listOf(by) }.forEachIndexed { at, name ->
+                if (at > 0) Text(" · ", color = SNOW.copy(alpha = .6f), fontSize = 16.sp)
+                Text(name, Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = tr("Об исполнителе", "About the artist", "Орындаушы туралы")) { stage.artist = name }, color = SNOW.copy(alpha = .8f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } }
+            val facts = listOf(store.album(song), store.tags[song.url]?.genre.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (big && !low && facts.isNotEmpty()) Text(facts, Modifier.padding(top = 2.dp), color = SNOW.copy(alpha = .6f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (store.ready && !store.live) {
+            val on = song.src in store.liked
+            Key(if (on) Lucide.HeartFull else Lucide.Heart, tr("Любимое", "Liked", "Таңдаулы"), 44.dp, 22.dp, Modifier.semantics { selected = on }, if (on) Color(0xFFFFB3C1) else SNOW) { store.like(song) }
+            Key(Lucide.ListAdd, tr("Добавить в плейлист", "Add to a playlist", "Плейлистке қосу"), 44.dp, 21.dp) { stage.adding = listOf(song) }
+        }
+    }
+    if (store.trouble) Text(if (store.live) tr("Станция сейчас не отвечает. Попробуйте ещё раз или выберите другую.", "The station does not answer now. Try again or pick another.", "Станция қазір жауап бермейді. Қайталаңыз не басқасын таңдаңыз.")
+        else tr("Трек не загрузился. Нажмите «Слушать», чтобы попробовать ещё раз.", "The track did not load. Press Play to try again.", "Трек жүктелмеді. Қайталау үшін «Тыңдау» түймесін басыңыз."), Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .35f)).padding(12.dp, 8.dp), fontSize = 14.sp, lineHeight = 20.sp)
+    if (store.live) Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        val on = store.playing && !store.waiting
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (on) Color(0xFFFF4D5E) else SNOW.copy(alpha = .5f)))
+        Text(if (store.waiting) tr("Подключаемся…", "Connecting…", "Қосылып жатырмыз…") else if (on) tr("В эфире", "Live", "Эфирде") else tr("Эфир на паузе", "Paused", "Эфир кідіртілді"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    } else Seek(store)
+    Row(Modifier.fillMaxWidth().padding(top = if (low) 0.dp else 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        val dim = SNOW.copy(alpha = .56f)
+        if (store.live) Spacer(Modifier.size(52.dp)) else Key(Lucide.Shuffle, tr("Перемешать", "Shuffle", "Араластыру"), 48.dp, 20.dp, Modifier.semantics { selected = store.shuffle }, if (store.shuffle) SNOW else dim, if (store.shuffle) SNOW.copy(alpha = .14f) else Color.Transparent) { store.mix() }
+        Key(Lucide.SkipBack, tr("Назад", "Previous", "Алдыңғы"), 54.dp, 24.dp) { store.back() }
+        val touch = remember { MutableInteractionSource() }
+        val corner by animateDpAsState(if (store.playing) 24.dp else 34.dp, tween(280, easing = Motion.ease), label = "shape")
+        Box(Modifier.size(68.dp).springy(touch, .9f).clip(RoundedCornerShape(corner)).background(SNOW).clickable(touch, ripple(color = INK), role = Role.Button) { store.toggle() }.semantics { contentDescription = playName(store) }, Alignment.Center) {
+            if (store.waiting) Spinner(28.dp, INK) else MorphGlyph(if (store.playing) Lucide.PauseFull else Lucide.PlayFull, 26.dp, INK)
+        }
+        Key(Lucide.SkipNext, tr("Дальше", "Next", "Келесі"), 54.dp, 24.dp) { store.next() }
+        if (store.live) Spacer(Modifier.size(52.dp)) else {
+            val on = store.repeat != Player.REPEAT_MODE_OFF
+            Key(if (store.repeat == Player.REPEAT_MODE_ONE) Lucide.RepeatOne else Lucide.Repeat, if (store.repeat == Player.REPEAT_MODE_ONE) tr("Повторять трек", "Repeating the track", "Тректі қайталау") else if (on) tr("Повторять всё", "Repeating all", "Барлығын қайталау") else tr("Повтор выключен", "Repeat is off", "Қайталау өшірулі"),
+                48.dp, 20.dp, Modifier.semantics { selected = on }, if (on) SNOW else dim, if (on) SNOW.copy(alpha = .14f) else Color.Transparent) { store.turn() }
+        }
+    }
+    if (!low) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceAround) {
+        fun pick(id: String) { stage.panel = if (stage.panel == id) "cover" else id }
+        @Composable fun tool(id: String, icon: ImageVector, name: String) { val on = panel == id; Key(icon, name, 44.dp, 20.dp, Modifier.semantics { selected = on }, if (on) INK else SNOW.copy(alpha = .72f), if (on) SNOW else Color.Transparent) { pick(id) } }
+        if (!store.live) tool("lyrics", Lucide.Captions, tr("Текст песни", "Lyrics", "Ән мәтіні"))
+        tool("queue", Lucide.Queue, tr("Очередь", "Queue", "Кезек"))
+        tool("lists", Lucide.Shelf, tr("Плейлисты", "Playlists", "Плейлисттер"))
+        tool("sound", if (store.sleepAt != 0L) Lucide.Moon else Lucide.Sliders, if (store.sleepAt != 0L) tr("Звук, таймер сна включён", "Sound, sleep timer is on", "Дыбыс, ұйқы таймері қосулы") else tr("Звук и таймер сна", "Sound and sleep timer", "Дыбыс және ұйқы таймері"))
+    }
+}
+
+@Composable
+private fun Seek(store: MusicStore) {
+    val at by moment(store, 200)
+    var drag by remember { mutableFloatStateOf(-1f) }
+    val length = store.length
+    val shown = if (drag >= 0) (drag * length).toLong() else at
+    val thick by animateDpAsState(if (drag >= 0) 9.dp else 5.dp, Motion.firm(), label = "rail")
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Box(Modifier.fillMaxWidth().height(32.dp).pointerInput(store.song?.id) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (store.length <= 0) return@awaitEachGesture
+                fun pick(x: Float) = (x / this.size.width).coerceIn(0f, 1f)
+                down.consume(); drag = pick(down.position.x)
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    drag = pick(change.position.x); change.consume()
+                    if (!change.pressed) { store.seek((drag * store.length).toLong()); break }
+                }
+                drag = -1f
+            }
+        }.drawBehind {
+            val h = thick.toPx(); val y = (size.height - h) / 2; val r = CornerRadius(h / 2)
+            drawRoundRect(SNOW.copy(alpha = .2f), Offset(0f, y), Size(size.width, h), r)
+            if (length > 0) {
+                drawRoundRect(SNOW.copy(alpha = .25f), Offset(0f, y), Size(size.width * (store.buffered().toFloat() / length).coerceIn(0f, 1f), h), r)
+                val x = size.width * (shown.toFloat() / length).coerceIn(0f, 1f)
+                drawRoundRect(SNOW, Offset(0f, y), Size(x, h), r)
+                drawCircle(SNOW, if (drag >= 0) 10.dp.toPx() else 7.dp.toPx(), Offset(x, size.height / 2))
+            }
+        }.semantics {
+            contentDescription = tr("Место в треке", "Position in the track", "Тректегі орны"); stateDescription = "${songClock(shown)} / ${songClock(length)}"
+            progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) shown.toFloat() / length else 0f, 0f..1f)
+            setProgress { value -> store.seek((value * store.length).toLong()); true }
+        })
+        val dim = SNOW.copy(alpha = .72f)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text(songClock(shown), color = dim, fontSize = 13.sp, lineHeight = 17.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+            if (store.waiting) Text(tr("Загружаем…", "Loading…", "Жүктелуде…"), color = dim, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(if (length > 0) songClock(length) else "–:––", color = dim, fontSize = 13.sp, lineHeight = 17.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+        }
+    }
+}
+
+// ---------- panels ----------
+
+@Composable
+private fun Panel(id: String, store: MusicStore, stage: MusicStage, song: Song) = when (id) {
+    "lyrics" -> Lyrics(store, song)
+    "sound" -> Sound(store)
+    "lists" -> Lists(store)
+    else -> QueuePanel(store, stage)
+}
+
+private fun Modifier.softEdges(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, .1f to Color.Black, .88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+}
+
+@Composable
+private fun Lyrics(store: MusicStore, song: Song) {
+    var words by remember(song.url) { mutableStateOf<SongText?>(null) }
+    var lost by remember(song.url) { mutableStateOf(false) }
+    val known = store.tags[song.url] != null || song.artist.isNotEmpty()
+    LaunchedEffect(song.url, known, store.length > 0) {
+        // The names from the file find the words better than the name of the file.
+        if (!known) delay(4_000)
+        try { words = store.words(song) } catch (_: WireError) { lost = true }
+    }
+    val text = words
+    if (text == null || text.lines.isEmpty() && text.plain.isEmpty()) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            Text(when { text?.music == true -> tr("Это инструментал, слов нет.", "Instrumental, no words here.", "Бұл аспаптық музыка, сөзі жоқ."); lost || text != null -> tr("Текст не нашёлся.", "No lyrics found.", "Мәтін табылмады."); else -> tr("Ищем текст…", "Looking for the lyrics…", "Мәтін ізделуде…") }, color = SNOW.copy(alpha = .72f), textAlign = TextAlign.Center)
+        }
+        return
+    }
+    if (text.lines.isEmpty()) { Text(text.plain, Modifier.fillMaxSize().softEdges().verticalScroll(rememberScrollState()).padding(vertical = 40.dp), color = SNOW.copy(alpha = .88f), fontSize = 17.sp, lineHeight = 28.sp); return }
+    val at by moment(store, 90)
+    val seconds = at / 1000f
+    val now by remember(text) { derivedStateOf { text.lines.indexOfLast { it.at <= at / 1000f + .12f } } }
+    val list = rememberLazyListState()
+    var touched by remember { mutableLongStateOf(0L) }
+    BoxWithConstraints(Modifier.fillMaxSize().softEdges()) {
+        val height = constraints.maxHeight
+        LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it && touched >= 0) touched = System.currentTimeMillis() } }
+        LaunchedEffect(now, height) {
+            if (now < 0 || System.currentTimeMillis() - touched < 4_000) return@LaunchedEffect
+            touched = -1
+            try { list.animateScrollToItem(now, -(height * .3f).toInt()) } finally { touched = 0 }
+        }
+        LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = 60.dp, bottom = with(LocalDensity.current) { (height * .5f).toDp() })) {
+            itemsIndexed(text.lines) { i, line ->
+                val near = abs(i - now) == 1
+                val color by animateColorAsState(SNOW.copy(alpha = if (i == now) 1f else if (near) .66f else .42f), tween(250), label = "line")
+                val full = if (i == now && line.words.isNotEmpty()) buildAnnotatedString { line.words.forEachIndexed { w, word -> withStyle(SpanStyle(color = SNOW.copy(alpha = if (word.at <= seconds + .05f) 1f else .55f))) { append(if (w > 0) " " + word.text else word.text) } } } else buildAnnotatedString { append(line.text.ifEmpty { "♪" }) }
+                Text(full, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { touched = 0; store.seek((line.at * 1000).toLong()) }.padding(vertical = 7.dp), color = color, fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+private val ROW = 60.dp
+@Composable
+private fun QueuePanel(store: MusicStore, stage: MusicStage) {
+    val list = rememberLazyListState((store.index - 2).coerceAtLeast(0))
+    val row = with(LocalDensity.current) { ROW.toPx() }
+    var from by remember { mutableIntStateOf(-1) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    var grab by remember { mutableFloatStateOf(0f) }
+    fun content(y: Float) = list.firstVisibleItemIndex * row + list.firstVisibleItemScrollOffset + y
+    val to = if (from < 0) -1 else (content(finger) / row).toInt().coerceIn(0, store.songs.lastIndex.coerceAtLeast(0))
+    LaunchedEffect(from >= 0) {
+        // Near an edge the list goes on by itself.
+        while (from >= 0) { val high = list.layoutInfo.viewportSize.height; if (finger < row * .8f) list.scrollBy(-9f) else if (finger > high - row * .8f) list.scrollBy(9f); withFrameNanos { } }
+    }
+    val count by rememberUpdatedState(store.songs.size)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Text(tr("Очередь", "Queue", "Кезек") + " · " + store.songs.size, Modifier.weight(1f).semantics { heading() }, fontWeight = FontWeight.SemiBold)
+            if (store.ready && !store.live) Row(Modifier.height(44.dp).clip(CircleShape).clickable(role = Role.Button) { stage.adding = store.songs }.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(Lucide.ListAdd, 19.dp, SNOW.copy(alpha = .85f)); Text(tr("В плейлист", "To a playlist", "Плейлистке"), color = SNOW.copy(alpha = .85f), fontSize = 14.sp) }
+            val rest = store.index < store.songs.lastIndex
+            Key(Icons.Trash, tr("Убрать всё, что дальше", "Clear what is next", "Келесілерін тазарту"), 44.dp, 19.dp, tint = SNOW.copy(alpha = if (rest) .85f else .35f), enabled = rest) { store.clearNext() }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(false, PointerEventPass.Initial)
+                if (down.position.x < size.width - 48.dp.toPx() || count < 2) return@awaitEachGesture
+                val at = (content(down.position.y) / row).toInt()
+                if (at !in 0 until count) return@awaitEachGesture
+                down.consume(); finger = down.position.y; grab = content(finger) - at * row; from = at
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    finger = change.position.y; change.consume()
+                    if (!change.pressed) { store.move(from, (content(finger) / row).toInt().coerceIn(0, count - 1)); break }
+                }
+                from = -1
+            }
+        }) {
+            LazyColumn(Modifier.fillMaxSize(), list) {
+                itemsIndexed(store.songs, key = { at, item -> item.id + ":" + store.songs.take(at).count { it.id == item.id } }) { at, item ->
+                    val by = if (from < 0 || at == from) 0 else if (at in (from + 1)..to) -1 else if (at in to until from) 1 else 0
+                    val move by animateFloatAsState(by * row, if (from < 0) androidx.compose.animation.core.snap() else tween(160), label = "aside")
+                    QueueRow(store, item, at, Modifier.animateItem(fadeInSpec = null, placementSpec = if (from < 0) Motion.firm() else null).graphicsLayer { translationY = move; alpha = if (at == from) 0f else 1f })
+                }
+            }
+            store.songs.getOrNull(from)?.let { item -> QueueRow(store, item, from, Modifier.graphicsLayer { translationY = finger - grab; scaleX = 1.02f; scaleY = 1.02f }.shadow(14.dp, RoundedCornerShape(14.dp)).background(Color(0xFF2D2938), RoundedCornerShape(14.dp))) }
+        }
+    }
+}
+@Composable
+private fun QueueRow(store: MusicStore, item: Song, at: Int, modifier: Modifier) {
+    val current = at == store.index
+    Row(modifier.fillMaxWidth().height(ROW).clip(RoundedCornerShape(14.dp)).background(if (current) SNOW.copy(alpha = .12f) else Color.Transparent).clickable(role = Role.Button) { store.jump(at) }.semantics {
+        selected = current
+        customActions = listOfNotNull(if (at > 0) CustomAccessibilityAction(tr("Выше", "Up", "Жоғары")) { store.move(at, at - 1); true } else null, if (at < store.songs.lastIndex) CustomAccessibilityAction(tr("Ниже", "Down", "Төмен")) { store.move(at, at + 1); true } else null)
+    }.padding(start = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box { Cover(store, item, Modifier.size(44.dp), 10.dp, 17.dp); if (current && store.playing) Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .45f)), Alignment.Center) { Bars() } }
+        Column(Modifier.weight(1f)) {
+            Text(store.title(item), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(store.artist(item).ifEmpty { noArtist() }, color = SNOW.copy(alpha = .65f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Key(Icons.Close, tr("Убрать из очереди", "Remove from the queue", "Кезектен алып тастау"), 40.dp, 17.dp, tint = SNOW.copy(alpha = .56f)) { store.drop(at) }
+            Box(Modifier.size(40.dp, 44.dp), Alignment.Center) { Glyph(Lucide.Grip, 18.dp, SNOW.copy(alpha = .56f)) }
+        }
+    }
+}
+/** Three bars that dance while the track plays. */
+@Composable
+private fun Bars() {
+    val turn = androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
+    val all = listOf(620, 480, 740).map { turn.animateFloat(.25f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(it), androidx.compose.animation.core.RepeatMode.Reverse), label = "bar") }
+    Box(Modifier.size(18.dp, 16.dp).drawBehind { all.forEachIndexed { at, high -> drawRoundRect(SNOW, Offset(at * 7.dp.toPx(), size.height * (1 - high.value)), Size(4.dp.toPx(), size.height * high.value), CornerRadius(2.dp.toPx())) } })
+}
+
+@Composable
+private fun Chips(label: String, options: List<Pair<String, String>>, now: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, color = SNOW.copy(alpha = .72f), fontSize = 14.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((id, name) in options) {
+                val on = id == now
+                val touch = remember { MutableInteractionSource() }
+                val back by animateColorAsState(if (on) SNOW else SNOW.copy(alpha = .1f), tween(180), label = "chip")
+                Box(Modifier.height(44.dp).springy(touch).clip(CircleShape).background(back).clickable(touch, ripple(), role = Role.RadioButton) { onPick(id) }.semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) { Text(name, color = if (on) INK else SNOW, fontSize = 15.sp) }
+            }
+        }
+    }
+}
+@Composable
+private fun Sound(store: MusicStore) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), Arrangement.spacedBy(20.dp)) {
+        Chips(tr("Звучание", "Tone", "Дыбыс реңі"), listOf("flat" to tr("Как в файле", "As recorded", "Файлдағыдай"), "bass" to tr("Басы", "Bass", "Бас"), "vocal" to tr("Голос", "Vocals", "Дауыс"), "bright" to tr("Ярче", "Bright", "Айқын"), "warm" to tr("Теплее", "Warm", "Жылы"), "night" to tr("Ночь", "Night", "Түн")), store.preset, store::tone)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Switch) { store.level(!store.even) }.semantics { stateDescription = if (store.even) tr("Включено", "On", "Қосулы") else tr("Выключено", "Off", "Өшірулі") }.padding(vertical = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Ровная громкость", "Even loudness", "Біркелкі дауыс"), fontWeight = FontWeight.Medium)
+                Text(tr("Тихие песни громче, громкие тише", "Quiet songs louder, loud ones quieter", "Баяу әндер қаттырақ, қаттылары баяуырақ"), color = SNOW.copy(alpha = .65f), fontSize = 13.sp, lineHeight = 17.sp)
+            }
+            val knob by animateDpAsState(if (store.even) 23.dp else 3.dp, Motion.firm(), label = "knob")
+            Box(Modifier.size(48.dp, 28.dp).clip(CircleShape).background(if (store.even) SNOW else SNOW.copy(alpha = .2f))) { Box(Modifier.offset(x = knob, y = 3.dp).size(22.dp).clip(CircleShape).background(if (store.even) INK else SNOW)) }
+        }
+        Chips(tr("Скорость", "Speed", "Жылдамдық"), listOf("0.75", "1.0", "1.25", "1.5", "2.0").map { it to it.removeSuffix(".0") + "×" }, store.speed.toString()) { store.pace(it.toFloat()) }
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(store.sleepAt) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
+        val min = tr("мин", "min", "мин")
+        val left = if (store.sleepAt > 0) ((store.sleepAt - now) / 60_000 + 1).coerceAtLeast(1) else 0
+        Chips(if (left > 0) tr("Таймер сна, осталось", "Sleep timer, left", "Ұйқы таймері, қалды") + " $left $min" else tr("Таймер сна", "Sleep timer", "Ұйқы таймері"),
+            listOf("0" to tr("Выкл", "Off", "Өшірулі")) + listOf(15, 30, 45, 60).map { "$it" to "$it $min" } + ("-1" to tr("До конца трека", "End of track", "Трек соңына дейін")), if (store.sleepAt == 0L) "0" else if (store.sleepAt < 0) "-1" else "") { store.sleep(it.toInt()) }
+        if (!Battery.free(context)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SNOW.copy(alpha = .1f)).clickable(role = Role.Button) { Battery.ask(context) }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Музыка сама останавливается?", "Does the music stop by itself?", "Музыка өзі тоқтай ма?"), fontWeight = FontWeight.Medium)
+                Text(tr("Разрешите приложению работать без ограничений батареи.", "Let the app work without battery limits.", "Қолданбаға батарея шектеусіз жұмыс істеуге рұқсат беріңіз."), color = SNOW.copy(alpha = .7f), fontSize = 13.sp, lineHeight = 18.sp)
+            }
+            Glyph(Lucide.Next, 18.dp, SNOW.copy(alpha = .7f))
+        }
+    }
+}
+
+// ---------- playlists ----------
+
+@Composable
+private fun NewList(ink: Color, line: Color, button: Color, onButton: Color, onMake: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    fun make() { if (name.isNotBlank()) { onMake(name.trim()); name = "" } }
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        val hint = tr("Новый плейлист", "New playlist", "Жаңа плейлист")
+        BasicTextField(name, { name = it.take(80) }, Modifier.weight(1f).height(44.dp).border(1.dp, line, CircleShape).padding(horizontal = 16.dp).semantics { contentDescription = hint }, textStyle = TextStyle(color = ink, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(ink),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions { make() },
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (name.isEmpty()) Text(hint, color = ink.copy(alpha = .6f)); inner() } })
+        Key(Icons.Plus, tr("Создать", "Create", "Құру"), 44.dp, 20.dp, tint = onButton, back = if (name.isBlank()) button.copy(alpha = .5f) else button, enabled = name.isNotBlank(), onClick = ::make)
+    }
+}
+@Composable
+private fun ListRow(icon: ImageVector, name: String, note: String, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Glyph(icon, 20.dp, ink)
+    Column(Modifier.weight(1f)) { Text(name, color = ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note.isNotEmpty()) Text(note, color = ink.copy(alpha = .7f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+private fun listName(list: SongList) = if (list.liked) tr("Любимое", "Liked", "Таңдаулы") else list.name
+@Composable
+private fun Lists(store: MusicStore) {
+    var open by remember { mutableStateOf<SongList?>(null) }
+    val note = SNOW.copy(alpha = .8f)
+    open?.let { ListSongs(store, it) { open = null }; return }
+    if (!store.ready) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(tr("Войдите, чтобы собирать плейлисты.", "Sign in to make playlists.", "Плейлист жасау үшін кіріңіз."), color = note, textAlign = TextAlign.Center) }; return }
+    Column(Modifier.fillMaxSize()) {
+        NewList(SNOW, SNOW.copy(alpha = .35f), SNOW, INK) { store.create(it, emptyList()) }
+        LazyColumn(Modifier.weight(1f)) {
+            itemsIndexed(store.lists, key = { _, list -> list.id }) { _, list -> ListRow(if (list.liked) Lucide.Heart else Lucide.Queue, listName(list), "${list.count} " + tr("тр.", if (list.count == 1) "track" else "tracks", "трек"), SNOW, Modifier.animateItem()) { open = list } }
+        }
+        if (store.lists.isEmpty()) Text(tr("Плейлистов пока нет.", "No playlists yet.", "Плейлист әлі жоқ."), Modifier.fillMaxWidth().padding(24.dp), color = note, textAlign = TextAlign.Center)
+    }
+}
+@Composable
+private fun ListSongs(store: MusicStore, list: SongList, onBack: () -> Unit) {
+    var songs by remember { mutableStateOf<List<Song>?>(null) }
+    var sure by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    LaunchedEffect(list.id) { try { songs = store.songsOf(list) } catch (error: WireError) { context.toast(error.message.orEmpty()); onBack() } }
+    val rows = songs
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Key(Lucide.Left, tr("Назад", "Back", "Артқа"), 44.dp, 22.dp, onClick = onBack)
+            Text(listName(list), Modifier.weight(1f).semantics { heading() }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!rows.isNullOrEmpty()) Key(Lucide.PlayFull, tr("Слушать всё", "Play all", "Барлығын тыңдау"), 44.dp, 18.dp) { store.play(rows, 0) }
+            if (!list.liked) Row(Modifier.height(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = tr("Удалить плейлист", "Delete the playlist", "Плейлистті жою")) { if (sure) store.edit(list, "delete", done = onBack) else sure = true }.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(Icons.Trash, 19.dp, SNOW); if (sure) Text(tr("Точно?", "Sure?", "Шынымен бе?"), fontSize = 14.sp) }
+        }
+        if (rows == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(28.dp, SNOW) }
+        else if (rows.isEmpty()) Text(tr("Здесь пока пусто. Добавьте треки из меню файла или из плеера.", "Nothing here yet. Add tracks from the file menu or the player.", "Әзірге бос. Тректерді файл мәзірінен немесе ойнатқыштан қосыңыз."), Modifier.fillMaxWidth().padding(24.dp), color = SNOW.copy(alpha = .8f), textAlign = TextAlign.Center)
+        else LazyColumn(Modifier.weight(1f)) { itemsIndexed(rows, key = { _, item -> item.src }) { at, item ->
+            Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { store.play(rows, at) }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Cover(store, item, Modifier.size(42.dp), 10.dp, 16.dp)
+                    Column { Text(store.title(item), fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); store.artist(item).takeIf { it.isNotEmpty() }?.let { Text(it, color = SNOW.copy(alpha = .65f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+                }
+                Key(Icons.Close, tr("Убрать", "Remove", "Алып тастау"), 44.dp, 17.dp, tint = SNOW.copy(alpha = .7f)) { songs = rows - item; store.edit(list, "remove", items = listOf(item)) }
+            }
+        } }
+    }
+}
+@Composable
+private fun AddSheet(store: MusicStore, songs: List<Song>, onClose: () -> Unit) = Sheet(tr("Добавить в плейлист", "Add to a playlist", "Плейлистке қосу"), onClose) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    fun done() { onClose(); context.toast(tr("Добавлено в плейлист", "Added to the playlist", "Плейлистке қосылды")) }
+    NewList(p.fg, p.line, p.accent, p.accentFg) { store.create(it, songs, ::done) }
+    for (list in store.lists) ListRow(if (list.liked) Lucide.Heart else Lucide.Queue, listName(list), "${list.count}", p.fg) { store.edit(list, "add", items = songs, done = ::done) }
+}
+
+// ---------- the artist ----------
+
+@Composable
+internal fun ArtistSheet(store: MusicStore, name: String, stage: MusicStage, onClose: () -> Unit) = Sheet(null, onClose) {
+    val p = LocalPalette.current
+    var card by remember { mutableStateOf<ArtistCard?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(name) { try { card = store.card(name) } catch (error: WireError) { problem = error.message } }
+    val now = card
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(104.dp).clip(CircleShape).background(p.soft), Alignment.Center) {
+            Glyph(Lucide.Person, 34.dp, p.faint)
+            val loader = LocalPictures.current
+            if (!now?.image.isNullOrEmpty() && loader != null) AsyncImage(LocalWire.current.picture("/api/link-preview?image=" + escape(now!!.image)), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(now?.title ?: name, Modifier.semantics { heading() }, color = p.fg, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!now?.genres.isNullOrEmpty()) Text(now!!.genres.take(3).joinToString(", "), Modifier.padding(top = 3.dp), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    if (now == null && problem == null) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { Spinner(28.dp) }
+    problem?.let { Text(it, color = p.danger, fontSize = 14.sp) }
+    if (now != null) {
+        if (now.songs.isNotEmpty()) { MainButton(tr("Слушать мои треки: ${now.songs.size}", "Play my tracks: ${now.songs.size}", "Тректерімді тыңдау: ${now.songs.size}"), Modifier.fillMaxWidth()) { store.play(now.songs, 0); onClose() }; Spacer(Modifier.height(14.dp)) }
+        Text(now.text.ifEmpty { tr("Короткой справки не нашлось.", "No short note yet.", "Қысқа анықтама табылмады.") }, color = p.muted, fontSize = 15.sp, lineHeight = 23.sp)
+        if (now.url.isNotEmpty()) Text(tr("Википедия", "Wikipedia", "Уикипедия"), Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { stage.openLink(now.url) }.padding(vertical = 10.dp), color = p.accentText, fontSize = 14.sp)
+    }
+}
+
+/** Phones of many makers stop music and messages to save the battery; the person can let the app go on. */
+internal object Battery {
+    fun free(context: android.content.Context) = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
+    @android.annotation.SuppressLint("BatteryLife")
+    fun ask(context: android.content.Context) {
+        val own = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName))
+        for (intent in listOf(own, android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) try { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: android.content.ActivityNotFoundException) { }
+    }
+}

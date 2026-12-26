@@ -102,14 +102,14 @@ internal val LocalPictures = staticCompositionLocalOf<ImageLoader?> { null }
 internal val LocalWire = staticCompositionLocalOf<ChatWire> { error("no wire") }
 
 @Composable
-internal fun ChatTheme(palette: ChatPalette, pictures: ImageLoader?, wire: ChatWire, content: @Composable () -> Unit) {
+internal fun ChatTheme(palette: ChatPalette, pictures: ImageLoader?, wire: ChatWire?, content: @Composable () -> Unit) {
     val scheme = (if (palette.light) lightColorScheme() else darkColorScheme()).copy(
         primary = palette.accent, onPrimary = palette.accentFg, background = palette.bg, onBackground = palette.fg, surface = palette.elev, onSurface = palette.fg,
         surfaceContainerLow = palette.elev, surfaceContainer = palette.elev, surfaceContainerHigh = palette.subtle, onSurfaceVariant = palette.muted, outlineVariant = palette.line, error = palette.danger,
     )
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides rememberBuzz(), LocalPalette provides palette, LocalPictures provides pictures, LocalWire provides wire, LocalContentColor provides palette.fg) {
-            ProvideTextStyle(TextStyle(color = palette.fg, fontSize = 16.sp, lineHeight = 23.sp), content)
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides rememberBuzz(), LocalPalette provides palette, LocalPictures provides pictures, LocalContentColor provides palette.fg) {
+            ProvideTextStyle(TextStyle(color = palette.fg, fontSize = 16.sp, lineHeight = 23.sp)) { if (wire != null) CompositionLocalProvider(LocalWire provides wire, content = content) else content() }
         }
     }
 }
@@ -208,5 +208,6 @@ internal fun Face(name: String, image: String?, size: Dp, online: Boolean = fals
 @Composable
 internal fun Badge(icon: ImageVector, size: Dp, colors: List<Color>, ink: Color) = Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(colors)), Alignment.Center) { Glyph(icon, size * .46f, ink) }
 
-internal fun Context.toast(text: String) = android.widget.Toast.makeText(applicationContext, text, android.widget.Toast.LENGTH_SHORT).show()
+/** A short word on top of the app; outside of it the system shows it. */
+internal fun Context.toast(text: String) { if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper() && Banners.ready) Banners.word(text) else android.widget.Toast.makeText(applicationContext, text, android.widget.Toast.LENGTH_SHORT).show() }
 internal fun parseColor(value: String): Int = AndroidColor.parseColor(value)
