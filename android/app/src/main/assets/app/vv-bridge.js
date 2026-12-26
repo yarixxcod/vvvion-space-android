@@ -97,11 +97,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-<<<<<<< HEAD
-  var VERSION = '4.4.0';
-=======
   var VERSION = '4.5.0';
->>>>>>> feat/calls-settings
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
