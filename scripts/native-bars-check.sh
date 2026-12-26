@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# The real app with a tiny page in place of the site: the header and the menus over it, the way to the native chats and back.
+set -uo pipefail
+bad=0; step=0
+dump() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml 2>/dev/null; }
+snap() { step=$((step+1)); adb exec-out screencap -p > "shots/e2e-$step-$1.png"; }
+see() { # what, name of the picture
+  for n in {1..8}; do dump; grep -q "$1" shots/w.xml && { snap "$2"; echo "ok $2"; return 0; }; sleep 1; done
+  snap "$2-FAILED"; cp shots/w.xml "shots/e2e-$step.xml.txt"; echo "No \"$1\" at $2"; bad=1; return 1
+}
+tap() { # text or description, exactly
+  dump
+  at=$(python3 - "$1" <<'P'
+import re,sys
+s=open('shots/w.xml',encoding='utf-8',errors='replace').read()
+hits=[m for n in re.findall(r'<node [^>]*>',s) for m in [re.search(r'(?:text|content-desc)="%s"'%re.escape(sys.argv[1]),n)] if m for m in [re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)]]
+if hits: a=[int(x) for x in hits[-1].groups()]; print((a[0]+a[2])//2,(a[1]+a[3])//2)
+P
+)
+  [ -n "$at" ] || { echo "Nothing to tap: $1"; bad=1; snap "tap-FAILED"; return 1; }
+  adb shell input tap $at; sleep 1.5
+}
+adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
+adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 18
+adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 4
+see "Title feed" feed
+tap "Touch me"; see "Touched" page-keeps-touch
+tap "Leisure"; see "Title play" leisure
+tap "More"; see "Bank" more; tap "Bank"; see "Title bank" bank
+tap "Profile and settings"; see "Open my profile" account
+tap "Settings"; see "Panel settings" panel-over-page
+if grep -q "Title bank" shots/w.xml; then echo "The bars stay over the panel"; bad=1; fi
+tap "Close panel"; see "Title bank" panel-closed
+tap "Chats"; see "Messages" people
+tap "Profile and settings"; tap "Settings"; see "Panel settings" panel-over-chats
+tap "Close panel"; sleep 1; see "Chats, messages, people" chats-again
+tap "Feed"; see "Title feed" feed-again
+tap "To chat"; see "Write a message" ai
+tap "Forge"; see "Page forge" forge
+tap "Chat"; see "Write a message" ai-again
+tap "Search"; see "Panel search" search-over-ai
+adb shell input keyevent KEYCODE_BACK; sleep 1
+exit $bad

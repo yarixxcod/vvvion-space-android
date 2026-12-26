@@ -52,7 +52,7 @@ internal class AiDoors { /** Set by the screen so that Back closes the list firs
 
 /** The conversation with a model. Everything here is drawn by the phone; the account keeps the text. */
 @Composable
-internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int) {
+internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int, dock: @Composable () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val scope = rememberCoroutineScope()
@@ -73,7 +73,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int)
                     if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
                 if (opened) IsleButton(Icons.Edit, tr("Новый чат", "New chat", "Жаңа чат"), { store.fresh() })
-                if (!opened || !narrow) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+                if (!opened) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
                 val circle = tr("Круг", "Circle", "Шеңбер")
                 Row(Modifier.height(44.dp).widthIn(min = 44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { menus.go("chat") }.semantics { contentDescription = circle + if (unread > 0) ": $unread" else "" }.padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                     Glyph(Lucide.Ring, 19.dp, p.fg)
@@ -92,6 +92,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int)
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
             AiComposer(store, menus) { settings = true }
+            dock()
         }
     }
     if (settings) {

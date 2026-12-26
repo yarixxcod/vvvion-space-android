@@ -43,6 +43,7 @@ tap room-emoji room false "860 2198"
 tap ai-settings ai false "104 2010"
 tap ai-more ai false "1005 170"
 tap ai-list ai false "85 170"
+bash scripts/native-bars-check.sh || bad=1
 rm -f shots/w.xml
 adb logcat -d -b crash > shots/crash.txt 2>&1 || true
 if grep -q 'space.vvvion.app' shots/crash.txt; then head -c 3000 shots/crash.txt; exit 1; fi

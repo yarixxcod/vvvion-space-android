@@ -16,7 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
@@ -67,6 +72,12 @@ internal val ChatPalette.isleLine get() = lerp(line, fg, .06f)
 internal fun Modifier.isle(p: ChatPalette, shape: Shape = CircleShape): Modifier =
     shadow(if (p.light) 5.dp else 7.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (p.light) .28f else .7f), spotColor = Color.Black.copy(alpha = if (p.light) .28f else .7f))
         .background(p.isle, shape).border(1.dp, p.isleLine, shape).clip(shape)
+
+/** What scrolls leaves softly under the islands and is not cut by a line, whatever is behind it. */
+internal fun Modifier.softTop(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, 14.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 14.dp.toPx()), blendMode = BlendMode.DstIn)
+}
 
 @Composable
 internal fun IsleButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, content: @Composable BoxScope.() -> Unit = {}) {

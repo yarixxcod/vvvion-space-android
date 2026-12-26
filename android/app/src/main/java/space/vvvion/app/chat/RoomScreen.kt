@@ -91,7 +91,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
             IsleButton(Lucide.Find, tr("Поиск в чате", "Search the chat", "Чаттан іздеу"), { search = true })
             IsleButton(Icons.Panel, tr("О чате и файлы", "Chat info and files", "Чат және файлдар"), { about = true })
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().softTop()) {
             when {
                 rows == null && store.problem != null -> Hint(tr("Переписка не загрузилась", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.refresh() } }
                 rows == null -> Box(Modifier.align(Alignment.Center)) { Spinner() }
@@ -108,7 +108,6 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
             }
             val far by remember { derivedStateOf { list.firstVisibleItemIndex > 6 } }
             if (far) Box(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(46.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = tr("К последним", "To the latest", "Соңғыларға") }, Alignment.Center) { Glyph(Icons.Down, 20.dp, p.accentText) }
-            Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             // A heavy file scrolled out of sight still shows how far it is.
             val going = rows?.lastOrNull { it.local && it.sending != null }
             if (going != null && far) SendingStrip(going, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 72.dp, bottom = 14.dp)) { store.discard(going) }

@@ -62,9 +62,8 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                 val room = desk.people.open
                 val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
                 when {
-                    desk.place == "ai" -> Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) { AiScreen(desk.ai, desk.doors, menus, unread) }
-                        if (!desk.keyboard) Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                    desk.place == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
+                        if (desk.keyboard) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
                     }
                     room != null -> key(room.room.id) { RoomScreen(desk.people, room) { desk.back() } }
                     else -> Column(Modifier.fillMaxSize()) {
