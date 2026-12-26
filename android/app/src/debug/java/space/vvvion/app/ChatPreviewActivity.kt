@@ -31,7 +31,7 @@ class ChatPreviewActivity : ComponentActivity() {
         desk = ChatDesk(this, SampleWire(this), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
-        val host = ChatHost({ }, { }, { }, { it(false) }, { it(false) }, { _, _ -> }, { }, { })
+        val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
         val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
         setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host, menus) } } })
         val screen = intent.getStringExtra("screen")
@@ -58,6 +58,7 @@ class ChatPreviewActivity : ComponentActivity() {
             "ask" -> { desk.ai.draft = "Что решили?"; desk.ai.submit() }
         }
     }
+    private fun granted(what: String) = checkSelfPermission(what) == android.content.pm.PackageManager.PERMISSION_GRANTED
     override fun onDestroy() { desk.close(); super.onDestroy() }
 }
 

@@ -50,7 +50,19 @@ look doc-pdf report.pdf true "1 / 3"
 tap story stories false "520 680"
 tap circle-loud circle false "300 700"
 tap editor editor true "1005 370"
-tap record-mode room false "1005 2198"
+for permission in CAMERA RECORD_AUDIO; do adb shell pm grant space.vvvion.app android.permission.$permission || true; done
+hold() { # name, whether the mode is changed first, the end of the finger
+  adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen room --ez light false >/dev/null; sleep 4
+  if [ "$2" = switch ]; then adb shell input tap 1005 2198; sleep 1; fi
+  adb shell input motionevent DOWN 1005 2198; sleep 3
+  adb exec-out screencap -p > "shots/$1.png"
+  if [ -n "$3" ]; then adb shell input motionevent MOVE $3; sleep 1; adb exec-out screencap -p > "shots/$1-locked.png"; adb shell input motionevent UP $3; else adb shell input motionevent UP 1005 2198; fi
+  sleep 3; adb exec-out screencap -p > "shots/$1-after.png"
+}
+hold voice keep ""
+hold voice-lock keep "1005 1950"
+hold film switch ""
+hold film-lock keep "1005 1950"
 tap room-about room false "1010 170"
 tap room-attach room true "74 2198"
 tap room-emoji room false "860 2198"
