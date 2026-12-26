@@ -158,7 +158,10 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
     var list by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
     LaunchedEffect(folder) {
-        val found = withContext(Dispatchers.IO) { folder.walkTopDown().filter { it.isFile }.map { it.relativeTo(folder).path }.sorted().toList() }
+        val here = folder
+        val found = withContext(Dispatchers.IO) { here.walkTopDown().filter { it.isFile }.map { it.relativeTo(here).path }.sorted().toList() }
+        // An archive could have been unpacked meanwhile: its own list is on the way.
+        if (here != folder) return@LaunchedEffect
         paths = found
         if (open == null) { open = firstPage(found) ?: found.singleOrNull(); if (open == null) list = true }
     }
@@ -168,14 +171,14 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
         val name = open
         if (kind != DocKind.ARCHIVE || name == null) return@LaunchedEffect
         try {
-            val inner = withContext(Dispatchers.IO) { File(top, "zip-" + System.nanoTime()).apply { mkdirs() }.also { unpack(File(folder, name).inputStream(), it) } }
+            val inner = withContext(Dispatchers.IO) { File(top.parentFile, System.nanoTime().toString()).apply { mkdirs() }.also { unpack(File(folder, name).inputStream(), it) } }
             paths = null; open = null; folder = inner
         } catch (_: DocLimit) { problem = tr("Архив больше 80 МБ или в нём больше 400 файлов", "The archive exceeds 80 MB or 400 files", "Архив 80 МБ-тан үлкен не 400-ден көп файл бар") }
         catch (_: IOException) { problem = tr("Архив повреждён или закрыт паролем", "The archive is damaged or has a password", "Архив бүлінген не құпиясөзі бар") }
         catch (_: IllegalArgumentException) { problem = tr("Архив не читается", "The archive cannot be read", "Архив оқылмайды") }
     }
     val many = (paths?.size ?: 0) > 1
-    back.pop = { when { list && open != null -> { list = false; true }; kind == DocKind.SITE && !code && web?.canGoBack() == true -> { web?.goBack(); true }; !list && many && entry == null && firstPage(paths.orEmpty()) != open -> { list = true; true }; else -> false } }
+    back.pop = { when { list && open != null -> { list = false; true }; kind == DocKind.SITE && !code && web?.canGoBack() == true -> { web?.goBack(); true }; !list && many && (entry == null || docKind(entry) == DocKind.ARCHIVE) && firstPage(paths.orEmpty()) != open -> { list = true; true }; else -> false } }
     val shown = open?.let { File(folder, it) }?.takeIf { it.isFile }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
@@ -220,14 +223,14 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
 
 /** An office file or a table as a page of its own. False: nothing could be read. */
 private fun paper(top: File, source: File, kind: DocKind, p: ChatPalette): Pair<File, Boolean> {
-    val folder = File(top, "page-" + System.nanoTime()).apply { mkdirs() }
+    val folder = File(top.parentFile, System.nanoTime().toString()).apply { mkdirs() }
     val body = try {
         if (kind == DocKind.TABLE) tableHtml(tableRows(source.inputStream().use { String(it.readBytes().let { all -> if (all.size > 4_000_000) all.copyOf(4_000_000) else all }, Charsets.UTF_8) }.removePrefix("\uFEFF"), source.extension.lowercase() == "tsv"))
         else { unpack(source.inputStream(), folder, 4000); officeHtml(folder) }
     } catch (_: IOException) { null } catch (_: org.xml.sax.SAXException) { null } catch (_: RuntimeException) { null }
     fun css(color: Color) = "rgb(${(color.red * 255).toInt()} ${(color.green * 255).toInt()} ${(color.blue * 255).toInt()})"
     File(folder, "vv-page.html").writeText("""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-body{margin:0;padding:18px 18px 60px;background:${css(p.bg)};color:${css(p.fg)};font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.25;margin:1.2em 0 .5em}h1{font-size:1.6em}h2{font-size:1.3em}h3,h4{font-size:1.1em}p{margin:.5em 0}li{margin:.25em 0 .25em 1.2em}img{max-width:100%;height:auto;border-radius:10px}
+body{margin:0;padding:18px 18px 60px;background:${css(p.bg)};color:${css(p.fg)};font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}body>:first-child{margin-top:0!important}h1,h2,h3,h4{line-height:1.25;margin:1.2em 0 .5em}h1{font-size:1.6em}h2{font-size:1.3em}h3,h4{font-size:1.1em}p{margin:.5em 0}li{margin:.25em 0 .25em 1.2em}img{max-width:100%;height:auto;border-radius:10px}
 .wide{overflow-x:auto;margin:1em 0}table{border-collapse:collapse;font-size:14px}td,th{border:1px solid ${css(p.line)};padding:6px 10px;vertical-align:top;text-align:left}th{background:${css(p.elev)}}td p,td li{margin:0}hr{border:0;border-top:1px dashed ${css(p.line)};margin:2em 0}section{padding:16px;margin:0 0 14px;border:1px solid ${css(p.line)};border-radius:18px;background:${css(p.elev)}}section small{opacity:.55}</style>${body.orEmpty()}""")
     return folder to !body.isNullOrBlank()
 }
