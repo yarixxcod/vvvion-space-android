@@ -20,6 +20,8 @@ P
   [ -n "$at" ] || { echo "Nothing to tap: $1"; bad=1; snap "tap-FAILED"; return 1; }
   adb shell input tap $at; sleep 1.5
 }
+# The settings are a screen of the app when the server knows the account API, and a panel of the page when it does not.
+shut() { dump; if grep -q "Close panel" shots/w.xml; then tap "Close panel"; else tap "Close"; fi; }
 adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 18
 adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 9
@@ -37,12 +39,12 @@ tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch
 tap "More"; see "Wallet" more; tap "Wallet"; see "Title bank" bank
 tap "Profile and settings"; see "Open my profile" account
-tap "Settings"; see "Panel settings" panel-over-page
+tap "Settings"; see "Panel settings\|Appearance and language" panel-over-page
 if grep -q "Title bank" shots/w.xml; then echo "The bars stay over the panel"; bad=1; fi
-tap "Close panel"; see "Title bank" panel-closed
+shut; see "Title bank" panel-closed
 tap "Chats"; see "Messages" people
-tap "Profile and settings"; tap "Settings"; see "Panel settings" panel-over-chats
-tap "Close panel"; sleep 1; see "Chats, messages, people" chats-again
+tap "Profile and settings"; tap "Settings"; see "Panel settings\|Appearance and language" panel-over-chats
+shut; sleep 1; see "Chats, messages, people" chats-again
 tap "Leisure"; see "Title play" leisure-again
 tap "To chat"; see "Write a message" ai
 tap "Forge"; see "Page forge" forge
