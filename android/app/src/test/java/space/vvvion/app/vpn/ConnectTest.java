@@ -8,6 +8,8 @@ import org.junit.Test;
 public class ConnectTest {
     @Test public void sitesAreReadFromAnyText() {
         assertEquals(List.of("kaspi.kz", "2gis.kz"), VpnSites.read("https://www.kaspi.kz/shop?q=1, 2gis.kz kaspi.kz"));
+        assertEquals(List.of("ru", "com"), VpnSites.read("ru .com"));
+        assertEquals(List.of("com"), VpnSites.list(new org.json.JSONArray(List.of("com"))));
         assertTrue(VpnSites.read("не сайт, 10.0.0.1/8 http://").isEmpty());
     }
     @Test public void journalCountsBreaks() {

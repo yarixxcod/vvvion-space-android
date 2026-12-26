@@ -665,9 +665,9 @@ internal fun ArtistSheet(store: MusicStore, name: String, stage: MusicStage, onC
 /** Phones of many makers stop music and messages to save the battery; the person can let the app go on. */
 internal object Battery {
     fun free(context: android.content.Context) = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
-    @android.annotation.SuppressLint("BatteryLife")
+    /** The list of Android: the person finds the app there and allows it. */
     fun ask(context: android.content.Context) {
-        val own = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName))
-        for (intent in listOf(own, android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) try { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: android.content.ActivityNotFoundException) { }
+        val own = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+        for (intent in listOf(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), own)) try { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: android.content.ActivityNotFoundException) { }
     }
 }

@@ -132,7 +132,7 @@ final class AppSettings {
 
     /** Opens the system list of apps; does not request an exemption and needs no extra permission. */
     static void openBattery(MainActivity a) {
-        try { if (!Battery.INSTANCE.free(a)) { Battery.INSTANCE.ask(a); return; } a.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        try { a.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
         catch (Exception e) {
             try { a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {}
         }
