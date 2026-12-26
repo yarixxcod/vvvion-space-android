@@ -54,15 +54,18 @@ for permission in CAMERA RECORD_AUDIO; do adb shell pm grant space.vvvion.app an
 hold() { # name, whether the mode is changed first, the end of the finger
   adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen room --ez light false >/dev/null; sleep 4
   if [ "$2" = switch ]; then adb shell input tap 1005 2198; sleep 1; fi
-  adb shell input motionevent DOWN 1005 2198; sleep 3
+  adb shell input motionevent DOWN 1005 2198; sleep ${4:-3}
   adb exec-out screencap -p > "shots/$1.png"
   if [ -n "$3" ]; then adb shell input motionevent MOVE $3; sleep 1; adb exec-out screencap -p > "shots/$1-locked.png"; adb shell input motionevent UP $3; else adb shell input motionevent UP 1005 2198; fi
   sleep 3; adb exec-out screencap -p > "shots/$1-after.png"
 }
 hold voice keep ""
 hold voice-lock keep "1005 1950"
-hold film switch ""
-hold film-lock keep "1005 1950"
+adb logcat -c || true
+hold film switch "" 14
+hold film-lock keep "1005 1950" 9
+hold film-cancel keep "700 2198" 9
+adb logcat -d | grep -iE "VVRound|CameraX|Recorder|VideoCapture|Camera2|CameraService" | tail -400 > shots/camera.txt || true
 tap room-about room false "1010 170"
 tap room-attach room true "74 2198"
 tap room-emoji room false "860 2198"

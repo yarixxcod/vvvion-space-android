@@ -225,6 +225,7 @@ internal fun RoundStage(take: RoundTake, owner: LifecycleOwner, onSend: (Picked)
                     is VideoRecordEvent.Finalize -> {
                         take.recording = null
                         take.filming = false
+                        if (event.hasError()) android.util.Log.w("VVRound", "finalize ${event.error}", event.cause)
                         val length = event.recordingStats.recordedDurationNanos / 1e9f
                         val whole = !event.hasError() || event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED || event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
                         val ready = Picked(file, roundName(length), "video/mp4")
@@ -238,7 +239,7 @@ internal fun RoundStage(take: RoundTake, owner: LifecycleOwner, onSend: (Picked)
                     else -> Unit
                 }
             }
-        } catch (_: Exception) { take.failed = true }
+        } catch (error: Exception) { android.util.Log.w("VVRound", "camera", error); take.failed = true }
     }
     // Another app or a locked screen: what was filmed waits for the person.
     LaunchedEffect(shown) { if (!shown && take.filming) take.recording?.stop() }

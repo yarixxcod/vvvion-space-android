@@ -427,7 +427,8 @@ private fun Composer(store: RoomStore, take: RoundTake) {
                 val size by androidx.compose.animation.core.animateFloatAsState(if (busy) 1.42f else 1f, Motion.lively(), label = "hold")
                 val tint by androidx.compose.animation.animateColorAsState(if (busy) p.danger else p.accent, label = "hold colour")
                 fun release() { if (take.on) { if (!take.finish { store.sendFiles("", listOf(it)) }) context.toast(tr("Удерживайте, чтобы снять видео", "Hold to film a video", "Бейне түсіру үшін басып тұрыңыз")) } else finish(true) }
-                Box(Modifier.size(44.dp).graphicsLayer { scaleX = size; scaleY = size; if (busy) { translationX = pull.x * .5f; translationY = pull.y * .5f } }.clip(CircleShape).background(tint)
+                // The place that feels the finger stands still; only the circle inside it grows and moves.
+                Box(Modifier.size(44.dp)
                     .semantics {
                         contentDescription = if (filmMode) tr("Видеосообщение. Удерживайте для записи, нажмите для голосового", "Video message. Hold to record, tap for voice", "Бейнехабар. Жазу үшін басып тұрыңыз, дауысқа ауысу үшін басыңыз") else tr("Голосовое. Удерживайте для записи, нажмите для видео", "Voice message. Hold to record, tap for video", "Дауыстық. Жазу үшін басып тұрыңыз, бейнеге ауысу үшін басыңыз")
                         onClick { filmMode = !filmMode; RecordMode.set(context, filmMode); true }
@@ -458,7 +459,7 @@ private fun Composer(store: RoomStore, take: RoundTake) {
                         pull = androidx.compose.ui.geometry.Offset.Zero
                         if (!over) release()
                     }
-                }, Alignment.Center) { MorphGlyph(if (filmMode) Icons.Circle else Icons.Mic, 21.dp, if (busy) Color.White else p.accentFg) }
+                }, Alignment.Center) { Box(Modifier.size(44.dp).graphicsLayer { scaleX = size; scaleY = size; if (busy) { translationX = pull.x * .5f; translationY = pull.y * .5f } }.clip(CircleShape).background(tint), Alignment.Center) { MorphGlyph(if (filmMode) Icons.Circle else Icons.Mic, 21.dp, if (busy) Color.White else p.accentFg) } }
             }
         }
     }
