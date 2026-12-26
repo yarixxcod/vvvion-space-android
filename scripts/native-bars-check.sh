@@ -22,7 +22,7 @@ P
 }
 adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 18
-adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 4
+adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 9
 see "Title feed" feed
 tap "Touch me"; see "Touched" page-keeps-touch
 tap "Leisure"; see "Title play" leisure

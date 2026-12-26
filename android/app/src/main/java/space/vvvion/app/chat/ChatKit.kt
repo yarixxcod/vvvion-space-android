@@ -76,6 +76,8 @@ internal data class ChatPalette(
             val base = if (light) Light else Dark
             val row = try { JSONObject(text ?: return base) } catch (_: org.json.JSONException) { return base }
             if (row.optBoolean("light") != light) return base
+            // A page without the tokens answers with the same colour for all of them.
+            if (row.optString("bg") == row.optString("fg")) return base
             fun pick(name: String, fallback: Color) = cssColor(row.optString(name))?.let(::Color) ?: fallback
             return ChatPalette(light, pick("bg", base.bg), pick("elev", base.elev), pick("subtle", base.subtle), pick("fg", base.fg), pick("muted", base.muted), pick("faint", base.faint),
                 pick("line", base.line), pick("accent", base.accent), pick("accent-fg", base.accentFg), pick("danger", base.danger), pick("ok", base.ok))
