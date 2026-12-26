@@ -23,9 +23,9 @@ P
 adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 18
 adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 9
-see "Title feed" feed
-tap "Touch me"; see "Touched" page-keeps-touch
+see "Search or #tag" native-feed
 tap "Leisure"; see "Title play" leisure
+tap "Touch me"; see "Touched" page-keeps-touch
 tap "More"; see "Bank" more; tap "Bank"; see "Title bank" bank
 tap "Profile and settings"; see "Open my profile" account
 tap "Settings"; see "Panel settings" panel-over-page
