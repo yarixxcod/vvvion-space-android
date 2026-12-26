@@ -1,17 +1,17 @@
-name: Android 4.1.0 device check
+name: Android 4.2.0 device check
 
 # Repeats only the emulator part with the APK already built by run 51849205905.
 on:
   push:
-    branches: [release/android-4.1.0]
-    paths: [.github/workflows/android-410-device.yml, scripts/android-emulator-smoke.sh]
+    branches: [release/android-4.2.0]
+    paths: [.github/workflows/android-420-device.yml, scripts/android-emulator-smoke.sh]
 
 permissions:
   contents: read
 
 jobs:
   device:
-    if: github.ref == 'refs/heads/release/android-4.1.0'
+    if: github.ref == 'refs/heads/release/android-4.2.0'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd emulator-evidence
-          git init -q . && git checkout -q -b ci/android-410-screens
+          git init -q . && git checkout -q -b ci/android-420-screens
           git add -- *.png step.txt first-page.txt 2>/dev/null || git add -- *.png
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens [skip ci]"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/android-410-screens
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/android-420-screens
