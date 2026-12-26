@@ -127,7 +127,7 @@ private class Flow(val root: File, val links: Map<String, String>) : Reader() {
     private var listed = false
     private val marks = LinkedHashSet<String>()
     private var skip = 0
-    private fun flush() { if (text.isEmpty()) return; val open = marks.joinToString("") { "<$it>" }; html.append(open).append(htmlText(text.toString())).append(marks.reversed().joinToString("") { "</$it>" }); text.setLength(0) }
+    private fun flush() { if (text.isEmpty()) return; val open = marks.joinToString("") { "<$it>" }; html.append(open).append(htmlText(text.toString())).append(marks.toList().asReversed().joinToString("") { "</$it>" }); text.setLength(0) }
     private fun mark(tag: String, a: Attributes) { val value = a.getValue("w:val"); if (value == "0" || value == "false" || value == "none") marks.remove(tag) else marks.add(tag) }
     private var opened = false
     private fun paragraph() { if (opened) return; opened = true; val level = Regex("(?:heading|title|заголовок)\\s*(\\d)?", RegexOption.IGNORE_CASE).find(style) ?: Regex("^([1-6])$").find(style); tag = when { level != null -> "h${(level.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 6)}"; listed -> "li"; else -> "p" }; html.append("<$tag>") }

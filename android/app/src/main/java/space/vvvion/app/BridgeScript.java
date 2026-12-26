@@ -19,7 +19,7 @@ final class BridgeScript {
         "onTheme:2", "share:1", "copy:1", "badge:1", "debugLog:0", "webViewVersion:0",
         "isTablet:0", "screen:0", "keyboard:0", "info:0", "plTrack:1", "plQueue:1",
         "plPlay:0", "plPause:0", "plNext:0", "plPrev:0", "plSeek:1", "plStop:0",
-        "plRepeat:1", "plShuffle:1", "plMeta:1", "plInsert:1", "plMove:2", "plRemove:1", "plJump:1", "plSpeed:1", "plSound:1", "plForget:0", "setWidgetCity:1", "plState:0", "openExternal:1",
+        "plRepeat:1", "plShuffle:1", "plMeta:1", "plInsert:1", "plMove:2", "plRemove:1", "plJump:1", "plSpeed:1", "plSound:1", "plForget:0", "setWidgetCity:1", "plState:0", "openExternal:1", "viewFile:1",
         "dlBegin:3", "dlChunk:2", "dlEnd:1", "dlFail:1", "openAppSettings:0", "checkForUpdates:0",
         "diagnostics:0", "widgetSessionChanged:0", "plSaved:0", "plRestore:0",
         "saveUrl:2", "schedule:1", "unschedule:1", "scheduled:0", "shareBegin:3", "shellChanged:0", "bars:1"
