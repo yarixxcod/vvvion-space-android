@@ -50,7 +50,7 @@ class ChatPreviewActivity : ComponentActivity() {
             "code" -> start("chat-code")
             "photo", "face" -> { val file = File(cacheDir, "edit.jpg"); file.outputStream().use { out -> scene().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out) }; startActivity(PhotoContract().createIntent(this, PhotoTask(file, screen == "face"))) }
             "call-in", "call-talk" -> {
-                CallCenter.pretend(SampleWire(this), CallLook(CallInfo("c", "room-felmochka", "Felmochka", null, screen == "call-talk", false), if (screen == "call-in") CallPhase.INCOMING else CallPhase.TALKING, since = android.os.SystemClock.elapsedRealtime() - 83_000))
+                CallCenter.pretend(SampleWire(this), CallLook(CallInfo("c", "room-felmochka", false, "active", null, screen == "call-talk", CallPeer("u", "Felmochka", null)), if (screen == "call-in") CallPhase.INCOMING else CallPhase.TALKING, since = android.os.SystemClock.elapsedRealtime() - 83_000))
                 startActivity(android.content.Intent(this, CallActivity::class.java))
             }
             "ai-call" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, SampleWire(this@ChatPreviewActivity)) { AiCallScreen(desk.ai) { } } } })
