@@ -43,9 +43,13 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     var palette by mutableStateOf(ChatPalette.Dark)
     var keyboard by mutableStateOf(false)
     var visible by mutableStateOf(false)
+    /** The native part is on the screen and not the page. */
+    var shown by mutableStateOf(false)
     /** The sheet of the menus that is open: "more", "account" or none. */
     var sheet by mutableStateOf("")
     var admin by mutableStateOf(false)
+    /** The big screen: one menu at the left edge for everything. */
+    var rail by mutableStateOf(false)
 
     fun back(): Boolean = when {
         place == "ai" -> doors.closeList?.invoke() == true
@@ -59,28 +63,42 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
 @Composable
 internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
-        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible) {
+        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible, LocalRail provides desk.rail) {
             val p = LocalPalette.current
             LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
-            Box(Modifier.fillMaxSize().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
+            BoxWithConstraints(Modifier.fillMaxSize().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
+                val pair = twoPanes(desk.rail, maxWidth.value)
+                val listWidth = if (maxWidth >= 900.dp) 380.dp else 300.dp
                 val room = desk.people.open
                 val thread = desk.feed.thread
                 val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
                 val stage = when {
                     desk.place == "ai" -> Stage("ai", 0)
                     desk.place == "feed" -> if (thread != null) Stage("post:$thread", 2, 2) else Stage("feed", 1, 2)
-                    room != null -> Stage("room:" + room.room.id, 2, 1, room)
+                    room != null && !pair -> Stage("room:" + room.room.id, 2, 1, room)
                     else -> Stage("chats", 1, 1)
                 }
                 Stages(stage) { now ->
                     when {
                         now.key == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
-                            if (desk.keyboard) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                            if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
                         }
                         now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
-                        now.key.startsWith("post:") -> TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() }
-                        else -> Column(Modifier.fillMaxSize().background(p.bg)) {
+                        now.key.startsWith("post:") -> Reading { TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() } }
+                        now.key == "chats" && pair -> Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.width(listWidth).fillMaxHeight()) {
+                                SectionHeader(sectionTitle("chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
+                                PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
+                            }
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(p.hair))
+                            // Another talk takes the same place: the list beside it does not move.
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                if (room == null) Hint(tr("Выберите чат", "Choose a chat", "Чатты таңдаңыз"), tr("Переписка откроется здесь, список останется рядом.", "It opens here, the list stays beside it.", "Хат алмасу осында ашылады, тізім қасында қалады."), Modifier.align(Alignment.Center))
+                                else CompositionLocalProvider(LocalPanes provides true) { androidx.compose.runtime.key(room.room.id) { RoomScreen(desk.people, room) { desk.back() } } }
+                            }
+                        }
+                        else -> Reading(now.key == "feed") {
                             val feed = now.key == "feed"
                             SectionHeader(sectionTitle(if (feed) "feed" else "chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
                             if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
@@ -88,7 +106,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                     }
                 }
                 val tab = if (desk.place == "feed") "feed" else "chat"
-                androidx.compose.animation.AnimatedVisibility(stage.depth == 1 && !desk.keyboard, Modifier.align(Alignment.BottomCenter), enter = androidx.compose.animation.slideInVertically(Motion.firm()) { it } + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(stage.depth == 1 && !desk.keyboard && !desk.rail, Modifier.align(Alignment.BottomCenter), enter = androidx.compose.animation.slideInVertically(Motion.firm()) { it } + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()) {
                     Box(Modifier.padding(bottom = 12.dp)) { CircleMenu(tab, unread, { desk.sheet = "more" }) { if (it == tab) desk.feed.toTop++ else menus.go(it) } }
                 }
             }
@@ -96,6 +114,10 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
         }
     }
 }
+
+/** Text of a feed is not stretched over a wide screen: it stands in the middle in a readable measure. */
+@Composable
+private fun Reading(narrow: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(LocalPalette.current.bg), Alignment.TopCenter) { Column((if (narrow) Modifier.widthIn(max = 760.dp) else Modifier).fillMaxSize(), content = content) }
 
 /**
  * The native chats over the site part of the app. The page keeps the account and the other sections; the chats of people and of the
@@ -121,6 +143,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         camera?.invoke(all); camera = null
     }
     private val view = ComposeView(activity)
+    private val rail = ComposeView(activity)
     /** The person asked for the page itself; it stays until they leave this address. */
     private var pageWanted = false
     private var passing = false
@@ -162,9 +185,41 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             ChatRoot(desk, doors, menus)
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
+        rail.visibility = View.GONE
+        rail.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { Box(Modifier.tapBuzz(activity)) {
+            val here = if (desk.shown) when (desk.place) { "people" -> "chat"; else -> desk.place } else bars?.section.orEmpty()
+            Rail(here, desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size, desk.people.me, desk.admin, { page("search") }, { desk.sheet = "more" }, { desk.sheet = "account" }) { id ->
+                if (id != here) { if (!active()) bars?.mark(id); go(id) } else if (id == "feed") desk.feed.toTop++ else if (id == "chat") desk.people.close()
+            }
+        } } }
+        root.addView(rail, FrameLayout.LayoutParams((RAIL_DP * activity.resources.displayMetrics.density).toInt(), -1, android.view.Gravity.START))
+        root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) root.post { if (!closed) fitRail() } }
         Thread({ ChatFiles.tidy(activity.applicationContext) }, "vv-chat-tidy").start()
     }
     private inline fun launchPicker(start: () -> Unit) = try { start() } catch (_: android.content.ActivityNotFoundException) { picked = null; activity.toast(tr("Выбор файлов недоступен", "The file picker is unavailable", "Файл таңдау қолжетімсіз")) }
+
+    /** Read by the page from another thread. */
+    @Volatile var railOn = false; private set
+    /** The menu of a big screen comes, goes and moves everything else aside. */
+    private fun fitRail() {
+        val metrics = activity.resources.displayMetrics
+        val width = (root.width - root.paddingLeft - root.paddingRight).takeIf { it > 0 } ?: metrics.widthPixels
+        val on = railFits(activity.isTablet, (width / metrics.density).toInt()) && usable()
+        val wide = (RAIL_DP * metrics.density).toInt()
+        if (on != railOn) {
+            railOn = on
+            desk.rail = on
+            activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("document.documentElement.classList.toggle('vv-native-rail',$on)", null)
+            bars?.place()
+        }
+        rail.visibility = if (on && !activity.loaderVisible && !activity.offlineVisible) View.VISIBLE else View.GONE
+        rail.layoutParams.takeIf { it.width != wide }?.let { it.width = wide; rail.layoutParams = it }
+        for (part in listOfNotNull(view, activity.nativeShell?.view)) {
+            val box = part.layoutParams as? FrameLayout.LayoutParams ?: continue
+            val margin = if (on) wide else 0
+            if (box.leftMargin != margin) { box.leftMargin = margin; part.layoutParams = box }
+        }
+    }
 
     fun enabled() = prefs.getBoolean(PREF, true)
     fun setEnabled(on: Boolean) { prefs.edit().putBoolean(PREF, on).apply(); if (!on) hide() else { pageWanted = false; route(activity.web?.url) } }
@@ -184,6 +239,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         }
     }
     private fun free() {
+        desk.shown = active()
+        fitRail()
         val on = !closed && !active() && peek != 1 && !desk.keyboard && !activity.loaderVisible && !activity.offlineVisible
         bars?.free = on
         if (on && desk.people.me == null && backend.signedIn()) desk.scope.launch { desk.people.refresh() }
@@ -339,7 +396,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!desk.back()) activity.moveTaskToBack(true)
         return true
     }
-    fun resumed(on: Boolean) { CallCenter.listen(activity, on && backend.signedIn()); desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
+    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
     fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */
@@ -395,7 +452,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             try { backend.fetch(address, file); Viewer.open(activity, name, listOf(name to file)) } catch (error: WireError) { activity.toast(error.message.orEmpty()) } finally { file.delete() }
         }
     }
-    fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view) }
+    fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view); rail.disposeComposition(); root.removeView(rail) }
 
     companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin"; private const val LANG = "appLang" }
 }

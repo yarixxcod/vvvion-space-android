@@ -82,7 +82,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
         drawRect(Brush.radialGradient(listOf(p.ok.copy(alpha = .06f), Color.Transparent), Offset(size.width * .12f, size.height * .88f), size.width * .7f))
     }) {
         Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-            IsleButton(Icons.Back, tr("К списку", "Back to chats", "Чаттарға оралу"), onBack)
+            if (LocalPanes.current) Unit else IsleButton(Icons.Back, tr("К списку", "Back to chats", "Чаттарға оралу"), onBack)
             Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(role = Role.Button) { about = true }.padding(start = 4.dp, end = 13.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                 if (store.room.saved) SavedBadge(39.dp) else Face(store.room.title, store.room.image, 39.dp, store.room.online)
                 Column(Modifier.weight(1f)) {
@@ -92,7 +92,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
                 }
             }
             val friend = !store.room.group && !store.room.saved && store.canWrite
-            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 460
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= if (LocalPanes.current) 1_000 else 460
             val host = LocalHost.current
             if (friend) IsleButton(Lucide.Phone, tr("Позвонить", "Call", "Қоңырау шалу"), { host.call(store.room, false) })
             if (friend) IsleButton(Lucide.Cam, tr("Видеозвонок", "Video call", "Бейнеқоңырау"), { host.call(store.room, true) })

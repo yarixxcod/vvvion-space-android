@@ -74,16 +74,16 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
                     if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
                 if (opened) IsleButton(Icons.Edit, tr("Новый чат", "New chat", "Жаңа чат"), { store.fresh() })
-                if (!opened) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+                if (!opened && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
                 val circle = tr("Круг", "Circle", "Шеңбер")
-                Row(Modifier.height(44.dp).widthIn(min = 44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { menus.go("chat") }.semantics { contentDescription = circle + if (unread > 0) ": $unread" else "" }.padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                if (!LocalRail.current) Row(Modifier.height(44.dp).widthIn(min = 44.dp).isle(p, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { menus.go("chat") }.semantics { contentDescription = circle + if (unread > 0) ": $unread" else "" }.padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                     Glyph(Lucide.Ring, 19.dp, p.fg)
                     if (!opened && !narrow) Text(circle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     if (unread > 0) Box(Modifier.heightIn(min = 19.dp).widthIn(min = 19.dp).clip(CircleShape).background(p.accent).padding(horizontal = 5.dp), Alignment.Center) { Text(if (unread > 9) "9+" else "$unread", color = p.accentFg, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
                 IsleButton(Lucide.Dots, tr("Ещё", "More", "Тағы"), { more = true })
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
                 when {
                     store.turns.isNotEmpty() -> Turns(store)
                     store.loading -> Box(Modifier.align(Alignment.Center)) { Spinner() }
@@ -92,7 +92,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
-            AiComposer(store, { host.askMicrophone { if (it) calling = true } }) { settings = true }
+            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { host.askMicrophone { if (it) calling = true } }) { settings = true } }
             dock()
         }
     }

@@ -83,7 +83,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
         LaunchedEffect(window, p.light) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = p.light; isAppearanceLightNavigationBars = p.light } }
         Box(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).safeDrawingPadding().imePadding()) {
             Stages(Stage(path.last(), path.size - 1)) { stage ->
-                Column(Modifier.fillMaxSize().background(p.bg)) {
+                Box(Modifier.fillMaxSize().background(p.bg), Alignment.TopCenter) { Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         IsleButton(if (path.size > 1) Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
                         Text(when (stage.key) {
@@ -112,6 +112,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                             else -> Farewell(store)
                         }
                     }
+                }
                 }
             }
         }

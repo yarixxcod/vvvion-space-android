@@ -206,7 +206,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         s.setDisplayZoomControls(false);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled() && !isTablet()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
+        s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
         userAgent = s.getUserAgentString();
         if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(!lowEnd());   // pre-raster costs RAM: not on 4 GB-class devices
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -1243,7 +1243,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void syncShellUserAgent(boolean enabled) {
         if (web == null) return;
         String current = web.getSettings().getUserAgentString();
-        String next = NativeRoute.shellUserAgent(current, enabled && !isTablet());
+        String next = NativeRoute.shellUserAgent(current, enabled);
         if (!current.equals(next)) web.getSettings().setUserAgentString(next);
     }
 

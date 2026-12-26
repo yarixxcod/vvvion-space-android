@@ -4,8 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +35,11 @@ class ChatPreviewActivity : ComponentActivity() {
         desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
         val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
-        setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host, menus) } } })
+        desk.rail = railFits(resources.configuration.smallestScreenWidthDp >= 600, resources.configuration.screenWidthDp)
+        setContentView(ComposeView(this).apply { setContent { androidx.compose.foundation.layout.Row(Modifier.safeDrawingPadding()) {
+            if (desk.rail) Box(Modifier.width(RAIL_DP.dp)) { ChatTheme(desk.palette, null, desk.wire) { Rail(if (desk.place == "people") "chat" else desk.place, 3, null, true, { }, { }, { }) { desk.place = if (it == "chat") "people" else it } } }
+            Box(Modifier.weight(1f)) { ChatRoot(desk, host, menus) }
+        } } })
         val screen = intent.getStringExtra("screen")
         val start = { chat: String -> desk.ai.open(chat) }
         when (screen) {

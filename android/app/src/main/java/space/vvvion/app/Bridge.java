@@ -149,6 +149,7 @@ final class Bridge {
     @JavascriptInterface public String webViewVersion(String capability) { return ok(capability) ? a.wvVersion : ""; }
 
     /** 2.9.2: true on tablets (shorter display side >= 600 dp). The user agent carries the token "VvvionTablet" too. */
+    @JavascriptInterface public boolean rail(String capability) { return ok(capability) && a.nativeChats != null && a.nativeChats.getRailOn(); }
     @JavascriptInterface public boolean isTablet(String capability) { return ok(capability) && a.isTablet(); }
 
     /** 2.9.2: {tablet, smallestWidthDp, widthDp, heightDp, landscape} */

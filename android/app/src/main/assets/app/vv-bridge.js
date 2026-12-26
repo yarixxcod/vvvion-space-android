@@ -40,6 +40,9 @@
     /* low-end devices / "remove animations": switch off decorative infinite animations that keep the main thread busy 24/7 */
     + DECOR.replace(/(^|\})([^{]+)\{/g, function (m, p, sel) { return p + sel.split(',').map(function (x) { return 'html.vv-lowend ' + x + ',html.vv-reduce-motion ' + x; }).join(',') + '{'; })
     + 'html.vv-lowend *,html.vv-lowend *::before,html.vv-lowend *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';
+  /* 4.5.0: on a big screen the app has its own menu at the left edge, so every menu of the page goes, with the room it took. */
+  APP_CSS += 'html.vv-native-rail [data-site-nav="sections"],html.vv-native-rail .wd,html.vv-native-rail .wd-page{display:none!important}'
+    + 'html.vv-native-rail{--nav-room:1rem!important}';
   function css() {
     try {
       H = H || document.documentElement; if (!H) return;
@@ -65,6 +68,7 @@
       if ((PERF.lowEnd || storedLow()) && !H.classList.contains('vv-lowend')) H.classList.add('vv-lowend');
       if (PERF.reduceMotion && !H.classList.contains('vv-reduce-motion')) H.classList.add('vv-reduce-motion');
       H.classList.toggle('vv-tablet', isTab());
+      try { H.classList.toggle('vv-native-rail', !!N.rail()); } catch (e) {}
     } catch (e) {}
   }
   applyCls();

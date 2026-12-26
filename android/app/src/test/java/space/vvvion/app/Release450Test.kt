@@ -47,4 +47,23 @@ class Release450Test {
         assertEquals("Анна", call.peer.name); assertTrue(call.video); assertFalse(call.mine); assertNull(call.reason)
         assertEquals("0:07", clock(7_400)); assertEquals("1:02:05", clock(3_725_000))
     }
+    @Test fun oneMenuOnABigScreen() {
+        assertTrue(railFits(true, 800)); assertTrue(railFits(true, 1280))
+        assertFalse(railFits(true, 420)); assertFalse(railFits(false, 900))
+        assertTrue(twoPanes(true, 712f)); assertFalse(twoPanes(true, 540f)); assertFalse(twoPanes(false, 900f))
+    }
+    @Test fun aBirthdayIsTypedAndKept() {
+        assertEquals("25.07.2003", birthTyped("25072003")); assertEquals("2003-07-25", birthKept("25.07.2003")); assertEquals("25.07.2003", birthShown("2003-07-25"))
+        assertNull(birthKept("25.07")); assertEquals("", birthKept(""))
+    }
+    @Test fun anAccountIsRead() {
+        val account = readAccount(org.json.JSONObject("""{"person":{"id":"u","name":"Анна","image":null,"handle":null,"gifts":[]},"facts":{"city":"Алматы"},"mail":{"email":"a@b.c","verified":false},"telegram":{"configured":true,"linked":false,"username":"bot"},"push":null,"sessions":null}"""))
+        assertEquals("Алматы", account.city); assertEquals("", account.handle); assertEquals(false, account.verified); assertNull(account.telegram); assertNull(account.push); assertNull(account.devices); assertEquals("bot", account.bot)
+    }
+    @Test fun theModelSpeaksWholeSentences() {
+        assertEquals("Привет, это я. ".trim(), readyToSay("Привет, это я. Сегодня", 0, false, true)?.first?.trim())
+        assertNull(readyToSay("Привет", 0, false, true)); assertEquals("Привет", readyToSay("Привет", 0, true, true)?.first)
+        assertFalse("html" in spokenText("Вот код:\n```html\n<b>1</b>\n```"))
+        assertEquals(44 + 8, wav(listOf(ShortArray(4)), 16_000).size)
+    }
 }

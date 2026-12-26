@@ -100,14 +100,15 @@ internal fun BoxScope.Dot() { val p = LocalPalette.current; Box(Modifier.align(A
 internal fun SectionHeader(title: String, back: String, me: Person?, menus: Menus, onFace: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (back.isNotEmpty()) IsleButton(Lucide.Left, if (back == "service") tr("Сервисы", "Services", "Қызметтер") else tr("К чату", "To chat", "Чатқа"), { menus.go(back) })
+        val rail = LocalRail.current
+        if (back.isNotEmpty() && !(rail && back == "home")) IsleButton(Lucide.Left, if (back == "service") tr("Сервисы", "Services", "Қызметтер") else tr("К чату", "To chat", "Чатқа"), { menus.go(back) })
         Box(Modifier.weight(1f)) {
             Box(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) {
                 Text(title, Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
-        Box(Modifier.size(44.dp).isle(p).clickable(role = Role.Button, onClick = onFace).semantics { contentDescription = tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар") }, Alignment.Center) { Face(me?.name.orEmpty().ifEmpty { "V" }, me?.image, 36.dp) }
+        if (!rail) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+        if (!rail) Box(Modifier.size(44.dp).isle(p).clickable(role = Role.Button, onClick = onFace).semantics { contentDescription = tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар") }, Alignment.Center) { Face(me?.name.orEmpty().ifEmpty { "V" }, me?.image, 36.dp) }
     }
 }
 
@@ -217,7 +218,7 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
         bottom.visibility = View.GONE
         top.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) {
             val now = bars
-            if (now != null) Box(Modifier.tapBuzz(activity)) { SectionHeader(now.title, now.back, desk.people.me, menus) { desk.sheet = "account" } }
+            if (now != null) CompositionLocalProvider(LocalRail provides desk.rail) { Box(Modifier.tapBuzz(activity)) { SectionHeader(now.title, now.back, desk.people.me, menus) { desk.sheet = "account" } } }
             if (shown) CompositionLocalProvider(LocalHost provides doors) { MenuSheets(desk, menus) }
         } }
         bottom.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) {
@@ -230,9 +231,12 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
         host.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
     }
 
+    /** The menu answers at once; the page follows and says the same a moment later. */
+    fun mark(id: String) { bars = bars?.let { if (it.tabs == "circle") it.copy(tab = id) else it } }
+    /** The section of the page, by the names the rail uses. */
+    val section get() = bars?.let { if (it.tabs == "work" && it.tab == "chat") "ai" else it.tab }.orEmpty()
     private fun pick(id: String) {
-        // The menu answers at once; the page follows and says the same a moment later.
-        bars = bars?.let { if (it.tabs == "circle") it.copy(tab = id) else it }
+        mark(id)
         menus.go(if (bars?.tabs == "work" && id == "chat") "ai" else id)
     }
     /** Before the page has opened a section, its bars are already here. */
@@ -244,13 +248,13 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
     }
     fun update(next: PageBars?) { bars = next; place() }
 
-    private fun place() {
+    fun place() {
         val now = bars
         val open = free && now != null && !now.cover
         shown = free
         top.visibility = if (open && now?.head == true) View.VISIBLE else View.GONE
         val low = now?.low
-        bottom.visibility = if (open && low != null && !now?.tabs.isNullOrEmpty()) View.VISIBLE else View.GONE
+        bottom.visibility = if (open && !desk.rail && low != null && !now?.tabs.isNullOrEmpty()) View.VISIBLE else View.GONE
         if (low != null) {
             val margin = (maxOf(0, low - 12) * density).toInt()
             val box = bottom.layoutParams as FrameLayout.LayoutParams
