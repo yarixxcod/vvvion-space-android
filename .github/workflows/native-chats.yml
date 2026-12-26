@@ -2,8 +2,8 @@ name: Native chats check
 
 on:
   push:
-    branches: [feat/native-chats, feat/islands, feat/native-stories]
-    paths: ['android/**', '.github/workflows/native-chats.yml']
+    branches: [feat/native-chats, feat/islands, feat/native-stories, feat/calls-settings]
+    paths: ['android/**', 'scripts/native-*.sh', '.github/workflows/native-chats.yml']
 
 permissions:
   contents: read

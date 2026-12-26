@@ -91,13 +91,22 @@ internal class StoryStore(private val people: PeopleStore) {
         scope.launch { try { act("story-view", story) } catch (_: WireError) { } }
     }
     suspend fun act(action: String, story: Story, text: String? = null) = wire.post("/circle/act", body("action" to action, "storyId" to story.id, "text" to text))
-    fun publish(context: Context, uri: Uri) {
+    /** A photo passes the editor first: cut, colour, a word on top. Closing the editor cancels the story. */
+    fun choose(context: Context, host: ChatHost, uri: Uri) {
+        if (sending) return
+        scope.launch {
+            val taken = ChatFiles.take(context, uri)
+            if (taken == null) { context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")); return@launch }
+            if (editable(taken.mime)) host.edit(taken.file, false) { ready -> taken.file.delete(); if (ready != null) publish(context, edited(taken, ready)) } else publish(context, taken)
+        }
+    }
+    private fun publish(context: Context, taken: Picked) {
         if (sending) return
         sending = true
         scope.launch {
             var ready: Picked? = null
             try {
-                ready = storyFile(context, uri)
+                ready = storyFile(context, taken)
                 wire.sendFile("/circle/stories", ready.file, ready.mime)
                 context.toast(tr("История опубликована на 24 часа", "The story is up for 24 hours", "Сторис 24 сағатқа жарияланды"))
                 refresh(true)
@@ -108,8 +117,7 @@ internal class StoryStore(private val people: PeopleStore) {
 
 private const val STORY_BYTES = 50L * 1024 * 1024
 /** A photo is drawn anew, so its place and other hidden notes stay on the phone. A video goes as it is. */
-private suspend fun storyFile(context: Context, uri: Uri): Picked = withContext(Dispatchers.IO) {
-    val taken = ChatFiles.take(context, uri) ?: throw WireError(400, tr("Файл не читается", "The file cannot be read", "Файл оқылмайды"))
+private suspend fun storyFile(context: Context, taken: Picked): Picked = withContext(Dispatchers.IO) {
     try {
         if (taken.mime.startsWith("video/")) {
             if (taken.mime != "video/mp4" && taken.mime != "video/webm") throw WireError(400, tr("Подойдёт видео MP4 или WebM", "The video must be MP4 or WebM", "MP4 не WebM бейнесі жарайды"))
@@ -153,7 +161,7 @@ internal fun StoriesRow(store: StoryStore, me: Person?) {
         item(key = "add") {
             val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val label = tr("Добавить историю", "Add a story", "Сторис қосу")
-            Column(Modifier.width(78.dp).springy(touch).clip(RoundedCornerShape(18.dp)).clickable(touch, null, !store.sending, role = Role.Button) { host.pickPhotos { uris -> uris.firstOrNull()?.let { store.publish(context, it) } } }.semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.width(78.dp).springy(touch).clip(RoundedCornerShape(18.dp)).clickable(touch, null, !store.sending, role = Role.Button) { host.pickPhotos { uris -> uris.firstOrNull()?.let { store.choose(context, host, it) } } }.semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 Box(Modifier.size(72.dp), Alignment.Center) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(p.tint).border(1.dp, p.edge, CircleShape), Alignment.Center) { if (store.sending) Spinner(34.dp) else Glyph(Icons.Plus, 27.dp, p.accentText) }
                 }

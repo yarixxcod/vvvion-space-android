@@ -3,7 +3,7 @@
 set -uo pipefail
 bad=0; step=0
 dump() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml 2>/dev/null; }
-snap() { step=$((step+1)); adb exec-out screencap -p > "shots/e2e-$step-$1.png"; }
+snap() { step=$((step+1)); adb exec-out screencap -p > "shots/e2e${TABLET:+t}-$step-$1.png"; }
 see() { # what, name of the picture
   for n in {1..8}; do dump; grep -q "$1" shots/w.xml && { snap "$2"; echo "ok $2"; return 0; }; sleep 1; done
   snap "$2-FAILED"; cp shots/w.xml "shots/e2e-$step.xml.txt"; echo "No \"$1\" at $2"; bad=1; return 1
@@ -23,6 +23,15 @@ P
 adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 18
 adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 9
+if [ -n "${TABLET:-}" ]; then
+  see "Search or #tag" tablet-native-feed
+  tap "Leisure"; see "Title play" tablet-leisure
+  if grep -q 'text="More"\|content-desc="To chat"' shots/w.xml; then echo "A phone menu on the tablet"; bad=1; fi
+  tap "Bank"; see "Title bank" tablet-bank
+  tap "Forge"; see "Page forge" tablet-forge
+  tap "Chats"; see "Choose a chat\|Chats, messages, people" tablet-people
+  exit $bad
+fi
 see "Search or #tag" native-feed
 tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch

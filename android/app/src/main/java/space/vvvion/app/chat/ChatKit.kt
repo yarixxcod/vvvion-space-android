@@ -20,7 +20,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +49,9 @@ import coil.compose.AsyncImage
 import org.json.JSONObject
 import java.util.Locale
 
-internal fun chatLang(): String = Locale.getDefault().language.let { if (it == "kk" || it == "en") it else if (it in setOf("ru", "uk", "be", "ky", "uz", "tg")) "ru" else "en" }
+/** The language chosen in the settings of the app; empty: the one of the phone. */
+internal var ownLang by androidx.compose.runtime.mutableStateOf("")
+internal fun chatLang(): String = ownLang.ifEmpty { Locale.getDefault().language.let { if (it == "kk" || it == "en") it else if (it in setOf("ru", "uk", "be", "ky", "uz", "tg")) "ru" else "en" } }
 internal fun tr(ru: String, en: String, kk: String): String = when (chatLang()) { "ru" -> ru; "kk" -> kk; else -> en }
 
 /** The colours of the theme chosen on the site. The page hands over its own values, so every theme fits. */
@@ -104,7 +108,7 @@ internal fun ChatTheme(palette: ChatPalette, pictures: ImageLoader?, wire: ChatW
         surfaceContainerLow = palette.elev, surfaceContainer = palette.elev, surfaceContainerHigh = palette.subtle, onSurfaceVariant = palette.muted, outlineVariant = palette.line, error = palette.danger,
     )
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalPalette provides palette, LocalPictures provides pictures, LocalWire provides wire, LocalContentColor provides palette.fg) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides rememberBuzz(), LocalPalette provides palette, LocalPictures provides pictures, LocalWire provides wire, LocalContentColor provides palette.fg) {
             ProvideTextStyle(TextStyle(color = palette.fg, fontSize = 16.sp, lineHeight = 23.sp), content)
         }
     }

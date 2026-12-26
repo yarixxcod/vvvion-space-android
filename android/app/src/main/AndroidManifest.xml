@@ -18,6 +18,11 @@
     <!-- Background music: foreground service of type mediaPlayback + visible media notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- 4.5.0: calls between people. The talk goes on while the app is not on the screen; an incoming call shows over the lock screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <!-- Notifications in the shade (Android 13+ runtime permission) -->
@@ -99,6 +104,13 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <!-- 4.3.0: documents, pages and folders with a site. Opens only files the app has copied for it. -->
         <activity android:name=".ViewerActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
+        <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="space.vvvion.app.call" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale"/>
+        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>
+        <receiver android:name=".CallReceiver" android:exported="false"/>
+        <!-- 4.5.0: the photo editor. Opens only files of the app's own cache. -->
+        <activity android:name=".PhotoActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <activity android:name=".DesktopQrActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"/>

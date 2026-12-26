@@ -40,6 +40,9 @@
     /* low-end devices / "remove animations": switch off decorative infinite animations that keep the main thread busy 24/7 */
     + DECOR.replace(/(^|\})([^{]+)\{/g, function (m, p, sel) { return p + sel.split(',').map(function (x) { return 'html.vv-lowend ' + x + ',html.vv-reduce-motion ' + x; }).join(',') + '{'; })
     + 'html.vv-lowend *,html.vv-lowend *::before,html.vv-lowend *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';
+  /* 4.5.0: on a big screen the app has its own menu at the left edge, so every menu of the page goes, with the room it took. */
+  APP_CSS += 'html.vv-native-rail [data-site-nav="sections"],html.vv-native-rail .wd,html.vv-native-rail .wd-page{display:none!important}'
+    + 'html.vv-native-rail{--nav-room:1rem!important}';
   function css() {
     try {
       H = H || document.documentElement; if (!H) return;
@@ -65,6 +68,7 @@
       if ((PERF.lowEnd || storedLow()) && !H.classList.contains('vv-lowend')) H.classList.add('vv-lowend');
       if (PERF.reduceMotion && !H.classList.contains('vv-reduce-motion')) H.classList.add('vv-reduce-motion');
       H.classList.toggle('vv-tablet', isTab());
+      try { H.classList.toggle('vv-native-rail', !!N.rail()); } catch (e) {}
     } catch (e) {}
   }
   applyCls();
@@ -93,7 +97,11 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
+<<<<<<< HEAD
   var VERSION = '4.4.0';
+=======
+  var VERSION = '4.5.0';
+>>>>>>> feat/calls-settings
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -163,7 +171,8 @@
       /* 4.0.5 */ 'attachPanel', 'camera', 'notifyReply', 'shareTarget',
       /* 4.0.6 */ 'playerTools', 'musicForget',
       /* 4.3.0: a live station plays in the native player; viewFile(url, name) */ 'radio', 'viewFile',
-      /* 4.4.0: viewSite(name, entry, [{path, url}]) */ 'viewSite'],
+      /* 4.4.0: viewSite(name, entry, [{path, url}]) */ 'viewSite',
+      /* 4.5.0: startCall(roomId, video) */ 'calls'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   // VPN uses the separately origin-scoped WebView message channel.
@@ -547,6 +556,8 @@
   /** 4.3.0: a document of the site over the page: PDF pages, Word, Excel, slides, tables, HTML, ZIP. */
   App.viewFile = function (url, name) { return !!plCall('viewFile', JSON.stringify({ url: new URL(url, location.href).href, name: String(name || '') })); };
   App.viewSite = function (name, entry, files) { return !!plCall('viewSite', JSON.stringify({ name: String(name || ''), entry: String(entry || ''), files: (files || []).map(function (f) { return { path: String(f.path), url: new URL(f.url, location.href).href }; }) })); };
+  /** 4.5.0: a call to the person of a private chat, on the app's own screen. */
+  App.startCall = function (roomId, video) { return !!safe(function () { return N.startCall(String(roomId || '').slice(0, 80), video ? '1' : '0'); }); };
   App.openExternal = function (url) { return !!plCall('openExternal', String(url == null ? '' : url)); };
 
   /* ---------- 3.0.6: the site's «Продолжить: <трек>» bar ----------

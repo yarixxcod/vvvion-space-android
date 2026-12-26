@@ -57,7 +57,8 @@ internal fun wrapWords(value: TextFieldValue, before: String, after: String, sam
 private fun Attached(draft: PostDraft, onChange: (PostDraft) -> Unit) {
     if (draft.files.isEmpty() && draft.clips.isEmpty() && draft.megas.isEmpty()) return
     Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-        for (file in draft.files) FileLine(file.name, sizeText(file.size), null, Icons.Close) { file.file.delete(); onChange(draft.copy(files = draft.files - file)) }
+        val host = LocalHost.current
+        for (file in draft.files) FileLine(file.name, sizeText(file.size), if (editable(file.mime)) ({ host.edit(file.file, false) { ready -> if (ready != null) onChange(draft.copy(files = draft.files.map { if (it == file) edited(file, ready) else it })) } }) else null, Icons.Close, true) { file.file.delete(); onChange(draft.copy(files = draft.files - file)) }
         for (clip in draft.clips) FileLine(clip.title, tr("Видео", "Video", "Бейне"), null, Icons.Close) { onChange(draft.copy(clips = draft.clips - clip)) }
         for (mega in draft.megas) FileLine(mega.title, tr("Мегадиск", "Megadisk", "Мегадиск"), null, Icons.Close) { onChange(draft.copy(megas = draft.megas - mega)) }
     }

@@ -282,7 +282,7 @@ private fun PostMedia(store: FeedStore, post: Post, onHeart: () -> Unit) {
 
 /** A file in a line: its type, the name, the eye if it can be looked at, and what else can be done with it. */
 @Composable
-internal fun FileLine(name: String, note: String, onLook: (() -> Unit)?, action: androidx.compose.ui.graphics.vector.ImageVector = Icons.Save, onAction: (() -> Unit)?) {
+internal fun FileLine(name: String, note: String, onLook: (() -> Unit)?, action: androidx.compose.ui.graphics.vector.ImageVector = Icons.Save, change: Boolean = false, onAction: (() -> Unit)?) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(16.dp)).clickable(onLook != null || onAction != null, role = Role.Button) { (onLook ?: onAction)?.invoke() }.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Column(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(p.tint), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -290,7 +290,7 @@ internal fun FileLine(name: String, note: String, onLook: (() -> Unit)?, action:
             Text(name.substringAfterLast('.', "").take(4).uppercase(), color = p.accentText, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) { Text(name, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace) }
-        if (onLook != null) RoundButton(Icons.Eye, tr("Посмотреть", "View", "Қарау") + ": " + name, onLook, tint = p.accentText)
+        if (onLook != null) RoundButton(if (change) Icons.Edit else Icons.Eye, (if (change) tr("Изменить", "Edit", "Өзгерту") else tr("Посмотреть", "View", "Қарау")) + ": " + name, onLook, tint = p.accentText)
         if (onAction != null) RoundButton(action, (if (action === Icons.Save) tr("Скачать", "Download", "Жүктеу") else tr("Убрать", "Remove", "Алып тастау")) + ": " + name, onAction)
     }
 }

@@ -78,6 +78,8 @@ internal class ChatHost(
     /** The camera together with the microphone. */ val askCamera: ((Boolean) -> Unit) -> Unit,
     /** Shows a file of the site by its address and name in the viewer. */ val look: (String, String) -> Unit,
     val settings: () -> Unit, val account: () -> Unit,
+    /** The photo editor over a file of the app: for a round face or for anything else. */ val edit: (File, Boolean, (File?) -> Unit) -> Unit = { _, _, _ -> },
+    /** A call to the person of a private chat. */ val call: (Room, Boolean) -> Unit = { _, _ -> },
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
 internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no voice") }
@@ -102,7 +104,7 @@ internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, 
     LaunchedEffect(tall) { if (tall > 0) { delay(80); if (state.targetValue != SheetValue.Hidden) state.show() } }
     ModalBottomSheet(onClose, sheetState = state, containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-        Column(Modifier.fillMaxWidth().onSizeChanged { tall = it.height }.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
+        Column(Modifier.fillMaxWidth().tapBuzz(LocalContext.current).onSizeChanged { tall = it.height }.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
             if (title != null) Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             content()
         }
@@ -230,7 +232,11 @@ internal fun Markdown(source: String, live: Boolean, onWeb: (() -> Unit)? = null
             is ChatBlock.Paragraph -> Text(rich(block.text), lineHeight = 24.sp)
             is ChatBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Text(block.marker, color = p.accentText, fontWeight = FontWeight.SemiBold); Text(rich(block.text), Modifier.weight(1f), lineHeight = 24.sp) }
             is ChatBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(11.dp)) { Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.accent)); Text(rich(block.text), Modifier.weight(1f), color = p.muted) }
-            is ChatBlock.Code -> CodeBox(block.text, block.language) { copyText(context, block.text) }
+            is ChatBlock.Code -> {
+                val name = remember(block) { codeName(block.language, block.text) }
+                if (name == null) CodeBox(block.text, block.language) { copyText(context, block.text) }
+                else PageCard(block, name, live && block === blocks.last()) { Viewer.openText(context, codeTitle(name, block.text), pageOf(blocks.filterIsInstance<ChatBlock.Code>(), block, name), name) }
+            }
             is ChatBlock.Table -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
                 Column { (listOf(block.header) + block.rows).forEachIndexed { index, cells ->
                     Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { Text(rich(it), Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
@@ -242,6 +248,33 @@ internal fun Markdown(source: String, live: Boolean, onWeb: (() -> Unit)? = null
         if (!live && onWeb != null && blocks.any { it is ChatBlock.Unformatted }) Text(tr("Открыть формулы и карточки в полной версии", "Open formulas and cards in the full version", "Формулалар мен карталарды толық нұсқада ашу"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onWeb).padding(vertical = 10.dp), color = p.accentText, fontWeight = FontWeight.Medium, fontSize = 14.sp)
     }
 }
+/** A page, a drawing or a table a model has written: it opens with a tap, its code waits folded below. */
+@Composable
+private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, onOpen: suspend () -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lines = remember(block) { block.text.count { it == '\n' } + 1 }
+    var code by remember { mutableStateOf(false) }
+    val kind = when (name.substringAfterLast('.')) { "html" -> tr("Страница", "Web page", "Бет"); "svg" -> tr("Рисунок", "Drawing", "Сурет"); "csv", "tsv" -> tr("Таблица", "Table", "Кесте"); else -> tr("Документ", "Document", "Құжат") }
+    val icon = when (name.substringAfterLast('.')) { "html" -> Icons.Globe; "svg" -> Icons.Image; else -> Icons.File }
+    fun open() { if (!writing) scope.launch { onOpen() } }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.edge, RoundedCornerShape(20.dp))) {
+        Row(Modifier.fillMaxWidth().clickable(!writing, role = Role.Button) { open() }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(p.tint), Alignment.Center) { if (writing) Spinner(24.dp) else Glyph(icon, 23.dp, p.accentText) }
+            Column(Modifier.weight(1f)) {
+                Text(codeTitle(name, block.text).ifEmpty { kind }, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text((if (writing) tr("Создаю", "Creating", "Жасалуда") else kind) + ", " + tr("строк", "lines", "жол") + ": $lines", color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
+            }
+        }
+        Row(Modifier.padding(start = 12.dp, end = 6.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            MainButton(tr("Посмотреть", "Preview", "Қарау"), Modifier.weight(1f), !writing) { open() }
+            RoundButton(Icons.Code, if (code) tr("Скрыть код", "Hide the code", "Кодты жасыру") else tr("Показать код", "Show the code", "Кодты көрсету"), { code = !code }, on = code)
+            RoundButton(Icons.Copy, tr("Копировать код", "Copy the code", "Кодты көшіру"), { copyText(context, block.text) })
+        }
+        AnimatedVisibility(code) { CodeText(block.text, Modifier.background(p.well).padding(horizontal = 14.dp, vertical = 11.dp)) }
+    }
+}
 @Composable
 internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
     val p = LocalPalette.current
@@ -250,7 +283,10 @@ internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
             Text(language.ifBlank { tr("код", "code", "код") }, Modifier.weight(1f), fontSize = 13.sp, color = p.muted)
             RoundButton(Icons.Copy, tr("Копировать код", "Copy the code", "Кодты көшіру"), onCopy)
         }
-        CodeText(code, Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
+        val lines = remember(code) { code.lines() }
+        var whole by remember { mutableStateOf(false) }
+        CodeText(if (whole || lines.size <= 24) code else lines.take(18).joinToString("\n"), Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
+        if (lines.size > 24) Text(if (whole) tr("Свернуть", "Collapse", "Жию") else tr("Показать весь код", "Show all the code", "Бүкіл кодты көрсету") + ": ${lines.size}", Modifier.fillMaxWidth().clickable(role = Role.Button) { whole = !whole }.background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 @Composable
@@ -347,16 +383,21 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     return out.toByteArray()
 }
 
+/** The same photo after the editor. */
+internal fun edited(before: Picked, ready: File): Picked = Picked(ready, before.name.substringBeforeLast('.') + "." + ready.extension, if (ready.extension == "png") "image/png" else "image/jpeg")
 /** Files picked for the next message. */
 @Composable
-internal fun PickedRow(files: List<Picked>, onRemove: (Picked) -> Unit) {
+internal fun PickedRow(files: List<Picked>, onEdit: (Picked, Picked) -> Unit, onRemove: (Picked) -> Unit) {
+    val host = LocalHost.current
     val p = LocalPalette.current
     val pictures = LocalPictures.current
     AnimatedVisibility(files.isNotEmpty()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (file in files) Row(Modifier.height(56.dp).widthIn(max = 220.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)).background(p.tint), Alignment.Center) {
+                val photo = editable(file.mime)
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)).background(p.tint).then(if (photo) Modifier.clickable(role = Role.Button, onClickLabel = tr("Обрезать и украсить", "Crop and adjust", "Қию және безендіру")) { host.edit(file.file, false) { ready -> if (ready != null) onEdit(file, edited(file, ready)) } } else Modifier), Alignment.Center) {
                     if (file.mime.startsWith("image/") && pictures != null) AsyncImage(file.file, null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(Icons.File, 20.dp, p.accentText)
+                    if (photo) Box(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(19.dp).clip(CircleShape).background(Color.Black.copy(alpha = .62f)), Alignment.Center) { Glyph(Icons.Edit, 12.dp, Color.White) }
                 }
                 Column(Modifier.weight(1f, false)) { Text(file.name, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(sizeText(file.size), fontSize = 12.sp, lineHeight = 16.sp, color = p.muted) }
                 RoundButton(Icons.Close, tr("Убрать файл", "Remove the file", "Файлды алып тастау") + ": " + file.name, { onRemove(file) })

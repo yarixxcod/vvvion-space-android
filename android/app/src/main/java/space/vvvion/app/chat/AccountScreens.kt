@@ -1,0 +1,499 @@
+package space.vvvion.app
+
+import android.content.Intent
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** The theme the page has now: "system", "light" or "dark", and the palette. */
+internal data class PageLook(val mode: String, val paper: String)
+private val PAPERS = listOf(
+    Triple("plain", 0xFF0C0C0E to 0xFFC4B5E8, 0xFFF4F2EE to 0xFF534477), Triple("warm", 0xFF12100D to 0xFFE9C48F, 0xFFF7F0E4 to 0xFF7A4B12), Triple("edge", 0xFF0D0F12 to 0xFFB4C9E0, 0xFFF1F4F7 to 0xFF35506E),
+    Triple("mesh", 0xFF0E0F12 to 0xFFC6CCDC, 0xFFF1F2F4 to 0xFF474E62), Triple("cosmos", 0xFF0C0D20 to 0xFFB9A9FF, 0xFFF2F0FA to 0xFF5236A6), Triple("aurora", 0xFF071A22 to 0xFF7FDCC4, 0xFFEEF7F5 to 0xFF0D6654),
+    Triple("ocean", 0xFF061726 to 0xFF8CCBF2, 0xFFEFF6FA to 0xFF0F5A86), Triple("dusk", 0xFF1E1729 to 0xFFF3A9C0, 0xFFFAF1F4 to 0xFF953258), Triple("graphite", 0xFF121216 to 0xFFD3D0DE, 0xFFF2F3F6 to 0xFF3B3B46),
+)
+private fun paperName(id: String) = when (id) {
+    "warm" -> tr("Тепло", "Warm", "Жылы"); "edge" -> tr("Кромка", "Edge", "Жиек"); "mesh" -> tr("Туман", "Mist", "Тұман"); "cosmos" -> tr("Космос", "Cosmos", "Ғарыш"); "aurora" -> tr("Аврора", "Aurora", "Шұғыла")
+    "ocean" -> tr("Океан", "Ocean", "Мұхит"); "dusk" -> tr("Закат", "Sunset", "Күн батуы"); "graphite" -> tr("Графит", "Graphite", "Графит"); else -> tr("Ровный", "Plain", "Біркелкі")
+}
+
+/** The profile, its editing and the settings: one window with its own steps back, over the chats and over any page. */
+@Composable
+internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val store = desk.account
+    var path by remember { mutableStateOf(listOf(first)) }
+    fun go(next: String) { path = path + next }
+    fun back() { if (path.size > 1) path = path.dropLast(1) else onClose() }
+    LaunchedEffect(Unit) { store.refresh() }
+    // An older server has no such answers: its own pages do.
+    LaunchedEffect(store.missing) { if (store.missing) { onClose(); menus.page(if (first == "settings") "settings" else "account") } }
+    fun leave(run: () -> Unit) { onClose(); run() }
+    Dialog(::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(window, p.light) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = p.light; isAppearanceLightNavigationBars = p.light } }
+        Box(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).safeDrawingPadding().imePadding()) {
+            Stages(Stage(path.last(), path.size - 1)) { stage ->
+                Box(Modifier.fillMaxSize().background(p.bg), Alignment.TopCenter) { Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        IsleButton(if (path.size > 1) Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
+                        Text(when (stage.key) {
+                            "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "mail" -> tr("Почта", "Email", "Пошта")
+                            "password" -> tr("Пароль", "Password", "Құпиясөз"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
+                        }, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (stage.key == "me") IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { go("settings") })
+                    }
+                    val now = store.account
+                    Column(Modifier.weight(1f).fillMaxWidth().softTop().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 28.dp), Arrangement.spacedBy(14.dp)) {
+                        if (now == null && stage.key != "settings" && stage.key != "look") {
+                            if (store.problem != null) Hint(tr("Профиль не загрузился", "The profile did not load", "Профиль жүктелмеді"), store.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.refresh() }
+                            else Box(Modifier.fillMaxWidth().height(320.dp), Alignment.Center) { Spinner(40.dp) }
+                        } else when (stage.key) {
+                            "me" -> Me(now!!, ::go)
+                            "edit" -> Edit(store, now!!, ::go, { leave { menus.go("shop") } })
+                            "settings" -> Settings(desk, now, menus, ::go, ::leave)
+                            "push" -> Push(store, now!!) { leave { desk.sheet = "sounds" } }
+                            "look" -> Look(desk, menus)
+                            "mail" -> Mail(store, now!!)
+                            "password" -> Password(store, now!!) { go("mail") }
+                            "devices" -> Devices(store, now!!)
+                            "awards" -> Awards(now!!)
+                            "gifts" -> Gifts(store, now!!)
+                            "telegram" -> Telegram(store, now!!)
+                            else -> Farewell(store)
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+// ---------- pieces ----------
+
+@Composable
+internal fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(24.dp)).padding(6.dp), content = content)
+}
+@Composable
+private fun Entry(icon: ImageVector, title: String, note: String = "", tint: Color? = null, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)?) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+        val color = if (danger) p.danger else tint ?: p.accentText
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(color.copy(alpha = .14f)), Alignment.Center) { Glyph(icon, 20.dp, color) }
+        Column(Modifier.weight(1f)) { Text(title, color = if (danger) p.danger else p.fg, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        if (trailing != null) trailing() else if (onClick != null) Glyph(Lucide.Next, 17.dp, p.faint)
+    }
+}
+@Composable
+private fun Toggle(on: Boolean) {
+    val p = LocalPalette.current
+    val at by animateDpAsState(if (on) 22.dp else 3.dp, Motion.lively(), label = "knob")
+    Box(Modifier.size(50.dp, 31.dp).clip(CircleShape).background(if (on) p.accent else p.line)) { Box(Modifier.offset(x = at, y = 3.dp).size(25.dp).clip(CircleShape).background(if (on) p.accentFg else p.fg)) }
+}
+@Composable
+private fun SwitchEntry(icon: ImageVector, title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Box(Modifier.semantics(true) { stateDescription = if (on) tr("Включено", "On", "Қосулы") else tr("Выключено", "Off", "Өшірулі") }) { Entry(icon, title, note, trailing = { Toggle(on) }) { onChange(!on) } }
+@Composable
+private fun Label(text: String) = Text(text, Modifier.padding(start = 12.dp, top = 6.dp).semantics { heading() }, color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+@Composable
+private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 12.dp), color = LocalPalette.current.muted, fontSize = 13.5.sp, lineHeight = 19.sp)
+
+/** A field with its name above, as big as a finger. */
+@Composable
+internal fun Line(name: String, value: String, hint: String = "", kind: KeyboardType = KeyboardType.Text, secret: Boolean = false, prefix: String = "", onChange: (String) -> Unit) {
+    val p = LocalPalette.current
+    var seen by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Text(name, Modifier.padding(start = 4.dp, bottom = 6.dp), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).padding(start = 15.dp, end = if (secret) 2.dp else 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (prefix.isNotEmpty()) Text(prefix, color = p.faint, fontSize = 17.sp)
+            BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, textStyle = TextStyle(color = p.fg, fontSize = 17.sp, lineHeight = 23.sp), cursorBrush = SolidColor(p.accent), singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = kind, autoCorrectEnabled = kind == KeyboardType.Text && !secret), visualTransformation = if (secret && !seen) PasswordVisualTransformation() else VisualTransformation.None,
+                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = p.faint, fontSize = 17.sp, maxLines = 1); inner() } })
+            if (secret) RoundButton(if (seen) Icons.Hide else Icons.Eye, if (seen) tr("Скрыть пароль", "Hide the password", "Құпиясөзді жасыру") else tr("Показать пароль", "Show the password", "Құпиясөзді көрсету"), { seen = !seen })
+        }
+    }
+}
+@Composable
+private fun Save(store: AccountStore, name: String, text: String, enabled: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxWidth().padding(8.dp).heightIn(min = 50.dp).clip(RoundedCornerShape(17.dp)).background((if (danger) p.danger else p.accent).copy(alpha = if (enabled) 1f else .35f)).clickable(enabled && store.busy.isEmpty(), role = Role.Button, onClick = onClick), Alignment.Center) {
+        if (store.busy == name) Spinner(22.dp, if (danger) Color.White else p.accentFg) else Text(text, color = if (danger) Color.White else p.accentFg, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The face with everything that belongs to it: the rings of Premium and of the administrator, the gem and the tick. */
+@Composable
+private fun Portrait(account: Account, size: Dp, busy: Boolean = false) {
+    val p = LocalPalette.current
+    val violet = Color(0xFF6E5AD6); val gold = Color(0xFFE0B030)
+    Box(Modifier.size(size + 16.dp), Alignment.Center) {
+        if (account.premium || account.admin) Box(Modifier.size(size + 14.dp).border(3.dp, if (account.premium) violet else gold, CircleShape))
+        if (account.admin) Box(Modifier.size(size + 7.dp).border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFE9A8), gold)), CircleShape))
+        Face(account.name, account.image, size)
+        if (busy) Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Spinner(34.dp, Color.White) }
+        val mark = size * .27f
+        if (account.premium) Box(Modifier.align(Alignment.TopStart).padding(3.dp).rotate(12f).size(mark).clip(RoundedCornerShape(mark * .18f)).background(Brush.verticalGradient(listOf(Color(0xFFF3EEFF), Color(0xFF9B87EE), violet))).border(2.dp, p.bg, RoundedCornerShape(mark * .18f)).semantics { contentDescription = "Premium" }, Alignment.Center) { Glyph(Icons.Spark, mark * .6f, Color.White) }
+        if (account.admin) Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(mark).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFFFFE9A8), gold))).border(2.dp, p.bg, CircleShape).semantics { contentDescription = tr("Администратор", "Administrator", "Әкімші") }, Alignment.Center) { Glyph(Icons.Check, mark * .62f, Color(0xFF3B2A00)) }
+    }
+}
+@Composable
+private fun GiftArt(sku: String, modifier: Modifier) {
+    val pictures = LocalPictures.current
+    val id = sku.removePrefix("gift:")
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(LocalPalette.current.soft), Alignment.Center) { Glyph(Lucide.Gift, 26.dp, LocalPalette.current.faint); if (pictures != null && Regex("[a-z0-9-]+").matches(id)) AsyncImage(LocalWire.current.picture("/gifts/$id-v2-384.webp"), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+}
+private fun date(at: Long) = if (at <= 0) "" else java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, Locale(chatLang())).format(java.util.Date(at))
+
+// ---------- the profile ----------
+
+@Composable
+private fun ColumnScope.Me(account: Account, go: (String) -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Portrait(account, 128.dp)
+        Text(account.name, Modifier.padding(top = 12.dp), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (account.handle.isNotEmpty()) Text("@" + account.handle, color = p.muted, fontSize = 16.sp)
+        if (account.admin || account.premium) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { for (mark in listOfNotNull(if (account.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (account.premium) "Premium" else null)) Text(mark, Modifier.clip(CircleShape).background(p.tint).padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 13.5.sp, lineHeight = 18.sp) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MainButton(tr("Редактировать", "Edit", "Өңдеу"), Modifier.weight(1f)) { go("edit") }
+        MainButton(tr("Настройки", "Settings", "Баптаулар"), Modifier.weight(1f), quiet = true) { go("settings") }
+    }
+    val place = listOf(account.city, account.country).filter { it.isNotEmpty() }.joinToString(", ")
+    Card {
+        if (place.isNotEmpty()) Entry(Lucide.Pin, place, onClick = null)
+        if (account.birth.isNotEmpty()) Entry(Icons.Spark, birthShown(account.birth), tr("День рождения", "Birthday", "Туған күні"), onClick = null)
+        if (account.joined > 0) Entry(Lucide.Person, tr("В VVVion с ", "In VVVion since ", "VVVion-да ") + date(account.joined), onClick = null)
+    }
+    if (account.gifts.isNotEmpty()) {
+        Label(tr("Подарки", "Gifts", "Сыйлықтар"))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { for (gift in account.gifts) Column(Modifier.width(122.dp).clip(RoundedCornerShape(22.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { go("gifts") }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            GiftArt(gift.sku, Modifier.fillMaxWidth().aspectRatio(1f))
+            Text(gift.title + if (gift.count > 1) " ×${gift.count}" else "", Modifier.padding(top = 8.dp, bottom = 2.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } }
+    }
+    if (account.awards.isNotEmpty()) Card { Entry(Lucide.Cup, tr("Достижения", "Achievements", "Жетістіктер"), "${account.awards.count { it.done }} / ${account.awards.size}") { go("awards") }; Progress(account.awards.count { it.done }.toFloat() / account.awards.size) }
+}
+@Composable
+private fun Progress(part: Float) {
+    val p = LocalPalette.current
+    val now by animateFloatAsState(part, Motion.firm(), label = "progress")
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp).height(7.dp).clip(CircleShape).background(p.line)) { Box(Modifier.fillMaxHeight().fillMaxWidth(now.coerceIn(0f, 1f)).clip(CircleShape).background(p.accent)) }
+}
+
+// ---------- editing ----------
+
+@Composable
+private fun ColumnScope.Edit(store: AccountStore, account: Account, go: (String) -> Unit, onShop: () -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val host = LocalHost.current
+    val scope = rememberCoroutineScope()
+    var name by remember(account.name) { mutableStateOf(account.name) }
+    var handle by remember(account.handle) { mutableStateOf(account.handle) }
+    fun choose() = host.pickPhotos { uris -> uris.firstOrNull()?.let { uri -> scope.launch {
+        val taken = ChatFiles.take(context, uri)
+        if (taken == null || !editable(taken.mime)) { taken?.file?.delete(); context.toast(tr("Нужна фотография", "Choose a photo", "Фото таңдаңыз")) } else host.edit(taken.file, true) { ready -> taken.file.delete(); if (ready != null) store.face(ready) }
+    } } }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { choose() }) { Portrait(account, 112.dp, store.busy == "face" || store.busy == "avatar-clear") }
+        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(9.dp)) {
+            MainButton(tr("Сменить фото", "Change photo", "Фотоны ауыстыру"), enabled = store.busy.isEmpty()) { choose() }
+            if (account.image != null) MainButton(tr("Убрать", "Remove", "Алып тастау"), enabled = store.busy.isEmpty(), quiet = true) { store.act("avatar-clear") { store.tell("refresh") } }
+        }
+    }
+    Card {
+        Line(tr("Логин, его видят другие", "Display name, others see it", "Атыңыз, оны басқалар көреді"), name) { name = it.take(48) }
+        AnimatedVisibility(name.trim() != account.name) { Save(store, "name", tr("Сохранить логин", "Save the name", "Атты сақтау"), name.isNotBlank()) { store.act("name", "name" to name.trim(), said = tr("Логин сохранён", "Name saved", "Ат сақталды")) } }
+        Line(tr("Юзернейм, по нему присылают подарки", "Username, gifts are sent to it", "Пайдаланушы аты, сыйлық осыған жіберіледі"), handle, "username", KeyboardType.Ascii, prefix = "@") { text -> handle = text.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(20) }
+        AnimatedVisibility(handle != account.handle) { Column {
+            if (handle.isNotEmpty() && handle.length < 3) Note(tr("Не короче 3 знаков, первая — буква.", "At least 3 characters, the first is a letter.", "Кемінде 3 таңба, біріншісі әріп."))
+            Save(store, "handle", if (handle.isEmpty()) tr("Убрать юзернейм", "Remove the username", "Пайдаланушы атын алып тастау") else tr("Сохранить юзернейм", "Save the username", "Пайдаланушы атын сақтау"), handle.isEmpty() || handle.length >= 3) { store.act("handle", "handle" to handle, said = if (handle.isEmpty()) tr("Юзернейм снят", "Username removed", "Пайдаланушы аты алынды") else tr("Теперь вы ", "Now you are ", "Енді сіз ") + "@" + handle) }
+        } }
+    }
+    About(store, account)
+    Card {
+        Entry(Lucide.Gift, tr("Мои подарки", "My gifts", "Сыйлықтарым"), if (account.inbox.isEmpty()) tr("Пока нет", "None yet", "Әзірге жоқ") else "${account.inbox.size}") { go("gifts") }
+        Entry(Lucide.Cup, tr("Достижения", "Achievements", "Жетістіктер"), "${account.awards.count { it.done }} / ${account.awards.size}") { go("awards") }
+        Entry(Icons.Spark, "Premium", if (account.premium) tr("Действует до ", "Active until ", "Дейін жарамды: ") + date(account.premiumUntil) else tr("Выше лимиты ИИ и больше моделей", "Higher AI limits and more models", "ЖИ лимиттері жоғары, модельдер көп")) { onShop() }
+    }
+    Label(tr("Вход и безопасность", "Sign-in and security", "Кіру және қауіпсіздік"))
+    Card {
+        Entry(Lucide.Mail, tr("Почта", "Email", "Пошта"), account.mail + if (account.verified == false) ", " + tr("не подтверждена", "not verified", "расталмаған") else "", danger = account.verified == false) { go("mail") }
+        Entry(Lucide.Key, tr("Пароль", "Password", "Құпиясөз"), tr("После смены все устройства выйдут", "A change signs out every device", "Өзгерткеннен кейін барлық құрылғы шығады")) { go("password") }
+        Entry(Lucide.Plane, "Telegram", if (account.telegram == null) tr("Не привязан", "Not linked", "Байланыстырылмаған") else account.telegram.ifEmpty { tr("Привязан", "Linked", "Байланыстырылған") }.let { if (it.startsWith("@") || it.contains(' ') || account.telegram.isEmpty()) it else "@$it" }) { go("telegram") }
+        Entry(Lucide.Device, tr("Входы", "Sessions", "Сеанстар"), account.devices?.let { "${it.size}" }.orEmpty()) { go("devices") }
+        Entry(Icons.Trash, tr("Удалить аккаунт", "Delete the account", "Аккаунтты жою"), danger = true) { go("farewell") }
+    }
+}
+/** The country by its list, the city by its first letters. */
+@Composable
+private fun About(store: AccountStore, account: Account) {
+    val p = LocalPalette.current
+    val countries = remember { Locale.getISOCountries().map { it to Locale("", it).getDisplayCountry(Locale("ru")) }.sortedBy { it.second } }
+    var country by remember(account.country) { mutableStateOf(account.country) }
+    var city by remember(account.city) { mutableStateOf(account.city) }
+    var birth by remember(account.birth) { mutableStateOf(birthShown(account.birth)) }
+    var found by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    val iso = countries.firstOrNull { it.second.equals(country.trim(), true) }?.first
+    var asked by remember { mutableStateOf("") }
+    LaunchedEffect(asked, iso) { found = emptyList(); if (iso != null && asked.length >= 2) { delay(320); found = store.cities(iso, asked) } }
+    val suggested = if (iso == null && country.length >= 2) countries.filter { it.second.contains(country.trim(), true) }.take(4) else emptyList()
+    @Composable fun Pick(name: String, note: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(Lucide.Pin, 16.dp, p.accentText); Text(name); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Card {
+        Line(tr("Страна", "Country", "Ел"), country) { country = it.take(48) }
+        for ((_, name) in suggested) Pick(name, "") { country = name; city = "" }
+        Line(tr("Город", "City", "Қала"), city) { city = it.take(48); asked = it.trim().take(40) }
+        for ((name, region) in found.take(4)) if (name != city) Pick(name, region) { city = name; asked = ""; found = emptyList() }
+        Line(tr("Дата рождения", "Date of birth", "Туған күні"), birth, tr("ДД.ММ.ГГГГ", "DD.MM.YYYY", "КК.АА.ЖЖЖЖ"), KeyboardType.Number) { birth = birthTyped(it) }
+        val kept = birthKept(birth)
+        AnimatedVisibility(country.trim() != account.country || city.trim() != account.city || kept != account.birth) { Save(store, "facts", tr("Сохранить", "Save", "Сақтау"), kept != null) { store.act("facts", "country" to country.trim(), "city" to city.trim(), "birthDate" to kept, said = tr("Данные сохранены", "Details saved", "Деректер сақталды")) } }
+    }
+}
+@Composable
+private fun ColumnScope.Mail(store: AccountStore, account: Account) {
+    val p = LocalPalette.current
+    var code by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    var next by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf("") }
+    var wait by remember { mutableStateOf(false) }
+    Card { Entry(Lucide.Mail, account.mail, if (account.verified == true) tr("Адрес подтверждён", "The address is verified", "Мекенжай расталған") else tr("Адрес не подтверждён", "The address is not verified", "Мекенжай расталмаған"), tint = if (account.verified == true) p.ok else p.danger, onClick = null)
+        if (account.verified == false) {
+            Note(tr("Пока адрес не подтверждён, нельзя сменить пароль и купить Premium.", "Until it is verified you cannot change the password or buy Premium.", "Расталмайынша құпиясөзді ауыстыруға және Premium алуға болмайды."))
+            if (sent) Line(tr("Код из письма", "Code from the email", "Хаттағы код"), code, "000000", KeyboardType.Number) { code = it.filter(Char::isDigit).take(6) }
+            if (sent) Save(store, "mail-confirm", tr("Подтвердить", "Verify", "Растау"), code.length == 6) { store.act("mail-confirm", "code" to code, said = tr("Почта подтверждена", "Email verified", "Пошта расталды")) }
+            else Save(store, "mail-code", tr("Выслать код", "Send the code", "Кодты жіберу"), true) { store.act("mail-code", said = tr("Код отправлен на почту", "The code is in your email", "Код поштаға жіберілді")) { sent = true } }
+        }
+    }
+    Label(tr("Сменить адрес", "Change the address", "Мекенжайды ауыстыру"))
+    Card {
+        Line(tr("Новая почта", "New email", "Жаңа пошта"), next, "name@mail.com", KeyboardType.Email) { next = it.trim().take(200) }
+        Line(tr("Текущий пароль", "Current password", "Ағымдағы құпиясөз"), password, kind = KeyboardType.Password, secret = true) { password = it.take(256) }
+        if (wait) { Line(tr("Код с новой почты", "Code from the new address", "Жаңа поштадағы код"), last, "000000", KeyboardType.Number) { last = it.filter(Char::isDigit).take(6) }
+            Save(store, "mail-change-confirm", tr("Сменить почту", "Change the email", "Поштаны ауыстыру"), last.length == 6) { store.act("mail-change-confirm", "code" to last, said = tr("Почта изменена", "Email changed", "Пошта өзгерді")) { wait = false; next = ""; password = ""; last = ""; store.tell("refresh") } } }
+        else Save(store, "mail-change", tr("Выслать код", "Send the code", "Кодты жіберу"), "@" in next && password.isNotEmpty()) { store.act("mail-change", "email" to next, "password" to password, said = tr("Код отправлен на новую почту", "The code is in the new mailbox", "Код жаңа поштаға жіберілді")) { wait = true } }
+    }
+}
+@Composable
+private fun ColumnScope.Password(store: AccountStore, account: Account, onMail: () -> Unit) {
+    var now by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    if (account.verified == false) { Hint(tr("Сначала подтвердите почту", "Verify your email first", "Алдымен поштаны растаңыз"), tr("Без этого пароль сменить нельзя.", "The password cannot be changed without it.", "Онсыз құпиясөзді ауыстыру мүмкін емес."), action = tr("Подтвердить", "Verify", "Растау"), onAction = onMail); return }
+    Card {
+        Line(tr("Текущий пароль", "Current password", "Ағымдағы құпиясөз"), now, kind = KeyboardType.Password, secret = true) { now = it.take(256) }
+        Line(tr("Новый пароль, от 8 символов", "New password, 8 characters or more", "Жаңа құпиясөз, 8 таңбадан"), next, kind = KeyboardType.Password, secret = true) { next = it.take(256) }
+        Line(tr("Новый пароль ещё раз", "New password again", "Жаңа құпиясөз тағы бір рет"), again, kind = KeyboardType.Password, secret = true) { again = it.take(256) }
+        if (again.isNotEmpty() && again != next) Note(tr("Пароли не совпадают", "The passwords differ", "Құпиясөздер сәйкес емес"))
+        Save(store, "password", tr("Сменить пароль", "Change the password", "Құпиясөзді ауыстыру"), now.isNotEmpty() && next.length >= 8 && next == again) { store.act("password", "current" to now, "next" to next, said = tr("Пароль изменён. Войдите заново", "Password changed. Sign in again", "Құпиясөз өзгерді. Қайта кіріңіз")) }
+    }
+    Note(tr("После смены все устройства выйдут из аккаунта, включая это.", "Every device will be signed out, this one too.", "Осыны қоса барлық құрылғы аккаунттан шығады."))
+}
+@Composable
+private fun ColumnScope.Devices(store: AccountStore, account: Account) {
+    val p = LocalPalette.current
+    var sure by remember { mutableStateOf(false) }
+    Note(tr("Здесь этот аккаунт сейчас открыт. Незнакомый вход лучше закрыть и сменить пароль.", "This account is open here now. Close an unfamiliar session and change the password.", "Аккаунт қазір осы жерде ашық. Бейтаныс сеансты жауып, құпиясөзді ауыстырған жөн."))
+    Card { for (device in account.devices.orEmpty()) Entry(Lucide.Device, device.label, if (device.current) tr("Это устройство", "This device", "Осы құрылғы") else listTime(device.at), tint = if (device.current) p.ok else null, trailing = { if (!device.current) MainButton(tr("Закрыть", "End", "Жабу"), quiet = true, enabled = store.busy.isEmpty()) { store.act("session-drop", "id" to device.id, said = tr("Вход закрыт", "Session ended", "Сеанс жабылды")) } }, onClick = null) }
+    Save(store, "session-all", if (sure) tr("Нажмите ещё раз", "Tap again", "Тағы басыңыз") else tr("Выйти везде", "Sign out everywhere", "Барлығынан шығу"), true, true) { if (sure) store.act("session-all") else sure = true }
+}
+@Composable
+private fun ColumnScope.Awards(account: Account) {
+    val p = LocalPalette.current
+    Progress(if (account.awards.isEmpty()) 0f else account.awards.count { it.done }.toFloat() / account.awards.size)
+    Card { for (award in account.awards) Entry(if (award.done) Icons.Check else Lucide.Cup, award.title, award.text, tint = if (award.done) p.ok else p.faint, trailing = { Text((if (award.done) "+" else "") + "${award.reward}", color = if (award.done) p.ok else p.muted, fontWeight = FontWeight.SemiBold) }, onClick = null) }
+    Note(tr("За каждое достижение на карту приходят вубли.", "Every achievement brings vubles to your card.", "Әр жетістік үшін картаға вубль түседі."))
+}
+@Composable
+private fun ColumnScope.Gifts(store: AccountStore, account: Account) {
+    val p = LocalPalette.current
+    var sure by remember { mutableStateOf("") }
+    if (account.inbox.isEmpty()) { Hint(tr("Подарков пока нет", "No gifts yet", "Сыйлық әзірге жоқ"), tr("Их присылают по юзернейму из магазина.", "People send them from the shop by username.", "Оларды дүкеннен пайдаланушы аты арқылы жібереді.")); return }
+    for (gift in account.inbox) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(24.dp)).padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        GiftArt(gift.sku, Modifier.size(92.dp))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(gift.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(tr("От ", "From ", "") + gift.from, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp)
+            if (gift.note.isNotEmpty()) Text(gift.note, fontSize = 14.sp, lineHeight = 19.sp)
+            MainButton(if (sure == gift.id) tr("Точно продать?", "Really sell?", "Шынымен сату керек пе?") else tr("Продать за ", "Sell for ", "Сату: ") + "${gift.value} " + tr("вуб.", "vub.", "вуб."), Modifier.padding(top = 6.dp), store.busy.isEmpty(), quiet = sure != gift.id) { if (sure == gift.id) { sure = ""; store.act("gift-sell", "id" to gift.id, said = tr("Подарок продан", "Gift sold", "Сыйлық сатылды")) } else sure = gift.id }
+        }
+    }
+    Note(tr("Отменить продажу нельзя.", "A sale cannot be undone.", "Сатуды болдырмау мүмкін емес."))
+}
+@Composable
+private fun ColumnScope.Telegram(store: AccountStore, account: Account) {
+    val context = LocalContext.current
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) { while (waiting) { delay(3_000); store.refresh().join(); if (store.account?.telegram != null) waiting = false } }
+    Card {
+        Entry(Lucide.Plane, tr("VVVion в Telegram", "VVVion on Telegram", "Telegram-дағы VVVion"), if (account.telegram != null) tr("Привязан", "Linked", "Байланыстырылған") + if (account.telegram.isNotEmpty()) " @${account.telegram.removePrefix("@")}" else "" else tr("Те же модели, история и банк, что и здесь", "The same models, history and bank as here", "Мұндағыдай модельдер, тарих және банк"), onClick = null)
+        when {
+            account.bot.isEmpty() -> Note(tr("Бот сейчас не подключён.", "The bot is not connected now.", "Бот қазір қосылмаған."))
+            account.telegram != null -> { Save(store, "open", tr("Открыть бота", "Open the bot", "Ботты ашу"), true) { openAddress(context, "https://t.me/${account.bot}") }; MainButton(tr("Отвязать", "Unlink", "Ажырату"), Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp), store.busy.isEmpty(), quiet = true) { store.act("telegram-unlink", said = tr("Telegram отвязан", "Telegram unlinked", "Telegram ажыратылды")) } }
+            else -> { Save(store, "telegram-link", if (waiting) tr("Открыть бота ещё раз", "Open the bot again", "Ботты тағы ашу") else tr("Привязать", "Link", "Байланыстыру"), true) { store.act("telegram-link") { answer -> openAddress(context, answer.optString("url")); waiting = true } }; if (waiting) Note(tr("Нажмите Start в боте. Ссылка живёт 15 минут, пароль туда не вводите.", "Press Start in the bot. The link lives 15 minutes; do not enter your password there.", "Ботта Start басыңыз. Сілтеме 15 минут жарамды, құпиясөз енгізбеңіз.")) }
+        }
+    }
+}
+@Composable
+private fun ColumnScope.Farewell(store: AccountStore) {
+    var password by remember { mutableStateOf("") }
+    var sure by remember { mutableStateOf(false) }
+    Card {
+        Note(tr("Исчезнут вход, история чатов, полка, файлы и переписки. Вернуть их будет нельзя.", "Your sign-in, chats, shelf, files and messages will be gone. This cannot be undone.", "Кіру, чат тарихы, сөре, файлдар мен хаттар жойылады. Қайтару мүмкін емес."))
+        Line(tr("Пароль для подтверждения", "Password to confirm", "Растау құпиясөзі"), password, kind = KeyboardType.Password, secret = true) { password = it.take(256); sure = false }
+        Save(store, "delete", if (sure) tr("Да, удалить навсегда", "Yes, delete for good", "Иә, біржола жою") else tr("Удалить аккаунт", "Delete the account", "Аккаунтты жою"), password.isNotEmpty(), true) { if (sure) store.act("delete", "password" to password) else sure = true }
+    }
+}
+
+// ---------- settings ----------
+
+@Composable
+private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus, go: (String) -> Unit, leave: (() -> Unit) -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    var buzz by remember { mutableStateOf(Buzz.on(context)) }
+    var typing by remember { mutableStateOf(Buzz.typingOn(context)) }
+    var sure by remember { mutableStateOf(false) }
+    if (account != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(26.dp)).clickable(role = Role.Button) { go("edit") }.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Portrait(account, 60.dp)
+        Column(Modifier.weight(1f)) { Text(account.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(account.mail, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Glyph(Lucide.Next, 18.dp, p.faint)
+    }
+    Card {
+        Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём и когда", "What about and when", "Не туралы және қашан")) { go("push") }
+        Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.sheet = "sounds" } }
+        Entry(if (p.light) Lucide.Sun else Lucide.Moon, tr("Оформление и язык", "Appearance and language", "Көрініс және тіл"), tr("Тема, палитра, язык", "Theme, palette, language", "Тақырып, палитра, тіл")) { go("look") }
+    }
+    Label(tr("Вибрация", "Vibration", "Діріл"))
+    Card {
+        SwitchEntry(Lucide.Touch, tr("Отклик на касания", "Touch feedback", "Жанасуға жауап"), tr("Работает, даже если в телефоне он выключен", "Works even when it is off in the phone", "Телефонда өшірулі болса да жұмыс істейді"), buzz) { buzz = it; Buzz.set(context, it); if (it) Buzz.tap(context) }
+        SwitchEntry(Icons.Spark, tr("Когда ИИ печатает", "While the AI writes", "ЖИ жазып жатқанда"), tr("Лёгкое постукивание по ходу ответа", "A light patter along the answer", "Жауап бойынша жеңіл соққы"), typing) { typing = it; Buzz.setTyping(context, it); if (it) Buzz.typing(context) }
+    }
+    Label(tr("Приложение", "App", "Қолданба"))
+    Card {
+        Entry(Lucide.Shield, "Connect", "VPN") { leave(menus.connect) }
+        Entry(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { leave(menus.app) }
+        Entry(Lucide.Info, tr("О проекте и обновления", "About and updates", "Жоба және жаңартулар")) { leave { menus.page("about") } }
+        Entry(Lucide.Headset, tr("Поддержка", "Support", "Қолдау")) { leave { menus.page("support") } }
+    }
+    Card { Entry(Lucide.Leave, if (sure) tr("Нажмите ещё раз, чтобы выйти", "Tap again to sign out", "Шығу үшін тағы басыңыз") else tr("Выйти из аккаунта", "Sign out", "Аккаунттан шығу"), danger = true) { if (sure) leave { menus.act("sign-out", "") } else sure = true } }
+}
+@Composable
+private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: () -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val allowed = AppNotifier.canNotify(context)
+    if (!allowed) Card { Entry(Icons.Bell, tr("Уведомления запрещены в телефоне", "Notifications are blocked by the phone", "Телефонда хабарландыруға тыйым салынған"), tr("Нажмите, чтобы разрешить", "Tap to allow", "Рұқсат беру үшін басыңыз"), danger = true) { try { context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }
+    // Since Android 14 a call may show over the lock screen only with this permission.
+    val full = Build.VERSION.SDK_INT < 34 || context.getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() != false
+    if (!full) Card { Entry(Lucide.Phone, tr("Звонки на экране блокировки", "Calls on the lock screen", "Құлып экранындағы қоңырау"), tr("Разрешите показ на весь экран", "Allow full-screen notices", "Толық экранға рұқсат беріңіз")) { if (Build.VERSION.SDK_INT >= 34) try { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }
+    val rules = account.push
+    if (rules == null) { Hint(null, tr("Правила уведомлений не загрузились", "The rules did not load", "Ережелер жүктелмеді"), action = tr("Повторить", "Try again", "Қайталау")) { store.refresh() }; return }
+    Card {
+        for ((key, icon, words) in listOf(
+            Triple("messages", Lucide.Bubble, tr("Сообщения и звонки", "Messages and calls", "Хабарлама мен қоңырау") to tr("Личные и групповые", "Direct and groups", "Жеке және топтық")), Triple("ai", Icons.Spark, tr("Ответы ИИ", "AI replies", "ЖИ жауаптары") to tr("Когда ответ дописан", "When a reply is ready", "Жауап дайын болғанда")),
+            Triple("calendar", Icons.Bell, tr("Календарь", "Calendar", "Күнтізбе") to tr("Напоминания о встречах", "Event reminders", "Кездесу еске салулары")), Triple("money", Lucide.Bank, tr("Вубли и платежи", "Vubles and payments", "Вубль мен төлем") to tr("Переводы и покупки", "Transfers and purchases", "Аударым мен сатып алу")),
+            Triple("subs", Lucide.Bag, tr("Подписки", "Subscriptions", "Жазылымдар") to tr("Мегадиск, Premium и Connect", "Megadisk, Premium and Connect", "Мегадиск, Premium және Connect")), Triple("system", Lucide.Paper, tr("Новости проекта", "Project news", "Жоба жаңалықтары") to ""),
+        )) SwitchEntry(icon, words.first, words.second, rules.has(key)) { store.push(key, it) }
+    }
+    Card { SwitchEntry(Icons.Eye, tr("Показывать текст", "Show the text", "Мәтінді көрсету"), tr("Иначе только «Новое сообщение»", "Otherwise only “New message”", "Әйтпесе тек «Жаңа хабарлама»"), rules.has("preview")) { store.push("preview", it) } }
+    Label(tr("Тихие часы", "Quiet hours", "Тыныш сағаттар"))
+    Card {
+        val quiet = rules.from != rules.to
+        SwitchEntry(Lucide.Moon, tr("Не беспокоить ночью", "Do not disturb at night", "Түнде мазаламау"), tr("По времени Москвы. Безопасность приходит всегда", "Moscow time. Security always comes", "Мәскеу уақыты. Қауіпсіздік әрқашан келеді"), quiet) { if (it) { store.push("quietTo", if (rules.from == 8) 9 else 8) } else store.push("quietTo", rules.from) }
+        if (quiet) Row(Modifier.padding(10.dp), Arrangement.spacedBy(10.dp)) { Hour(tr("С", "From", "Бастап"), rules.from, Modifier.weight(1f)) { store.push("quietFrom", it) }; Hour(tr("До", "Until", "Дейін"), rules.to, Modifier.weight(1f)) { store.push("quietTo", it) } }
+    }
+    Card { Entry(Lucide.Music, tr("Мелодии и вибрация", "Melodies and vibration", "Әуен және діріл"), onClick = onSounds) }
+}
+@Composable
+private fun Hour(name: String, value: Int, modifier: Modifier, onChange: (Int) -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.clip(RoundedCornerShape(17.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(17.dp)), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        RoundButton(Icons.Down, "$name: " + tr("раньше", "earlier", "ертерек"), { onChange((value + 23) % 24) })
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(name, color = p.muted, fontSize = 11.5.sp, lineHeight = 14.sp); Text("%02d:00".format(value), fontWeight = FontWeight.SemiBold) }
+        RoundButton(Icons.Up, "$name: " + tr("позже", "later", "кешірек"), { onChange((value + 1) % 24) })
+    }
+}
+@Composable
+private fun ColumnScope.Look(desk: ChatDesk, menus: Menus) {
+    val p = LocalPalette.current
+    var now by remember { mutableStateOf(PageLook(if (p.light) "light" else "dark", "plain")) }
+    LaunchedEffect(Unit) { menus.look { now = it } }
+    fun choose(next: PageLook) { now = next; menus.act("theme", next.mode + ":" + next.paper) }
+    Label(tr("Режим", "Mode", "Режим"))
+    Card { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, icon, name) in listOf(Triple("system", Lucide.Device, tr("Как в телефоне", "As the phone", "Телефондағыдай")), Triple("light", Lucide.Sun, tr("Светлая", "Light", "Жарық")), Triple("dark", Lucide.Moon, tr("Тёмная", "Dark", "Қараңғы")))) {
+        val on = now.mode == id
+        Column(Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.tint else Color.Transparent).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { choose(now.copy(mode = id)) }.semantics { selected = on }, Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Glyph(icon, 21.dp, if (on) p.accentText else p.muted); Text(name, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1) }
+    } } }
+    Label(tr("Палитра", "Palette", "Палитра"))
+    for (line in PAPERS.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for ((id, dark, light) in line) {
+        val (back, accent) = if (p.light) light else dark
+        val on = now.paper == id
+        val paper = Color(back); val ink = Color(accent)
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).border(if (on) 2.dp else 1.dp, if (on) p.accent else p.hair, RoundedCornerShape(20.dp)).background(p.elev).clickable(role = Role.RadioButton) { choose(now.copy(paper = id)) }.semantics { selected = on; contentDescription = paperName(id) }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // A chat in miniature, in the colours of this palette.
+            Column(Modifier.fillMaxWidth().height(74.dp).clip(RoundedCornerShape(15.dp)).background(paper).padding(9.dp), Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth(.62f).height(15.dp).clip(RoundedCornerShape(7.dp)).background(lerp(paper, if (p.light) Color.Black else Color.White, .1f)))
+                Box(Modifier.align(Alignment.End).fillMaxWidth(.56f).height(15.dp).clip(RoundedCornerShape(7.dp)).background(ink.copy(alpha = .5f)))
+                Spacer(Modifier.weight(1f)); Box(Modifier.align(Alignment.End).size(12.dp).clip(CircleShape).background(ink))
+            }
+            Text(paperName(id), Modifier.padding(vertical = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        }
+    } }
+    Label(tr("Язык", "Language", "Тіл"))
+    Card { for ((id, name) in listOf("ru" to "Русский", "en" to "English", "kk" to "Қазақша")) Entry(Icons.Globe, name, trailing = { if (chatLang() == id) Glyph(Icons.Check, 20.dp, p.accentText) }) { menus.act("lang", id) } }
+}

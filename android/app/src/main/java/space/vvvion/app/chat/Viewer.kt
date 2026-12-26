@@ -66,13 +66,18 @@ internal object Viewer {
         all.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { it.deleteRecursively() }
         return File(all, System.nanoTime().toString()).apply { mkdirs() }
     }
-    private fun start(context: Context, folder: File, title: String, entry: String?) = context.startActivity(Intent(context, ViewerActivity::class.java).putExtra("folder", folder.name).putExtra("title", title).putExtra("entry", entry),
+    private fun start(context: Context, folder: File, title: String, entry: String?, net: Boolean = false) = context.startActivity(Intent(context, ViewerActivity::class.java).putExtra("folder", folder.name).putExtra("title", title).putExtra("entry", entry).putExtra("net", net),
         android.app.ActivityOptions.makeCustomAnimation(context, R.anim.vv_rise, R.anim.vv_stay).toBundle())
 
     /** One file, with its neighbours when it is a page: styles, scripts and pictures sent together with it. */
     suspend fun open(context: Context, name: String, files: List<Pair<String, File>>, entry: String? = name) {
         val folder = withContext(Dispatchers.IO) { room(context).also { folder -> for ((path, file) in files) file.copyTo(File(folder, innerPath(path) ?: file.name).apply { parentFile?.mkdirs() }, true) } }
         start(context, folder, name, entry?.let(::innerPath))
+    }
+    /** Text a model has just written, as if it were files. [net]: a page may take pictures, fonts and well-known libraries from the internet. */
+    suspend fun openText(context: Context, title: String, files: List<Pair<String, String>>, entry: String) {
+        val folder = withContext(Dispatchers.IO) { room(context).also { folder -> for ((path, text) in files) File(folder, innerPath(path) ?: continue).apply { parentFile?.mkdirs() }.writeText(text) } }
+        start(context, folder, title.ifEmpty { entry }, entry, true)
     }
     fun folder(context: Context, name: String) = File(File(context.cacheDir, ROOT), name.filter(Char::isDigit))
 }
@@ -93,13 +98,13 @@ class ViewerActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { if (back.pop?.invoke() != true) finish() }
         setContentView(ComposeView(this).apply { setContent {
             ChatTheme(palette, remember { coil.ImageLoader.Builder(this@ViewerActivity).components { add(coil.decode.SvgDecoder.Factory()) }.build() }, OfflineWire) {
-                Box(Modifier.fillMaxSize().background(LocalPalette.current.bg).safeDrawingPadding()) { Look(folder, intent.getStringExtra("title").orEmpty(), intent.getStringExtra("entry"), light, back, ::finish) }
+                Box(Modifier.fillMaxSize().background(LocalPalette.current.bg).safeDrawingPadding()) { Look(folder, intent.getStringExtra("title").orEmpty(), intent.getStringExtra("entry"), light, back, intent.getBooleanExtra("net", false), ::finish) }
             }
         } })
     }
 }
 internal class BackStack { var pop: (() -> Boolean)? = null }
-private object OfflineWire : ChatWire {
+internal object OfflineWire : ChatWire {
     override fun signedIn() = false
     override suspend fun get(path: String) = throw WireError(0, "")
     override suspend fun post(path: String, body: org.json.JSONObject, key: String) = throw WireError(0, "")
@@ -111,7 +116,7 @@ private object OfflineWire : ChatWire {
 
 /** What is open now: one file of the folder, or the list of its files. */
 @Composable
-private fun Look(top: File, title: String, entry: String?, light: Boolean, back: BackStack, onClose: () -> Unit) {
+private fun Look(top: File, title: String, entry: String?, light: Boolean, back: BackStack, net: Boolean, onClose: () -> Unit) {
     val p = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -168,13 +173,13 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
                 } }
                 shown == null || kind == DocKind.ARCHIVE -> Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
                 kind == DocKind.PDF -> key(shown) { PdfPages(shown) { problem = tr("PDF повреждён или закрыт паролем", "The PDF is damaged or has a password", "PDF бүлінген не құпиясөзі бар") } }
-                kind == DocKind.SITE && !code -> key(folder) { SiteView(folder, open.orEmpty(), true, { web = it }) { open = it } }
+                kind == DocKind.SITE && !code -> key(folder) { SiteView(folder, open.orEmpty(), true, net, { web = it }) { open = it } }
                 kind == DocKind.OFFICE || kind == DocKind.TABLE -> {
                     val page by produceState<Pair<File, Boolean>?>(null, shown) { value = withContext(Dispatchers.IO) { paper(top, shown, kind, p) } }
                     val ready = page
                     if (ready == null) Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
                     else if (!ready.second) Hint(tr("Не открылось", "It did not open", "Ашылмады"), tr("Файл повреждён или закрыт паролем. Его можно открыть в другом приложении.", "The file is damaged or has a password. You can open it in another app.", "Файл бүлінген не құпиясөзі бар. Оны басқа қолданбада ашуға болады."), Modifier.align(Alignment.Center))
-                    else key(ready.first) { SiteView(ready.first, "vv-page.html", false, { }) { } }
+                    else key(ready.first) { SiteView(ready.first, "vv-page.html", false, false, { }) { } }
                 }
                 kind == DocKind.IMAGE -> LocalPictures.current?.let { AsyncImage(shown, shown.name, it, Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit) }
                 else -> {
@@ -204,16 +209,21 @@ private const val ORIGIN = "https://vvvion-preview.invalid"
 /** The page may use only the files beside it. Whatever it asks of the network, it gets nothing. */
 private const val POLICY = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self' data: blob:; worker-src blob:; frame-src 'self'; object-src 'none'; form-action 'none'; base-uri 'self'; webrtc 'block'"
 
+/** A page of a model may show pictures from anywhere and use the usual public libraries. It cannot send anything out or touch the site of the app. */
+private const val LIBRARIES = "https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://esm.sh https://code.jquery.com"
+private const val OPEN_POLICY = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: $LIBRARIES; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: https://esm.sh; worker-src blob:; frame-src 'self'; object-src 'none'; form-action 'none'; base-uri 'self'; webrtc 'block'"
+private fun outside(url: Uri, request: WebResourceRequest) = request.method == "GET" && !request.isForMainFrame && url.scheme == "https" && url.host.orEmpty().let { it.isNotEmpty() && it != "vvvion-preview.invalid" && it != "vvvion.space" && !it.endsWith(".vvvion.space") }
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SiteView(root: File, entry: String, scripts: Boolean, onWeb: (WebView?) -> Unit, onPage: (String) -> Unit) {
+private fun SiteView(root: File, entry: String, scripts: Boolean, net: Boolean, onWeb: (WebView?) -> Unit, onPage: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val web = remember { WebView(context).apply {
         settings.run {
             javaScriptEnabled = scripts
             allowFileAccess = false
             allowContentAccess = false
-            domStorageEnabled = false
+            domStorageEnabled = net
             @Suppress("DEPRECATION") run { databaseEnabled = false; saveFormData = false }
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)
@@ -225,14 +235,15 @@ private fun SiteView(root: File, entry: String, scripts: Boolean, onWeb: (WebVie
         }
         webViewClient = object : WebViewClient() {
             private fun none(status: Int, reason: String) = WebResourceResponse("text/plain", "utf-8", status, reason, emptyMap(), ByteArrayInputStream(ByteArray(0)))
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
+                if (net && outside(url, request)) return null
                 if (url.scheme != "https" || url.host != "vvvion-preview.invalid" || request.method != "GET") return none(403, "Blocked")
                 val path = innerPath(url.path.orEmpty().removePrefix("/")).orEmpty()
                 val home = root.canonicalPath + File.separator
                 val file = listOf(path, if (path.isEmpty()) "index.html" else "$path/index.html", "$path.html").map { File(root, it) }.firstOrNull { it.isFile && it.canonicalPath.startsWith(home) } ?: return none(404, "Not Found")
                 val mime = webMime(file.name)
-                return try { WebResourceResponse(mime, if (mime.startsWith("text/") || mime == "application/json") "utf-8" else null, 200, "OK", mapOf("Content-Security-Policy" to POLICY, "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), file.inputStream()) } catch (_: IOException) { none(404, "Not Found") }
+                return try { WebResourceResponse(mime, if (mime.startsWith("text/") || mime == "application/json") "utf-8" else null, 200, "OK", mapOf("Content-Security-Policy" to if (net) OPEN_POLICY else POLICY, "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), file.inputStream()) } catch (_: IOException) { none(404, "Not Found") }
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url

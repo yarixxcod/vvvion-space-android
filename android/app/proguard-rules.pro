@@ -9,3 +9,7 @@
 # Gomobile binds the generated Java names from JNI.
 -keep class io.nekohasekai.libbox.** { *; }
 -keep class go.** { *; }
+
+# WebRTC is called from its native part by name.
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**

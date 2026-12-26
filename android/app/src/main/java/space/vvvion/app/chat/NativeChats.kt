@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
@@ -34,17 +35,23 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val people = PeopleStore(scope, wire, context)
     val ai = AiStore(scope, wire, context)
     val feed = FeedStore(scope, wire, context)
+    val account = AccountStore(scope, wire, context)
     val voice = VoicePlayback(scope)
     val speaker = Speaker(scope, wire, context)
     val doors = AiDoors()
+    val door = Door(wire)
     /** "ai", "people" or "feed". */
     var place by mutableStateOf("ai")
     var palette by mutableStateOf(ChatPalette.Dark)
     var keyboard by mutableStateOf(false)
     var visible by mutableStateOf(false)
+    /** The native part is on the screen and not the page. */
+    var shown by mutableStateOf(false)
     /** The sheet of the menus that is open: "more", "account" or none. */
     var sheet by mutableStateOf("")
     var admin by mutableStateOf(false)
+    /** The big screen: one menu at the left edge for everything. */
+    var rail by mutableStateOf(false)
 
     fun back(): Boolean = when {
         place == "ai" -> doors.closeList?.invoke() == true
@@ -58,28 +65,42 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
 @Composable
 internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
-        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible) {
+        CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible, LocalRail provides desk.rail) {
             val p = LocalPalette.current
-            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
+            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible && !desk.ai.guest); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
-            Box(Modifier.fillMaxSize().background(p.bg)) {
+            BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
+                val pair = twoPanes(desk.rail, maxWidth.value)
+                val listWidth = if (maxWidth >= 900.dp) 380.dp else 300.dp
                 val room = desk.people.open
                 val thread = desk.feed.thread
                 val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
                 val stage = when {
                     desk.place == "ai" -> Stage("ai", 0)
                     desk.place == "feed" -> if (thread != null) Stage("post:$thread", 2, 2) else Stage("feed", 1, 2)
-                    room != null -> Stage("room:" + room.room.id, 2, 1, room)
+                    room != null && !pair -> Stage("room:" + room.room.id, 2, 1, room)
                     else -> Stage("chats", 1, 1)
                 }
                 Stages(stage) { now ->
                     when {
                         now.key == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
-                            if (desk.keyboard) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                            if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
                         }
                         now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
-                        now.key.startsWith("post:") -> TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() }
-                        else -> Column(Modifier.fillMaxSize().background(p.bg)) {
+                        now.key.startsWith("post:") -> Reading { TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() } }
+                        now.key == "chats" && pair -> Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.width(listWidth).fillMaxHeight()) {
+                                SectionHeader(sectionTitle("chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
+                                PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
+                            }
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(p.hair))
+                            // Another talk takes the same place: the list beside it does not move.
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                if (room == null) Hint(tr("Выберите чат", "Choose a chat", "Чатты таңдаңыз"), tr("Переписка откроется здесь, список останется рядом.", "It opens here, the list stays beside it.", "Хат алмасу осында ашылады, тізім қасында қалады."), Modifier.align(Alignment.Center))
+                                else CompositionLocalProvider(LocalPanes provides true) { androidx.compose.runtime.key(room.room.id) { RoomScreen(desk.people, room) { desk.back() } } }
+                            }
+                        }
+                        else -> Reading(now.key == "feed") {
                             val feed = now.key == "feed"
                             SectionHeader(sectionTitle(if (feed) "feed" else "chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
                             if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
@@ -87,7 +108,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                     }
                 }
                 val tab = if (desk.place == "feed") "feed" else "chat"
-                androidx.compose.animation.AnimatedVisibility(stage.depth == 1 && !desk.keyboard, Modifier.align(Alignment.BottomCenter), enter = androidx.compose.animation.slideInVertically(Motion.firm()) { it } + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(stage.depth == 1 && !desk.keyboard && !desk.rail, Modifier.align(Alignment.BottomCenter), enter = androidx.compose.animation.slideInVertically(Motion.firm()) { it } + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()) {
                     Box(Modifier.padding(bottom = 12.dp)) { CircleMenu(tab, unread, { desk.sheet = "more" }) { if (it == tab) desk.feed.toTop++ else menus.go(it) } }
                 }
             }
@@ -96,6 +117,10 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     }
 }
 
+/** Text of a feed is not stretched over a wide screen: it stands in the middle in a readable measure. */
+@Composable
+private fun Reading(narrow: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(LocalPalette.current.bg), Alignment.TopCenter) { Column((if (narrow) Modifier.widthIn(max = 760.dp) else Modifier).fillMaxSize(), content = content) }
+
 /**
  * The native chats over the site part of the app. The page keeps the account and the other sections; the chats of people and of the
  * models are drawn here and talk to backend.vvvion.space. Without an account, or with a server that has no such chats yet, the page shows.
@@ -103,20 +128,28 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 internal class NativeChats(private val activity: MainActivity, private val root: FrameLayout) {
     private val prefs = activity.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val backend = BackendWire(activity)
-    private val desk = ChatDesk(activity, backend, ImageLoader.Builder(activity).okHttpClient(backend.pictures).components { add(SvgDecoder.Factory()) }
-        .diskCache { DiskCache.Builder().directory(File(activity.cacheDir, "chat-pictures")).maxSizeBytes(80L * 1024 * 1024).build() }.respectCacheHeaders(false).crossfade(true).build())
+    private val loader = ImageLoader.Builder(activity).okHttpClient(backend.pictures).components { add(SvgDecoder.Factory()) }
+        .diskCache { DiskCache.Builder().directory(File(activity.cacheDir, "chat-pictures")).maxSizeBytes(80L * 1024 * 1024).build() }.respectCacheHeaders(false).crossfade(true).build()
+    /** Another account is another desk: nothing of the previous person stays on it. */
+    private var desk by mutableStateOf(ChatDesk(activity, backend, loader))
+    private var who = backend.who()
+    private var place: FrameLayout? = null
     private var picked: ((List<Uri>) -> Unit)? = null
     private var microphone: ((Boolean) -> Unit)? = null
     private val photos = activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked?.invoke(it); picked = null }
     private val files = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked?.invoke(it); picked = null }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (!allowed) activity.toast(tr("Без микрофона голос не записать", "Recording needs the microphone", "Микрофонсыз дауыс жазылмайды")); microphone = null }
     private var camera: ((Boolean) -> Unit)? = null
+    private var photo: ((File?) -> Unit)? = null
+    private val photoEditor = activity.registerForActivityResult(PhotoContract()) { photo?.invoke(it); photo = null }
+    private fun edit(file: File, face: Boolean, back: (File?) -> Unit) { photo = back; photoEditor.launch(PhotoTask(file, face)) }
     private val cameraPermission = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val all = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         if (!all) activity.toast(tr("Для видеосообщения нужны камера и микрофон", "A video message needs the camera and the microphone", "Бейнехабарға камера мен микрофон керек"))
         camera?.invoke(all); camera = null
     }
     private val view = ComposeView(activity)
+    private val rail = ComposeView(activity)
     /** The person asked for the page itself; it stays until they leave this address. */
     private var pageWanted = false
     private var passing = false
@@ -128,41 +161,130 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var leftAt = 0L
     private var closed = false
 
-    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" })
+    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" }, ::ask, ::pageLook)
+
+    private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, ::edit, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) })
+    /** Something the page does for the app. It may be behind the chats; it still hears. */
+    private fun ask(name: String, value: String) {
+        if (name == "lang") { ownLang = value; prefs.edit().putString(LANG, value).apply(); if (android.os.Build.VERSION.SDK_INT >= 33) try { activity.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales = android.os.LocaleList.forLanguageTags(value) } catch (_: RuntimeException) { } }
+        act(name, value)
+        if (name == "theme") for (after in listOf(250L, 900L)) activity.ui.postDelayed({ if (!closed) syncTheme() }, after)
+        if (name == "web-login") { webLogin = true; section("/login") }
+        if (name == "signed-in") { syncWho(); activity.navigateTo(Uri.parse(MainActivity.HOME)); activity.web?.reload() }
+        if (name == "sign-out" || name == "signed-out") {
+            desk.sheet = ""
+            // The page ends its session itself; if it could not, the app does.
+            for (after in listOf(700L, 1_600L)) activity.ui.postDelayed({ if (!closed) syncWho() }, after)
+            activity.ui.postDelayed({ if (!closed && backend.signedIn()) desk.scope.launch { desk.door.leave(); syncWho(); activity.web?.loadUrl(MainActivity.HOME) } }, 2_600)
+        }
+    }
+    private fun pageLook(back: (PageLook) -> Unit) {
+        activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("(function(){try{var r=document.documentElement;return (localStorage.getItem('yaronetic.theme.auto')==='1'?'system':r.classList.contains('light')?'light':'dark')+':'+(r.dataset.paper||'plain')}catch(e){return ''}})()") { raw ->
+            val parts = raw.orEmpty().trim('"').split(':')
+            if (parts.size == 2 && parts[1].isNotEmpty()) back(PageLook(parts[0], parts[1]))
+        }
+    }
+
+    private var webLogin = false
+    /** Someone signed in or out, here or on the page. */
+    private fun syncWho() {
+        val now = backend.who()
+        // The mail code of a new account is still being typed: the screen stays until it is done.
+        if (closed || now == who || now.isNotEmpty() && desk.sheet == "login") return
+        val before = desk
+        val changed = who.isEmpty() || now.isEmpty() || before.people.me != null
+        who = now
+        if (!changed) return
+        webLogin = false
+        prefs.edit().putBoolean(ADMIN, false).apply()
+        val next = ChatDesk(activity, backend, loader)
+        next.palette = before.palette; next.keyboard = before.keyboard; next.rail = before.rail; next.shown = before.shown; next.visible = before.visible
+        desk = next
+        dress()
+        before.close()
+        place?.let(::attach)
+        Widgets.onSessionMaybeChanged(activity)
+        if (Widgets.hasSession()) Widgets.refreshAccountNow(activity)
+        CallCenter.listen(activity, activity.resumed && now.isNotEmpty())
+        if (now.isEmpty() && usable()) show(ChatPlace.Ai()) else free()
+    }
+    private fun dress() {
+        desk.account.tell = { name -> ask(name, ""); if (name == "refresh") desk.scope.launch { desk.people.refresh() } }
+        desk.admin = prefs.getBoolean(ADMIN, false)
+    }
 
     init {
-        desk.admin = prefs.getBoolean(ADMIN, false)
+        ownLang = prefs.getString(LANG, "").orEmpty()
+        dress()
         desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
         view.visibility = View.GONE
-        view.setContent {
+        view.setContent { androidx.compose.runtime.key(desk) {
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.place = "people"; section("/?place=feed") } }
-            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
-        }
+            ChatRoot(desk, doors, menus)
+        } }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
+        rail.visibility = View.GONE
+        rail.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { Box(Modifier.tapBuzz(activity)) {
+            val here = if (desk.shown) when (desk.place) { "people" -> "chat"; else -> desk.place } else bars?.section.orEmpty()
+            Rail(here, desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size, desk.people.me, desk.admin, { page("search") }, { desk.sheet = "more" }, { desk.sheet = "account" }) { id ->
+                if (id != here) { if (!active()) bars?.mark(id); go(id) } else if (id == "feed") desk.feed.toTop++ else if (id == "chat") desk.people.close()
+            }
+        } } }
+        root.addView(rail, FrameLayout.LayoutParams((RAIL_DP * activity.resources.displayMetrics.density).toInt(), -1, android.view.Gravity.START))
+        root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ -> if (right - left != oldRight - oldLeft) root.post { if (!closed) fitRail() } }
         Thread({ ChatFiles.tidy(activity.applicationContext) }, "vv-chat-tidy").start()
     }
     private inline fun launchPicker(start: () -> Unit) = try { start() } catch (_: android.content.ActivityNotFoundException) { picked = null; activity.toast(tr("Выбор файлов недоступен", "The file picker is unavailable", "Файл таңдау қолжетімсіз")) }
 
+    /** Read by the page from another thread. */
+    @Volatile var railOn = false; private set
+    /** The menu of a big screen comes, goes and moves everything else aside. */
+    private fun fitRail() {
+        val metrics = activity.resources.displayMetrics
+        val width = (root.width - root.paddingLeft - root.paddingRight).takeIf { it > 0 } ?: metrics.widthPixels
+        val on = railFits(activity.isTablet, (width / metrics.density).toInt()) && usable()
+        val wide = (RAIL_DP * metrics.density).toInt()
+        if (on != railOn) {
+            railOn = on
+            desk.rail = on
+            activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("document.documentElement.classList.toggle('vv-native-rail',$on)", null)
+            bars?.place()
+        }
+        // The player, a film or a book has the whole screen, the menu too steps aside.
+        val beside = on && !(!active() && bars?.now?.full == true)
+        rail.visibility = if (beside && !activity.loaderVisible && !activity.offlineVisible) View.VISIBLE else View.GONE
+        rail.layoutParams.takeIf { it.width != wide }?.let { it.width = wide; rail.layoutParams = it }
+        for (part in listOfNotNull(view, activity.nativeShell?.view)) {
+            val box = part.layoutParams as? FrameLayout.LayoutParams ?: continue
+            val margin = if (beside) wide else 0
+            if (box.leftMargin != margin) { box.leftMargin = margin; part.layoutParams = box }
+        }
+    }
+
     fun enabled() = prefs.getBoolean(PREF, true)
     fun setEnabled(on: Boolean) { prefs.edit().putBoolean(PREF, on).apply(); if (!on) hide() else { pageWanted = false; route(activity.web?.url) } }
-    private fun usable() = !closed && enabled() && !desk.people.missing && backend.signedIn()
+    private fun usable() = !closed && enabled() && !desk.people.missing
     fun active() = view.visibility == View.VISIBLE
 
     /** The page exists: its own header and menu are drawn by the app from now on. */
-    fun attach(host: FrameLayout) { bars?.close(); bars = SiteBars(activity, host, desk, menus); free() }
+    fun attach(host: FrameLayout) { place = host; bars?.close(); bars = SiteBars(activity, host, desk, menus, doors); free() }
     fun pageStarted() { bars?.update(null) }
     /** The page told what its header and menu show. */
     fun pageBars(text: String?) {
         val now = PageBars.parse(text)
         if (now != null && now.tabs == "circle" && now.admin != desk.admin) { desk.admin = now.admin; prefs.edit().putBoolean(ADMIN, now.admin).apply() }
         bars?.update(now)
+        syncWho()
+        fitRail()
         if (peek > 0) {
             if (now?.cover == true) { peek = 2; peekEnd?.let(activity.ui::removeCallbacks) } else if (peek == 2) endPeek(350)
         }
     }
     private fun free() {
+        desk.shown = active()
+        fitRail()
         val on = !closed && !active() && peek != 1 && !desk.keyboard && !activity.loaderVisible && !activity.offlineVisible
         bars?.free = on
         if (on && desk.people.me == null && backend.signedIn()) desk.scope.launch { desk.people.refresh() }
@@ -227,6 +349,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
 
     /** The page moved to an address. The chats take the ones they can show. */
     fun route(address: String?) {
+        syncWho()
+        if (!backend.signedIn() && !webLogin && enabled() && address?.removePrefix("https://vvvion.space")?.substringBefore('?') == "/login") { show(ChatPlace.Ai()); desk.sheet = "login"; return }
         val place = placeOf(address)
         if (peek > 0) { if (address == peekFrom || place == null || !usable()) return; endPeekNow(); show(place); return }
         if (place == null) { pageWanted = false; if (active() && address != null && address != "about:blank") hide(); return }
@@ -250,7 +374,10 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         show(place)
         return true
     }
-    private fun show(place: ChatPlace) {
+    private fun show(wanted: ChatPlace) {
+        // People and their feed need an account: the chat opens and offers the way in.
+        val stranger = wanted !is ChatPlace.Ai && !backend.signedIn()
+        val place = if (stranger) ChatPlace.Ai() else wanted
         when (place) {
             is ChatPlace.Ai -> { desk.place = "ai"; place.chatId?.let { desk.ai.open(it) } }
             is ChatPlace.Feed -> { desk.place = "feed"; if (place.postId != null) desk.feed.open(place.postId) else desk.feed.close() }
@@ -258,6 +385,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         }
         desk.keyboard = false
         wake()
+        if (stranger) desk.sheet = "login"
     }
     /** An address the native part shows now. The feed needs a server that has it. */
     private fun placeOf(address: String?) = chatPlace(address)?.takeIf { it !is ChatPlace.Feed || !desk.feed.missing }
@@ -318,7 +446,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!desk.back()) activity.moveTaskToBack(true)
         return true
     }
-    fun resumed(on: Boolean) { desk.visible = on && active(); if (on && active() && !backend.signedIn()) hide() }
+    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); if (on) syncWho(); desk.visible = on && active() }
     fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */
@@ -362,6 +490,11 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             } catch (error: WireError) { activity.toast(error.message.orEmpty()) } finally { room.deleteRecursively() }
         }
     }
+    /** From the page: the chat is known by its address only. */
+    fun call(roomId: String, video: Boolean) { desk.scope.launch {
+        if (desk.people.rooms?.any { it.id == roomId } != true) desk.people.refresh()
+        desk.people.rooms?.firstOrNull { it.id == roomId && !it.group && !it.saved }?.let { CallCenter.dial(activity, it.id, it.peerId.orEmpty(), it.title, it.image, video) } ?: activity.toast(tr("Чат не найден", "Chat not found", "Чат табылмады"))
+    } }
     fun look(address: String, name: String) {
         if (closed || !NativeUrlPolicy.isTrusted(address) || docKind(name) == null) return
         desk.scope.launch {
@@ -369,7 +502,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             try { backend.fetch(address, file); Viewer.open(activity, name, listOf(name to file)) } catch (error: WireError) { activity.toast(error.message.orEmpty()) } finally { file.delete() }
         }
     }
-    fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view) }
+    fun close() { closed = true; endPeekNow(); bars?.close(); bars = null; desk.close(); view.disposeComposition(); root.removeView(view); rail.disposeComposition(); root.removeView(rail) }
 
-    companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin" }
+    companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin"; private const val LANG = "appLang" }
 }

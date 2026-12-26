@@ -4,8 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,12 +30,16 @@ class ChatPreviewActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         window.decorView.setBackgroundColor(if (light) 0xFFFFFCF8.toInt() else 0xFF141417.toInt())
-        desk = ChatDesk(this, SampleWire(this), coil.ImageLoader.Builder(this).build())
+        desk = ChatDesk(this, SampleWire(this, intent.getStringExtra("screen") !in setOf("guest", "login")), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
         val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
-        setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host, menus) } } })
+        desk.rail = railFits(resources.configuration.smallestScreenWidthDp >= 600, resources.configuration.screenWidthDp)
+        setContentView(ComposeView(this).apply { setContent { androidx.compose.foundation.layout.Row(Modifier.safeDrawingPadding()) {
+            if (desk.rail) Box(Modifier.width(RAIL_DP.dp)) { ChatTheme(desk.palette, null, desk.wire) { Rail(if (desk.place == "people") "chat" else desk.place, 3, null, true, { }, { }, { }) { desk.place = if (it == "chat") "people" else it } } }
+            Box(Modifier.weight(1f)) { ChatRoot(desk, host, menus) }
+        } } })
         val screen = intent.getStringExtra("screen")
         val start = { chat: String -> desk.ai.open(chat) }
         when (screen) {
@@ -46,6 +52,16 @@ class ChatPreviewActivity : ComponentActivity() {
             "editor" -> { desk.place = "feed"; desk.feed.draft = PostDraft(androidx.compose.ui.text.input.TextFieldValue("## План\n\n**Пятница**: переезд")) }
             "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
+            "me", "edit", "settings" -> { desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = screen } }
+            "guest" -> desk.place = "ai"
+            "login" -> desk.scope.launch { delay(1_200); desk.sheet = "login" }
+            "code" -> start("chat-code")
+            "photo", "face" -> { val file = File(cacheDir, "edit.jpg"); file.outputStream().use { out -> scene().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out) }; startActivity(PhotoContract().createIntent(this, PhotoTask(file, screen == "face"))) }
+            "call-in", "call-talk" -> {
+                CallCenter.pretend(SampleWire(this), CallLook(CallInfo("c", "room-felmochka", false, "active", null, screen == "call-talk", CallPeer("u", "Felmochka", null)), if (screen == "call-in") CallPhase.INCOMING else CallPhase.TALKING, since = android.os.SystemClock.elapsedRealtime() - 83_000))
+                startActivity(android.content.Intent(this, CallActivity::class.java))
+            }
+            "ai-call" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, SampleWire(this@ChatPreviewActivity)) { AiCallScreen(desk.ai) { } } } })
             "question" -> start("chat-question")
             "task" -> start("chat-task")
             "drawing" -> { desk.ai.format = "image"; desk.ai.web = true }
@@ -62,9 +78,17 @@ class ChatPreviewActivity : ComponentActivity() {
     override fun onDestroy() { desk.close(); super.onDestroy() }
 }
 
+/** A picture with sky, sun and hills: colours and light are visible in every filter. */
+private fun scene(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1200, 1500, android.graphics.Bitmap.Config.ARGB_8888).also { picture ->
+    val canvas = android.graphics.Canvas(picture); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 1000f, 0xFF3A6EA5.toInt(), 0xFFFFC27A.toInt(), android.graphics.Shader.TileMode.CLAMP); canvas.drawRect(0f, 0f, 1200f, 1500f, paint); paint.shader = null
+    paint.color = 0xFFFFF0C8.toInt(); canvas.drawCircle(820f, 640f, 110f, paint)
+    paint.color = 0xFF5B7F95.toInt(); canvas.drawOval(-300f, 800f, 900f, 1900f, paint); paint.color = 0xFF2F5D46.toInt(); canvas.drawOval(350f, 950f, 1700f, 2100f, paint)
+}
+
 private fun sample(context: android.content.Context, name: String) = File(context.cacheDir, "sample-$name").apply { context.assets.open("samples/$name").use { input -> outputStream().use { input.copyTo(it) } } }
 
-private class SampleWire(private val context: android.content.Context) : ChatWire {
+private class SampleWire(private val context: android.content.Context, private val member: Boolean = true) : ChatWire {
     private fun shot(name: String, width: Int, height: Int): String {
         val file = File(context.cacheDir, "$name.png")
         if (!file.exists()) { val picture = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(picture).run { drawColor(0xFF243B53.toInt()); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); paint.color = 0xFFC4B5E8.toInt(); drawCircle(width / 2f, height * .3f, width * .3f, paint); paint.color = 0xFF9DCCB6.toInt(); drawRect(0f, height * .8f, width.toFloat(), height.toFloat(), paint) }; file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
@@ -75,7 +99,7 @@ private class SampleWire(private val context: android.content.Context) : ChatWir
     private fun room(id: String, title: String, preview: String, minutes: Int, extra: JSONObject.() -> Unit = {}) = JSONObject().put("id", id).put("kind", "dm").put("title", title).put("preview", preview).put("at", ago(minutes)).put("unread", 0).put("peerId", "u-$id").apply(extra)
     private fun message(id: String, mine: Boolean, text: String, minutes: Int, extra: JSONObject.() -> Unit = {}) = JSONObject().put("id", id).put("userId", if (mine) "me" else "u").put("name", if (mine) "Ярослав" else "Felmochka").put("body", text).put("mine", mine).put("createdAt", ago(minutes)).put("read", minutes > 10).apply(extra)
     private fun file(id: String, name: String, mime: String, size: Int) = JSONArray().put(JSONObject().put("id", id).put("name", name).put("mime", mime).put("size", size))
-    override fun signedIn() = true
+    override fun signedIn() = member
     override suspend fun get(path: String): JSONObject = when {
         path == "/circle/rooms" -> JSONObject().put("me", JSONObject().put("id", "me").put("name", "Ярослав"))
             .put("rooms", JSONArray().put(room("room-felmochka", "Felmochka", "Наброски нового экрана", 3) { put("online", true) }).put(room("room-core", "Разработка Core", "ssh-fix-commands.txt", 95) { put("kind", "group"); put("unread", 3); put("files", true) }).put(room("room-media", "Айша", "Альбом", 400)).put(room("room-circle", "Дина", "Видеосообщение", 500))
@@ -98,6 +122,12 @@ private class SampleWire(private val context: android.content.Context) : ChatWir
             .put(message("c1", false, "", 9) { put("files", file("circle1", "circle-4.mp4", "video/mp4", 300_000)) })
             .put(message("c2", true, "", 5) { put("files", file("circle2", "circle-4.mp4", "video/mp4", 300_000)) }))
         path == "/ai/options" -> JSONObject("""{"models":[{"id":"m","name":"GPT-5","premium":false,"icon":"","reasoning":["auto","low","medium","high"]}],"images":[{"id":"i","name":"Flux","icon":""}],"personas":[{"id":"calm","name":"Спокойный","role":"Отвечает коротко и по делу","face":"","open":true,"price":0},{"id":"captain","name":"Капитан","role":"Шутит и держит курс","face":"","open":false,"price":120}],"persona":"calm"}""")
+        path == "/account" -> JSONObject("""{"person":{"id":"me","name":"Ярослав","image":null,"handle":"yaroslav","country":"Казахстан","city":"Алматы","birthDate":"2003-07-25","joinedAt":"2026-09-02T10:00:00Z","admin":true,"premium":true,"gifts":[{"sku":"gift:cat","title":"Космокот","count":2},{"sku":"gift:rose","title":"Роза","count":1}]},
+            "facts":{"country":"Казахстан","city":"Алматы","birthDate":"2003-07-25"},"mail":{"email":"me@example.com","verified":true},"achievements":{"items":[{"code":"a","title":"Первый чат","text":"Напишите ИИ","reward":50,"done":true},{"code":"b","title":"Щедрость","text":"Подарите подарок","reward":100,"done":false}]},
+            "gifts":[{"id":"g1","sku":"gift:cat","title":"Космокот","fromName":"Айгерим","note":"С праздником","resaleValue":120}],"telegram":{"configured":true,"linked":true,"handle":"yaroslav","username":"vvvion_bot"},"push":{"messages":true,"ai":true,"subs":true,"money":true,"system":false,"calendar":true,"preview":true,"quietFrom":23,"quietTo":8},
+            "premium":{"until":"2027-01-26T10:00:00Z"},"sessions":[{"id":"s1","label":"Android","at":"2026-12-26T10:00:00Z","current":true},{"id":"s2","label":"Windows, Chrome","at":"2026-12-24T10:00:00Z","current":false}]}""")
+        path.startsWith("/ai/chat?id=chat-code") -> JSONObject().put("title", "Страница").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Сделай страницу кафе").put("at", 1))
+            .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Готово, страница работает сразу.\n\n```html\n<!doctype html>\n<html><head><title>Кафе Прибой</title><style>body{font-family:sans-serif;background:#123;color:#fff}</style></head>\n<body><h1>Кафе Прибой</h1><p>Открыто до 22:00</p><button onclick=\"this.textContent='Стол ваш'\">Забронировать</button></body></html>\n```\n\nЦвета меняются в стилях.")))
         path.startsWith("/ai/task") -> JSONObject().put("task", JSONObject("""{"id":"t","title":"Собрать отчёт о рынке подкастов","status":"running","plan":[{"title":"Найти источники","status":"done"},{"title":"Сравнить цифры","status":"doing"},{"title":"Собрать файл Word","status":"todo"}],"steps":[{"id":"1","tool":"web_search","detail":"podcast market 2026","status":"done"},{"id":"2","tool":"fetch_url","detail":"edisonresearch.com","status":"running"}],"question":null,"result":"","images":[],"files":[],"next":[],"canResume":false,"rev":3}"""))
         path.startsWith("/ai/chat?id=chat-task") -> JSONObject().put("title", "Отчёт").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Собери отчёт о рынке подкастов").put("at", 1).put("modelReaction", "thumbs"))
             .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Взялся за задание. Результат появится здесь.").put("taskId", "t")))
