@@ -24,7 +24,7 @@ internal object ChatFiles {
         file.local?.let { path -> File(path).takeIf { it.isFile }?.let { return it } }
         val target = File(folder(context, "in/" + file.id.replace(Regex("[^A-Za-z0-9-]"), "")), safe(file.name))
         if (target.length() > 0) { target.setLastModified(System.currentTimeMillis()); return target }
-        wire.download("/circle/file?id=${escape(file.id)}", target, onProgress)
+        if (file.url != null) wire.fetch(wire.picture(file.url), target) else wire.download("/circle/file?id=${escape(file.id)}", target, onProgress)
         return target
     }
 
@@ -71,7 +71,7 @@ internal object ChatFiles {
         catch (_: ActivityNotFoundException) { if (share) context.toast(tr("Нет подходящего приложения", "No suitable app", "Қолайлы қолданба жоқ")) else hand(context, source, file, true) }
     }
 
-    fun shareText(context: Context, text: String) = context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    fun shareText(context: Context, text: String) = context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     /** Runs once at the start, away from the screen. */
     fun tidy(context: Context) {

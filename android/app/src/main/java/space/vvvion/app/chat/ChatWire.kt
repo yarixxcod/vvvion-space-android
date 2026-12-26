@@ -47,6 +47,12 @@ internal interface ChatWire {
     suspend fun send(path: String, bytes: ByteArray, mime: String): JSONObject = throw WireError(0, "")
     /** The same for a big file: it is read while it goes. */
     suspend fun sendFile(path: String, file: File, mime: String): JSONObject = throw WireError(0, "")
+    /** A file of the site by its own address. */
+    suspend fun fetch(address: String, into: File) { throw WireError(0, "") }
+    /** A form with files, as the site sends a post. */
+    suspend fun form(path: String, fields: Map<String, String>, files: List<Picked>, onProgress: (Float) -> Unit): JSONObject = throw WireError(0, "")
+    /** Opens files of the site itself: it carries the account there and nowhere else. */
+    val siteClient: OkHttpClient? get() = null
     /** For players that open an address themselves. */
     fun headers(): Map<String, String> = emptyMap()
     val client: OkHttpClient? get() = null
@@ -158,7 +164,7 @@ internal class BackendWire(context: Context) : ChatWire {
     }
 
     /** A file of the site by its own address, up to 80 MB. */
-    suspend fun fetch(address: String, into: File) = withContext(Dispatchers.IO) {
+    override suspend fun fetch(address: String, into: File) = withContext(Dispatchers.IO) {
         try {
             runInterruptible { pictures.newCall(Request.Builder().url(address).build()).execute().use { response ->
                 if (!response.isSuccessful) throw WireError(response.code, httpText(response.code))
@@ -187,6 +193,23 @@ internal class BackendWire(context: Context) : ChatWire {
     }
     override suspend fun send(path: String, bytes: ByteArray, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(bytes.toRequestBody(mime.toMediaType())).build())
     override suspend fun sendFile(path: String, file: File, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(file.asRequestBody(mime.toMediaType())).build())
+    override suspend fun form(path: String, fields: Map<String, String>, files: List<Picked>, onProgress: (Float) -> Unit): JSONObject {
+        val total = files.sumOf { it.size }.coerceAtLeast(1)
+        var sent = 0L
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+            for ((name, value) in fields) addFormDataPart(name, value)
+            for (file in files) addFormDataPart("file", file.name, object : okhttp3.RequestBody() {
+                override fun contentType() = file.mime.toMediaType()
+                override fun contentLength() = file.size
+                override fun writeTo(sink: okio.BufferedSink) = file.file.inputStream().use { input ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; sink.write(buffer, 0, n); sent += n; onProgress(minOf(1f, sent.toFloat() / total)) }
+                }
+            })
+        }.build()
+        return call(slow, request(path).post(body).build())
+    }
+    override val siteClient get() = pictures
     override fun headers(): Map<String, String> = token()?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
     override val client get() = http
 

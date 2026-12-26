@@ -8,7 +8,6 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.provider.DocumentsContract
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -67,54 +66,20 @@ internal object Viewer {
         all.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 10 * 60_000 }?.forEach { it.deleteRecursively() }
         return File(all, System.nanoTime().toString()).apply { mkdirs() }
     }
-    private fun start(context: Context, folder: File, title: String, entry: String?) = context.startActivity(Intent(context, ViewerActivity::class.java).putExtra("folder", folder.name).putExtra("title", title).putExtra("entry", entry))
+    private fun start(context: Context, folder: File, title: String, entry: String?) = context.startActivity(Intent(context, ViewerActivity::class.java).putExtra("folder", folder.name).putExtra("title", title).putExtra("entry", entry),
+        android.app.ActivityOptions.makeCustomAnimation(context, R.anim.vv_rise, R.anim.vv_stay).toBundle())
 
     /** One file, with its neighbours when it is a page: styles, scripts and pictures sent together with it. */
-    suspend fun open(context: Context, name: String, files: List<Pair<String, File>>) {
+    suspend fun open(context: Context, name: String, files: List<Pair<String, File>>, entry: String? = name) {
         val folder = withContext(Dispatchers.IO) { room(context).also { folder -> for ((path, file) in files) file.copyTo(File(folder, innerPath(path) ?: file.name).apply { parentFile?.mkdirs() }, true) } }
-        start(context, folder, name, innerPath(name))
+        start(context, folder, name, entry?.let(::innerPath))
     }
-    suspend fun openUri(context: Context, uri: Uri) {
-        val taken = ChatFiles.take(context, uri) ?: return context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды"))
-        if (docKind(taken.name) == null) { taken.file.delete(); return context.toast(tr("Такие файлы здесь не открываются", "Such files do not open here", "Мұндай файлдар мұнда ашылмайды")) }
-        open(context, taken.name, listOf(taken.name to taken.file))
-        withContext(Dispatchers.IO) { taken.file.delete() }
-    }
-    /** A folder of the phone, copied as a whole so that a site finds its styles and pictures. */
-    suspend fun openTree(context: Context, tree: Uri) = try {
-        val (folder, title) = withContext(Dispatchers.IO) {
-            val folder = room(context)
-            var files = 0
-            var bytes = 0L
-            var title = ""
-            val resolver = context.contentResolver
-            val top = DocumentsContract.getTreeDocumentId(tree)
-            resolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, top), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) title = it.getString(0).orEmpty() }
-            fun walk(id: String, path: String, depth: Int) {
-                val below = ArrayList<Pair<String, String>>()
-                resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { rows -> while (rows.moveToNext()) {
-                    val inner = innerPath(path + rows.getString(1).orEmpty()) ?: continue
-                    if (inner.substringAfterLast('/').startsWith(".") || inner.contains("node_modules")) continue
-                    if (rows.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) { below += rows.getString(0) to "$inner/"; continue }
-                    if (++files > DOC_FILES) throw DocLimit()
-                    val target = File(folder, inner).apply { parentFile?.mkdirs() }
-                    resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, rows.getString(0)))?.use { input -> target.outputStream().use { out -> val buffer = ByteArray(64 * 1024); while (true) { val n = input.read(buffer); if (n < 0) break; bytes += n; if (bytes > DOC_BYTES) throw DocLimit(); out.write(buffer, 0, n) } } }
-                } }
-                if (depth < 8) for ((next, inner) in below) walk(next, inner, depth + 1)
-            }
-            walk(top, "", 0)
-            if (files == 0) throw IOException("empty")
-            folder to title.ifEmpty { tr("Папка", "Folder", "Қалта") }
-        }
-        start(context, folder, title, null)
-    } catch (_: DocLimit) { context.toast(tr("Папка больше 80 МБ или в ней больше 400 файлов", "The folder exceeds 80 MB or 400 files", "Қалта 80 МБ-тан үлкен не 400-ден көп файл бар")) }
-    catch (_: IOException) { context.toast(tr("В папке нет файлов", "The folder has no files", "Қалтада файл жоқ")) }
-    catch (_: RuntimeException) { context.toast(tr("Папка не читается", "The folder cannot be read", "Қалта оқылмайды")) }
-
     fun folder(context: Context, name: String) = File(File(context.cacheDir, ROOT), name.filter(Char::isDigit))
 }
 
 class ViewerActivity : ComponentActivity() {
+    @Suppress("DEPRECATION")
+    override fun finish() { super.finish(); overridePendingTransition(R.anim.vv_stay, R.anim.vv_sink) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val folder = Viewer.folder(this, intent.getStringExtra("folder").orEmpty())

@@ -297,6 +297,25 @@ final class Bridge {
         } catch (org.json.JSONException e) { return false; }
     }
 
+    /** 4.4.0: a page of the disk with its styles, scripts and pictures: {name, entry, files: [{path, url}]}. */
+    @JavascriptInterface public boolean viewSite(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 400_000) return false;
+        try {
+            JSONObject o = new JSONObject(json);
+            org.json.JSONArray rows = o.getJSONArray("files");
+            final java.util.List<kotlin.Pair<String, String>> files = new java.util.ArrayList<>();
+            for (int i = 0; i < rows.length() && i < 400; i++) {
+                String url = rows.getJSONObject(i).getString("url");
+                if (!NativeUrlPolicy.isTrusted(url)) return false;
+                files.add(new kotlin.Pair<>(rows.getJSONObject(i).getString("path"), url));
+            }
+            if (files.isEmpty()) return false;
+            final String name = NativePlayer.clip(o.optString("name"), 160), entry = o.optString("entry");
+            a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.lookSite(name, entry, files); });
+            return true;
+        } catch (org.json.JSONException e) { return false; }
+    }
+
     // ----- 3.0.8 -----
     /** Saves an https file natively (cookies only for vvvion.space): photos to the gallery, the rest to Downloads. blob:/data: go through the page. */
     @JavascriptInterface public boolean saveUrl(String capability, String url, String name) {

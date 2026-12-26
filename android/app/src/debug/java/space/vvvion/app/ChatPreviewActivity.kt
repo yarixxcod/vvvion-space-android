@@ -31,7 +31,7 @@ class ChatPreviewActivity : ComponentActivity() {
         desk = ChatDesk(this, SampleWire(this), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
-        val host = ChatHost({ }, { }, { }, { it(false) }, { it(false) }, { }, { })
+        val host = ChatHost({ }, { }, { }, { it(false) }, { it(false) }, { _, _ -> }, { }, { })
         val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
         setContentView(ComposeView(this).apply { setContent { Box(Modifier.safeDrawingPadding()) { ChatRoot(desk, host, menus) } } })
         val screen = intent.getStringExtra("screen")
@@ -41,7 +41,9 @@ class ChatPreviewActivity : ComponentActivity() {
             "media" -> { desk.place = "people"; desk.people.show("room-media") }
             "stories" -> desk.place = "people"
             "circle" -> { desk.place = "people"; desk.people.show("room-circle") }
-            "look" -> { desk.place = "people"; desk.scope.launch { delay(1_500); desk.sheet = "look" } }
+            "feed" -> desk.place = "feed"
+            "post" -> { desk.place = "feed"; desk.feed.open("post-1") }
+            "editor" -> { desk.place = "feed"; desk.feed.draft = PostDraft(androidx.compose.ui.text.input.TextFieldValue("## План\n\n**Пятница**: переезд")) }
             "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "question" -> start("chat-question")
@@ -83,6 +85,12 @@ private class SampleWire(private val context: android.content.Context) : ChatWir
             .put(message("p2", true, "Так теперь выглядит альбом", 20) { put("files", JSONArray().apply { for (name in listOf("tall", "wide", "square", "wide2", "tall2")) put(JSONObject().put("id", "pic-$name").put("name", "$name.png").put("mime", "image/png").put("size", 90_000)) }) })
             .put(message("p3", false, "", 15) { put("files", file("song", "Полночный эфир.mp3", "audio/mpeg", 7_400_000)) })
             .put(message("p4", true, "", 10) { put("files", file("film", "отпуск.mp4", "video/mp4", 38_000_000)) }))
+        path.startsWith("/circle/wall") -> JSONObject("""{"hasMore":false,"nextOffset":3,"posts":[
+            {"id":"post-1","parentId":null,"createdAt":"2026-12-26T06:00:00Z","mine":true,"author":{"id":"agent","name":"VVVion Agent","image":null,"admin":true},"likes":12,"liked":true,"replies":2,"files":[],"cards":[],"nodes":[
+              {"t":"div","s":{"bg":{"angle":135,"stops":[["#ff2a0845",0],["#ff1b1464",0.5],["#ff0b4f6c",1]]},"r":24,"p":22,"c":"#ffffffff"},"k":[{"t":"p","s":{"ls":0.22,"o":0.7},"k":["VVVION AGENT · ГИД"]},{"t":"h2","k":["Как пользоваться VVVion",{"t":"br"},"с умом и без рисков 🛡"]},{"t":"p","k":["Собрал короткую ",{"t":"b","k":["шпаргалку"]},": что умеет VVVion."]}]},
+              {"t":"ul","k":[{"t":"li","k":["Спрашивайте коротко"]},{"t":"li","k":["Проверяйте ",{"t":"a","href":"https://vvvion.space/legal","k":["источники"]}]}]}]},
+            {"id":"post-2","parentId":null,"createdAt":"2026-12-25T15:00:00Z","mine":false,"author":{"id":"u1","name":"Айгерим","image":null,"premium":true},"likes":4,"liked":false,"replies":0,"text":"Новые обложки готовы. Какая лучше?","cards":[],"files":[{"id":"pic-wide","name":"a.png","mime":"image/png","size":90000,"url":"/x?id=pic-wide"},{"id":"pic-square","name":"b.png","mime":"image/png","size":90000,"url":"/x?id=pic-square"},{"id":"d","name":"brief.pdf","mime":"application/pdf","size":420000,"url":"/x"}]},
+            {"id":"reply-1","parentId":"post-1","createdAt":"2026-12-26T06:10:00Z","mine":false,"author":{"id":"u2","name":"Борис","image":null},"likes":1,"liked":false,"replies":0,"text":"Спасибо, сохранил!","files":[],"cards":[]}]}""").also { all -> if ("id=" !in path) all.getJSONArray("posts").remove(2) else { all.getJSONArray("posts").remove(1) } }
         path == "/circle/stories" -> JSONObject().put("viewerId", "me").put("stories", JSONArray().apply { for ((id, who, seen) in listOf(Triple("pic-tall", "Felmochka", false), Triple("pic-square", "Felmochka", false), Triple("pic-wide", "Айгерим", true), Triple("pic-tall2", "me", true)))
             put(JSONObject().put("id", id).put("author", JSONObject().put("id", who).put("name", if (who == "me") "Ярослав" else who)).put("kind", "photo").put("createdAt", ago(90)).put("seen", seen)) })
         path.startsWith("/circle/room?id=room-circle") -> JSONObject().put("hasMore", false).put("rows", JSONArray()

@@ -63,6 +63,9 @@ internal fun StickerArt(address: String, label: String, size: Dp, modifier: Modi
     if ('/' !in address) Text(address, modifier.semantics { contentDescription = label.ifEmpty { address } }, fontSize = (size.value * .62f).sp, lineHeight = (size.value * .8f).sp)
     else if (pictures != null) AsyncImage(LocalWire.current.picture(address), label, pictures, modifier.size(size))
 }
+private val FILE_LINK = Regex("(?<!!)\\[([^\\]\\n]{1,160})]\\((?:https://vvvion\\.space)?(/api/(?:disk|mega)/[A-Za-z0-9_-]{8,80}(?:\\?[^)\\s]*)?)\\)")
+/** Files of the disk an answer links to: the name and the address on the site. */
+internal fun answerFiles(text: String): List<Pair<String, String>> = FILE_LINK.findAll(text).map { it.groupValues[1].trim(' ', '*', '`', '\u00A0') to it.groupValues[2] }.distinctBy { it.second }.take(12).toList()
 internal fun stickerOnly(text: String): String? = STICKER.matchEntire(text.trim())?.groupValues?.get(1)
 
 internal sealed interface AnswerPiece {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -70,7 +71,8 @@ internal fun shotSize(ratio: Float, widest: Float = 268f, tallest: Float = 380f)
 /** How many pictures stand in every row of an album. */
 internal fun albumRows(count: Int): List<Int> = when (count) { 0 -> emptyList(); 1 -> listOf(1); 2 -> listOf(2); 3 -> listOf(1, 2); 4 -> listOf(2, 2); 5 -> listOf(2, 3); 6 -> listOf(3, 3); 7 -> listOf(2, 2, 3); 8 -> listOf(2, 3, 3); 9 -> listOf(3, 3, 3); else -> listOf(2, 2, 3, 3) }
 
-internal fun fileAddress(wire: ChatWire, file: ChatFile): Any = file.local?.let(::File) ?: wire.picture("/api/mobile/v1/circle/file?id=${file.id}")
+internal fun remoteAddress(wire: ChatWire, file: ChatFile) = wire.picture(file.url ?: "/api/mobile/v1/circle/file?id=${file.id}")
+internal fun fileAddress(wire: ChatWire, file: ChatFile): Any = file.local?.let(::File) ?: remoteAddress(wire, file)
 
 private const val ALBUM = 280
 /** Pictures and videos of a message: one in its own shape, several as an album. */
@@ -88,13 +90,13 @@ internal fun Shots(store: RoomStore, row: Message, files: List<ChatFile>, bare: 
             val file = files[0]
             var ratio by remember(file.id) { mutableFloatStateOf(shots[file.id]?.ratio ?: if (file.video) 1.4f else .8f) }
             val (width, height) = shotSize(ratio)
-            ShotTile(file, Modifier.size(width.dp, height.dp).clip(RoundedCornerShape(if (bare) 18.dp else 14.dp)), sending(file), row.waiting, { store.discard(row) }, { ratio = it }) { open(file) }
+            ShotTile(file, Modifier.size(width.dp, height.dp).clip(RoundedCornerShape(if (bare) 18.dp else 14.dp)), sending(file), row.waiting, { store.discard(row) }, { ratio = it }, null) { open(file) }
         } else Column(Modifier.width(ALBUM.dp).clip(RoundedCornerShape(if (bare) 18.dp else 14.dp)), Arrangement.spacedBy(3.dp)) {
             var from = 0
             for (count in albumRows(files.size)) {
                 val line = files.subList(from, minOf(files.size, from + count))
                 from += count
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { for (file in line) ShotTile(file, Modifier.weight(1f).height((ALBUM / count * when (count) { 1 -> .62f; 2 -> 1f; else -> 1.12f }).dp), sending(file), row.waiting, { store.discard(row) }, { }) { open(file) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { for (file in line) ShotTile(file, Modifier.weight(1f).height((ALBUM / count * when (count) { 1 -> .62f; 2 -> 1f; else -> 1.12f }).dp), sending(file), row.waiting, { store.discard(row) }, { }, null) { open(file) } }
             }
         }
         if (bare) Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 8.dp, vertical = 1.dp)) { stamp() }
@@ -103,13 +105,14 @@ internal fun Shots(store: RoomStore, row: Message, files: List<ChatFile>, bare: 
     video?.let { file -> VideoScreen(file, { store.scope.launch { save(context, wire, file) } }) { video = null } }
 }
 
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ShotTile(file: ChatFile, modifier: Modifier, sending: Float?, waiting: Boolean, onStop: () -> Unit, onRatio: (Float) -> Unit, onOpen: () -> Unit) {
+internal fun ShotTile(file: ChatFile, modifier: Modifier, sending: Float?, waiting: Boolean, onStop: () -> Unit, onRatio: (Float) -> Unit, onTwice: (() -> Unit)? = null, onOpen: () -> Unit) {
     val p = LocalPalette.current
     val wire = LocalWire.current
     val pictures = LocalPictures.current
     var ready by remember(file.id) { mutableStateOf(false) }
-    Box(modifier.background(p.soft).clickable(role = Role.Image, onClickLabel = tr("Открыть", "Open", "Ашу"), onClick = onOpen).semantics { contentDescription = file.name }, Alignment.Center) {
+    Box(modifier.background(p.soft).combinedClickable(role = Role.Image, onClickLabel = tr("Открыть", "Open", "Ашу"), onDoubleClick = onTwice, onClick = onOpen).semantics { contentDescription = file.name }, Alignment.Center) {
         if (file.video) {
             val shot by produceState(shots[file.id]?.takeIf { it.frame != null }, file.id) { if (value == null) value = readFrame(wire, file)?.also { shots[file.id] = it; onRatio(it.ratio) } }
             val frame = shot?.frame
@@ -133,7 +136,7 @@ private fun ShotTile(file: ChatFile, modifier: Modifier, sending: Float?, waitin
 private suspend fun readFrame(wire: ChatWire, file: ChatFile): Shot? = withContext(Dispatchers.IO) {
     val reader = MediaMetadataRetriever()
     try {
-        if (file.local != null) reader.setDataSource(file.local) else reader.setDataSource(wire.picture("/api/mobile/v1/circle/file?id=${file.id}"), wire.headers())
+        if (file.local != null) reader.setDataSource(file.local) else reader.setDataSource(remoteAddress(wire, file), wire.headers())
         val turned = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()?.let { it % 180 != 0 } == true
         val width = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toFloatOrNull() ?: 16f
         val height = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toFloatOrNull() ?: 9f
@@ -170,7 +173,7 @@ internal fun VideoScreen(file: ChatFile, onSave: () -> Unit, onClose: () -> Unit
     var tools by remember { mutableStateOf(true) }
     val player = remember {
         voice.stop()
-        val source = wire.client?.let { DefaultDataSource.Factory(context, OkHttpDataSource.Factory(it)) } ?: DefaultDataSource.Factory(context)
+        val source = (if (file.url != null) wire.siteClient else wire.client)?.let { DefaultDataSource.Factory(context, OkHttpDataSource.Factory(it)) } ?: DefaultDataSource.Factory(context)
         ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(source)).setHandleAudioBecomingNoisy(true).build().apply {
             addListener(object : Player.Listener {
                 override fun onVideoSizeChanged(size: VideoSize) { if (size.width > 0 && size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
@@ -178,7 +181,7 @@ internal fun VideoScreen(file: ChatFile, onSave: () -> Unit, onClose: () -> Unit
                 override fun onPlaybackStateChanged(state: Int) { waiting = state == Player.STATE_BUFFERING; if (state == Player.STATE_ENDED) tools = true }
                 override fun onPlayerError(error: PlaybackException) { failed = true; waiting = false }
             })
-            setMediaItem(MediaItem.fromUri(file.local?.let { Uri.fromFile(File(it)) } ?: Uri.parse(wire.picture("/api/mobile/v1/circle/file?id=${file.id}"))))
+            setMediaItem(MediaItem.fromUri(file.local?.let { Uri.fromFile(File(it)) } ?: Uri.parse(remoteAddress(wire, file))))
             prepare()
             play()
         }

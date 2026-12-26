@@ -158,6 +158,11 @@ internal object Icons {
     val ArrowDown by lazy { of("chevron", "M6 9.5l6 6 6-6") }
     /** A round video message. */
     val Circle by lazy { of("circle", "M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4M12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 1 0 0-7.6M16.8 7.2h.01") }
+    val Eye by lazy { of("eye", "M2.5 12s3.5-6.5 9.5-6.5 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500-9.500-6.500-9.500-6.500zM12 9.200a2.800 2.800 0 1 0 0 5.600a2.800 2.800 0 1 0 0-5.600") }
+    val Turn by lazy { of("turn", "M4 11a8 8 0 0 1 13.700-4.700L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-13.700 4.700L4 15.500M4 20v-4.500h4.500") }
+    private const val HEART = "M12 20.300l-1.300-1.200C5.900 14.800 3 12.200 3 8.900A4.700 4.700 0 0 1 7.700 4.200c1.600 0 3.200.8 4.300 2 1.100-1.200 2.700-2 4.300-2A4.700 4.700 0 0 1 21 8.900c0 3.300-2.900 5.900-7.700 10.200z"
+    val Heart by lazy { of("heart", HEART, filled = true) }
+    val HeartLine by lazy { of("heart-line", HEART) }
     val Gear by lazy { of("gear", "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5") }
 }
 
@@ -168,8 +173,9 @@ internal fun Glyph(icon: ImageVector, size: Dp = 20.dp, tint: Color = LocalConte
 @Composable
 internal fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, tint: Color? = null, content: @Composable BoxScope.() -> Unit = {}) {
     val p = LocalPalette.current
-    Box(modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.tint else Color.Transparent)
-        .clickable(remember { MutableInteractionSource() }, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) {
+    val touch = remember { MutableInteractionSource() }
+    Box(modifier.size(44.dp).springy(touch, .86f).clip(RoundedCornerShape(14.dp)).background(if (on) p.tint else Color.Transparent)
+        .clickable(touch, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) {
         Glyph(icon, 21.dp, tint ?: if (on) p.accentText else p.muted)
         content()
     }
@@ -177,7 +183,8 @@ internal fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 @Composable
 internal fun AccentButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val p = LocalPalette.current
-    Box(modifier.size(44.dp).clip(CircleShape).background(if (enabled) p.accent else p.accent.copy(alpha = .4f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    val touch = remember { MutableInteractionSource() }
+    Box(modifier.size(44.dp).springy(touch, .86f).clip(CircleShape).background(if (enabled) p.accent else p.accent.copy(alpha = .4f)).clickable(touch, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 21.dp, p.accentFg) }
 }
 

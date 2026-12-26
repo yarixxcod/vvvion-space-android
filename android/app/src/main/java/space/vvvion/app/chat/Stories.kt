@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,23 +119,27 @@ private suspend fun storyFile(context: Context, uri: Uri): Picked = withContext(
             if (length > 121_000) throw WireError(400, tr("Видео длиннее 2 минут", "The video is longer than 2 minutes", "Бейне 2 минуттан ұзын"))
             return@withContext taken
         }
+        redraw(context, taken, 1920)
+    } catch (error: WireError) { taken.file.delete(); throw error }
+}
+/** A photo drawn anew: upright, no larger than [most], without its place and other hidden notes. */
+internal suspend fun redraw(context: Context, taken: Picked, most: Int): Picked = withContext(Dispatchers.IO) {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(taken.file.path, size)
         if (size.outWidth <= 0) throw WireError(400, tr("Это фото не открывается", "This photo does not open", "Бұл фото ашылмайды"))
         var sample = 1
-        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 1920) sample *= 2
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= most) sample *= 2
         val raw = BitmapFactory.decodeFile(taken.file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw WireError(400, tr("Это фото не открывается", "This photo does not open", "Бұл фото ашылмайды"))
         val turn = try { androidx.exifinterface.media.ExifInterface(taken.file.path).rotationDegrees } catch (_: java.io.IOException) { 0 }
-        val scale = minOf(1f, 1920f / maxOf(raw.width, raw.height))
+        val scale = minOf(1f, most.toFloat() / maxOf(raw.width, raw.height))
         val ready = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, android.graphics.Matrix().apply { postScale(scale, scale); postRotate(turn.toFloat()) }, true)
-        val target = File(ChatFiles.folder(context, "out"), "${System.nanoTime()}-story.jpg")
+        val target = File(ChatFiles.folder(context, "out"), "${System.nanoTime()}-photo.jpg")
         target.outputStream().use { ready.compress(Bitmap.CompressFormat.JPEG, 88, it) }
         taken.file.delete()
-        Picked(target, "story.jpg", "image/jpeg")
-    } catch (error: WireError) { taken.file.delete(); throw error }
+        Picked(target, taken.name.substringBeforeLast('.').take(70).ifEmpty { "photo" } + ".jpg", "image/jpeg")
 }
 
-/** The row above the chats: one's own circle, then people. A bright ring means something new. */
+/** The row above the chats, as people know it: a plus that only adds, then one's own story and the stories of others, each with its own ring. */
 @Composable
 internal fun StoriesRow(store: StoryStore, me: Person?) {
     val p = LocalPalette.current
@@ -144,32 +149,49 @@ internal fun StoriesRow(store: StoryStore, me: Person?) {
     val shown = LocalShown.current
     LaunchedEffect(shown) { while (shown) { store.refresh(); delay(30_000) } }
     if (!store.ready || me == null) return
-    val mine = store.piles.firstOrNull { it.mine }
-    fun add() = host.pickPhotos { uris -> uris.firstOrNull()?.let { store.publish(context, it) } }
-    LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentPadding = PaddingValues(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        item(key = "me") {
-            StoryFace(me.name, me.image, tr("Вы", "You", "Сіз"), mine?.fresh, tr(if (mine != null) "Ваша история" else "Добавить историю", if (mine != null) "Your story" else "Add a story", if (mine != null) "Сіздің сторис" else "Сторис қосу"), { if (mine != null) open = mine.author.id else add() }) {
-                if (store.sending) Spinner(62.dp)
-                Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(p.bg).padding(2.dp).clip(CircleShape).background(p.accent).clickable(!store.sending, role = Role.Button, onClick = ::add).semantics { contentDescription = tr("Добавить историю", "Add a story", "Сторис қосу") }, Alignment.Center) { Glyph(Icons.Plus, 15.dp, p.accentFg) }
+    LazyRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentPadding = PaddingValues(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        item(key = "add") {
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val label = tr("Добавить историю", "Add a story", "Сторис қосу")
+            Column(Modifier.width(78.dp).springy(touch).clip(RoundedCornerShape(18.dp)).clickable(touch, null, !store.sending, role = Role.Button) { host.pickPhotos { uris -> uris.firstOrNull()?.let { store.publish(context, it) } } }.semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Box(Modifier.size(72.dp), Alignment.Center) {
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(p.tint).border(1.dp, p.edge, CircleShape), Alignment.Center) { if (store.sending) Spinner(34.dp) else Glyph(Icons.Plus, 27.dp, p.accentText) }
+                }
+                Text(if (store.sending) tr("Публикую", "Posting", "Жариялануда") else tr("Добавить", "Add", "Қосу"), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
             }
         }
-        items(store.piles.filter { !it.mine }, key = { it.author.id }) { pile -> StoryFace(pile.author.name, pile.author.image, pile.author.name.substringBefore(' '), pile.fresh, tr("История", "Story", "Сторис") + ": " + pile.author.name, { open = pile.author.id }) }
+        items(store.piles, key = { it.author.id }) { pile ->
+            StoryFace(pile, if (pile.mine) tr("Вы", "You", "Сіз") else pile.author.name.substringBefore(' '), Modifier.animateItem(androidx.compose.animation.core.tween(220), Motion.firm(), androidx.compose.animation.core.tween(140))) { open = pile.author.id }
+        }
     }
     val start = open?.let { id -> store.piles.indexOfFirst { it.author.id == id } } ?: -1
     if (start >= 0) StoryScreen(store, start) { open = null }
 }
 
-/** [fresh] null: nothing told yet, no ring. */
+/** A face in a ring cut into as many pieces as there are stories; the seen ones are pale. */
 @Composable
-private fun StoryFace(name: String, image: String?, title: String, fresh: Boolean?, label: String, onClick: () -> Unit, extra: @Composable BoxScope.() -> Unit = {}) {
+private fun StoryFace(pile: StoryPile, title: String, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.width(74.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp), Alignment.Center) {
-            if (fresh != null) Box(Modifier.fillMaxSize().border(2.5.dp, if (fresh) Brush.linearGradient(listOf(p.accent, p.ok)) else Brush.linearGradient(listOf(p.line, p.line)), CircleShape))
-            Face(name, image, 54.dp)
-            extra()
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val label = if (pile.mine) tr("Ваша история", "Your story", "Сіздің сторис") else tr("История", "Story", "Сторис") + ": " + pile.author.name
+    val seen = pile.stories.map { it.seen }
+    val fill = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { fill.animateTo(1f, androidx.compose.animation.core.tween(620, easing = Motion.ease)) }
+    Column(modifier.width(78.dp).springy(touch).clip(RoundedCornerShape(18.dp)).clickable(touch, null, role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp), Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val line = 2.6.dp.toPx()
+                val box = androidx.compose.ui.geometry.Size(size.width - line, size.height - line)
+                val from = androidx.compose.ui.geometry.Offset(line / 2, line / 2)
+                val step = 360f / seen.size
+                val gap = if (seen.size > 1) 9f else 0f
+                val bright = Brush.linearGradient(listOf(p.accent, Color(0xFFE28BC4), Color(0xFFF3B57A)), androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, 0f))
+                val pale = androidx.compose.ui.graphics.SolidColor(p.fg.copy(alpha = .22f))
+                seen.forEachIndexed { index, old -> drawArc(if (old) pale else bright, -90f + index * step + gap / 2, (step - gap) * fill.value, false, from, box, style = androidx.compose.ui.graphics.drawscope.Stroke(line, cap = androidx.compose.ui.graphics.StrokeCap.Round)) }
+            }
+            Face(pile.author.name, pile.author.image, 60.dp)
         }
-        Text(title, color = if (fresh == true) p.fg else p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = if (pile.fresh) p.fg else p.muted, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = if (pile.fresh) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -213,7 +235,10 @@ private fun StoryScreen(store: StoryStore, start: Int, onClose: () -> Unit) {
         }
         at = pileAt; step = next
     }
-    LaunchedEffect(Unit) { voice.stop() }
+    val scope = rememberCoroutineScope()
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { voice.stop(); rise.animateTo(1f, androidx.compose.animation.core.spring(.78f, 420f)) }
     LaunchedEffect(ready, story.id) { if (ready) store.saw(story) }
     LaunchedEffect(story.id) { if (pile.mine) try { val answer = store.act("story-views", story); viewers = answer.optInt("count") to answer.optJSONArray("recent").each(::readPerson) } catch (_: WireError) { } }
     if (!story.video) LaunchedEffect(story.id, ready, stopped) {
@@ -224,18 +249,27 @@ private fun StoryScreen(store: StoryStore, start: Int, onClose: () -> Unit) {
     }
     val address = wire.picture("/api/mobile/v1/circle/story?id=${story.id}")
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // The story follows the finger down and either flies away or springs back, by how far and how fast it was pulled.
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (rise.value * (1f - pull.value / 1_400f)).coerceIn(0f, 1f))).graphicsLayer {
+            translationY = pull.value
+            val small = (.86f + .14f * rise.value) * (1f - pull.value / 6_000f).coerceIn(.8f, 1f)
+            scaleX = small; scaleY = small; alpha = rise.value.coerceIn(0f, 1f)
+            clip = true; shape = RoundedCornerShape(if (pull.value > 0f || rise.value < 1f) 28.dp else 0.dp)
+        }.background(Color.Black)) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture {
+                val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
                 val down = awaitFirstDown()
                 val began = System.currentTimeMillis()
                 held = true
                 var last = down
-                while (true) { val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; last = change; if (!change.pressed) break }
+                while (true) { val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; last = change; speed.addPosition(change.uptimeMillis, change.position); val low = change.position.y - down.position.y; if (low > 12.dp.toPx() && low > kotlin.math.abs(change.position.x - down.position.x)) scope.launch { pull.snapTo(low) }; if (!change.pressed) break }
                 held = false
                 val moved = last.position - down.position
+                val fast = speed.calculateVelocity().y
                 val far = 60.dp.toPx()
                 when {
-                    moved.y > far * 1.6f && moved.y > kotlin.math.abs(moved.x) -> onClose()
+                    pull.value > 0f && (pull.value > far * 2.2f || fast > 1_100f && moved.y > far * .5f) -> scope.launch { pull.animateTo(size.height.toFloat(), Motion.firm(), fast); onClose() }
+                    pull.value > 0f -> scope.launch { pull.animateTo(0f, Motion.firm(), fast) }
                     moved.x < -far -> move(1)
                     moved.x > far -> move(-1)
                     System.currentTimeMillis() - began < 260 -> move(if (down.position.x < size.width * .33f) -1 else 1)

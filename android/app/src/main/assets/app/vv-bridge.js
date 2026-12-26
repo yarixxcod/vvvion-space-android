@@ -162,7 +162,8 @@
       /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar',
       /* 4.0.5 */ 'attachPanel', 'camera', 'notifyReply', 'shareTarget',
       /* 4.0.6 */ 'playerTools', 'musicForget',
-      /* 4.3.0: a live station plays in the native player; viewFile(url, name) */ 'radio', 'viewFile'],
+      /* 4.3.0: a live station plays in the native player; viewFile(url, name) */ 'radio', 'viewFile',
+      /* 4.4.0: viewSite(name, entry, [{path, url}]) */ 'viewSite'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   // VPN uses the separately origin-scoped WebView message channel.
@@ -545,6 +546,7 @@
   /** openExternal(url) -> boolean. https/http/tg/mailto/tel; t.me and tg: go to the Telegram app (browser if it is missing). */
   /** 4.3.0: a document of the site over the page: PDF pages, Word, Excel, slides, tables, HTML, ZIP. */
   App.viewFile = function (url, name) { return !!plCall('viewFile', JSON.stringify({ url: new URL(url, location.href).href, name: String(name || '') })); };
+  App.viewSite = function (name, entry, files) { return !!plCall('viewSite', JSON.stringify({ name: String(name || ''), entry: String(entry || ''), files: (files || []).map(function (f) { return { path: String(f.path), url: new URL(f.url, location.href).href }; }) })); };
   App.openExternal = function (url) { return !!plCall('openExternal', String(url == null ? '' : url)); };
 
   /* ---------- 3.0.6: the site's «Продолжить: <трек>» bar ----------

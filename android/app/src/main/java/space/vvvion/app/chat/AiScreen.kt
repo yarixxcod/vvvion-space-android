@@ -149,6 +149,9 @@ private fun Turns(store: AiStore) {
 private fun Asked(store: AiStore, turn: AiTurn) {
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val host = LocalHost.current
+    val scope = rememberCoroutineScope()
     val wire = LocalWire.current
     val p = LocalPalette.current
     val pictures = LocalPictures.current
@@ -156,7 +159,12 @@ private fun Asked(store: AiStore, turn: AiTurn) {
         Column(Modifier.fillMaxWidth(.88f).wrapContentWidth(Alignment.End), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (turn.files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { for (file in turn.files) {
                 if (file.picture && file.local != null && pictures != null) AsyncImage(remember(file.local) { file.local.let { if (it.startsWith("data:")) decodeData(it) else if (it.startsWith("/api/")) DesktopQrProtocol.ORIGIN + it else File(it) } }, file.name, pictures, Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-                else Row(Modifier.widthIn(max = 230.dp).clip(RoundedCornerShape(14.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(Icons.File, 18.dp, p.accentText); Text(file.name, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                else {
+                    // The eye: a document of the question opens right here, from the phone or from the site.
+                    val address = file.local.orEmpty()
+                    val look: (() -> Unit)? = if (docKind(file.name) == null) null else if (address.startsWith("/api/")) ({ host.look(wire.picture(address), file.name) }) else if (address.startsWith("/") && File(address).isFile) ({ scope.launch { Viewer.open(context, file.name, listOf(file.name to File(address))) } }) else null
+                    Row(Modifier.widthIn(max = 250.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(14.dp)).clickable(look != null, role = Role.Button) { look?.invoke() }.padding(start = 12.dp, end = if (look != null) 0.dp else 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(Icons.File, 18.dp, p.accentText); Text(file.name, Modifier.weight(1f, false), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (look != null) RoundButton(Icons.Eye, tr("Посмотреть", "View", "Қарау") + ": " + file.name, look, tint = p.accentText) }
+                }
             } }
             val hold = Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })
             val sticker = stickerOnly(turn.text)
@@ -177,6 +185,8 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
     val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
     val host = LocalHost.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val wire = LocalWire.current
     val pictures = LocalPictures.current
     var picture by remember { mutableStateOf(false) }
@@ -194,6 +204,8 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
             is AnswerPiece.Sticker -> StickerArt(stickerAddress(piece.code), "", 136.dp)
             is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !turn.live) { store.say(it) } else if (turn.live) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
         }
+        // Files the model made are links of the site: here they are cards with an eye.
+        if (!turn.live) for ((name, address) in remember(turn.text) { answerFiles(turn.text) }) FileLine(name, "", if (docKind(name) != null) ({ host.look(wire.picture(address), name) }) else null) { scope.launch { save(context, wire, ChatFile("ai" + address.hashCode().toUInt(), name, "", 0, url = address)) } }
         if (turn.taskId != null) TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty())
         turn.image?.let { address ->
             if (pictures != null) AsyncImage(wire.picture(address), tr("Готовая картинка", "The finished picture", "Дайын сурет"), pictures, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Image) { picture = true }, contentScale = ContentScale.FillWidth)

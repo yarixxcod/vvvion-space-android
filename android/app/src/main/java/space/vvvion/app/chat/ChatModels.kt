@@ -14,7 +14,7 @@ internal data class Room(
     val id: String, val group: Boolean, val title: String, val preview: String, val at: Long, val unread: Int, val image: String?,
     val peerId: String?, val online: Boolean, val mine: Boolean, val files: Boolean, val saved: Boolean,
 )
-internal data class ChatFile(val id: String, val name: String, val mime: String, val size: Long, val local: String? = null) {
+internal data class ChatFile(val id: String, val name: String, val mime: String, val size: Long, val local: String? = null, /** The address on the site, for files that are not of a chat. */ val url: String? = null) {
     val picture get() = mime.startsWith("image/")
     val video get() = mime.startsWith("video/")
     val music get() = !voice && (mime.startsWith("audio/") || Regex("\\.(mp3|m4a|flac|aac|wav)$", RegexOption.IGNORE_CASE).containsMatchIn(name))
@@ -115,6 +115,7 @@ internal fun mergeMessages(old: List<Message>, fresh: List<Message>, confirmed: 
 internal sealed interface ChatPlace {
     data class Ai(val chatId: String? = null) : ChatPlace
     data class People(val roomId: String? = null) : ChatPlace
+    data class Feed(val postId: String? = null) : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
 /** Null: the page of the site shows this address. Unknown parameters always go to the site. */
@@ -130,6 +131,7 @@ internal fun chatPlace(address: String?): ChatPlace? {
     return when {
         path.startsWith("/messages/") && query.isEmpty() -> path.removePrefix("/messages/").takeIf { id.matches(it) && it != AGENT_ROOM }?.let { ChatPlace.People(it) }
         path == "/messages" || path == "/c/messages" -> if ((query - "room").isEmpty()) ChatPlace.People(query["room"]?.takeIf(id::matches)) else null
+        path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
         path != "/" -> null
         query["place"] == "chat" && (query - "place" - "room").isEmpty() -> ChatPlace.People(query["room"]?.takeIf(id::matches))
         (query - "app" - "chat").isEmpty() -> ChatPlace.Ai(query["chat"]?.takeIf(id::matches))

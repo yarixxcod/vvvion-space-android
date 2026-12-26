@@ -9,6 +9,7 @@ import android.view.TextureView
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.ExperimentalPersistentRecording
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
@@ -37,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,8 +48,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.MediaItem
@@ -107,7 +107,7 @@ internal fun RoundNote(store: RoomStore, file: ChatFile, row: Message, onLong: (
     var playing by remember(file.id) { mutableStateOf(false) }
     var at by remember(file.id) { mutableFloatStateOf(0f) }
     var total by remember(file.id) { mutableFloatStateOf(roundSeconds(file.name).toFloat()) }
-    val size by animateDpAsState(if (heard) 272.dp else 212.dp, label = "round")
+    val size by animateDpAsState(if (heard) 272.dp else 212.dp, androidx.compose.animation.core.spring(.7f, 420f), label = "round")
     val player = here?.let { ready -> remember(ready) {
         ExoPlayer.Builder(context).build().apply {
             volume = 0f
@@ -158,88 +158,97 @@ internal fun RoundNote(store: RoomStore, file: ChatFile, row: Message, onLong: (
     }
 }
 
-/** Films at once, up to a minute. "Send" sends right away. */
+/** One round message while it is filmed: held by the finger, or locked and filmed with free hands. */
+internal class RoundTake {
+    var on by mutableStateOf(false); private set
+    var locked by mutableStateOf(false)
+    var front by mutableStateOf(true)
+    var both by mutableStateOf(false)
+    var seconds by mutableFloatStateOf(0f)
+    var filming by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    /** Filmed to the end of the minute and not sent yet. */ var done by mutableStateOf<Picked?>(null)
+    var recording: Recording? = null
+    var keep = false
+    fun start() { recording = null; keep = false; done = null; failed = false; filming = false; seconds = 0f; locked = false; front = true; on = true }
+    fun cancel() { keep = false; on = false }
+    /** True: the message goes out as soon as the camera has written its last frame. */
+    fun finish(onSend: (Picked) -> Unit): Boolean {
+        val ready = done
+        if (ready != null) { keep = true; onSend(ready); on = false; return true }
+        if (!filming || seconds < .8f) { cancel(); return false }
+        keep = true
+        recording?.stop()
+        return true
+    }
+    fun end() { on = false }
+}
+
+/** The big circle over the messages. The camera can be turned while it films, the recording goes on. */
+@androidx.annotation.OptIn(ExperimentalPersistentRecording::class)
 @SuppressLint("MissingPermission")   // The caller has asked for the camera and the microphone.
 @Composable
-internal fun RoundRecorder(owner: LifecycleOwner, onSend: (Picked) -> Unit, onClose: () -> Unit) {
+internal fun RoundStage(take: RoundTake, owner: LifecycleOwner, onSend: (Picked) -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val voice = LocalVoice.current
-    var front by remember { mutableStateOf(true) }
-    var both by remember { mutableStateOf(false) }
-    var seconds by remember { mutableFloatStateOf(0f) }
-    var filming by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val job = remember { Filming() }
+    val shown = LocalShown.current
     val view = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; scaleType = PreviewView.ScaleType.FILL_CENTER } }
-    fun finish(send: Boolean) { job.send = send; job.recording?.stop() ?: onClose(); if (!send) onClose() }
-
-    DisposableEffect(front) {
-        var gone = false
+    val film = remember { VideoCapture.withOutput(Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).setTargetVideoEncodingBitRate(1_100_000).build()) }
+    val file = remember { File(ChatFiles.folder(context, "out"), "${System.nanoTime()}-circle.mp4") }
+    var camera by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var gone by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
         voice.stop()
-        seconds = 0f
-        filming = false
-        val file = File(ChatFiles.folder(context, "out"), "${System.nanoTime()}-circle.mp4")
         val ready = ProcessCameraProvider.getInstance(context)
-        ready.addListener({
-            if (gone) return@addListener
-            try {
-                val camera = ready.get()
-                val face = camera.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
-                both = face && camera.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-                val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
-                val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).setTargetVideoEncodingBitRate(1_100_000).build()
-                val film = VideoCapture.withOutput(recorder)
-                camera.unbindAll()
-                camera.bindToLifecycle(owner, if (front && face) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, film)
-                job.recording = recorder.prepareRecording(context, FileOutputOptions.Builder(file).setDurationLimitMillis(LIMIT * 1000L).build()).withAudioEnabled().start(ContextCompat.getMainExecutor(context)) { event ->
-                    if (!gone) when (event) {
-                        is VideoRecordEvent.Start -> filming = true
-                        is VideoRecordEvent.Status -> seconds = event.recordingStats.recordedDurationNanos / 1e9f
-                        is VideoRecordEvent.Finalize -> {
-                            job.recording = null
-                            filming = false
-                            val length = event.recordingStats.recordedDurationNanos / 1e9f
-                            val whole = !event.hasError() || event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED || event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
-                            when {
-                                !whole || file.length() == 0L -> { failed = true; file.delete() }
-                                length < .8f -> { file.delete(); context.toast(tr("Запись слишком короткая", "Recording is too short", "Жазба тым қысқа")); onClose() }
-                                // A full minute goes out only when the person says so.
-                                job.send -> { onSend(Picked(file, roundName(length), "video/mp4")); onClose() }
-                                else -> job.done = Picked(file, roundName(length), "video/mp4")
-                            }
-                        }
-                        else -> Unit
-                    }
-                }
-            } catch (_: Exception) { failed = true }
-        }, ContextCompat.getMainExecutor(context))
+        ready.addListener({ if (!gone) try { camera = ready.get() } catch (_: Exception) { take.failed = true } }, ContextCompat.getMainExecutor(context))
         onDispose {
             gone = true
-            job.recording?.stop()
-            job.recording = null
-            if (!job.send) file.delete()
-            if (ready.isDone) try { ready.get().unbindAll() } catch (_: Exception) { }
+            take.recording?.stop()
+            take.recording = null
+            if (!take.keep) file.delete()
+            try { camera?.unbindAll() } catch (_: Exception) { }
         }
     }
-    Dialog({ finish(false) }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(p.bg.copy(alpha = .93f)).safeDrawingPadding(), Arrangement.Center, Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth(.84f).widthIn(max = 360.dp).aspectRatio(1f).clip(CircleShape).background(p.soft), Alignment.Center) {
-                if (failed) Text(tr("Камера не включилась. Закройте другие приложения с камерой и попробуйте ещё раз.", "The camera did not start. Close other apps that use it and try again.", "Камера қосылмады. Камераны қолданып тұрған қолданбаларды жауып, қайталаңыз."), Modifier.padding(40.dp), color = p.fg, fontSize = 15.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                else { AndroidView({ view }, Modifier.fillMaxSize()); if (!filming && job.done == null) Spinner(36.dp, Color.White); Arc(seconds / LIMIT, Color(0xFFFF4D5E), 4.dp) }
+    LaunchedEffect(camera, take.front) {
+        val ready = camera ?: return@LaunchedEffect
+        try {
+            val face = ready.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+            take.both = face && ready.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+            ready.unbindAll()
+            ready.bindToLifecycle(owner, if (take.front && face) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }, film)
+            if (take.recording != null || take.done != null) return@LaunchedEffect
+            take.recording = film.output.prepareRecording(context, FileOutputOptions.Builder(file).setDurationLimitMillis(LIMIT * 1000L).build()).withAudioEnabled().asPersistentRecording().start(ContextCompat.getMainExecutor(context)) { event ->
+                if (!gone) when (event) {
+                    is VideoRecordEvent.Start -> take.filming = true
+                    is VideoRecordEvent.Status -> take.seconds = event.recordingStats.recordedDurationNanos / 1e9f
+                    is VideoRecordEvent.Finalize -> {
+                        take.recording = null
+                        take.filming = false
+                        val length = event.recordingStats.recordedDurationNanos / 1e9f
+                        val whole = !event.hasError() || event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED || event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
+                        val ready = Picked(file, roundName(length), "video/mp4")
+                        when {
+                            !whole || file.length() == 0L -> { take.failed = true; take.keep = false }
+                            take.keep -> { onSend(ready); take.end() }
+                            // A full minute goes out only when the person says so.
+                            else -> { take.done = ready; take.locked = true }
+                        }
+                    }
+                    else -> Unit
+                }
             }
-            Row(Modifier.padding(vertical = 22.dp).height(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                if (filming) Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFFF4D5E)))
-                if (!failed) Text("${duration(seconds.toInt())} / ${duration(LIMIT)}", color = p.fg, fontFamily = FontFamily.Monospace)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                IsleButton(Icons.Trash, tr("Удалить", "Discard", "Жою"), { finish(false) })
-                if (both && filming) IsleButton(Icons.Again, tr("Другая камера, запись начнётся заново", "The other camera, recording starts over", "Басқа камера, жазу қайта басталады"), { job.send = false; front = !front })
-                val can = filming && seconds >= .8f || job.done != null
-                Box(Modifier.size(66.dp).clip(CircleShape).background(if (can) p.accent else p.accent.copy(alpha = .4f)).clickable(can, role = Role.Button) { job.done?.let { onSend(it); job.send = true; onClose() } ?: finish(true) }
-                    .semantics { contentDescription = tr("Отправить", "Send", "Жіберу") }, Alignment.Center) { Glyph(Icons.Send, 27.dp, p.accentFg) }
-            }
+        } catch (_: Exception) { take.failed = true }
+    }
+    // Another app or a locked screen: what was filmed waits for the person.
+    LaunchedEffect(shown) { if (!shown && take.filming) take.recording?.stop() }
+    val grow = remember { androidx.compose.animation.core.Animatable(.55f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, androidx.compose.animation.core.spring(.62f, 340f)) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg.copy(alpha = .88f)).clickable(remember { MutableInteractionSource() }, null) { }, Alignment.Center) {
+        val side = minOf(maxWidth * .84f, maxHeight * .84f, 360.dp)
+        Box(Modifier.size(side).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.clip(CircleShape).background(p.soft), Alignment.Center) {
+            if (take.failed) Text(tr("Камера не включилась. Закройте другие приложения с камерой и попробуйте ещё раз.", "The camera did not start. Close other apps that use it and try again.", "Камера қосылмады. Камераны қолданып тұрған қолданбаларды жауып, қайталаңыз."), Modifier.padding(40.dp), color = p.fg, fontSize = 15.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            else { AndroidView({ view }, Modifier.fillMaxSize()); if (!take.filming && take.done == null) Spinner(36.dp, Color.White); Arc(take.seconds / LIMIT, Color(0xFFFF4D5E), 4.dp) }
         }
     }
 }
-private class Filming { var recording: Recording? = null; var send = false; var done by mutableStateOf<Picked?>(null) }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
@@ -61,7 +62,6 @@ internal class Menus(
     /** A panel or an action of the page: search, account, settings, call… */ val page: (String) -> Unit,
     val app: () -> Unit, val connect: () -> Unit,
     val account: () -> Unit,
-    /** Shows a file of the phone, or a whole folder with a site. */ val look: (Boolean) -> Unit = { },
 )
 
 // ---------- islands ----------
@@ -83,7 +83,8 @@ internal fun Modifier.softTop(): Modifier = graphicsLayer { compositingStrategy 
 @Composable
 internal fun IsleButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, content: @Composable BoxScope.() -> Unit = {}) {
     val p = LocalPalette.current
-    Box(modifier.size(44.dp).isle(p).background(if (on) p.accent.copy(alpha = .18f) else Color.Transparent).clickable(remember { MutableInteractionSource() }, ripple(), role = Role.Button, onClick = onClick)
+    val touch = remember { MutableInteractionSource() }
+    Box(modifier.size(44.dp).springy(touch).isle(p).background(if (on) p.accent.copy(alpha = .18f) else Color.Transparent).clickable(touch, ripple(), role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, Alignment.Center) {
         Glyph(icon, 19.dp, if (on) p.accentText else p.fg)
         content()
@@ -118,11 +119,21 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
     val p = LocalPalette.current
     val shape = RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Alignment.Center) {
-        Row(Modifier.widthIn(max = widest.dp).fillMaxWidth().isle(p, shape).padding(5.dp), Arrangement.spacedBy(1.dp)) {
+        // The mark slides to the chosen place on a spring; nothing is marked while another section is open.
+        val chosen = items.indexOfFirst { it.id == current }
+        val at = remember { androidx.compose.animation.core.Animatable(chosen.coerceAtLeast(0).toFloat()) }
+        LaunchedEffect(chosen) { if (chosen >= 0) at.animateTo(chosen.toFloat(), Motion.firm()) }
+        val pill = lerp(p.isle, p.accent, .24f)
+        Row(Modifier.widthIn(max = widest.dp).fillMaxWidth().isle(p, shape).padding(5.dp).drawBehind {
+            if (chosen < 0) return@drawBehind
+            val step = (size.width + 1.dp.toPx()) / items.size
+            drawRoundRect(pill, androidx.compose.ui.geometry.Offset(step * at.value, 0f), androidx.compose.ui.geometry.Size(step - 1.dp.toPx(), size.height), androidx.compose.ui.geometry.CornerRadius(27.dp.toPx()))
+        }, Arrangement.spacedBy(1.dp)) {
             for (item in items) {
                 val on = item.id == current
-                Column(Modifier.weight(1f).height(55.dp).clip(RoundedCornerShape(27.dp)).background(if (on) lerp(p.isle, p.accent, .24f) else Color.Transparent)
-                    .clickable(remember { MutableInteractionSource() }, ripple(), role = Role.Tab) { onPick(item.id) }.semantics { selected = on }.padding(horizontal = 2.dp),
+                val touch = remember { MutableInteractionSource() }
+                Column(Modifier.weight(1f).height(55.dp).clip(RoundedCornerShape(27.dp)).springy(touch)
+                    .clickable(touch, ripple(), role = Role.Tab) { onPick(item.id) }.semantics { selected = on }.padding(horizontal = 2.dp),
                     Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Box {
                         Glyph(item.icon, 22.dp, if (on) p.fg else p.muted)
@@ -160,14 +171,8 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
         ActionRow(Lucide.Drive, tr("Диск", "Disk", "Диск"), onClick = then { menus.go("disk") })
         ActionRow(Lucide.Bank, tr("Банк", "Bank", "Банк"), onClick = then { menus.go("bank") })
         ActionRow(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), onClick = then { menus.go("shop") })
-        ActionRow(Icons.File, tr("Просмотр файлов", "View files", "Файлдарды қарау"), note = tr("Документы, таблицы, сайты и папки", "Documents, tables, sites and folders", "Құжаттар, кестелер, сайттар мен қалталар")) { desk.sheet = "look" }
         ActionRow(Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар"), onClick = then { menus.go("apps") })
         if (desk.admin) ActionRow(Lucide.Shield, tr("Админ", "Admin", "Әкімші"), onClick = then { menus.go("admin") })
-    }
-    if (desk.sheet == "look") Sheet(tr("Просмотр файлов", "View files", "Файлдарды қарау"), ::close) {
-        ActionRow(Icons.File, tr("Открыть файл", "Open a file", "Файлды ашу"), note = "PDF, Word, Excel, PowerPoint, HTML, Markdown, CSV, ZIP") { close(); menus.look(false) }
-        ActionRow(Icons.Code, tr("Открыть папку с сайтом", "Open a folder with a site", "Сайты бар қалтаны ашу"), note = tr("HTML со стилями, скриптами и картинками", "HTML with its styles, scripts and pictures", "HTML стильдерімен, скрипттерімен және суреттерімен")) { close(); menus.look(true) }
-        Text(tr("Файлы открываются на телефоне и никуда не отправляются.", "Files open on the phone and are not sent anywhere.", "Файлдар телефонда ашылады, ешқайда жіберілмейді."), Modifier.padding(12.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
     }
     if (desk.sheet == "sounds") SoundSheet(::close)
     if (desk.sheet == "account") Sheet(null, ::close) {
@@ -184,7 +189,6 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
         ActionRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), note = tr("Тема, язык, звуки, уведомления, выход", "Theme, language, sounds, notifications, sign out", "Тақырып, тіл, дыбыс, хабарландыру, шығу"), onClick = then { menus.page("settings") })
         ActionRow(Icons.Bell, tr("Звуки и вибрация", "Sounds and vibration", "Дыбыс және діріл"), note = tr("Мелодии уведомлений приложения", "Melodies of the notifications", "Хабарландыру әуендері"), onClick = { desk.sheet = "sounds" })
         ActionRow(Lucide.Person, tr("Редактировать профиль и аккаунт", "Edit profile and account", "Профиль мен аккаунтты өңдеу"), onClick = then { menus.page("profile") })
-        ActionRow(Icons.File, tr("Просмотр файлов", "View files", "Файлдарды қарау"), note = tr("Документы, таблицы, сайты и папки", "Documents, tables, sites and folders", "Құжаттар, кестелер, сайттар мен қалталар")) { desk.sheet = "look" }
         ActionRow(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), onClick = then { menus.page("support") })
         ActionRow(Lucide.Shield, "Connect", note = "VPN", onClick = then(menus.connect))
         ActionRow(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), onClick = then(menus.app))

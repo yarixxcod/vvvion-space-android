@@ -63,6 +63,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -73,6 +76,7 @@ internal class ChatHost(
     /** Opens an address of vvvion.space in the site part of the app, others in the browser. */ val open: (String) -> Unit,
     val pickFiles: (((List<Uri>) -> Unit) -> Unit), val pickPhotos: (((List<Uri>) -> Unit) -> Unit), val askMicrophone: ((Boolean) -> Unit) -> Unit,
     /** The camera together with the microphone. */ val askCamera: ((Boolean) -> Unit) -> Unit,
+    /** Shows a file of the site by its address and name in the viewer. */ val look: (String, String) -> Unit,
     val settings: () -> Unit, val account: () -> Unit,
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
@@ -125,8 +129,9 @@ internal fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onCl
 @Composable
 internal fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(15.dp)).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, RoundedCornerShape(15.dp)) else Modifier)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) { Text(text, color = if (quiet) p.fg else p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(modifier.heightIn(min = 46.dp).springy(touch, .96f).clip(RoundedCornerShape(15.dp)).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, RoundedCornerShape(15.dp)) else Modifier)
+        .clickable(touch, androidx.compose.material3.ripple(), enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) { Text(text, color = if (quiet) p.fg else p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
 }
 @Composable
 internal fun Hint(title: String?, text: String?, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
@@ -291,13 +296,23 @@ internal fun Wave(levels: FloatArray?, done: Float, modifier: Modifier, label: S
 // ---------- pictures and texts over the chat ----------
 
 @Composable
-internal fun FullPicture(models: List<Any>, first: Int, onSave: (Int) -> Unit, onClose: () -> Unit) {
+internal fun FullPicture(models: List<Any>, first: Int, onSave: ((Int) -> Unit)?, onClose: () -> Unit) {
     val pictures = LocalPictures.current
+    val scope = rememberCoroutineScope()
+    // The picture follows the finger up or down and flies away, or springs back.
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, androidx.compose.animation.core.spring(.8f, 480f)) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val pager = androidx.compose.foundation.pager.rememberPagerState(first) { models.size }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .94f))) {
-            var zoomed by remember { mutableStateOf(false) }
-            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed) { page ->
+        var zoomed by remember { mutableStateOf(false) }
+        var tall by remember { mutableIntStateOf(1) }
+        Box(Modifier.fillMaxSize().onSizeChanged { tall = maxOf(1, it.height) }.background(Color.Black.copy(alpha = (.94f * rise.value * (1f - kotlin.math.abs(pull.value) / tall)).coerceIn(0f, .94f)))
+            .draggable(rememberDraggableState { by -> scope.launch { pull.snapTo(pull.value + by) } }, androidx.compose.foundation.gestures.Orientation.Vertical, enabled = !zoomed, onDragStopped = { speed ->
+                val away = kotlin.math.abs(pull.value) > tall * .16f || kotlin.math.abs(speed) > 1_400f
+                if (away) { pull.animateTo(if (pull.value + speed * .1f < 0f) -tall.toFloat() else tall.toFloat(), Motion.firm(), speed); onClose() } else pull.animateTo(0f, Motion.firm(), speed)
+            })) {
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationY = pull.value; val small = .9f + .1f * rise.value; scaleX = small; scaleY = small; alpha = rise.value.coerceIn(0f, 1f) }, userScrollEnabled = !zoomed) { page ->
                 var scale by remember { mutableFloatStateOf(1f) }
                 var move by remember { mutableStateOf(Offset.Zero) }
                 val state = rememberTransformableState { zoom, pan, _ -> scale = (scale * zoom).coerceIn(1f, 5f); move = if (scale == 1f) Offset.Zero else move + pan * scale; zoomed = scale > 1f }
@@ -308,7 +323,7 @@ internal fun FullPicture(models: List<Any>, first: Int, onSave: (Int) -> Unit, o
             Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose, tint = Color.White)
                 Text(if (models.size > 1) "${pager.currentPage + 1} / ${models.size}" else "", Modifier.weight(1f), color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 14.sp)
-                RoundButton(Icons.Save, tr("Сохранить", "Save", "Сақтау"), { onSave(pager.currentPage) }, tint = Color.White)
+                if (onSave != null) RoundButton(Icons.Save, tr("Сохранить", "Save", "Сақтау"), { onSave(pager.currentPage) }, tint = Color.White) else Spacer(Modifier.size(44.dp))
             }
         }
     }

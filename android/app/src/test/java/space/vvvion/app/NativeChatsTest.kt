@@ -15,7 +15,9 @@ class NativeChatsTest {
         assertEquals(ChatPlace.People(), chatPlace("https://vvvion.space/?place=chat"))
         assertEquals(ChatPlace.People("room-0001"), chatPlace("https://vvvion.space/messages/room-0001"))
         assertEquals(ChatPlace.People("room-0001"), chatPlace("https://vvvion.space/?place=chat&room=room-0001&lang=kk"))
-        for (page in listOf(null, "about:blank", "https://vvvion.space.evil.example/", "https://example.com/", "https://vvvion.space/?place=feed", "https://vvvion.space/?new=1", "https://vvvion.space/login",
+        assertEquals(ChatPlace.Feed(), chatPlace("https://vvvion.space/?place=feed"))
+        assertEquals(ChatPlace.Feed("00000000-0000-4000-8000-000000000001"), chatPlace("https://vvvion.space/c/feed?post=00000000-0000-4000-8000-000000000001"))
+        for (page in listOf(null, "about:blank", "https://vvvion.space.evil.example/", "https://example.com/", "https://vvvion.space/?place=play", "https://vvvion.space/?place=feed&x=1", "https://vvvion.space/?new=1", "https://vvvion.space/login",
             "https://vvvion.space/?place=chat&story=1", "https://vvvion.space/#circle-invite=x", "https://vvvion.space/messages/$AGENT_ROOM", "https://vvvion.space/?place=chat&room=$AGENT_ROOM")) assertNull(page, chatPlace(page))
     }
     @Test fun `server time is read with and without a zone`() {

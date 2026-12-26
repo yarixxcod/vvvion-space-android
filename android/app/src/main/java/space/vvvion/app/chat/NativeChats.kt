@@ -21,6 +21,8 @@ import coil.disk.DiskCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -31,10 +33,11 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val people = PeopleStore(scope, wire, context)
     val ai = AiStore(scope, wire, context)
+    val feed = FeedStore(scope, wire, context)
     val voice = VoicePlayback(scope)
     val speaker = Speaker(scope, wire, context)
     val doors = AiDoors()
-    /** "ai" or "people". */
+    /** "ai", "people" or "feed". */
     var place by mutableStateOf("ai")
     var palette by mutableStateOf(ChatPalette.Dark)
     var keyboard by mutableStateOf(false)
@@ -45,6 +48,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
 
     fun back(): Boolean = when {
         place == "ai" -> doors.closeList?.invoke() == true
+        place == "feed" -> { if (feed.thread != null) feed.close() else place = "ai"; true }
         people.open != null -> { voice.stop(); people.close(); true }
         else -> { place = "ai"; true }
     }
@@ -60,18 +64,32 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
             Box(Modifier.fillMaxSize().background(p.bg)) {
                 val room = desk.people.open
+                val thread = desk.feed.thread
                 val unread = desk.people.rooms.orEmpty().sumOf { it.unread } + desk.people.requests.size
-                when {
-                    desk.place == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
-                        if (desk.keyboard) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
-                    }
-                    room != null -> key(room.room.id) { RoomScreen(desk.people, room) { desk.back() } }
-                    else -> Column(Modifier.fillMaxSize()) {
-                        SectionHeader(sectionTitle("chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
-                        PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
+                val stage = when {
+                    desk.place == "ai" -> Stage("ai", 0)
+                    desk.place == "feed" -> if (thread != null) Stage("post:$thread", 2, 2) else Stage("feed", 1, 2)
+                    room != null -> Stage("room:" + room.room.id, 2, 1, room)
+                    else -> Stage("chats", 1, 1)
+                }
+                Stages(stage) { now ->
+                    when {
+                        now.key == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
+                            if (desk.keyboard) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                        }
+                        now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
+                        now.key.startsWith("post:") -> TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() }
+                        else -> Column(Modifier.fillMaxSize().background(p.bg)) {
+                            val feed = now.key == "feed"
+                            SectionHeader(sectionTitle(if (feed) "feed" else "chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
+                            if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard) { desk.place = "ai" }
+                        }
                     }
                 }
-                if (desk.place == "people" && room == null && !desk.keyboard) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) { CircleMenu("chat", unread, { desk.sheet = "more" }) { if (it != "chat") menus.go(it) } }
+                val tab = if (desk.place == "feed") "feed" else "chat"
+                androidx.compose.animation.AnimatedVisibility(stage.depth == 1 && !desk.keyboard, Modifier.align(Alignment.BottomCenter), enter = androidx.compose.animation.slideInVertically(Motion.firm()) { it } + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()) {
+                    Box(Modifier.padding(bottom = 12.dp)) { CircleMenu(tab, unread, { desk.sheet = "more" }) { if (it == tab) desk.feed.toTop++ else menus.go(it) } }
+                }
             }
             if (desk.visible) MenuSheets(desk, menus)
         }
@@ -98,8 +116,6 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!all) activity.toast(tr("Для видеосообщения нужны камера и микрофон", "A video message needs the camera and the microphone", "Бейнехабарға камера мен микрофон керек"))
         camera?.invoke(all); camera = null
     }
-    private val lookFile = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) desk.scope.launch { Viewer.openUri(activity, uri) } }
-    private val lookFolder = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { activity.toast(tr("Открываю папку…", "Opening the folder…", "Қалта ашылуда…")); desk.scope.launch { Viewer.openTree(activity, uri) } } }
     private val view = ComposeView(activity)
     /** The person asked for the page itself; it stays until they leave this address. */
     private var pageWanted = false
@@ -112,7 +128,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var leftAt = 0L
     private var closed = false
 
-    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" }, { folder -> launchPicker { if (folder) lookFolder.launch(null) else lookFile.launch(arrayOf("*/*")) } })
+    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { desk.sheet = "account" })
 
     init {
         desk.admin = prefs.getBoolean(ADMIN, false)
@@ -120,7 +136,9 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         view.visibility = View.GONE
         view.setContent {
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
-            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
+            // A server without the feed for the app: the page of the site has it.
+            LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.place = "people"; section("/?place=feed") } }
+            ChatRoot(desk, ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }), menus)
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         Thread({ ChatFiles.tidy(activity.applicationContext) }, "vv-chat-tidy").start()
@@ -158,6 +176,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         when (where) {
             "ai", "home" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Ai()); follow("/") } else if (where == "home") act("back") else section("/")
             "service" -> act("back")
+            "feed" -> if (usable() && !desk.feed.missing) { pageWanted = false; endPeekNow(); show(ChatPlace.Feed()) } else { bars?.expect("feed", sectionTitle("feed")); section("/?place=feed") }
             "chat" -> if (usable()) { pageWanted = false; endPeekNow(); desk.people.close(); show(ChatPlace.People()) } else act("tab", "chat")
             in SiteBars.WORK -> { bars?.expect(where, sectionTitle(where)); section("/$where") }
             else -> if (active() || bars?.now?.tabs != "circle") { bars?.expect(where, sectionTitle(where)); section("/?place=$where") } else act("tab", where)
@@ -201,14 +220,14 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             val here = activity.web?.url.orEmpty()
             peek = 0
             // The search may have led to another section: then the page stays.
-            if (usable() && (here == peekFrom || chatPlace(here) != null)) wake() else free()
+            if (usable() && (here == peekFrom || placeOf(here) != null)) wake() else free()
         }.also { activity.ui.postDelayed(it, after) }
     }
     private fun endPeekNow() { peekEnd?.let(activity.ui::removeCallbacks); peek = 0 }
 
     /** The page moved to an address. The chats take the ones they can show. */
     fun route(address: String?) {
-        val place = chatPlace(address)
+        val place = placeOf(address)
         if (peek > 0) { if (address == peekFrom || place == null || !usable()) return; endPeekNow(); show(place); return }
         if (place == null) { pageWanted = false; if (active() && address != null && address != "about:blank") hide(); return }
         if (pageWanted || !usable() || System.currentTimeMillis() - leftAt < 1_500) return
@@ -218,7 +237,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** A notification, a widget or a link. True: shown here, the page is left alone. */
     fun open(address: Uri?): Boolean {
         if (passing) return false
-        val place = chatPlace(address?.toString()) ?: run { hide(); return false }
+        val place = placeOf(address?.toString()) ?: run { hide(); return false }
         if (!usable()) return false
         pageWanted = false
         show(place)
@@ -226,7 +245,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     }
     /** At the start: the chats do not wait for the page to load. */
     fun atStart(address: String?): Boolean {
-        val place = chatPlace(address) ?: return false
+        val place = placeOf(address) ?: return false
         if (!usable()) return false
         show(place)
         return true
@@ -234,12 +253,21 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private fun show(place: ChatPlace) {
         when (place) {
             is ChatPlace.Ai -> { desk.place = "ai"; place.chatId?.let { desk.ai.open(it) } }
+            is ChatPlace.Feed -> { desk.place = "feed"; if (place.postId != null) desk.feed.open(place.postId) else desk.feed.close() }
             is ChatPlace.People -> { desk.place = "people"; place.roomId?.let { AppNotifier.cancel(activity, "msg:$it"); desk.people.show(it) } }
         }
         desk.keyboard = false
         wake()
     }
+    /** An address the native part shows now. The feed needs a server that has it. */
+    private fun placeOf(address: String?) = chatPlace(address)?.takeIf { it !is ChatPlace.Feed || !desk.feed.missing }
     private fun wake() {
+        // Over a page of the site the native part does not jump in: it rises softly.
+        if (!active() && activity.resumed && activity.animationsOn()) {
+            view.alpha = 0f
+            view.translationY = 18 * activity.resources.displayMetrics.density
+            view.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        }
         view.visibility = View.VISIBLE
         view.bringToFront()
         desk.visible = activity.resumed
@@ -251,6 +279,9 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     fun hide() {
         if (!active()) return
         leftAt = System.currentTimeMillis()
+        view.animate().cancel()
+        view.alpha = 1f
+        view.translationY = 0f
         view.visibility = View.GONE
         desk.visible = false
         desk.sheet = ""
@@ -317,6 +348,20 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         cameraPermission.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
     }
     /** A file of the site, opened over it. The account goes only to the site itself. */
+    /** A site of the disk: every file of it goes to one folder, then its first page opens. */
+    fun lookSite(name: String, entry: String, files: List<Pair<String, String>>) {
+        if (closed || files.isEmpty() || files.size > DOC_FILES || files.any { !NativeUrlPolicy.isTrusted(it.second) }) return
+        activity.toast(tr("Открываю сайт…", "Opening the site…", "Сайт ашылуда…"))
+        desk.scope.launch {
+            val room = File(ChatFiles.folder(activity, "in"), "site-" + System.nanoTime())
+            try {
+                val ready = files.mapNotNull { (path, address) -> innerPath(path)?.let { it to address } }
+                val here = ready.chunked(4).flatMapIndexed { part, some -> some.mapIndexed { at, (path, address) -> async { File(room, "$part-$at").let { backend.fetch(address, it); path to it } } }.awaitAll() }
+                if (here.sumOf { it.second.length() } > DOC_BYTES) throw WireError(413, tr("Сайт больше 80 МБ", "The site exceeds 80 MB", "Сайт 80 МБ-тан үлкен"))
+                Viewer.open(activity, name, here, entry.ifEmpty { null })
+            } catch (error: WireError) { activity.toast(error.message.orEmpty()) } finally { room.deleteRecursively() }
+        }
+    }
     fun look(address: String, name: String) {
         if (closed || !NativeUrlPolicy.isTrusted(address) || docKind(name) == null) return
         desk.scope.launch {
