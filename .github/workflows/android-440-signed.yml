@@ -165,7 +165,7 @@ jobs:
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/vvvion-440-badging.txt"
           rm -f -- "$apk.idsig"
           (cd artifacts && sha256sum -- *.apk > SHA256SUMS.txt)
-      - name: Retain verified APK in a private, unpublished release draft
+      - name: Retain verified APK in an unpublished release draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -173,10 +173,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GH_REPO" == yarixxcod/vvvion-space-android ]]
-          [[ "$(gh api "repos/$GH_REPO" --jq .private)" == true ]]
           tag="android-4.4.0-signed-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
-            --title "VVVion Android 4.4.0 signed ARM64 (private test)" \
+            --title "VVVion Android 4.4.0 signed ARM64" \
             --notes "Verified upgrade from 4.0.2. CI run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           gh release view "$tag" --json isDraft,url,assets > "$RUNNER_TEMP/vvvion-draft.json"
           jq -e '.isDraft and (.assets | length == 4)' "$RUNNER_TEMP/vvvion-draft.json" > /dev/null
@@ -184,7 +183,7 @@ jobs:
           expected="sha256:$(sha256sum "artifacts/$apk" | cut -d" " -f1)"
           digest="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .assets[] | select(.name == \"$apk\") | .digest")"
           [[ "$digest" == "$expected" ]]
-          printf 'Private download draft: %s\n' "$(jq -r .url "$RUNNER_TEMP/vvvion-draft.json")"
+          printf 'Draft: %s\n' "$(jq -r .url "$RUNNER_TEMP/vvvion-draft.json")"
       - name: Remove temporary Firebase client config
         if: always()
         run: rm -f android/app/google-services.json
