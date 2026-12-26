@@ -188,7 +188,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** Someone signed in or out, here or on the page. */
     private fun syncWho() {
         val now = backend.who()
-        if (closed || now == who) return
+        // The mail code of a new account is still being typed: the screen stays until it is done.
+        if (closed || now == who || now.isNotEmpty() && desk.sheet == "login") return
         val before = desk
         val changed = who.isEmpty() || now.isEmpty() || before.people.me != null
         who = now
