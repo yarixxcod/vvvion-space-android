@@ -261,7 +261,7 @@ private fun PostMedia(store: FeedStore, post: Post, onHeart: () -> Unit) {
     var beat by remember { mutableIntStateOf(0) }
     if (shots.isNotEmpty()) Box(contentAlignment = Alignment.Center) {
         val open = { file: ChatFile -> if (file.video) video = file else picture = pictures.indexOf(file) }
-        val heart = { onHeart(); beat++ }
+        val heart: () -> Unit = { onHeart(); beat++ }
         if (shots.size == 1) {
             var ratio by remember(post.id) { mutableFloatStateOf(1.2f) }
             ShotTile(shots[0], Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.72f, 2f)).clip(RoundedCornerShape(20.dp)), null, false, { }, { ratio = it }, heart) { open(shots[0]) }

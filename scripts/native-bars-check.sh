@@ -34,7 +34,7 @@ tap "Close panel"; see "Title bank" panel-closed
 tap "Chats"; see "Messages" people
 tap "Profile and settings"; tap "Settings"; see "Panel settings" panel-over-chats
 tap "Close panel"; sleep 1; see "Chats, messages, people" chats-again
-tap "Feed"; see "Title feed" feed-again
+tap "Leisure"; see "Title play" leisure-again
 tap "To chat"; see "Write a message" ai
 tap "Forge"; see "Page forge" forge
 tap "Chat"; see "Write a message" ai-again

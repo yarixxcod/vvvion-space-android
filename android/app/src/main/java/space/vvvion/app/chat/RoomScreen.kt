@@ -2,6 +2,7 @@ package space.vvvion.app
 
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -402,7 +403,7 @@ private fun Composer(store: RoomStore, take: RoundTake) {
             val filming = take.on
             if (recording || filming) {
                 val free = if (filming) take.locked else locked
-                val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "recording").animateFloat(1f, .25f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "dot")
+                val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "recording").animateFloat(1f, .25f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(620, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "dot")
                 if (free) IsleButton(Icons.Trash, tr("Удалить запись", "Discard the recording", "Жазбаны жою"), { if (filming) take.cancel() else finish(false) })
                 Row(Modifier.weight(1f).height(46.dp).isle(p, RoundedCornerShape(23.dp)).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).graphicsLayer { alpha = pulse }.clip(CircleShape).background(p.danger))
