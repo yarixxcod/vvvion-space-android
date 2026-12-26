@@ -56,14 +56,14 @@ hold() { # name, whether the mode is changed first, the end of the finger
   if [ "$2" = switch ]; then adb shell input tap 1005 2198; sleep 1; fi
   adb shell input motionevent DOWN 1005 2198; sleep ${4:-3}
   adb exec-out screencap -p > "shots/$1.png"
-  if [ -n "$3" ]; then adb shell input motionevent MOVE $3; sleep 1; adb exec-out screencap -p > "shots/$1-locked.png"; adb shell input motionevent UP $3; else adb shell input motionevent UP 1005 2198; fi
+  if [ -n "$3" ]; then adb shell input motionevent MOVE $3; sleep 1; adb exec-out screencap -p > "shots/$1-locked.png"; adb shell input motionevent UP $3; [ -z "${5:-}" ] || adb shell input tap $5; else adb shell input motionevent UP 1005 2198; fi
   sleep 3; adb exec-out screencap -p > "shots/$1-after.png"
 }
 hold voice keep ""
 hold voice-lock keep "1005 1950"
 adb logcat -c || true
 hold film switch "" 14
-hold film-lock keep "1005 1950" 9
+hold film-lock keep "1005 1950" 9 "858 2190"
 hold film-cancel keep "700 2198" 9
 adb logcat -d | grep -iE "VVRound|CameraX|Recorder|VideoCapture|Camera2|CameraService" | tail -400 > shots/camera.txt || true
 tap room-about room false "1010 170"
