@@ -45,7 +45,7 @@ class Release450Test {
     @Test fun aCallIsRead() {
         val call = readCall(org.json.JSONObject("""{"id":"c","roomId":"r","video":true,"state":"ringing","reason":null,"mine":false,"peer":{"id":"u","name":"Анна","image":null}}"""))
         assertEquals("Анна", call.peer.name); assertTrue(call.video); assertFalse(call.mine); assertNull(call.reason)
-        assertEquals("0:07", clock(7_400)); assertEquals("1:02:05", clock(3_725_000))
+        assertEquals("0:07", callClock(7_400)); assertEquals("1:02:05", callClock(3_725_000))
     }
     @Test fun oneMenuOnABigScreen() {
         assertTrue(railFits(true, 800)); assertTrue(railFits(true, 1280))

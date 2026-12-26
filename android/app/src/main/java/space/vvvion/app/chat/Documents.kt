@@ -242,7 +242,7 @@ internal fun codeTitle(name: String, code: String): String = when (name.substrin
 internal fun pageOf(all: List<ChatBlock.Code>, page: ChatBlock.Code, name: String): List<Pair<String, String>> {
     if (name != "index.html") return listOf(name to page.text)
     var html = if (PAGE.containsMatchIn(page.text)) page.text else "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body>${page.text}</body></html>"
-    if (!Regex("name=[\"']?viewport", RegexOption.IGNORE_CASE).containsMatchIn(html)) html = html.replaceFirst(Regex("<head[^>]*>", RegexOption.IGNORE_CASE)) { it.value + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" }
+    if (!Regex("name=[\"']?viewport", RegexOption.IGNORE_CASE).containsMatchIn(html)) html = html.changeFirst(Regex("<head[^>]*>", RegexOption.IGNORE_CASE)) { it + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" }
     val files = ArrayList<Pair<String, String>>()
     for ((kind, languages) in listOf("css" to setOf("css"), "js" to setOf("js", "javascript"))) {
         val parts = all.filter { it !== page && it.language.trim().lowercase().substringBefore(' ') in languages && it.text.isNotBlank() }
@@ -254,9 +254,10 @@ internal fun pageOf(all: List<ChatBlock.Code>, page: ChatBlock.Code, name: Strin
             else if (named.isEmpty()) {
                 val own = "vv-$index.$kind"
                 files += own to part.text
-                html = if (kind == "css") html.replaceFirst(Regex("</head>|<body", RegexOption.IGNORE_CASE)) { "<link rel=\"stylesheet\" href=\"$own\">" + it.value } else if (html.contains("</body>", true)) html.replaceFirst(Regex("</body>", RegexOption.IGNORE_CASE)) { "<script src=\"$own\"></script>" + it.value } else "$html<script src=\"$own\"></script>"
+                html = if (kind == "css") html.changeFirst(Regex("</head>|<body", RegexOption.IGNORE_CASE)) { "<link rel=\"stylesheet\" href=\"$own\">" + it } else if (html.contains("</body>", true)) html.changeFirst(Regex("</body>", RegexOption.IGNORE_CASE)) { "<script src=\"$own\"></script>" + it } else "$html<script src=\"$own\"></script>"
             }
         }
     }
     return listOf(name to html) + files.distinctBy { it.first }
 }
+private fun String.changeFirst(what: Regex, change: (String) -> String) = what.find(this)?.let { replaceRange(it.range, change(it.value)) } ?: this

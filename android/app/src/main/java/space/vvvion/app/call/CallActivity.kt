@@ -120,13 +120,13 @@ private fun words(look: CallLook, now: Long): String = when (look.phase) {
     CallPhase.DIALING -> tr("Вызываю", "Ringing", "Шақырылуда")
     CallPhase.CONNECTING -> tr("Соединяю", "Connecting", "Байланыстырылуда")
     CallPhase.WEAK -> tr("Слабая связь", "Weak connection", "Байланыс әлсіз")
-    CallPhase.TALKING -> clock(now - look.since)
+    CallPhase.TALKING -> callClock(now - look.since)
     CallPhase.OVER -> when (look.call.reason) {
         "declined" -> tr("Звонок отклонён", "Call declined", "Қоңырау қабылданбады"); "missed" -> tr("Нет ответа", "No answer", "Жауап жоқ"); "busy" -> tr("Занято", "Busy", "Бос емес"); "lost" -> tr("Связь прервалась", "Connection lost", "Байланыс үзілді")
         "elsewhere" -> tr("Ответили на другом устройстве", "Answered on another device", "Басқа құрылғыда жауап берілді"); "failed" -> tr("Звонок не начался", "The call did not start", "Қоңырау басталмады"); else -> tr("Звонок завершён", "Call ended", "Қоңырау аяқталды")
     }
 }
-internal fun clock(ms: Long): String { val all = (ms / 1000).coerceAtLeast(0); val hours = all / 3600; return if (hours > 0) "%d:%02d:%02d".format(hours, all / 60 % 60, all % 60) else "%d:%02d".format(all / 60, all % 60) }
+internal fun callClock(ms: Long): String { val all = (ms / 1000).coerceAtLeast(0); val hours = all / 3600; return if (hours > 0) "%d:%02d:%02d".format(hours, all / 60 % 60, all % 60) else "%d:%02d".format(all / 60, all % 60) }
 
 @Composable
 internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Unit, onEnd: () -> Unit, onCamera: (Boolean) -> Unit, onShrink: () -> Unit) {
@@ -165,7 +165,7 @@ internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Uni
             } }
             AnimatedVisibility(tools, enter = fadeIn(), exit = fadeOut()) { Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)) {
                 if (look.phase == CallPhase.INCOMING) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                    Knob(Icons.Close, tr("Отклонить", "Decline", "Қабылдамау"), RED, 72, tr("Отклонить", "Decline", "Қабылдамау"), onEnd)
+                    Knob(Icons.Close, tr("Отклонить", "Decline", "Қабылдамау"), RED, 72, tr("Отклонить", "Decline", "Қабылдамау"), onClick = onEnd)
                     if (look.call.video) Knob(Lucide.Phone, tr("Ответить без видео", "Answer without video", "Бейнесіз жауап беру"), Color.White.copy(alpha = .16f), 72, tr("Без видео", "Voice only", "Бейнесіз")) { onTake(false) }
                     Knob(if (look.call.video) Lucide.Cam else Lucide.Phone, tr("Ответить", "Answer", "Жауап беру"), GREEN, 72, tr("Ответить", "Answer", "Жауап беру")) { onTake(look.call.video) }
                 } else if (look.phase != CallPhase.OVER) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -173,7 +173,7 @@ internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Uni
                     Switch(if (look.camera) Lucide.Cam else Lucide.CamOff, tr("Камера", "Camera", "Камера"), look.camera) { onCamera(!look.camera) }
                     if (look.camera) Switch(Icons.Again, tr("Повернуть", "Flip", "Бұру"), false) { line?.turn() }
                     Switch(if (look.microphone) Lucide.Mic else Lucide.MicOff, tr("Микрофон", "Microphone", "Микрофон"), look.microphone) { line?.microphone(!look.microphone) }
-                    Knob(Lucide.Phone, tr("Завершить звонок", "End the call", "Қоңырауды аяқтау"), RED, 60, tr("Завершить", "End", "Аяқтау"), onEnd, 135f)
+                    Knob(Lucide.Phone, tr("Завершить звонок", "End the call", "Қоңырауды аяқтау"), RED, 60, tr("Завершить", "End", "Аяқтау"), 135f, onEnd)
                 }
             } }
         }
@@ -206,7 +206,7 @@ private fun Waves(on: Boolean, content: @Composable () -> Unit) {
     }
 }
 @Composable
-private fun Knob(icon: ImageVector, label: String, color: Color, size: Int, under: String?, onClick: () -> Unit, turn: Float = 0f) {
+private fun Knob(icon: ImageVector, label: String, color: Color, size: Int, under: String?, turn: Float = 0f, onClick: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(size.dp).springy(touch).clip(CircleShape).background(color).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, (size * .38f).dp, Color.White, Modifier.graphicsLayer { rotationZ = turn }) }

@@ -269,7 +269,7 @@ internal fun AiCallScreen(store: AiStore, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).background(Brush.radialGradient(listOf(p.accent.copy(alpha = .2f), Color.Transparent))).safeDrawingPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(role?.name ?: "VVVion", fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
-                Text(store.modelName + ", " + clock(now - call.began), color = p.muted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(store.modelName + ", " + callClock(now - call.began), color = p.muted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 Orb(call.phase, loud)
