@@ -209,7 +209,7 @@ final class AppNotifier {
         long when = s.whenMs > 0 ? s.whenMs : System.currentTimeMillis();
         int color = tint(s.channel);
         boolean conversation = CH_MESSAGES.equals(s.channel) && "message".equals(s.kind);
-        Notification.Builder b = builder(c, s.channel);
+        Notification.Builder b = builder(c, s.hush ? CH_SYSTEM : s.channel);
         Bundle extras = new Bundle();
         extras.putLong(EXTRA_REVISION, revision);
         b.addExtras(extras).setSmallIcon(R.drawable.ic_stat_logo).setColor(color)
@@ -231,7 +231,7 @@ final class AppNotifier {
             if (!conversation) b.setContentText(status);
         }
         // Lock screen never shows a sender, title, amount, conversation name or message contents.
-        b.setPublicVersion(builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(color)
+        b.setPublicVersion(builder(c, s.hush ? CH_SYSTEM : s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(color)
             .setContentTitle(c.getString(R.string.app_name)).setContentText(publicText(c, s))
             .setVisibility(Notification.VISIBILITY_PUBLIC).setWhen(when).build());
         int n = 0;
@@ -257,8 +257,8 @@ final class AppNotifier {
         }
         if (Build.VERSION.SDK_INT < 26) {
             boolean urgent = CH_MESSAGES.equals(s.channel) || CH_SECURITY.equals(s.channel) || CH_CALENDAR.equals(s.channel);
-            boolean silent = CH_PLAYER.equals(s.channel) || CH_DOWNLOADS.equals(s.channel) || CH_SYSTEM.equals(s.channel);
-            b.setPriority(urgent ? Notification.PRIORITY_HIGH : silent ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            boolean silent = s.hush || CH_PLAYER.equals(s.channel) || CH_DOWNLOADS.equals(s.channel) || CH_SYSTEM.equals(s.channel);
+            b.setPriority(urgent && !s.hush ? Notification.PRIORITY_HIGH : silent ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
             if (!quiet && !silent) b.setDefaults(urgent ? Notification.DEFAULT_ALL : Notification.DEFAULT_SOUND);
         }
         return b.build();
@@ -317,11 +317,11 @@ final class AppNotifier {
             for (int i = 0; i < lines.size() && i < 6; i++) st.addLine(NotifySpec.clip(lines.get(i), 120));
             String name = c.getString(channelName(s.channel)), cnt = c.getResources().getQuantityString(R.plurals.notify_count, lines.size(), lines.size());
             st.setBigContentTitle(name).setSummaryText(cnt);
-            Notification.Builder b = builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
+            Notification.Builder b = builder(c, s.hush ? CH_SYSTEM : s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
                 .setContentTitle(name).setContentText(cnt).setStyle(st).setGroup(group).setGroupSummary(true).setAutoCancel(true)
                 .setContentIntent(open(c, group + "|sum", MainActivity.HOME)).setVisibility(Notification.VISIBILITY_PRIVATE).setShowWhen(true).setWhen(System.currentTimeMillis());
             if (Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
-            b.setPublicVersion(builder(c, s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
+            b.setPublicVersion(builder(c, s.hush ? CH_SYSTEM : s.channel).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
                 .setContentTitle(c.getString(R.string.app_name)).setContentText(cnt).setVisibility(Notification.VISIBILITY_PUBLIC).build());
             nm.notify("vv:sum:" + s.channel, ID_SUMMARY, b.build());
         } catch (Exception ignored) {}

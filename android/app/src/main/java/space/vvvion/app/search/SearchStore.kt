@@ -104,6 +104,7 @@ internal class SearchStore(private val scope: CoroutineScope, private val wire: 
     /** Something was opened: the words are worth keeping. */
     fun keep() { val words = query.trim(); if (words.length >= 2) save((listOf(words) + recent.filter { !it.equals(words, true) }).take(8)) }
     fun forget() = save(emptyList())
+    fun forget(words: String) = save(recent - words)
     private fun save(next: List<String>) { recent = next; prefs.edit().putString("recent", JSONArray(next).toString()).apply() }
     fun clear() { looking?.cancel(); query = ""; kind = ""; groups = null; places = emptyList(); turned = ""; busy = false; problem = null }
     fun wipe() { clear(); prefs.edit().clear().apply() }

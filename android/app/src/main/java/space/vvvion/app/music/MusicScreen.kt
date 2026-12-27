@@ -118,12 +118,13 @@ internal fun Cover(store: MusicStore, song: Song, modifier: Modifier, radius: Dp
 internal fun MiniPlayer(store: MusicStore, stage: MusicStage) {
     val p = LocalPalette.current
     val song = store.song ?: return
+    val menu = rememberSongMenu(store)
     val shape = RoundedCornerShape(16.dp)
     val velocity = remember { VelocityTracker() }
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), Alignment.Center) { Row(Modifier.widthIn(max = 672.dp).fillMaxWidth().height(64.dp).onGloballyPositioned { stage.place(it) }.graphicsLayer { alpha = if (stage.part.value > 0f) 0f else 1f }
         .shadow(if (p.light) 6.dp else 9.dp, shape, clip = false).background(p.isle, shape).border(1.dp, p.isleLine, shape).clip(shape)
         .pointerInput(Unit) { detectDragGestures({ velocity.resetTracking() }, { stage.drop(velocity.calculateVelocity().y) }, { stage.drop(0f) }) { change, by -> change.consume(); velocity.addPosition(change.uptimeMillis, change.position); stage.drag(by.y) } }
-        .clickable(role = Role.Button, onClickLabel = tr("Открыть плеер", "Open the player", "Ойнатқышты ашу")) { stage.open() }
+        .holds({ menu(song, listOfNotNull(Deed(Lucide.Queue, tr("Открыть очередь", "Open the queue", "Кезекті ашу")) { stage.panel = "queue"; stage.open() }, Deed(Icons.Stop, tr("Закрыть плеер", "Close the player", "Ойнатқышты жабу")) { store.close() }), playing = true) }, sink = false) { stage.open() }
         .padding(start = 9.dp, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Cover(store, song, Modifier.size(46.dp), 12.dp, 18.dp)
         Column(Modifier.weight(1f).padding(start = 9.dp)) {
@@ -495,7 +496,8 @@ private fun QueuePanel(store: MusicStore, stage: MusicStage) {
 @Composable
 private fun QueueRow(store: MusicStore, item: Song, at: Int, modifier: Modifier) {
     val current = at == store.index
-    Row(modifier.fillMaxWidth().height(ROW).clip(RoundedCornerShape(14.dp)).background(if (current) SNOW.copy(alpha = .12f) else Color.Transparent).clickable(role = Role.Button) { store.jump(at) }.semantics {
+    val menu = rememberSongMenu(store)
+    Row(modifier.fillMaxWidth().height(ROW).clip(RoundedCornerShape(14.dp)).background(if (current) SNOW.copy(alpha = .12f) else Color.Transparent).holds({ menu(item, listOf(Deed(Icons.Close, tr("Убрать из очереди", "Remove from the queue", "Кезектен алып тастау"), true) { store.drop(at) }), playing = current, onPlay = { store.jump(at) }) }, sink = false) { store.jump(at) }.semantics {
         selected = current
         customActions = listOfNotNull(if (at > 0) CustomAccessibilityAction(tr("Выше", "Up", "Жоғары")) { store.move(at, at - 1); true } else null, if (at < store.songs.lastIndex) CustomAccessibilityAction(tr("Ниже", "Down", "Төмен")) { store.move(at, at + 1); true } else null)
     }.padding(start = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -577,7 +579,7 @@ private fun NewList(ink: Color, line: Color, button: Color, onButton: Color, onM
     }
 }
 @Composable
-private fun ListRow(icon: ImageVector, name: String, note: String, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+private fun ListRow(icon: ImageVector, name: String, note: String, ink: Color, modifier: Modifier = Modifier, menu: (() -> HoldMenu?)? = null, onClick: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).holds(menu, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Glyph(icon, 20.dp, ink)
     Column(Modifier.weight(1f)) { Text(name, color = ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note.isNotEmpty()) Text(note, color = ink.copy(alpha = .7f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
@@ -585,13 +587,19 @@ private fun listName(list: SongList) = if (list.liked) tr("Любимое", "Lik
 @Composable
 private fun Lists(store: MusicStore) {
     var open by remember { mutableStateOf<SongList?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val note = SNOW.copy(alpha = .8f)
     open?.let { ListSongs(store, it) { open = null }; return }
     if (!store.ready) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(tr("Войдите, чтобы собирать плейлисты.", "Sign in to make playlists.", "Плейлист жасау үшін кіріңіз."), color = note, textAlign = TextAlign.Center) }; return }
     Column(Modifier.fillMaxSize()) {
         NewList(SNOW, SNOW.copy(alpha = .35f), SNOW, INK) { store.create(it, emptyList()) }
         LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(store.lists, key = { _, list -> list.id }) { _, list -> ListRow(if (list.liked) Lucide.Heart else Lucide.Queue, listName(list), "${list.count} " + tr("тр.", if (list.count == 1) "track" else "tracks", "трек"), SNOW, Modifier.animateItem()) { open = list } }
+            itemsIndexed(store.lists, key = { _, list -> list.id }) { _, list -> ListRow(if (list.liked) Lucide.Heart else Lucide.Queue, listName(list), "${list.count} " + tr("тр.", if (list.count == 1) "track" else "tracks", "трек"), SNOW, Modifier.animateItem(), { HoldMenu(listName(list), "${list.count} " + tr("тр.", "tracks", "трек"), deeds = listOfNotNull(
+                Deed(Lucide.PlayFull, tr("Слушать всё", "Play all", "Барлығын тыңдау")) { scope.launch { try { store.songsOf(list).takeIf { it.isNotEmpty() }?.let { store.play(it, 0) } } catch (error: WireError) { context.toast(error.message.orEmpty()) } } },
+                Deed(Lucide.Queue, tr("Открыть", "Open", "Ашу")) { open = list },
+                if (list.liked) null else Deed(Icons.Trash, tr("Удалить плейлист", "Delete the playlist", "Плейлистті жою"), true, tr("Точно? Нажмите ещё раз", "Sure? Tap again", "Шынымен бе? Тағы басыңыз")) { store.edit(list, "delete") },
+            )) }) { open = list } }
         }
         if (store.lists.isEmpty()) Text(tr("Плейлистов пока нет.", "No playlists yet.", "Плейлист әлі жоқ."), Modifier.fillMaxWidth().padding(24.dp), color = note, textAlign = TextAlign.Center)
     }
@@ -603,6 +611,7 @@ private fun ListSongs(store: MusicStore, list: SongList, onBack: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(list.id) { try { songs = store.songsOf(list) } catch (error: WireError) { context.toast(error.message.orEmpty()); onBack() } }
     val rows = songs
+    val menu = rememberSongMenu(store)
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Key(Lucide.Left, tr("Назад", "Back", "Артқа"), 44.dp, 22.dp, onClick = onBack)
@@ -614,7 +623,7 @@ private fun ListSongs(store: MusicStore, list: SongList, onBack: () -> Unit) {
         else if (rows.isEmpty()) Text(tr("Здесь пока пусто. Добавьте треки из меню файла или из плеера.", "Nothing here yet. Add tracks from the file menu or the player.", "Әзірге бос. Тректерді файл мәзірінен немесе ойнатқыштан қосыңыз."), Modifier.fillMaxWidth().padding(24.dp), color = SNOW.copy(alpha = .8f), textAlign = TextAlign.Center)
         else LazyColumn(Modifier.weight(1f)) { itemsIndexed(rows, key = { _, item -> item.src }) { at, item ->
             Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { store.play(rows, at) }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).holds({ menu(item, listOf(Deed(Icons.Close, tr("Убрать из плейлиста", "Remove from the playlist", "Плейлисттен алып тастау"), true) { songs = rows - item; store.edit(list, "remove", items = listOf(item)) }), onPlay = { store.play(rows, at) }) }) { store.play(rows, at) }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Cover(store, item, Modifier.size(42.dp), 10.dp, 16.dp)
                     Column { Text(store.title(item), fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); store.artist(item).takeIf { it.isNotEmpty() }?.let { Text(it, color = SNOW.copy(alpha = .65f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
                 }
@@ -622,6 +631,29 @@ private fun ListSongs(store: MusicStore, list: SongList, onBack: () -> Unit) {
             }
         } }
     }
+}
+internal fun interface SongMenu { fun of(item: Song, more: List<Deed>, playing: Boolean, onPlay: (() -> Unit)?): HoldMenu }
+private operator fun SongMenu.invoke(item: Song, more: List<Deed>, playing: Boolean = false, onPlay: (() -> Unit)? = null) = of(item, more, playing, onPlay)
+/** What a hold on a song offers, in the queue, a playlist, the card of an artist and the small player alike. */
+@Composable
+internal fun rememberSongMenu(store: MusicStore, artist: Boolean = true): SongMenu {
+    val context = LocalContext.current
+    var adding by remember { mutableStateOf<Song?>(null) }
+    var who by remember { mutableStateOf<String?>(null) }
+    adding?.let { AddSheet(store, listOf(it)) { adding = null } }
+    who?.let { ArtistSheet(store, it, { link -> openAddress(context, link) }) { who = null } }
+    return remember(store) { SongMenu { item, more, playing, onPlay ->
+        val radio = stationOf(item.url) != null
+        val names = splitArtists(store.artist(item))
+        val liked = item.src in store.liked
+        HoldMenu(store.title(item), store.artist(item).ifEmpty { noArtist() }, { Cover(store, item, Modifier.size(48.dp), 12.dp, 18.dp) }, deeds = listOfNotNull(
+            onPlay?.takeIf { !playing }?.let { Deed(Lucide.PlayFull, tr("Слушать", "Play", "Тыңдау"), run = it) },
+            if (!playing && !radio && !store.live) Deed(Lucide.Queue, tr("Сыграть следующим", "Play next", "Келесі етіп ойнату")) { store.playNext(item) } else null,
+            if (store.ready && !radio) Deed(if (liked) Lucide.HeartFull else Lucide.Heart, if (liked) tr("Убрать из любимого", "Remove from liked", "Таңдаулыдан алып тастау") else tr("В любимое", "Add to liked", "Таңдаулыға қосу")) { store.like(item) } else null,
+            if (store.ready && !radio) Deed(Lucide.ListAdd, tr("Добавить в плейлист", "Add to a playlist", "Плейлистке қосу")) { adding = item } else null,
+            names.firstOrNull()?.takeIf { artist && !radio }?.let { name -> Deed(Lucide.Person, tr("Об исполнителе", "About the artist", "Орындаушы туралы")) { who = name } },
+        ) + more)
+    } }
 }
 @Composable
 private fun AddSheet(store: MusicStore, songs: List<Song>, onClose: () -> Unit) = Sheet(tr("Добавить в плейлист", "Add to a playlist", "Плейлистке қосу"), onClose) {
@@ -642,7 +674,8 @@ internal fun ArtistSheet(store: MusicStore, name: String, onLink: (String) -> Un
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(name) { try { card = store.card(name) } catch (error: WireError) { problem = error.message } }
     fun heart() { val now = card ?: return; val on = now.liked != true; card = now.copy(liked = on); scope.launch { try { store.heart(name, on) } catch (error: WireError) { card = card?.copy(liked = !on); context.toast(error.message.orEmpty()) } } }
-    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }, onLink, ::heart, { song -> LaunchedEffect(song.url) { store.describe(song) }; store.tags[song.url]?.cover }) { store.title(it) }
+    val menu = rememberSongMenu(store, artist = false)
+    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }, onLink, ::heart, { song -> LaunchedEffect(song.url) { store.describe(song) }; store.tags[song.url]?.cover }, { songs, at -> menu(songs[at], emptyList(), onPlay = { store.play(songs, at); onClose() }) }) { store.title(it) }
 }
 /** Listeners as people say it: 1,2 млн. */
 internal fun people(count: Int): String {
@@ -657,7 +690,7 @@ internal fun albumsOf(count: Int): String {
 /** The card of a musician: the photo and the name, what to play, who it is and the songs. [cover] gives the picture of a song when its file has one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay: (List<Song>, Int) -> Unit, onLink: (String) -> Unit, onHeart: () -> Unit = {}, cover: @Composable (Song) -> Any? = { null }, title: (Song) -> String = { it.title }) {
+internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay: (List<Song>, Int) -> Unit, onLink: (String) -> Unit, onHeart: () -> Unit = {}, cover: @Composable (Song) -> Any? = { null }, menu: (List<Song>, Int) -> HoldMenu? = { _, _ -> null }, title: (Song) -> String = { it.title }) {
     val p = LocalPalette.current
     val wire = LocalWire.current
     var whole by remember { mutableStateOf(false) }
@@ -714,7 +747,7 @@ internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay
         if (now.songs.size > FIRST_SONGS) Text(if (all) tr("Свернуть", "Less", "Жию") else tr("Все", "All", "Барлығы"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { all = !all }.padding(horizontal = 12.dp, vertical = 11.dp), color = p.muted, fontSize = 15.sp)
     }
     now.songs.take(if (all) 200 else FIRST_SONGS).forEachIndexed { at, song ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { onPlay(now.songs, at) }.padding(horizontal = 4.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).holds({ menu(now.songs, at) }) { onPlay(now.songs, at) }.padding(horizontal = 4.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Text("${at + 1}", Modifier.width(22.dp), color = p.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(p.soft), Alignment.Center) {
                 Glyph(Lucide.Music, 21.dp, p.faint)

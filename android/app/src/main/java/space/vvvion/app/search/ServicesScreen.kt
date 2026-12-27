@@ -58,8 +58,9 @@ internal fun ServicesScreen(store: SearchStore, low: Dp, onOpen: (Service) -> Un
 private fun Tile(service: Service, onClick: () -> Unit) {
     val p = LocalPalette.current
     val loader = LocalPictures.current
-    val touch = remember { MutableInteractionSource() }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).springy(touch, .96f).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .42f), lerp(p.elev, p.accent, .12f)))).clickable(touch, ripple(), role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = service.title }) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val wire = LocalWire.current
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .42f), lerp(p.elev, p.accent, .12f)))).holds({ HoldMenu(service.title, service.text, { Badge(Lucide.Compass, 48.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = listOfNotNull(Deed(Lucide.Next, tr("Открыть", "Open", "Ашу"), run = onClick), homeDeed(context, service.title, SITE + service.path, wire.picture(service.cover)), shareDeed(context, SITE + service.path), copyDeed(context, SITE + service.path))) }, sink = false, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = service.title }) {
         if (loader != null) AsyncImage(LocalWire.current.picture(service.cover), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .78f))))
         if (service.fresh) Text(tr("Новое", "New", "Жаңа"), Modifier.padding(11.dp).clip(CircleShape).background(Color(0xFFD6F4E9)).padding(horizontal = 9.dp, vertical = 3.dp), color = Color(0xFF153B2E), fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)

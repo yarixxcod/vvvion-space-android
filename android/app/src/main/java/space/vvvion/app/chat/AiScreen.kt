@@ -448,11 +448,23 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, onSettings: () -> Uni
     if (stickers) StickerSheet({ stickers = false }, ai = true) { code, _ -> stickers = false; store.say("[[sticker:$code]]") }
 }
 
+private fun chatMenu(store: AiStore, row: AiChatRow, context: android.content.Context, onName: () -> Unit) = HoldMenu(row.title, row.preview, { BrandFace(48.dp) }, 3, listOfNotNull(
+    Deed(Lucide.Tack, if (row.pinned) tr("Открепить", "Unpin", "Босату") else tr("Закрепить", "Pin", "Бекіту")) { store.pin(row, !row.pinned) },
+    if (row.unread) Deed(Icons.Check, tr("Прочитано", "Mark as read", "Оқылды")) { store.unread(row, false) } else Deed(Lucide.Bubble, tr("Непрочитано", "Mark as unread", "Оқылмаған")) { store.unread(row, true) },
+    Deed(Icons.Edit, tr("Название", "Rename", "Атауы"), run = onName),
+    Deed(Icons.Share, tr("Поделиться текстом", "Share the text", "Мәтінімен бөлісу")) { store.share(row) },
+    homeDeed(context, row.title, "$SITE/?chat=${row.id}"),
+    Deed(Icons.Trash, tr("Удалить диалог", "Delete the chat", "Чатты өшіру"), true, tr("Точно? Нажмите ещё раз", "Sure? Tap again", "Шынымен бе? Тағы басыңыз"), tr("Исчезнет в приложении и на сайте", "It leaves the app and the site", "Қолданбадан да, сайттан да жоғалады")) { store.delete(row) },
+))
+
 @Composable
 private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    /** Whose name is being changed, and whose actions are open. */
     var menu by remember { mutableStateOf<AiChatRow?>(null) }
+    var acts by remember { mutableStateOf<AiChatRow?>(null) }
     Column(Modifier.fillMaxHeight().padding(top = 12.dp)) {
         Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr("Диалоги", "Chats", "Чаттар"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold); RoundButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch) }
         Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(p.accent).clickable(role = Role.Button) { store.fresh(); onClose() }, Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Новый чат", "New chat", "Жаңа чат"), color = p.accentFg, fontWeight = FontWeight.SemiBold) }
@@ -460,27 +472,25 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) 
         val rows = store.chats.orEmpty().filter { query.isBlank() || query.trim().lowercase() in (it.title + " " + it.preview).lowercase() }
         Refreshable({ store.renew() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {
             items(rows, key = { it.id }) { row ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (row.id == store.chatId) p.tint else Color.Transparent).clickable(role = Role.Button) { store.open(row.id); onClose() }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (row.id == store.chatId) p.tint else Color.Transparent).holds({ chatMenu(store, row, context) { menu = row } }) { store.open(row.id); onClose() }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) { if (row.live) CircularProgressIndicator(Modifier.size(12.dp), p.accent, 1.5.dp) else if (row.unread) Box(Modifier.size(8.dp).clip(CircleShape).background(p.accent)); Text(row.title, Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(listTime(row.at), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) { if (row.live) CircularProgressIndicator(Modifier.size(12.dp), p.accent, 1.5.dp) else if (row.unread) Box(Modifier.size(8.dp).clip(CircleShape).background(p.accent)); Text(row.title, Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (row.pinned) Glyph(Lucide.Tack, 13.dp, p.faint); Text(listTime(row.at), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
                         if (row.preview.isNotEmpty()) Text(row.preview, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    RoundButton(Icons.More, tr("Действия", "Actions", "Әрекеттер") + ": " + row.title, { menu = row })
+                    RoundButton(Icons.More, tr("Действия", "Actions", "Әрекеттер") + ": " + row.title, { acts = row })
                 }
             }
             if (rows.isEmpty()) item { if (store.chats == null && store.problem == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { Spinner() } else Hint(null, store.problem.takeIf { store.chats == null } ?: if (query.isBlank()) tr("Здесь появятся ваши диалоги", "Your chats will appear here", "Чаттарыңыз осы жерде көрінеді") else tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады")) }
         } }
     }
+    acts?.let { row -> HoldSheet(chatMenu(store, row, context) { menu = row }) { acts = null } }
     menu?.let { row ->
         var name by remember(row.id) { mutableStateOf(row.title) }
-        var sure by remember(row.id) { mutableStateOf(false) }
-        Sheet(tr("Диалог", "Chat", "Чат"), { menu = null }) {
+        Sheet(tr("Переименовать диалог", "Rename the chat", "Чаттың атын өзгерту"), { menu = null }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field(name, { name = it.take(80) }, tr("Название", "Name", "Атауы"), Modifier.weight(1f))
                 RoundButton(Icons.Check, tr("Сохранить название", "Save the name", "Атауын сақтау"), { store.rename(row, name.trim()); menu = null }, enabled = name.isNotBlank() && name.trim() != row.title, tint = if (name.isNotBlank() && name.trim() != row.title) p.accentText else p.faint)
             }
-            Spacer(Modifier.height(8.dp))
-            ActionRow(Icons.Trash, if (sure) tr("Нажмите ещё раз, чтобы удалить", "Tap again to delete", "Өшіру үшін тағы басыңыз") else tr("Удалить диалог", "Delete the chat", "Чатты өшіру"), true) { if (sure) { store.delete(row); menu = null } else sure = true }
         }
     }
 }

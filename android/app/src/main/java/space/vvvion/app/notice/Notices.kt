@@ -41,13 +41,23 @@ internal object Notices {
             "call_over" -> { if (call != null) CallCenter.silence(app, call); return }
         }
         val spec = NotifySpec.fromMap(data, title, body)
-        if (MainActivity.isForeground()) { MainActivity.ui { Banners.notice(spec) }; return }
-        // The person is on the site at this moment: the phone in the pocket stays quiet.
-        if (data["seen"] == "1") return
+        // A check asked for in the settings shows itself in every case.
+        if (data["test"] != "1") {
+            if (MainActivity.isForeground()) { MainActivity.ui { Banners.notice(spec) }; return }
+            if (!showsAway(data["seen"] == "1", spec.channel, MainActivity.sinceFront())) return
+        }
+        // Quiet hours: it waits in the shade without a sound and a pop-up.
+        spec.hush = data["quiet"] == "1"
         AppNotifier.show(app, spec)
     }
     fun missing(context: Context) = !AppNotifier.canNotify(context)
 }
+
+/**
+ * Whether a notice is shown while the app is closed. [seen]: the server thinks the person is on the site now. The page inside this very app
+ * counts as the site for half a minute after it was left, so that mark says nothing right after it; and a message always comes.
+ */
+internal fun showsAway(seen: Boolean, channel: String, sinceFront: Long) = !seen || channel == AppNotifier.CH_MESSAGES || channel == AppNotifier.CH_SECURITY || sinceFront in 0..60_000
 
 /**
  * The app's own line for notifications: one quiet connection that the server writes into. While the app is open it always listens, and the
@@ -75,25 +85,35 @@ internal object NoticeLine {
     fun held(context: Context, on: Boolean) { held = on; settle(context.applicationContext) }
     /** Something changed (the network, the clock): try at once and do not wait out the pause. */
     fun kick() { wake.trySend(Unit) }
+    @Volatile private var talk: okhttp3.Call? = null
+    @Volatile private var heardAt = 0L
+    /** A line that is silent longer than the server ever is does not exist any more, whatever the phone thinks. */
+    fun check() { if (linked && SystemClock.elapsedRealtime() - heardAt > SILENCE_MS) drop(); kick() }
+    private fun drop() { linked = false; try { talk?.cancel() } catch (_: RuntimeException) { } }
+    private const val SILENCE_MS = 105_000L
 
     fun settle(context: Context) {
         val app = context.applicationContext
         if (front) if (needed(app)) NoticeService.start(app) else if (held) NoticeService.stop(app)
-        if (front || held) { if (job?.isActive != true) job = scope.launch { run(app) } else kick() } else { job?.cancel(); job = null; linked = false }
+        if (front || held) { if (job?.isActive != true) job = scope.launch { run(app) } else check() } else { job?.cancel(); job = null; linked = false }
         watch(app, front || held)
     }
     private fun watch(app: Context, on: Boolean) {
         val manager = app.getSystemService(ConnectivityManager::class.java) ?: return
         if (on == (network != null)) return
-        if (on) { val next = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(net: Network) = kick() }; try { manager.registerDefaultNetworkCallbackCompat(next); network = next } catch (_: RuntimeException) { } }
+        if (on) { val next = object : ConnectivityManager.NetworkCallback() {
+            private var now: Network? = null
+            // Another network: the old connection hangs in the air and would be missed only after minutes.
+            override fun onAvailable(net: Network) { if (now != null && now != net) drop(); now = net; kick() }
+            override fun onLost(net: Network) { if (now == net) { now = null; drop() } }
+        }; try { manager.registerDefaultNetworkCallback(next); network = next } catch (_: RuntimeException) { } }
         else { network?.let { try { manager.unregisterNetworkCallback(it) } catch (_: RuntimeException) { } }; network = null }
     }
-    private fun ConnectivityManager.registerDefaultNetworkCallbackCompat(callback: ConnectivityManager.NetworkCallback) = registerNetworkCallback(android.net.NetworkRequest.Builder().addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), callback)
 
     private suspend fun run(app: Context) {
         val wire = BackendWire(app)
         // Longer than the pause between the beats of the server.
-        val client = wire.http.newBuilder().readTimeout(120, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
+        val client = wire.http.newBuilder().readTimeout(SILENCE_MS, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.SECONDS).build()
         var tired = 0
         while (scope.isActive) {
             if (!wire.signedIn()) { linked = false; withTimeoutOrNull(60_000) { wake.receive() }; continue }
@@ -111,8 +131,9 @@ internal object NoticeLine {
     private suspend fun listen(app: Context, wire: BackendWire, client: okhttp3.OkHttpClient): Int {
         val key = mark(wire)
         val after = prefs(app).getString(key, "").orEmpty()
-        val asked = wire.stream("/notices" + if (after.isEmpty()) "" else "?after=$after")
+        val asked = wire.stream("/notices?tz=" + escape(java.util.TimeZone.getDefault().id) + if (after.isEmpty()) "" else "&after=$after")
         val call = client.newCall(asked)
+        talk = call
         return try {
             runInterruptible(Dispatchers.IO) {
                 call.execute().use { answer ->
@@ -120,7 +141,8 @@ internal object NoticeLine {
                     val source = answer.body?.source() ?: return@use 0
                     val frames = EventReader()
                     linked = true
-                    while (true) { val event = frames.line(source.readUtf8Line() ?: break) ?: continue; hear(app, key, event) }
+                    heardAt = SystemClock.elapsedRealtime()
+                    while (true) { val line = source.readUtf8Line() ?: break; heardAt = SystemClock.elapsedRealtime(); val event = frames.line(line) ?: continue; hear(app, key, event) }
                     200
                 }
             }
@@ -181,7 +203,7 @@ class NoticeReceiver : BroadcastReceiver() {
         if (!NoticeLine.needed(context)) return
         val wait = goAsync()
         NoticeService.start(context)
-        NoticeLine.kick()
+        NoticeLine.check()
         NoticeService.arm(context)
         CoroutineScope(Dispatchers.Default).launch { delay(8_000); wait.finish() }
     }

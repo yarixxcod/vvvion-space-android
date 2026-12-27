@@ -88,6 +88,19 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
             else -> download(file)
         }
     }
+    val songs = music?.let { rememberSongMenu(it) }
+    fun hitMenu(hit: Hit, go: () -> Unit): HoldMenu? {
+        val file = hit.file
+        val person = hit.person
+        return when {
+            hit.song != null && songs != null -> songs.of(hit.song, emptyList(), false, go)
+            person != null -> HoldMenu(person.name, hit.note, { Face(person.name, person.image, 48.dp) }, deeds = listOf(Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль"), run = go), copyNameDeed(context, person.name)))
+            file != null -> HoldMenu(hit.title, hit.note, { Badge(if (file.folder) Lucide.Folder else Icons.File, 46.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = listOfNotNull(
+                Deed(Icons.Eye, tr("Открыть", "Open", "Ашу"), run = go), if (file.folder) null else Deed(Icons.Save, tr("Сохранить в телефон", "Save to the phone", "Телефонға сақтау")) { download(file) }, copyNameDeed(context, hit.title)))
+            hit.path.startsWith("/") -> placeMenu(context, hit.title, hit.note, hit.path, go)
+            else -> HoldMenu(hit.title, hit.note, deeds = listOf(Deed(Lucide.Next, tr("Открыть", "Open", "Ашу"), run = go), copyNameDeed(context, hit.title)))
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(p.bg), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -113,11 +126,11 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
             if (typed.length < 2) {
                 if (store.recent.isNotEmpty()) {
                     item(key = "recent") { Head(tr("Недавнее", "Recent", "Соңғылары"), tr("Очистить", "Clear", "Тазалау")) { store.forget() } }
-                    items(store.recent, key = { "r$it" }) { text -> Line(Lucide.Clock, text, "", emptyList()) { store.type(text) } }
+                    items(store.recent, key = { "r$it" }) { text -> Line(Lucide.Clock, text, "", emptyList(), menu = { HoldMenu(text, deeds = listOf(Deed(Lucide.Find, tr("Искать снова", "Search again", "Қайта іздеу")) { store.type(text) }, Deed(Lucide.Wand, tr("Спросить ИИ", "Ask the AI", "ЖИ-ден сұрау")) { onAsk(text) }, Deed(Icons.Close, tr("Убрать из недавнего", "Remove from recent", "Соңғылардан алып тастау")) { store.forget(text) })) }) { store.type(text) } }
                 }
                 item(key = "go") { Head(tr("Перейти", "Go to", "Өту")) }
                 item(key = "places") { Column { for (row in store.start.chunked(4)) Row(Modifier.fillMaxWidth()) {
-                    for (place in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { keys?.hide(); onVisit(place.path) }.padding(horizontal = 2.dp, vertical = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
+                    for (place in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).holds({ placeMenu(context, place.title, place.text, place.path) { keys?.hide(); onVisit(place.path) } }) { keys?.hide(); onVisit(place.path) }.padding(horizontal = 2.dp, vertical = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
                         Mark(placeIcon(place.icon), 50.dp)
                         Text(place.title, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -128,14 +141,14 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
             if (store.turned.isNotEmpty()) item(key = "turned") { Text(tr("Показано по запросу", "Showing results for", "Сұрау бойынша көрсетілді") + " «${store.turned}»", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = p.muted, fontSize = 14.sp) }
             if (store.places.isNotEmpty() && store.kind.isEmpty()) {
                 item(key = "h-places") { Head(tr("Разделы и сервисы", "Sections and services", "Бөлімдер мен қызметтер")) }
-                items(store.places, key = { "p" + it.id }) { place -> Line(placeIcon(place.icon), place.title, place.text, words, place.cover.ifEmpty { null }) { store.keep(); keys?.hide(); onVisit(place.path) } }
+                items(store.places, key = { "p" + it.id }) { place -> Line(placeIcon(place.icon), place.title, place.text, words, place.cover.ifEmpty { null }, menu = { placeMenu(context, place.title, place.text, place.path) { store.keep(); keys?.hide(); onVisit(place.path) } }) { store.keep(); keys?.hide(); onVisit(place.path) } }
             }
             for (group in groups.orEmpty()) {
                 item(key = "h-" + group.kind) { Head(kindName(group.kind), if (store.kind.isEmpty() && group.items.size >= FEW) tr("Все", "All", "Барлығы") else null) { store.choose(group.kind) } }
                 items(group.items, key = { group.kind + it.id }) { hit ->
                     val person = hit.person
-                    if (person != null) Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { open(hit, group.items) }.padding(horizontal = 10.dp, vertical = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Face(person.name, person.image, 46.dp); Names(hit.title, hit.note, words, Modifier.weight(1f)) }
-                    else Line(if (hit.file?.folder == true) Lucide.Folder else if (hit.artist != null) Lucide.Person else if (hit.icon.isNotEmpty()) placeIcon(hit.icon) else kindIcon(group.kind), hit.title.ifEmpty { tr("Без названия", "Untitled", "Атаусыз") }, hit.note, words, hit.image, round = hit.artist != null || group.kind == "posts", play = hit.song != null) { open(hit, group.items) }
+                    if (person != null) Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).holds({ hitMenu(hit) { open(hit, group.items) } }) { open(hit, group.items) }.padding(horizontal = 10.dp, vertical = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Face(person.name, person.image, 46.dp); Names(hit.title, hit.note, words, Modifier.weight(1f)) }
+                    else Line(if (hit.file?.folder == true) Lucide.Folder else if (hit.artist != null) Lucide.Person else if (hit.icon.isNotEmpty()) placeIcon(hit.icon) else kindIcon(group.kind), hit.title.ifEmpty { tr("Без названия", "Untitled", "Атаусыз") }, hit.note, words, hit.image, round = hit.artist != null || group.kind == "posts", play = hit.song != null, menu = { hitMenu(hit) { open(hit, group.items) } }) { open(hit, group.items) }
                 }
             }
             if (store.kind.isEmpty()) item(key = "ask") {
@@ -156,6 +169,10 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
     shot?.let { item -> FullPicture(listOf(wire.picture(item.url)), 0, { download(item) }) { shot = null } }
     film?.let { item -> VideoScreen(item.file, { download(item) }) { film = null } }
 }
+
+private fun copyNameDeed(context: android.content.Context, name: String) = Deed(Icons.Copy, tr("Скопировать название", "Copy the name", "Атауын көшіру")) { copyText(context, name) }
+private fun placeMenu(context: android.content.Context, title: String, note: String, path: String, go: () -> Unit) = HoldMenu(title, note, deeds = listOfNotNull(Deed(Lucide.Next, tr("Открыть", "Open", "Ашу"), run = go)) +
+    if (path.startsWith("/")) listOfNotNull(homeDeed(context, title, SITE + path), shareDeed(context, SITE + path), copyDeed(context, SITE + path)) else emptyList())
 
 @Composable
 private fun Head(text: String, action: String? = null, onAction: () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -180,8 +197,8 @@ private fun Names(title: String, note: String, words: List<String>, modifier: Mo
     if (note.isNotEmpty()) Text(shown[1], Modifier.padding(top = 1.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 @Composable
-private fun Line(icon: ImageVector, title: String, note: String, words: List<String>, image: String? = null, round: Boolean = false, play: Boolean = false, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+private fun Line(icon: ImageVector, title: String, note: String, words: List<String>, image: String? = null, round: Boolean = false, play: Boolean = false, menu: (() -> HoldMenu?)? = null, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).holds(menu, onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         val p = LocalPalette.current
         Mark(icon, 46.dp, image, round)
         Names(title, note, words, Modifier.weight(1f))

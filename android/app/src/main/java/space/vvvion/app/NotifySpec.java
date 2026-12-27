@@ -27,6 +27,8 @@ final class NotifySpec {
     String id = "", channel = "messages", title = "", body = "", url = "", preview = "", chat = "", model = "", icon = "", group = "", kind = "info";
     long whenMs = 0;
     boolean onlyWhenBackground = true;
+    /** Quiet hours of the person: no sound, no pop-up. */
+    boolean hush = false;
     /** 4.0.5: the server accepts an answer to this notification. */
     boolean reply = false;
     final List<String[]> actions = new ArrayList<>();   // {title, url}

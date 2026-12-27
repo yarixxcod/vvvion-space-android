@@ -125,7 +125,7 @@ internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
                         val day = at == news.lastIndex || dayKey(news[at + 1].at) != dayKey(row.at)
                         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) {
                             if (day) Box(Modifier.fillMaxWidth(), Alignment.Center) { Text(dayName(row.at), Modifier.clip(CircleShape).background(p.soft).padding(horizontal = 12.dp, vertical = 4.dp), color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
-                            Bubble(false, row.at) { if (row.title.isNotEmpty()) Text(row.title, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(rich(row.text, true), fontSize = 15.sp, lineHeight = 22.sp) }
+                            Bubble(false, row.at, listOf(row.title, row.text).filter { it.isNotEmpty() }.joinToString("\n\n")) { if (row.title.isNotEmpty()) Text(row.title, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(rich(row.text, true), fontSize = 15.sp, lineHeight = 22.sp) }
                         }
                     }
                 }
@@ -140,11 +140,12 @@ internal fun AgentFace(image: String?, size: androidx.compose.ui.unit.Dp) {
     Box { BrandFace(size); if (image != null && pictures != null) AsyncImage(LocalWire.current.picture(image), null, pictures, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop) }
 }
 @Composable
-private fun Bubble(mine: Boolean, at: Long, content: @Composable ColumnScope.() -> Unit) {
+private fun Bubble(mine: Boolean, at: Long, text: String, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
     Box(Modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(.88f).wrapContentWidth(if (mine) Alignment.End else Alignment.Start).clip(shape).then(if (mine) Modifier.background(p.outgoing) else Modifier.background(p.incoming)).border(1.dp, if (mine) p.edge else p.hair, shape).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(.88f).wrapContentWidth(if (mine) Alignment.End else Alignment.Start).clip(shape).then(if (mine) Modifier.background(p.outgoing) else Modifier.background(p.incoming)).border(1.dp, if (mine) p.edge else p.hair, shape).holds(if (text.isBlank()) null else ({ HoldMenu(plainText(text).take(90), clock(at), deeds = listOf(Deed(Icons.Copy, tr("Копировать текст", "Copy the text", "Мәтінді көшіру")) { copyText(context, plainText(text)) }, Deed(Icons.Share, tr("Поделиться", "Share", "Бөлісу")) { ChatFiles.shareText(context, plainText(text)) })) }), sink = false) { }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp)) {
             content()
             Text(clock(at), Modifier.align(Alignment.End), color = p.faint, fontSize = 11.sp, lineHeight = 14.sp)
         }
@@ -163,7 +164,7 @@ private fun ColumnScope.TicketTalk(store: AgentStore, talk: Ticket) {
     val words = store.words
     if (words == null) { Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Spinner() }; return }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp, 10.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        items(words.asReversed(), key = { it.id }) { row -> Bubble(row.mine, row.at) {
+        items(words.asReversed(), key = { it.id }) { row -> Bubble(row.mine, row.at, row.text) {
             if (!row.mine) Text(tr("Поддержка", "Support", "Қолдау"), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
             if (row.text.isNotEmpty()) Text(rich(row.text, true), fontSize = 15.5.sp, lineHeight = 22.sp)
             if (row.pictures.isNotEmpty() && pictures != null) { val shots = remember(row.id) { row.pictures.map(::decodeData) }; FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { shots.forEachIndexed { at, shot -> AsyncImage(shot, null, pictures, Modifier.size(112.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Image) { full = shots to at }, contentScale = ContentScale.Crop) } } }

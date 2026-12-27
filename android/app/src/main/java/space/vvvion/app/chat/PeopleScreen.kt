@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 
 /** The list of chats: tabs, search in chats, messages and people, friends and requests. */
 @Composable
-internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentStore, tab: String, onTab: (String) -> Unit, onAgent: () -> Unit, onAi: () -> Unit) {
+internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentStore, tab: String, onTab: (String) -> Unit, onAgent: () -> Unit, onNew: () -> Unit = {}, onAi: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     var friends by remember { mutableStateOf(false) }
@@ -35,6 +35,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
     var person by remember { mutableStateOf<Person?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var silent by remember { mutableStateOf(Notices.missing(context)) }
+    val wire = LocalWire.current
     val live = LocalShown.current
     LaunchedEffect(live) { while (live) { silent = Notices.missing(context); kotlinx.coroutines.delay(1_500) } }
     LaunchedEffect(query) { store.search(query.trim().removePrefix("@")) }
@@ -81,17 +82,19 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
                 }
             }
             if (friends && needle.isEmpty()) {
-                items(store.friends, key = { it.id }) { who -> ChatRow({ Face(who.name, who.image, 44.dp, rooms.any { it.peerId == who.id && it.online }) }, who.name, tr("Написать", "Message", "Жазу"), "") { store.openWith(who) } }
+                items(store.friends, key = { it.id }) { who -> ChatRow({ Face(who.name, who.image, 44.dp, rooms.any { it.peerId == who.id && it.online }) }, who.name, tr("Написать", "Message", "Жазу"), "", menu = { friendMenu(store, who) { person = who } }) { store.openWith(who) } }
                 if (store.friends.isEmpty() && store.rooms != null) item { Hint(tr("Здесь будут ваши друзья", "Your friends will appear here", "Достарыңыз осы жерде көрінеді"), tr("Введите имя, @ник или почту в поиске и отправьте заявку.", "Type a name, @handle or email in the search and send a request.", "Іздеуге атын, @лақап атын не поштасын жазып, сұрау жіберіңіз.")) }
                 return@LazyColumn
             }
             if (needle.isEmpty() && (tab == "all" || tab == "ai")) {
-                item { ChatRow({ BrandFace(44.dp) }, "VVVion AI", tr("Спросить, найти, сделать файл", "Ask, search, make a file", "Сұрау, іздеу, файл жасау"), "", onClick = onAi) }
-                item { ChatRow({ AgentFace(agent.face, 44.dp) }, "VVVion Agent", tr("Уведомления и поддержка", "Notifications and support", "Хабарландырулар және қолдау"), "") { onAgent() } }
+                item { ChatRow({ BrandFace(44.dp) }, "VVVion AI", tr("Спросить, найти, сделать файл", "Ask, search, make a file", "Сұрау, іздеу, файл жасау"), "", menu = { HoldMenu("VVVion AI", tr("Диалоги с моделями", "Chats with the models", "Модельдермен чаттар"), { BrandFace(48.dp) }, deeds = listOfNotNull(Deed(Icons.Plus, tr("Новый диалог", "New chat", "Жаңа чат"), run = onNew), Deed(Lucide.Bubbles, tr("Продолжить последний", "Go on with the last one", "Соңғысын жалғастыру"), run = onAi), homeDeed(context, "VVVion AI", "$SITE/"))) }, onClick = onAi) }
+                item { ChatRow({ AgentFace(agent.face, 44.dp) }, "VVVion Agent", tr("Уведомления и поддержка", "Notifications and support", "Хабарландырулар және қолдау"), "", menu = { HoldMenu("VVVion Agent", "", { AgentFace(agent.face, 48.dp) }, deeds = listOf(Deed(Icons.Bell, tr("Уведомления сервиса", "News of the service", "Қызмет хабарландырулары")) { agent.tab = "news"; onAgent() }, Deed(Lucide.Ticket, tr("Написать в поддержку", "Write to the support", "Қолдауға жазу")) { agent.tab = "support"; onAgent() })) }) { onAgent() } }
             }
             if (tab != "ai" && (needle.isEmpty() || needle in savedName.lowercase() || saved != null && needle in saved.preview.lowercase()) && store.rooms != null)
-                item { ChatRow({ SavedBadge(44.dp) }, savedName, saved?.preview?.takeIf { it != "Нет сообщений" } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0)) { store.openWith(null) } }
-            items(shown, key = { it.id }) { room -> ChatRow({ Face(room.title, room.image, 44.dp, room.online) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + room.preview else room.preview, listTime(room.at), room.unread) { store.show(room) } }
+                item { ChatRow({ SavedBadge(44.dp) }, savedName, saved?.preview?.takeIf { it != "Нет сообщений" } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0), menu = saved?.let { room -> { HoldMenu(savedName, tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"), { SavedBadge(48.dp) }, deeds = listOfNotNull(Deed(Lucide.Bubble, tr("Открыть", "Open", "Ашу")) { store.show(room) }, homeDeed(context, savedName, "$SITE/messages/${room.id}"))) } }) { store.openWith(null) } }
+            items(shown, key = { it.id }) { room -> Slides(readDeed(store, room), pinDeed(store, room), Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.firm())) {
+                ChatRow({ Face(room.title, room.image, 44.dp, room.online) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + room.preview else room.preview, listTime(room.at), room.unread, room.pinned, room.muted, { roomMenu(store, room, context, host, wire) { person = it } }) { store.show(room) }
+            } }
             val found = store.found
             if (needle.isNotEmpty() && found != null) {
                 val words = found.messages.filter { hit -> shown.none { it.id == hit.first } }
@@ -108,24 +111,58 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
         } }
     }
     if (group) GroupSheet(store) { group = false }
+    person?.let { who -> PersonSheet(store, Author(who, false, false)) { person = null } }
 }
 
 @Composable
 private fun Label(text: String) = Text(text, Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp).semantics { heading() }, color = LocalPalette.current.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
-private fun ChatRow(face: @Composable () -> Unit, title: String, note: String, time: String, unread: Int = 0, onClick: () -> Unit) {
+private fun ChatRow(face: @Composable () -> Unit, title: String, note: String, time: String, unread: Int = 0, pinned: Boolean = false, muted: Boolean = false, menu: (() -> HoldMenu?)? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).then(if (menu != null) Modifier.holds(menu, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         face()
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(time, Modifier.padding(start = 8.dp), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (muted) RowMark(Lucide.Hush); if (pinned) RowMark(Lucide.Tack); Text(time, Modifier.padding(start = 8.dp), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(note, Modifier.weight(1f), color = if (unread > 0) p.fg else p.muted, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (unread > 0) Box(Modifier.padding(start = 8.dp).heightIn(min = 21.dp).widthIn(min = 21.dp).clip(CircleShape).background(p.accent).padding(horizontal = 6.dp).semantics { contentDescription = tr("Непрочитанных", "Unread", "Оқылмаған") + ": $unread" }, Alignment.Center) { Text(if (unread > 99) "99+" else "$unread", color = p.accentFg, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold) }
+                if (unread > 0) Box(Modifier.padding(start = 8.dp).heightIn(min = 21.dp).widthIn(min = 21.dp).clip(CircleShape).background(if (muted) p.faint else p.accent).padding(horizontal = 6.dp).semantics { contentDescription = tr("Непрочитанных", "Unread", "Оқылмаған") + ": $unread" }, Alignment.Center) { Text(if (unread > 99) "99+" else "$unread", color = p.accentFg, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
+}
+
+// ---------- what a hold on a chat offers ----------
+
+private fun again(text: String) = tr("Точно? Нажмите ещё раз", "Sure? Tap again", "Шынымен бе? Тағы басыңыз") + ": " + text.lowercase()
+private fun pinDeed(store: PeopleStore, room: Room) = Deed(Lucide.Tack, if (room.pinned) tr("Открепить", "Unpin", "Босату") else tr("Закрепить", "Pin", "Бекіту")) { store.turn(room, "pin", !room.pinned) }
+private fun readDeed(store: PeopleStore, room: Room) = if (room.unread > 0) Deed(Icons.Check, tr("Прочитано", "Mark as read", "Оқылды")) { store.turn(room, "unread", false) } else Deed(Lucide.Bubble, tr("Непрочитано", "Mark as unread", "Оқылмаған")) { store.turn(room, "unread", true) }
+private fun roomMenu(store: PeopleStore, room: Room, context: android.content.Context, host: ChatHost, wire: ChatWire, onPerson: (Person) -> Unit): HoldMenu {
+    val who = room.peerId?.let { id -> store.friends.firstOrNull { it.id == id } }
+    val leave = tr("Покинуть группу", "Leave the group", "Топтан шығу")
+    val drop = tr("Удалить чат", "Delete the chat", "Чатты өшіру")
+    val clear = tr("Очистить историю у себя", "Clear the history for me", "Тарихты өзімнен тазалау")
+    val block = tr("Заблокировать", "Block", "Бұғаттау")
+    return HoldMenu(room.title, room.preview, { Face(room.title, room.image, 48.dp, room.online) }, 3, listOfNotNull(
+        pinDeed(store, room),
+        if (room.muted) Deed(Icons.Bell, tr("Включить звук", "Unmute", "Дыбысын қосу")) { store.turn(room, "mute", false) } else Deed(Lucide.Hush, tr("Без звука", "Mute", "Дыбыссыз")) { store.turn(room, "mute", true) },
+        readDeed(store, room),
+        if (who != null) Deed(Lucide.Phone, tr("Позвонить", "Call", "Қоңырау шалу")) { host.call(room, false) } else null,
+        if (who != null) Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль")) { onPerson(who) } else null,
+        homeDeed(context, room.title, "$SITE/messages/${room.id}", room.image?.let(wire::picture)),
+        Deed(Icons.Hide, clear, sure = again(clear)) { store.act("action" to "clear", "roomId" to room.id) },
+        if (who != null) Deed(Icons.Lock, block, true, again(block)) { store.act("action" to "block", "personId" to who.id) } else null,
+        if (room.group) Deed(Lucide.Leave, leave, true, again(leave)) { store.act("action" to "leave", "roomId" to room.id) }
+        else Deed(Icons.Trash, drop, true, again(drop), tr("Исчезнет на всех ваших устройствах. Новое сообщение откроет его снова", "It leaves all your devices. A new message brings it back", "Барлық құрылғыңыздан жоғалады. Жаңа хабар оны қайта ашады")) { store.turn(room, "drop") },
+    ))
+}
+private fun friendMenu(store: PeopleStore, who: Person, onPerson: () -> Unit): HoldMenu {
+    val away = tr("Убрать из друзей", "Remove from friends", "Достардан алып тастау")
+    val block = tr("Заблокировать", "Block", "Бұғаттау")
+    return HoldMenu(who.name, "", { Face(who.name, who.image, 48.dp) }, deeds = listOf(
+        Deed(Lucide.Bubble, tr("Написать", "Message", "Жазу")) { store.openWith(who) }, Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль"), run = onPerson),
+        Deed(Lucide.Leave, away, true, again(away)) { store.act("action" to "unfriend", "personId" to who.id) }, Deed(Icons.Lock, block, true, again(block)) { store.act("action" to "block", "personId" to who.id) },
+    ))
 }
 
 @Composable

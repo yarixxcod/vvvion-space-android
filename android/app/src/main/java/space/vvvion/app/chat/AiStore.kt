@@ -23,7 +23,7 @@ import java.util.UUID
 
 internal data class AiModel(val id: String, val name: String, val contextKb: Int, val premium: Boolean, val icon: String = "", /** The levels of thinking the model knows; empty: it cannot be asked. */ val reasoning: List<String> = emptyList())
 internal data class AiRole(val id: String, val name: String, val role: String, val face: String, val open: Boolean, val price: Int)
-internal data class AiChatRow(val id: String, val title: String, val preview: String, val at: Long, val unread: Boolean, val live: Boolean)
+internal data class AiChatRow(val id: String, val title: String, val preview: String, val at: Long, val unread: Boolean, val live: Boolean, val pinned: Boolean = false)
 internal data class AiTurn(
     val id: String, val question: Boolean, val text: String, val at: Long, val model: String = "", val error: String? = null, val live: Boolean = false, val stopped: Boolean = false,
     val image: String? = null, val sources: List<AiSource> = emptyList(), val steps: List<AiStep> = emptyList(), val files: List<ChatFile> = emptyList(), val taskId: String? = null, val reasoning: String = "",
@@ -59,6 +59,14 @@ internal fun aiHistory(turns: List<AiTurn>, question: String, budget: Int = 44_0
     val out = JSONArray()
     for (turn in kept) out.put(JSONObject().put("role", if (turn.question) "user" else "assistant").put("content", turn.text.take(24_000)))
     return out.put(JSONObject().put("role", "user").put("content", question.take(24_000)))
+}
+
+/** What the server has, and after it the last question of this phone that never reached it: the words are not lost with a failed answer. */
+internal fun keepUnsent(local: List<AiTurn>, server: List<AiTurn>): List<AiTurn> {
+    val answer = local.lastOrNull() ?: return server
+    if (answer.question || answer.error == null || server.any { it.id == answer.id }) return server
+    val question = local.getOrNull(local.size - 2)?.takeIf { it.question } ?: return server
+    return if (server.lastOrNull()?.let { it.question && it.text == question.text } == true) server + answer else server + question + answer
 }
 
 /** One event of the answer applied to the answer on the screen. Null: the stream said it is done. */
@@ -200,11 +208,43 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         for (turn in turns.filter { it.text.isNotBlank() && !it.live }.takeLast(40)) rows.put(JSONObject().put("id", turn.id).put("q", turn.question).put("text", turn.text.take(24_000)).put("at", turn.at).put("model", turn.model))
         scope.launch(Dispatchers.IO) { try { kept.writeText(rows.toString()) } catch (_: java.io.IOException) { } }
     }
+    /** The mark of the list the server gave last: with the same mark it answers "nothing changed". */
+    private var mark = ""
+    /** Grows with every change made here: an answer asked for before it is older than the screen. */
+    private var edits = 0
+    /** Deleted here a moment ago; a late answer does not bring them back. */
+    private val gone = HashSet<String>()
     suspend fun refreshChats() {
         if (guest) return
+        val asked = edits
         try {
-            chats = wire.get("/ai/chats").optJSONArray("chats").each { AiChatRow(it.optString("id"), it.optString("title"), it.optString("preview"), it.optLong("at"), it.optBoolean("unread"), it.optBoolean("live")) }
+            val answer = wire.get("/ai/chats" + if (mark.isEmpty() || chats == null) "" else "?stamp=" + escape(mark))
+            if (answer.optBoolean("same") || asked != edits) return
+            chats = answer.optJSONArray("chats").each { AiChatRow(it.optString("id"), it.optString("title"), it.optString("preview"), it.optLong("at"), it.optBoolean("unread"), it.optBoolean("live"), it.optBoolean("pinned")) }.filter { it.id !in gone }
+            mark = answer.optString("stamp")
         } catch (error: WireError) { if (chats == null) problem = error.message }
+    }
+    private var beating: Job? = null
+    /** When the open talk was changed last, as the list says; what is older has been read already. */
+    private var readAt = 0L
+    /** While the app is on the screen, the talks follow what happens in the browser and on other devices. */
+    fun watch(on: Boolean) {
+        if (on == (beating?.isActive == true) || guest) return
+        beating?.cancel()
+        beating = if (!on) null else scope.launch { while (true) { delay(5_000); beat() } }
+    }
+    internal suspend fun beat() {
+        val id = chatId
+        val known = chats?.firstOrNull { it.id == id }
+        refreshChats()
+        if (id == null || id != chatId || running || loading) return
+        val now = chats?.firstOrNull { it.id == id }
+        if (now == null) {
+            // The list has the latest talks only: whether this one still exists, the talk itself tells.
+            if (known != null) load(id)
+            return
+        }
+        if (turns.lastOrNull()?.live == true || now.at != readAt) { load(id); if (chatId == id) readAt = now.at }
     }
     fun choose(next: AiModel) { model = next.id; prefs.edit().putString("model", next.id).apply() }
 
@@ -217,8 +257,10 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     private fun detach() { opening?.cancel(); job?.cancel(); job = null; running = false; preparing = null }
 
     fun open(id: String) {
-        if (id == chatId && turns.isNotEmpty()) return
+        if (id == chatId && turns.isNotEmpty()) { if (!running) scope.launch { load(id) }; return }
         detach()
+        readAt = chats?.firstOrNull { it.id == id }?.at ?: 0L
+        chats = chats?.map { if (it.id == id && it.unread) it.copy(unread = false) else it }
         chatId = id; turns = emptyList(); problem = null; loading = true
         title = chats?.firstOrNull { it.id == id }?.title.orEmpty()
         opening = scope.launch {
@@ -227,25 +269,53 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             while (chatId == id && turns.lastOrNull()?.live == true && !running) { delay(2_500); load(id) }
         }
     }
-    private suspend fun load(id: String) {
+    /** [mine]: asked by the answer that is being written here; anyone else must not touch the talk then. */
+    private suspend fun load(id: String, mine: Boolean = false) {
+        val asked = edits
         try {
             val answer = wire.get("/ai/chat?id=${escape(id)}")
             if (chatId != id) return
             title = answer.optString("title")
             // The answers are read beside the screen first: then the talk opens and scrolls without jumps.
             val read = withContext(Dispatchers.Default) { answer.optJSONArray("messages").each(::readTurn).also { all -> for (turn in all.takeLast(40)) if (!turn.question && !turn.live && turn.text.length < 60_000) for (piece in answerPieces(turn.text)) if (piece is AnswerPiece.Words) ReadBlocks.read(piece.text) } }
-            if (chatId != id) return
-            turns = read.map { if (it.live && System.currentTimeMillis() - it.at > 5 * 60_000) it.copy(live = false, error = it.error ?: if (it.text.isEmpty()) tr("Ответ не пришёл", "No answer came", "Жауап келмеді") else null) else it }
+            if (chatId != id || running && !mine || asked != edits) return
+            turns = read.map { if (it.live && System.currentTimeMillis() - it.at > 5 * 60_000) it.copy(live = false, error = it.error ?: if (it.text.isEmpty()) tr("Ответ не пришёл", "No answer came", "Жауап келмеді") else null) else it }.let { keepUnsent(turns, it) }
             problem = null
-        } catch (error: WireError) { if (chatId == id && turns.isEmpty()) problem = error.message }
+        } catch (error: WireError) {
+            if (chatId != id) return
+            // Deleted on another device: the talk leaves this screen too.
+            if (error.status == 404 && !running && !mine && turns.isNotEmpty()) { fresh(); context.toast(tr("Диалог удалён на другом устройстве", "The chat was deleted on another device", "Чат басқа құрылғыда өшірілді")) }
+            else if (turns.isEmpty()) problem = error.message
+        }
         finally { if (chatId == id) loading = false }
     }
     fun reload() { chatId?.let { id -> loading = true; problem = null; scope.launch { load(id) } } }
 
     fun rename(row: AiChatRow, name: String) = change(body("action" to "rename", "chatId" to row.id, "title" to name)) { if (chatId == row.id) title = name }
-    fun delete(row: AiChatRow) = change(body("action" to "delete", "chatId" to row.id)) { if (chatId == row.id) fresh() }
+    fun pin(row: AiChatRow, on: Boolean) = turn(row, body("action" to "pin", "chatId" to row.id, "on" to on)) { all -> all.map { if (it.id == row.id) it.copy(pinned = on) else it }.sortedWith(compareByDescending<AiChatRow> { it.pinned }.thenByDescending { it.at }) }
+    fun unread(row: AiChatRow, on: Boolean) = turn(row, body("action" to "unread", "chatId" to row.id, "on" to on)) { all -> all.map { if (it.id == row.id) it.copy(unread = on) else it } }
+    /** The talk leaves at once here, and the server tells the browser and the other devices. */
+    fun delete(row: AiChatRow) { gone += row.id; if (chatId == row.id) fresh(); turn(row, body("action" to "delete", "chatId" to row.id)) { all -> all.filter { it.id != row.id } } }
+    private fun turn(row: AiChatRow, request: JSONObject, look: (List<AiChatRow>) -> List<AiChatRow>) {
+        val before = chats
+        edits++
+        chats = before?.let(look)
+        scope.launch {
+            try { wire.post("/ai/act", request) }
+            catch (error: WireError) { if (error.status != 404) { gone -= row.id; chats = before; context.toast(error.message.orEmpty()) } }
+            edits++; mark = ""
+            refreshChats()
+        }
+    }
+    /** Any talk of the list as Markdown, to share it. */
+    fun share(row: AiChatRow) = scope.launch {
+        try {
+            val all = wire.get("/ai/chat?id=${escape(row.id)}").optJSONArray("messages").each(::readTurn)
+            ChatFiles.shareText(context, asMarkdown(row.title, all).take(90_000))
+        } catch (error: WireError) { context.toast(error.message.orEmpty()) }
+    }
     private fun change(request: JSONObject, done: () -> Unit) = scope.launch {
-        try { wire.post("/ai/act", request); done(); refreshChats() } catch (error: WireError) { context.toast(error.message.orEmpty()) }
+        try { wire.post("/ai/act", request); done(); mark = ""; refreshChats() } catch (error: WireError) { context.toast(error.message.orEmpty()) }
     }
 
     fun submit() {
@@ -266,8 +336,9 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     fun remove(turn: AiTurn) {
         val id = chatId ?: return
         val before = turns
+        edits++
         turns = turns.filter { it.id != turn.id }
-        scope.launch { try { wire.post("/ai/act", body("action" to "delete-message", "chatId" to id, "messageId" to turn.id)) } catch (error: WireError) { if (chatId == id && error.status != 404) { turns = before; context.toast(error.message.orEmpty()) } } }
+        scope.launch { try { wire.post("/ai/act", body("action" to "delete-message", "chatId" to id, "messageId" to turn.id)); edits++ } catch (error: WireError) { if (chatId == id && error.status != 404) { turns = before; context.toast(error.message.orEmpty()) } } }
     }
     fun quote(turn: AiTurn) { val line = "> " + plainText(turn.text).replace(Regex("\\s+"), " ").trim().take(240) + "\n\n"; draft = line + draft }
 
@@ -275,7 +346,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     fun say(text: String, voice: Boolean = false) { if (!running && text.isNotBlank()) ask(text, emptyList(), voice) }
     suspend fun attach(context: Context, uris: List<android.net.Uri>) { for (uri in uris.take(10 - picked.size)) ChatFiles.take(context, uri)?.let { picked = picked + it } ?: context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) }
     /** The conversation as Markdown, to share or to keep. */
-    fun markdown(): String = "# ${title.ifEmpty { "VVVion" }}\n\n" + turns.filter { it.text.isNotBlank() }.joinToString("\n\n") { "**${if (it.question) tr("Вы", "You", "Сіз") else it.model.ifEmpty { "VVVion AI" }}**\n\n${it.text}" } + "\n"
+    fun markdown(): String = asMarkdown(title, turns)
+    private fun asMarkdown(title: String, turns: List<AiTurn>): String = "# ${title.ifEmpty { "VVVion" }}\n\n" + turns.filter { it.text.isNotBlank() }.joinToString("\n\n") { "**${if (it.question) tr("Вы", "You", "Сіз") else it.model.ifEmpty { "VVVion AI" }}**\n\n${it.text}" } + "\n"
     suspend fun task(id: String, rev: Int): AiTask? { val answer = wire.get("/ai/task?id=${escape(id)}" + if (rev >= 0) "&rev=$rev" else ""); return answer.optJSONObject("task")?.let(::readTask) }
     fun taskAct(done: () -> Unit, vararg pairs: Pair<String, Any?>) = scope.launch { try { wire.post("/ai/act", body(*pairs)) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { done() } }
 
@@ -401,7 +473,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     private suspend fun recover(answerId: String) {
         val id = chatId ?: return
         for (step in 0 until 60) {
-            load(id)
+            load(id, true)
             val now = turns.firstOrNull { it.id == answerId }
             if (now == null || !now.live) return
             delay(3_000)

@@ -65,7 +65,7 @@ final class NotifySound {
         }
     }
     private static int importance(String kind) {
-        return AppNotifier.CH_MESSAGES.equals(kind) || AppNotifier.CH_CALENDAR.equals(kind) || AppNotifier.CH_SECURITY.equals(kind) ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT;
+        return AppNotifier.CH_MESSAGES.equals(kind) || AppNotifier.CH_AI.equals(kind) || AppNotifier.CH_CALENDAR.equals(kind) || AppNotifier.CH_SECURITY.equals(kind) ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT;
     }
 
     private static SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE); }
@@ -85,7 +85,8 @@ final class NotifySound {
     @RequiresApi(26)
     static void ensure(Context c, NotificationManager nm, String kind, int name, int about) {
         String id = wire(c, kind);
-        if (nm.getNotificationChannel(id) != null) return;
+        NotificationChannel own = nm.getNotificationChannel(id);
+        if (own != null) { raise(c, nm, kind, own); return; }
         // 4.0.6 and older versions: what the person had set for the kind stays.
         NotificationChannel old = nm.getNotificationChannel(NotifySpec.wire(kind));
         if (old == null) old = nm.getNotificationChannel(kind);
@@ -95,6 +96,33 @@ final class NotifySound {
         if (theirs) next.setSound(sound, old.getAudioAttributes()); else next.setSound(address(c, usualTone(kind)), attributes(kind));
         buzz(next, AppNotifier.CH_MESSAGES.equals(kind) && old != null && !old.shouldVibrate() ? "off" : usualBuzz(kind));
         finish(c, nm, next, old, about);
+    }
+    /**
+     * Channels made by older versions had the importance that shows no pop-up, and Android keeps it for ever. Once, such a channel gives place
+     * to a new one that pops up; a level the person has set in the phone stays.
+     */
+    @RequiresApi(26)
+    private static void raise(Context c, NotificationManager nm, String kind, NotificationChannel own) {
+        String mark = "raised_" + kind;
+        if (prefs(c).getBoolean(mark, false)) return;
+        boolean theirs = Build.VERSION.SDK_INT >= 29 && own.hasUserSetImportance();
+        if (importance(kind) == NotificationManager.IMPORTANCE_HIGH && own.getImportance() == NotificationManager.IMPORTANCE_DEFAULT && !theirs) {
+            int version = prefs(c).getInt(kind, FIRST) + 1;
+            NotificationChannel next = new NotificationChannel(channelId(kind, version), own.getName(), NotificationManager.IMPORTANCE_HIGH);
+            next.setSound(own.getSound(), own.getAudioAttributes());
+            if (own.shouldVibrate()) next.setVibrationPattern(own.getVibrationPattern() == null ? pattern("short") : own.getVibrationPattern()); else buzz(next, "off");
+            next.setDescription(own.getDescription());
+            prefs(c).edit().putInt(kind, version).putBoolean(mark, true).apply();
+            finish(c, nm, next, own, 0);
+        } else prefs(c).edit().putBoolean(mark, true).apply();
+    }
+    /** Whether notices of this kind may pop up over the screen now. */
+    static boolean popsUp(Context c, String kind) {
+        if (Build.VERSION.SDK_INT < 26) return true;
+        AppNotifier.ensureChannels(c);
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel own = nm == null ? null : nm.getNotificationChannel(wire(c, kind));
+        return own == null || own.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
     }
     @RequiresApi(26)
     private static void buzz(NotificationChannel channel, String buzz) {

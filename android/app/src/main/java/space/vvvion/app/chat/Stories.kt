@@ -71,7 +71,7 @@ internal fun storyPiles(answer: JSONObject): List<StoryPile> {
         .sortedWith(compareByDescending<StoryPile> { it.mine }.thenByDescending { it.fresh }.thenByDescending { it.stories.last().at })
 }
 
-internal class StoryStore(private val people: PeopleStore) {
+internal class StoryStore(val people: PeopleStore) {
     var piles by mutableStateOf<List<StoryPile>>(emptyList()); private set
     /** The server already has stories for this app. */
     var ready by mutableStateOf(false); private set
@@ -154,6 +154,7 @@ internal fun StoriesRow(store: StoryStore, me: Person?) {
     val context = LocalContext.current
     val host = LocalHost.current
     var open by remember { mutableStateOf<String?>(null) }
+    var person by remember { mutableStateOf<Person?>(null) }
     val shown = LocalShown.current
     LaunchedEffect(shown) { while (shown) { store.refresh(); delay(30_000) } }
     if (!store.ready || me == null) return
@@ -169,23 +170,28 @@ internal fun StoriesRow(store: StoryStore, me: Person?) {
             }
         }
         items(store.piles, key = { it.author.id }) { pile ->
-            StoryFace(pile, if (pile.mine) tr("Вы", "You", "Сіз") else pile.author.name.substringBefore(' '), Modifier.animateItem(androidx.compose.animation.core.tween(220), Motion.firm(), androidx.compose.animation.core.tween(140))) { open = pile.author.id }
+            StoryFace(pile, if (pile.mine) tr("Вы", "You", "Сіз") else pile.author.name.substringBefore(' '), Modifier.animateItem(androidx.compose.animation.core.tween(220), Motion.firm(), androidx.compose.animation.core.tween(140)), { HoldMenu(if (pile.mine) tr("Ваши истории", "Your stories", "Сіздің сторис") else pile.author.name, listTime(pile.stories.last().at), { Face(pile.author.name, pile.author.image, 48.dp) }, deeds = listOfNotNull(
+                Deed(Icons.Play, tr("Смотреть", "Watch", "Көру")) { open = pile.author.id },
+                if (pile.mine) Deed(Icons.Plus, tr("Добавить ещё", "Add another", "Тағы қосу")) { host.pickPhotos { uris -> uris.firstOrNull()?.let { store.choose(context, host, it) } } } else Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль")) { person = pile.author },
+                if (!pile.mine && pile.fresh) Deed(Icons.Check, tr("Отметить просмотренными", "Mark as seen", "Көрілді деп белгілеу")) { pile.stories.forEach(store::saw) } else null,
+                if (pile.mine) Deed(Icons.Trash, tr("Удалить последнюю", "Delete the last one", "Соңғысын өшіру"), true, tr("Точно? Нажмите ещё раз", "Sure? Tap again", "Шынымен бе? Тағы басыңыз")) { store.scope.launch { try { store.act("story-delete", pile.stories.last()); store.refresh(true) } catch (error: WireError) { context.toast(error.message.orEmpty()) } } } else null,
+            )) }) { open = pile.author.id }
         }
     }
     val start = open?.let { id -> store.piles.indexOfFirst { it.author.id == id } } ?: -1
     if (start >= 0) StoryScreen(store, start) { open = null }
+    person?.let { who -> PersonSheet(store.people, Author(who, false, false)) { person = null } }
 }
 
 /** A face in a ring cut into as many pieces as there are stories; the seen ones are pale. */
 @Composable
-private fun StoryFace(pile: StoryPile, title: String, modifier: Modifier, onClick: () -> Unit) {
+private fun StoryFace(pile: StoryPile, title: String, modifier: Modifier, menu: () -> HoldMenu?, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val label = if (pile.mine) tr("Ваша история", "Your story", "Сіздің сторис") else tr("История", "Story", "Сторис") + ": " + pile.author.name
     val seen = pile.stories.map { it.seen }
     val fill = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { fill.animateTo(1f, androidx.compose.animation.core.tween(620, easing = Motion.ease)) }
-    Column(modifier.width(78.dp).springy(touch).clip(RoundedCornerShape(18.dp)).clickable(touch, null, role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+    Column(modifier.width(78.dp).clip(RoundedCornerShape(18.dp)).holds(menu, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(72.dp), Alignment.Center) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val line = 2.6.dp.toPx()

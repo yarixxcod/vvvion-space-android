@@ -153,6 +153,13 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     fun turn() { val now = when (repeat) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }; repeat = now; act { it.repeatMode = now } }
     fun move(at: Int, to: Int) { if (saved == null && at != to) { songs = songs.toMutableList().also { it.add(to, it.removeAt(at)) }; act { NativePlayer.move(it, at, to) } } }
     fun drop(at: Int) { if (songs.size == 1) close() else if (saved == null) act { NativePlayer.remove(it, at) } }
+    /** Right after the track that plays now; without a queue it simply plays. */
+    fun playNext(item: Song) {
+        if (songs.isEmpty() || saved != null) { play(listOf(item), 0); return }
+        val ready = NativePlayer.item(JSONObject().put("id", item.src).put("url", item.url).put("title", item.title).put("artist", item.artist), false) ?: return
+        act { NativePlayer.insert(it, listOf(ready), it.currentMediaItemIndex + 1) }
+        context.toast(tr("Сыграет следующим", "Plays next", "Келесі болып ойнайды"))
+    }
     fun clearNext() { if (saved == null) act { if (it.currentMediaItemIndex + 1 < it.mediaItemCount) it.removeMediaItems(it.currentMediaItemIndex + 1, it.mediaItemCount) } }
     fun close() { PlayerStore.clear(context); if (saved != null || NativePlayer.controller() == null) { saved = null; songs = emptyList() }; NativePlayer.stopIfAny(context) }
     fun play(list: List<Song>, at: Int) {

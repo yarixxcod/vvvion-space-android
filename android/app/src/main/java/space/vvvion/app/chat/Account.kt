@@ -89,7 +89,19 @@ internal class AccountStore(private val scope: CoroutineScope, private val wire:
         val now = account?.push ?: return
         // The switch moves at once and comes back if the server said no.
         account = account?.copy(push = when (key) { "quietFrom" -> now.copy(from = value as Int); "quietTo" -> now.copy(to = value as Int); else -> now.copy(on = now.on + (key to (value as Boolean))) })
-        scope.launch { try { val kept = readPush(wire.post("/account", body("action" to "push", key to value))); account = account?.copy(push = kept) } catch (error: WireError) { account = account?.copy(push = now); context.toast(error.message.orEmpty()) } }
+        keepPush(now, body("action" to "push", key to value, "timeZone" to java.util.TimeZone.getDefault().id))
+    }
+    /** From eleven in the evening to eight in the morning by the clock of this phone. */
+    fun quiet(on: Boolean) {
+        val now = account?.push ?: return
+        val next = if (on) now.copy(from = 23, to = 8) else now.copy(from = 0, to = 0)
+        account = account?.copy(push = next)
+        keepPush(now, body("action" to "push", "quietFrom" to next.from, "quietTo" to next.to, "timeZone" to java.util.TimeZone.getDefault().id))
+    }
+    /** The server sends a notice the way it sends the real ones. */
+    fun pushTest(done: (Boolean) -> Unit) = scope.launch { try { wire.post("/account", body("action" to "push-test")); done(true) } catch (error: WireError) { done(false); context.toast(if (error.status == 400 || error.status == 404) tr("Сервер ещё не обновлён", "The server is not updated yet", "Сервер әлі жаңармаған") else error.message.orEmpty()) } }
+    private fun keepPush(now: PushRules, request: org.json.JSONObject) {
+        scope.launch { try { val kept = readPush(wire.post("/account", request)); account = account?.copy(push = kept) } catch (error: WireError) { account = account?.copy(push = now); context.toast(error.message.orEmpty()) } }
     }
     suspend fun cities(iso: String, query: String): List<Pair<String, String>> = try { wire.post("/account", body("action" to "cities", "iso" to iso, "query" to query)).optJSONArray("cities").each { it.optString("name") to it.optString("region") } } catch (_: WireError) { emptyList() }
 }

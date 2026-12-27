@@ -48,17 +48,19 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
     internal data class Found(val people: List<Person>, val messages: List<Triple<String, String, String>>)
 
     suspend fun refresh() {
+        val asked = turned
         try {
             val home = wire.get("/circle/rooms")
             val who = home.optJSONObject("me")?.let(::readPerson)
             if (who != null && me != null && who.id != me?.id) { kept.values.forEach { it.stop() }; kept.clear(); open = null }
             me = who
-            rooms = home.optJSONArray("rooms").each(::readRoom)
+            // What was changed here while the answer was on its way is newer than the answer.
+            if (asked == turned) rooms = home.optJSONArray("rooms").each(::readRoom)
             friends = home.optJSONArray("friends").each(::readPerson)
             requests = home.optJSONArray("requests").each(::readPerson)
             problem = null
             val fresh = rooms.orEmpty().associateBy { it.id }
-            val waiting = fresh.values.filter { it.id != open?.room?.id }.sumOf { it.unread }
+            val waiting = fresh.values.filter { it.id != open?.room?.id && !it.muted }.sumOf { it.unread }
             if (heard in 0 until waiting && polling?.isActive == true) NotifySound.touch(context)
             heard = waiting
             for (store in kept.values) fresh[store.room.id]?.let(store::update)
@@ -99,6 +101,20 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
             finally { busy = false }
         }
     }
+    private var turned = 0
+    /** The state of a chat for this person alone: "pin", "mute", "unread" or "drop". The list changes at once and is asked for again. */
+    fun turn(room: Room, action: String, on: Boolean = true) {
+        turned++
+        val before = rooms
+        rooms = rooms?.let { all -> turnedRooms(all, room.id, action, on) }
+        if (action == "drop" && open?.room?.id == room.id) { open?.watch(false); open = null }
+        if (action == "drop") kept.remove(room.id)?.stop()
+        scope.launch {
+            try { wire.post("/circle/act", body("action" to action, "roomId" to room.id, "on" to on)); turned++; refresh() }
+            catch (error: WireError) { turned++; rooms = before; context.toast(if (error.status == 400) tr("Сервер ещё не обновлён", "The server is not updated yet", "Сервер әлі жаңармаған") else error.message.orEmpty()); refresh() }
+        }
+    }
+    fun readAll() { for (room in rooms.orEmpty().filter { it.unread > 0 }) turn(room, "unread", false) }
     fun openWith(person: Person?) {
         val known = rooms?.firstOrNull { if (person == null) it.saved else !it.group && it.peerId == person.id }
         if (known != null) show(known) else act("action" to "open", "personId" to person?.id) { show(it.optString("id")) }
@@ -121,6 +137,13 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
     }
     fun forgetFound() { searching?.cancel(); found = null }
     fun stop() { polling?.cancel(); kept.values.forEach { it.stop() } }
+}
+
+/** The list after a change made here, in the order the server keeps: the pinned ones first, then by time. */
+internal fun turnedRooms(all: List<Room>, id: String, action: String, on: Boolean): List<Room> = when (action) {
+    "drop" -> all.filter { it.id != id }
+    else -> all.map { if (it.id != id) it else when (action) { "pin" -> it.copy(pinned = on); "mute" -> it.copy(muted = on); "unread" -> it.copy(unread = if (on) maxOf(1, it.unread) else 0); else -> it } }
+        .let { rows -> if (action == "pin") rows.sortedWith(compareByDescending<Room> { it.pinned }.thenByDescending { it.at }) else rows }
 }
 
 /** One open chat: its messages, what is being sent and what the reader asked a model about it. */

@@ -77,10 +77,29 @@ internal object Buzz {
     /** The answer of a model is being written: a barely felt patter, never a buzz. */
     @JvmStatic fun typing(c: Context) {
         val now = SystemClock.uptimeMillis()
-        if (now - typed < 64 || now - last < 90 || !typingOn(c)) return
+        if (now - typed < 80 || now - last < 90 || !typingOn(c)) return
         typed = now
-        play(c, 2, 8, 45)
+        later { c.applicationContext.getSystemService(Vibrator::class.java)?.let(::patter) }
     }
+    private const val PATTER = .4f
+    private var soft: Boolean? = null
+    /** Weaker than the tick of a button: a part of the lightest movement the motor knows, or a very short faint pulse. */
+    private fun patter(motor: Vibrator) {
+        if (!motor.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= 30) {
+            val known = soft ?: motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK).also { soft = it }
+            if (known) {
+                val wave = VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, PATTER).compose()
+                if (Build.VERSION.SDK_INT >= 33) motor.vibrate(wave, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA)) else motor.vibrate(wave)
+                return
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 26 && motor.hasAmplitudeControl()) { motor.vibrate(VibrationEffect.createOneShot(7, 26)); return }
+        // A motor that knows only one strength is made softer by shorter and rarer touches.
+        rough = !rough
+        if (rough) if (Build.VERSION.SDK_INT >= 26) motor.vibrate(VibrationEffect.createOneShot(4, VibrationEffect.DEFAULT_AMPLITUDE)) else @Suppress("DEPRECATION") motor.vibrate(4)
+    }
+    private var rough = false
     /** The names the site uses. */
     @JvmStatic fun named(c: Context, type: String?) = when (type) {
         "medium" -> tap(c); "heavy" -> heavy(c); "success" -> done(c); "error", "warning" -> fail(c); else -> tick(c)

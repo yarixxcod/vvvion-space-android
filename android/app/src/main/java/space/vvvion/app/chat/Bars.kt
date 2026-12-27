@@ -119,7 +119,7 @@ internal fun SectionHeader(title: String, back: String, me: Person?, menus: Menu
 
 // ---------- the menu at the bottom ----------
 
-private class MenuItem(val id: String, val icon: ImageVector, val name: String, val count: Int = 0)
+private class MenuItem(val id: String, val icon: ImageVector, val name: String, val count: Int = 0, /** What a hold on it offers. */ val quick: List<Deed> = emptyList())
 private val MORE = setOf("bank", "shop", "apps")
 
 @Composable
@@ -142,7 +142,7 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
                 val touch = remember { MutableInteractionSource() }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 Column(Modifier.weight(1f).height(55.dp).clip(RoundedCornerShape(27.dp)).springy(touch)
-                    .clickable(touch, ripple(), role = Role.Tab) { Buzz.tap(context); onPick(item.id) }.semantics { selected = on }.padding(horizontal = 2.dp),
+                    .then(if (item.quick.isEmpty()) Modifier.clickable(touch, ripple(), role = Role.Tab) { Buzz.tap(context); onPick(item.id) } else Modifier.holds({ HoldMenu(item.name, face = { Badge(item.icon, 44.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = item.quick) }, role = Role.Tab, sink = false) { Buzz.tap(context); onPick(item.id) }).semantics { selected = on }.padding(horizontal = 2.dp),
                     Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Box {
                         Glyph(item.icon, 22.dp, if (on) p.fg else p.muted)
@@ -158,15 +158,32 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
 }
 
 @Composable
-internal fun CircleMenu(tab: String, unread: Int, onMore: () -> Unit, onPick: (String) -> Unit) = IsleMenu(listOf(
-    MenuItem("chat", Lucide.Bubble, tr("Чаты", "Chats", "Чаттар"), unread), MenuItem("feed", Lucide.Paper, tr("Лента", "Feed", "Таспа")), MenuItem("play", Lucide.Book, tr("Досуг", "Leisure", "Демалыс")),
-    MenuItem("services", Lucide.Compass, tr("Сервисы", "Services", "Қызметтер")), MenuItem("more", Lucide.Dots, tr("Ещё", "More", "Тағы")),
+internal fun CircleMenu(tab: String, unread: Int, onMore: () -> Unit, quick: Map<String, List<Deed>> = emptyMap(), onPick: (String) -> Unit) = IsleMenu(listOf(
+    MenuItem("chat", Lucide.Bubble, tr("Чаты", "Chats", "Чаттар"), unread, quick["chat"].orEmpty()), MenuItem("feed", Lucide.Paper, tr("Лента", "Feed", "Таспа"), quick = quick["feed"].orEmpty()), MenuItem("play", Lucide.Book, tr("Досуг", "Leisure", "Демалыс")),
+    MenuItem("services", Lucide.Compass, tr("Сервисы", "Services", "Қызметтер"), quick = quick["services"].orEmpty()), MenuItem("more", Lucide.Dots, tr("Ещё", "More", "Тағы")),
 ), if (tab in MORE) "more" else tab, 464) { if (it == "more") onMore() else onPick(it) }
 
 @Composable
-internal fun WorkMenu(tab: String, onPick: (String) -> Unit) = IsleMenu(listOf(
-    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат")), MenuItem("projects", Lucide.Projects, tr("Проекты", "Projects", "Жобалар")), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")),
+internal fun WorkMenu(tab: String, quick: Map<String, List<Deed>> = emptyMap(), onPick: (String) -> Unit) = IsleMenu(listOf(
+    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат"), quick = quick["ai"].orEmpty()), MenuItem("projects", Lucide.Projects, tr("Проекты", "Projects", "Жобалар"), quick = quick["projects"].orEmpty()), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")),
 ), if (tab == "forge" || tab == "artifacts") "projects" else tab, 440, onPick)
+
+/** A hold on a section of the menu: the frequent things of it at once, from any other section. */
+internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
+    if (desk.ai.guest) return emptyMap()
+    val waiting = desk.people.rooms.orEmpty().any { it.unread > 0 }
+    return mapOf(
+        "chat" to listOfNotNull(
+            if (waiting) Deed(Icons.Check, tr("Отметить всё прочитанным", "Mark all as read", "Бәрін оқылды деп белгілеу")) { desk.people.readAll() } else null,
+            Deed(Icons.Bookmark, tr("Избранное", "Saved", "Таңдаулы")) { menus.go("chat"); desk.people.openWith(null) },
+            Deed(Icons.File, tr("Файлы из чатов", "Files of the chats", "Чаттардағы файлдар")) { desk.peopleTab = "files"; menus.go("chat") },
+        ),
+        "feed" to listOf(Deed(Icons.Edit, tr("Новая запись", "New post", "Жаңа жазба")) { menus.go("feed"); desk.feed.writing = true }),
+        "services" to listOf(Deed(Lucide.Find, tr("Найти сервис", "Find a service", "Қызмет іздеу")) { menus.page("search") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
+        "ai" to listOf(Deed(Icons.Plus, tr("Новый диалог", "New chat", "Жаңа чат")) { desk.ai.fresh(); menus.go("ai") }, Deed(Lucide.Waves, tr("Поговорить голосом", "Talk by voice", "Дауыспен сөйлесу")) { menus.page("call") }, Deed(Lucide.Find, tr("Найти в диалогах", "Search the chats", "Чаттардан іздеу")) { menus.page("search") }),
+        "projects" to listOf(Deed(Icons.Plus, tr("Новый проект в Forge", "New project in Forge", "Forge жаңа жобасы")) { menus.go("forge") }),
+    )
+}
 
 // ---------- sheets of the menus ----------
 

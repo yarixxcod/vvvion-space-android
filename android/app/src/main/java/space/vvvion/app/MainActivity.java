@@ -1024,7 +1024,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     String recoveryUrl;
     @Override protected void onPause() {
-        super.onPause(); resumed = false;
+        super.onPause(); resumed = false; leftFront = android.os.SystemClock.elapsedRealtime();
         if (nativeChats != null) nativeChats.resumed(false);
         // While either player needs the page (Howler keepalive, or native play/retry), the WebView must keep running.
         updateWebPause();
@@ -1231,6 +1231,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     // ---------- bridge helpers ----------
     static void ui(Runnable work) { MainActivity a = inst; if (a != null) a.ui.post(work); }
+    private static volatile long leftFront = -1;
+    /** Milliseconds since the app was on the screen; -1: not since it was started. */
+    static long sinceFront() { long at = leftFront; return isForeground() ? 0 : at < 0 ? -1 : android.os.SystemClock.elapsedRealtime() - at; }
     static boolean isForeground() { MainActivity a = inst; return a != null && a.resumed; }
     static boolean hasWeb() { MainActivity a = inst; return a != null && a.web != null; }
 

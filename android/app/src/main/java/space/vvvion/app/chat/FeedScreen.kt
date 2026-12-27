@@ -70,7 +70,6 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
     val p = LocalPalette.current
     val list = rememberLazyListState()
     var filters by remember { mutableStateOf(false) }
-    var write by remember { mutableStateOf(false) }
     val filter = store.filter
     LaunchedEffect(Unit) { store.start() }
     LaunchedEffect(store.toTop) { if (store.toTop > 0) list.animateScrollToItem(0) }
@@ -83,7 +82,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
                 Field(filter.query, { store.narrow(filter.copy(query = it.take(160))) }, tr("Поиск или #тег", "Search or #tag", "Іздеу немесе #тег"), Modifier.weight(1f), capital = false)
                 if (filter.query.isNotEmpty()) RoundButton(Icons.Close, tr("Очистить", "Clear", "Тазалау"), { store.narrow(filter.copy(query = "")) }) else Spacer(Modifier.width(12.dp))
             }
-            AccentButton(Icons.Plus, tr("Написать пост", "Write a post", "Жазба жазу"), { write = true })
+            AccentButton(Icons.Plus, tr("Написать пост", "Write a post", "Жазба жазу"), { store.writing = true })
         }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             SlidingTabs(listOf("newest" to tr("Новые", "Latest", "Жаңа"), "likes" to tr("Популярные", "Popular", "Танымал"), "replies" to tr("Обсуждаемые", "Discussed", "Талқыда")), filter.sort, Modifier.weight(1f)) { store.narrow(filter.copy(sort = it)) }
@@ -103,13 +102,13 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
                 }
                 if (posts != null && posts.isEmpty() && store.problem == null && !store.loading) item(key = "empty") {
                     if (filter.query.isNotEmpty() || filter.narrow) Hint(tr("Записей нет", "No matching posts", "Жазбалар жоқ"), tr("Измените поиск или фильтры.", "Change the search or the filters.", "Іздеуді не сүзгілерді өзгертіңіз."), action = tr("Сбросить", "Reset", "Тазарту")) { store.narrow(FeedFilter()) }
-                    else Hint(tr("Пока тихо", "Nothing here yet", "Әзірге тыныш"), tr("Первая запись может быть вашей.", "Why not write the first post?", "Алғашқы жазба сіздікі болсын."), action = tr("Написать", "Write", "Жазу")) { write = true }
+                    else Hint(tr("Пока тихо", "Nothing here yet", "Әзірге тыныш"), tr("Первая запись может быть вашей.", "Why not write the first post?", "Алғашқы жазба сіздікі болсын."), action = tr("Написать", "Write", "Жазу")) { store.writing = true }
                 }
                 if (store.loadingMore) item(key = "more") { Box(Modifier.fillMaxWidth().padding(18.dp), Alignment.Center) { Spinner() } }
             }
         }
     }
-    if (write) PostEditor(store, null) { write = false }
+    if (store.writing) PostEditor(store, null) { store.writing = false }
 }
 
 /** Tabs whose mark slides from one to another. */

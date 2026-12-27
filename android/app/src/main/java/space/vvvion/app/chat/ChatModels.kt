@@ -13,6 +13,7 @@ internal data class Person(val id: String, val name: String, val image: String?,
 internal data class Room(
     val id: String, val group: Boolean, val title: String, val preview: String, val at: Long, val unread: Int, val image: String?,
     val peerId: String?, val online: Boolean, val mine: Boolean, val files: Boolean, val saved: Boolean,
+    val pinned: Boolean = false, val muted: Boolean = false,
 )
 internal data class ChatFile(val id: String, val name: String, val mime: String, val size: Long, val local: String? = null, /** The address on the site, for files that are not of a chat. */ val url: String? = null) {
     val picture get() = mime.startsWith("image/")
@@ -46,6 +47,7 @@ internal fun readPerson(row: JSONObject) = Person(row.optString("id"), row.optSt
 internal fun readRoom(row: JSONObject) = Room(
     row.optString("id"), row.optString("kind") == "group", row.optString("title"), row.optString("preview"), serverTime(row.optString("at")),
     row.optInt("unread"), row.text("image"), row.text("peerId"), row.optBoolean("online"), row.optBoolean("mine"), row.optBoolean("files"), row.optBoolean("saved"),
+    row.optBoolean("pinned"), row.optBoolean("muted"),
 )
 internal fun readMessage(row: JSONObject): Message {
     val stamp = row.optString("createdAt")

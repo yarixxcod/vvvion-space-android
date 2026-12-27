@@ -446,6 +446,7 @@ private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: ()
         SwitchEntry(Lucide.Web, tr("Своя линия связи", "The app's own line", "Өз байланыс желісі"), tr("Уведомления приходят сразу, даже без сервисов Google. В шторке будет тихая строка", "Notifications come at once, also without Google services. A quiet line stays in the shade", "Хабарландырулар Google қызметтерінсіз де бірден келеді. Пердеде тыныш жол тұрады"), line) { line = it; NoticeLine.wish(context, it) }
         if (!free) Entry(Lucide.Clock, tr("Не усыплять приложение", "Do not put the app to sleep", "Қолданбаны ұйықтатпау"), tr("Иначе телефон задержит сообщения, чтобы сберечь батарею", "Otherwise the phone holds messages back to save the battery", "Әйтпесе телефон батареяны үнемдеп, хабарларды кешіктіреді")) { Battery.ask(context) }
     }
+    if (allowed) NoticeCheck(store, free)
     // Since Android 14 a call may show over the lock screen only with this permission.
     val full = Build.VERSION.SDK_INT < 34 || context.getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() != false
     if (!full) Card { Entry(Lucide.Phone, tr("Звонки на экране блокировки", "Calls on the lock screen", "Құлып экранындағы қоңырау"), tr("Разрешите показ на весь экран", "Allow full-screen notices", "Толық экранға рұқсат беріңіз")) { if (Build.VERSION.SDK_INT >= 34) try { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }
@@ -462,10 +463,33 @@ private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: ()
     Label(tr("Тихие часы", "Quiet hours", "Тыныш сағаттар"))
     Card {
         val quiet = rules.from != rules.to
-        SwitchEntry(Lucide.Moon, tr("Не беспокоить ночью", "Do not disturb at night", "Түнде мазаламау"), tr("По времени Москвы. Безопасность приходит всегда", "Moscow time. Security always comes", "Мәскеу уақыты. Қауіпсіздік әрқашан келеді"), quiet) { if (it) { store.push("quietTo", if (rules.from == 8) 9 else 8) } else store.push("quietTo", rules.from) }
+        SwitchEntry(Lucide.Moon, tr("Не беспокоить ночью", "Do not disturb at night", "Түнде мазаламау"), tr("По часам телефона. Уведомления лежат в шторке без звука", "By the clock of the phone. Notices wait in the shade without a sound", "Телефон сағаты бойынша. Хабарлар пердеде дыбыссыз тұрады"), quiet) { store.quiet(it) }
         if (quiet) Row(Modifier.padding(10.dp), Arrangement.spacedBy(10.dp)) { Hour(tr("С", "From", "Бастап"), rules.from, Modifier.weight(1f)) { store.push("quietFrom", it) }; Hour(tr("До", "Until", "Дейін"), rules.to, Modifier.weight(1f)) { store.push("quietTo", it) } }
     }
     Card { Entry(Lucide.Music, tr("Мелодии и вибрация", "Melodies and vibration", "Әуен және діріл"), onClick = onSounds) }
+}
+/** What a notice needs to reach the person, said plainly, and a real one sent by the server to try. */
+@Composable
+private fun NoticeCheck(store: AccountStore, free: Boolean) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    var linked by remember { mutableStateOf(NoticeLine.linked) }
+    var pops by remember { mutableStateOf(NotifySound.popsUp(context, AppNotifier.CH_MESSAGES)) }
+    var wait by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { linked = NoticeLine.linked; pops = NotifySound.popsUp(context, AppNotifier.CH_MESSAGES); kotlinx.coroutines.delay(1_000) } }
+    LaunchedEffect(wait > 0) { while (wait > 0) { kotlinx.coroutines.delay(1_000); wait-- } }
+    fun channel() { try { context.startActivity((if (Build.VERSION.SDK_INT >= 26) Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, NotifySound.wire(context, AppNotifier.CH_MESSAGES)) else Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } }
+    Card {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(11.dp)) {
+            for ((good, words) in listOf(
+                linked to if (linked) tr("Связь с сервером есть", "Connected to the server", "Сервермен байланыс бар") else tr("Нет связи с сервером, подключаюсь", "No connection to the server, connecting", "Сервермен байланыс жоқ, қосылудамын"),
+                pops to if (pops) tr("Всплывают поверх экрана", "Pop up over the screen", "Экран үстінен шығады") else tr("Всплывающие окна выключены в телефоне", "Pop-ups are turned off in the phone", "Қалқымалы терезелер телефонда өшірулі"),
+                free to if (free) tr("Телефон не усыпляет приложение", "The phone keeps the app awake", "Телефон қолданбаны ұйықтатпайды") else tr("Телефон может усыпить приложение", "The phone may put the app to sleep", "Телефон қолданбаны ұйықтатуы мүмкін"),
+            )) Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(if (good) Icons.Check else Lucide.Info, 18.dp, if (good) p.ok else p.danger); Text(words, fontSize = 14.5.sp, lineHeight = 19.sp) }
+            MainButton(if (wait > 0) tr("Придёт через", "Comes in", "Келеді:") + " $wait " + tr("с, сверните приложение", "s, leave the app", "с, қолданбаны жиыңыз") else tr("Проверить уведомления", "Test the notifications", "Хабарландыруды тексеру"), Modifier.fillMaxWidth(), wait == 0) { store.pushTest { ok -> if (ok) wait = 6 } }
+            if (!pops) MainButton(tr("Включить всплывающие", "Allow pop-ups", "Қалқымалыны қосу"), Modifier.fillMaxWidth(), quiet = true) { channel() }
+        }
+    }
 }
 @Composable
 private fun Hour(name: String, value: Int, modifier: Modifier, onChange: (Int) -> Unit) {

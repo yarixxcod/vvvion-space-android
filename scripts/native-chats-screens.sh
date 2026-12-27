@@ -98,6 +98,38 @@ look doc-excel budget.xlsx true "1250.5"
 look doc-slides deck.pptx false "Второй слайд"
 look doc-site site.zip false "Скрипт работает, сеть закрыта"
 look doc-pdf report.pdf true "1 / 3"
+# What another device did comes by itself: new words, a removed answer, a removed talk.
+look sync-before sync false "удалят в браузере"
+sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/sync-after.png
+grep -q "Вопрос из браузера" shots/w.xml && grep -q "пришёл сам" shots/w.xml && ! grep -q "удалят в браузере" shots/w.xml || { echo "The talk did not follow the other device"; bad=1; }
+look gone-before gone false "удалят в браузере"
+sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/gone-after.png
+! grep -q "Сколько ехать" shots/w.xml || { echo "A deleted talk stays on the screen"; bad=1; }
+# A hold on a thing shows what can be done with it.
+press() { # name, screen, light, what to hold, a word of the menu, a tap before
+  adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 5
+  [ -z "${6:-}" ] || { adb shell input tap $6; sleep 3; }
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
+  local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4")
+  if [ -z "$at" ]; then echo "Nothing to hold on $1"; bad=1; return; fi
+  adb shell input swipe $at $at 900; sleep 3
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > "shots/$1.png"
+  grep -q "$5" shots/w.xml || { echo "No \"$5\" on $1"; bad=1; }
+}
+press hold-chat list false "Наброски нового" "Без звука\|Mute"
+press hold-group list true "Разработка Core" "Покинуть группу\|Leave the group"
+press hold-ai ai false "Рецепт на вечер" "Удалить диалог\|Delete the chat" "85 170"
+press hold-service services false "Voice Studio" "Поделиться ссылкой\|Share the link"
+press hold-song music-queue false "Lavender" "Убрать из очереди\|Remove from the queue"
+press hold-mini mini true "Северный ветер" "Открыть очередь\|Open the queue"
+press hold-found search-found false "Северный ветер" "Слушать\|Play"
+press hold-story stories false "Felmochka" "Смотреть\|Watch"
+press hold-menu list false "Сервисы|Services" "Кошелёк\|Wallet"
+press hold-file files true "отпуск" "Показать в чате\|Show in the chat"
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen list --ez light false >/dev/null; sleep 5
+adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; row=$(adb exec-out cat /sdcard/w.xml | grep -o 'text="Разработка Core"[^>]*bounds="\[[0-9]*,[0-9]*' | grep -o '[0-9]*$' | head -1)
+if [ -n "$row" ]; then adb shell input motionevent DOWN 300 $((row + 20)); for x in 360 440 540 640; do adb shell input motionevent MOVE $x $((row + 20)); done; sleep 1; adb exec-out screencap -p > shots/slide-chat.png; adb shell input motionevent UP 640 $((row + 20)); fi
 tap story stories false "520 680"
 tap circle-loud circle false "300 700"
 tap editor editor true "1005 370"

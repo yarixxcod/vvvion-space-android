@@ -87,6 +87,8 @@ internal class FeedStore(val scope: CoroutineScope, val wire: ChatWire, private 
     var thread by mutableStateOf<String?>(null); private set
     var talk by mutableStateOf<List<Post>?>(null); private set
     var talkProblem by mutableStateOf<String?>(null); private set
+    /** The editor of a new post is open. */
+    var writing by mutableStateOf(false)
     var draft by mutableStateOf(PostDraft())
     var answer by mutableStateOf(PostDraft())
     /** How much of a post has gone; 1: it is being checked. Null: nothing is sent. */

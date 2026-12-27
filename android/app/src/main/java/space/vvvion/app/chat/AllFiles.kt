@@ -73,6 +73,13 @@ internal fun AllFiles(store: PeopleStore, needle: String, low: androidx.compose.
         }
     } }
     val shots = rows.orEmpty().filter { it.file.picture }
+    fun listen(all: List<AnyFile>, row: AnyFile) = host.play(all.map { Song(it.item.id, wire.picture("/api/circle-file/${it.item.id}"), it.item.name, "", "") }, all.indexOf(row))
+    fun menu(row: AnyFile, look: (() -> Unit)?) = HoldMenu(row.item.name, listOf(row.room, if (row.item.size > 0) sizeText(row.item.size) else "", listTime(row.item.at)).filter { it.isNotEmpty() }.joinToString(" · "), { FileMark(row.item.name, row.item.mime) }, deeds = listOfNotNull(
+        look?.let { Deed(Icons.Eye, tr("Открыть", "Open", "Ашу"), run = it) },
+        Deed(Lucide.Bubble, tr("Показать в чате", "Show in the chat", "Чатта көрсету")) { toChat(row) },
+        Deed(Icons.Save, tr("Сохранить в телефон", "Save to the phone", "Телефонға сақтау")) { scope.launch { save(context, wire, row.file) } },
+        Deed(Icons.Share, tr("Поделиться", "Share", "Бөлісу")) { scope.launch { try { ChatFiles.hand(context, ChatFiles.get(context, wire, row.file), row.file, true) } catch (error: WireError) { context.toast(error.message.orEmpty()) } } },
+    ))
     val ready = rows
     val grid = rememberLazyGridState()
     LaunchedEffect(grid, next) { snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last -> val from = next; if (from != null && !loading && last >= grid.layoutInfo.totalItemsCount - 6) { loading = true; load(from); loading = false } } }
@@ -83,16 +90,14 @@ internal fun AllFiles(store: PeopleStore, needle: String, low: androidx.compose.
             ready == null -> items(if (tab == "media") 12 else 6) { Box((if (tab == "media") Modifier.aspectRatio(1f) else Modifier.fillMaxWidth().height(62.dp)).clip(RoundedCornerShape(16.dp)).background(p.soft).shimmer()) }
             ready.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Hint(if (needle.isEmpty()) tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос") else tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады"), if (needle.isEmpty()) tr("Всё, что вам пришлют в чатах и что отправите вы, соберётся здесь.", "Everything sent to you and by you in the chats gathers here.", "Чаттарда келген және өзіңіз жіберген файлдар осында жиналады.") else null) }
             tab == "media" -> items(ready, key = { it.item.id }) { row ->
-                Box(Modifier.animateItem().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(p.soft).combinedClickable(role = Role.Image, onLongClickLabel = tr("Показать в чате", "Show in the chat", "Чатта көрсету"), onLongClick = { toChat(row) }) { if (row.file.video) film = row.file else picture = shots.indexOf(row) }.semantics { contentDescription = row.item.name + ", " + row.room }, Alignment.Center) {
+                Box(Modifier.animateItem().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(p.soft).holds({ menu(row) { if (row.file.video) film = row.file else picture = shots.indexOf(row) } }, role = Role.Image) { if (row.file.video) film = row.file else picture = shots.indexOf(row) }.semantics { contentDescription = row.item.name + ", " + row.room }, Alignment.Center) {
                     if (pictures != null) AsyncImage(wire.picture("/api/circle-file/${row.item.id}?small=1"), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (row.file.video) Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Glyph(Icons.Play, 19.dp, Color.White) }
                 }
             }
             else -> items(ready, key = { it.item.id }) { row ->
                 val note = listOf(row.room, if (row.item.size > 0) sizeText(row.item.size) else "", listTime(row.item.at)).filter { it.isNotEmpty() }.joinToString(" · ")
-                Row(Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(18.dp)).clickable(tab != "voice", role = Role.Button) {
-                    if (tab == "music") host.play(ready.map { Song(it.item.id, wire.picture("/api/circle-file/${it.item.id}"), it.item.name, "", "") }, ready.indexOf(row)) else open(row)
-                }.padding(start = 12.dp, top = 9.dp, bottom = 9.dp, end = 3.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(18.dp)).holds({ menu(row, if (tab == "voice") null else ({ if (tab == "music") listen(ready, row) else open(row) })) }) { if (tab == "music") listen(ready, row) else if (tab != "voice") open(row) }.padding(start = 12.dp, top = 9.dp, bottom = 9.dp, end = 3.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     if (tab == "voice") Column(Modifier.weight(1f)) { VoiceCard(row.file, false, null, frame = false, listen = { wire.post("/circle/ask", body("fileId" to row.item.id)).optString("text") }); Text(listOf(row.item.from, note).filter { it.isNotEmpty() }.joinToString(" · "), color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     else {
                         FileMark(row.item.name, row.item.mime)

@@ -30,7 +30,7 @@ class ChatPreviewActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         window.decorView.setBackgroundColor(if (light) 0xFFFFFCF8.toInt() else 0xFF141417.toInt())
-        desk = ChatDesk(this, SampleWire(this, intent.getStringExtra("screen") !in setOf("guest", "login")), coil.ImageLoader.Builder(this).build())
+        desk = ChatDesk(this, SampleWire(this, intent.getStringExtra("screen") !in setOf("guest", "login"), intent.getStringExtra("screen").orEmpty()), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
@@ -76,6 +76,7 @@ class ChatPreviewActivity : ComponentActivity() {
             "cards" -> start("chat-cards")
             "card" -> start("chat-card-one")
             "storage", "storage-tiles", "storage-mega" -> { desk.place = "disk"; if (screen == "storage-mega") desk.storage.turn("mega") else desk.storage.turn("disk"); desk.storage.lay(screen == "storage-tiles") }
+            "sync", "gone" -> { desk.scope.launch { desk.ai.refreshChats(); desk.ai.open("chat-shared") } }
             "files" -> { desk.place = "people"; desk.peopleTab = "files" }
             "voice" -> start("chat-voice")
             "agent" -> { desk.place = "people"; desk.agent = true }
@@ -116,7 +117,10 @@ private fun scene(): android.graphics.Bitmap = android.graphics.Bitmap.createBit
 
 private fun sample(context: android.content.Context, name: String) = File(context.cacheDir, "sample-$name").apply { context.assets.open("samples/$name").use { input -> outputStream().use { input.copyTo(it) } } }
 
-private class SampleWire(private val context: android.content.Context, private val member: Boolean = true) : ChatWire {
+private class SampleWire(private val context: android.content.Context, private val member: Boolean = true, private val screen: String = "") : ChatWire {
+    private val began = System.currentTimeMillis()
+    /** On "sync" and "gone" another device changes the open talk, or deletes it, eight seconds after the start. */
+    private val later get() = System.currentTimeMillis() - began > 8_000
     private fun shot(name: String, width: Int, height: Int): String {
         val file = File(context.cacheDir, "$name.png")
         if (!file.exists()) { val picture = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(picture).run { drawColor(0xFF243B53.toInt()); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); paint.color = 0xFFC4B5E8.toInt(); drawCircle(width / 2f, height * .3f, width * .3f, paint); paint.color = 0xFF9DCCB6.toInt(); drawRect(0f, height * .8f, width.toFloat(), height.toFloat(), paint) }; file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) } }
@@ -130,7 +134,7 @@ private class SampleWire(private val context: android.content.Context, private v
     override fun signedIn() = member
     override suspend fun get(path: String): JSONObject = when {
         path == "/circle/rooms" -> JSONObject().put("me", JSONObject().put("id", "me").put("name", "Ярослав"))
-            .put("rooms", JSONArray().put(room("room-felmochka", "Felmochka", "Наброски нового экрана", 3) { put("online", true) }).put(room("room-core", "Разработка Core", "ssh-fix-commands.txt", 95) { put("kind", "group"); put("unread", 3); put("files", true) }).put(room("room-media", "Айша", "Альбом", 400)).put(room("room-circle", "Дина", "Видеосообщение", 500))
+            .put("rooms", JSONArray().put(room("room-felmochka", "Felmochka", "Наброски нового экрана", 3) { put("online", true); put("pinned", true) }).put(room("room-core", "Разработка Core", "ssh-fix-commands.txt", 95) { put("kind", "group"); put("unread", 3); put("files", true) }).put(room("room-media", "Айша", "Альбом", 400)).put(room("room-circle", "Дина", "Видеосообщение", 500))
                 .put(room("room-aigerim", "Айгерим", "Утвердили лавандовый акцент, завтра отдаю макеты", 1500) { put("mine", true) }).put(room("room-saved", "Избранное", "Чек-лист релиза", 3000) { put("saved", true); put("peerId", JSONObject.NULL) }))
             .put("friends", JSONArray().put(JSONObject().put("id", "u-room-felmochka").put("name", "Felmochka"))).put("requests", JSONArray().put(JSONObject().put("id", "u9").put("name", "Борис")))
         path.startsWith("/circle/room?id=room-media") -> JSONObject().put("hasMore", false).put("rows", JSONArray()
@@ -201,7 +205,20 @@ private class SampleWire(private val context: android.content.Context, private v
         path.startsWith("/circle/link") -> JSONObject().put("title", "Мобильные приложения, HeadHunter").put("description", "Откликайтесь на вакансии и общайтесь с работодателями.")
         path == "/circle/stickers" -> JSONObject().put("packs", JSONArray().put(JSONObject().put("id", "cats").put("title", "Коты").put("items", JSONArray().put(JSONObject().put("code", "cat").put("url", "").put("label", "Кот")))))
         path == "/models" -> JSONObject("""{"default":"m","models":[{"id":"m","displayName":"GPT-5","type":"chat","contextKb":400,"premium":false}]}""")
-        path == "/ai/chats" -> JSONObject().put("chats", JSONArray().put(JSONObject().put("id", "chat-sample-1").put("title", "План релиза").put("preview", "Готово").put("at", System.currentTimeMillis())))
+        path.startsWith("/ai/chats") -> {
+            val mark = if (later && screen in setOf("sync", "gone")) "two" else "one"
+            if (path.endsWith("stamp=$mark")) JSONObject().put("same", true).put("stamp", mark)
+            else JSONObject().put("stamp", mark).put("chats", JSONArray().apply {
+                put(JSONObject().put("id", "chat-sample-1").put("title", "План релиза").put("preview", "Готово").put("at", began).put("pinned", true))
+                if (screen in setOf("sync", "gone") && !(screen == "gone" && mark == "two")) put(JSONObject().put("id", "chat-shared").put("title", "Поездка").put("preview", "Билеты").put("at", if (mark == "two") began + 1 else began - 1))
+                put(JSONObject().put("id", "chat-sample-2").put("title", "Рецепт на вечер").put("preview", "Паста с томатами").put("at", began - 90_000_000).put("unread", true))
+            })
+        }
+        path.startsWith("/ai/chat?id=chat-shared") -> if (screen == "gone" && later) throw WireError(404, "gone") else JSONObject().put("title", "Поездка").put("messages", JSONArray().apply {
+            put(JSONObject().put("id", "s1").put("role", "user").put("text", "Сколько ехать до Боровое?").put("at", 1))
+            put(JSONObject().put("id", "s2").put("role", "assistant").put("text", if (later) "Около трёх часов." else "Этот ответ удалят в браузере.").put("at", 2))
+            if (later) { put(JSONObject().put("id", "s3").put("role", "user").put("text", "Вопрос из браузера").put("at", 3)); put(JSONObject().put("id", "s4").put("role", "assistant").put("text", "Ответ, который пришёл сам.").put("at", 4)) }
+        })
         path.startsWith("/ai/chat?") -> JSONObject().put("title", "План релиза").put("messages", JSONArray()
             .put(JSONObject().put("id", "a1").put("role", "user").put("text", "Сравни два способа выкатки и дай команду").put("at", 1))
             .put(JSONObject().put("id", "a2").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "## Коротко\nБерите **синий и зелёный** вариант: откат занимает секунды.\n\n| Способ | Откат | Память |\n|---|---|---|\n| Замена | минуты | меньше |\n| Два сервера | секунды | больше |\n\n```bash\n# проверка\nsystemctl status caddy\n```\n\n1. Проверьте место на диске\n2. Запустите новую версию")

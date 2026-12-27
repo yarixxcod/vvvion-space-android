@@ -83,7 +83,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
         CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible, LocalRail provides desk.rail, LocalDock provides desk.dock) {
             val p = LocalPalette.current
-            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible && !desk.ai.guest); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
+            LaunchedEffect(desk.visible) { desk.people.watch(desk.visible && !desk.ai.guest); desk.ai.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
                 val pair = twoPanes(desk.rail, maxWidth.value)
@@ -104,7 +104,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                 Stages(stage, desk.calm) { now ->
                     when {
                         now.key == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
-                            if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) { Spacer(Modifier.height(desk.dock)); WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                            if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) { Spacer(Modifier.height(desk.dock)); WorkMenu("chat", quickDeeds(desk, menus)) { if (it != "chat") menus.go(it) } }
                         }
                         now.key == "disk" -> Reading(!desk.rail) { StorageScreen(desk.storage, if (desk.rail || desk.keyboard) 16.dp else 96.dp + desk.dock) }
                         now.key == "projects" -> ProjectsScreen(desk.works, if (desk.rail || desk.keyboard) 16.dp else 96.dp + desk.dock)
@@ -114,7 +114,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                         now.key == "chats" && pair -> Row(Modifier.fillMaxSize()) {
                             Column(Modifier.width(listWidth).fillMaxHeight()) {
                                 SectionHeader(sectionTitle("chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
-                                PeopleScreen(desk.people, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }) { desk.place = "ai" }
+                                PeopleScreen(desk.people, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }, { desk.ai.fresh(); desk.place = "ai" }) { desk.place = "ai" }
                             }
                             Box(Modifier.width(1.dp).fillMaxHeight().background(p.hair))
                             // Another talk takes the same place: the list beside it does not move.
@@ -130,18 +130,18 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                         else -> Reading(now.key == "feed") {
                             val feed = now.key == "feed"
                             SectionHeader(sectionTitle(if (feed) "feed" else "chat"), "home", desk.people.me, menus) { desk.sheet = "account" }
-                            if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }) { desk.place = "ai" }
+                            if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }, { desk.ai.fresh(); desk.place = "ai" }) { desk.place = "ai" }
                         }
                     }
                 }
                 val rise = if (desk.calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically(Motion.firm()) { it } + androidx.compose.animation.fadeIn()
                 val sink = if (desk.calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()
                 androidx.compose.animation.AnimatedVisibility((desk.place == "disk" || desk.place == "projects") && desk.menu && !desk.keyboard, Modifier.align(Alignment.BottomCenter), enter = rise, exit = sink) {
-                    Box(Modifier.padding(bottom = 12.dp)) { WorkMenu(desk.place) { if (it != desk.place) menus.go(if (it == "chat") "ai" else it) } }
+                    Box(Modifier.padding(bottom = 12.dp)) { WorkMenu(desk.place, quickDeeds(desk, menus)) { if (it != desk.place) menus.go(if (it == "chat") "ai" else it) } }
                 }
                 val tab = when (desk.place) { "feed", "services" -> desk.place; else -> "chat" }
                 androidx.compose.animation.AnimatedVisibility(stage.depth == 1 && !desk.keyboard && !desk.rail, Modifier.align(Alignment.BottomCenter), enter = rise, exit = sink) {
-                    Box(Modifier.padding(bottom = 12.dp)) { CircleMenu(tab, unread, { desk.sheet = "more" }) { if (it == tab && it != "services") desk.feed.toTop++ else if (it != tab) menus.go(it) } }
+                    Box(Modifier.padding(bottom = 12.dp)) { CircleMenu(tab, unread, { desk.sheet = "more" }, quickDeeds(desk, menus)) { if (it == tab && it != "services") desk.feed.toTop++ else if (it != tab) menus.go(it) } }
                 }
             }
             if (desk.visible) MenuSheets(desk, menus)
