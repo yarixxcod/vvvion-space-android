@@ -126,6 +126,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd shots && git init -q . && git checkout -q -b ci/native-chats-screens && git add -- *.png *.txt
+          cd shots && git init -q . && git checkout -q -b ci/native-chats-screens && git add -- $(ls *.png *.txt *.mp4 2>/dev/null)
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens [skip ci]"
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/native-chats-screens
