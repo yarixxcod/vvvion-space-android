@@ -145,14 +145,32 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
 
     fun start() {
         if (guest) recall() else scope.launch { refreshChats() }
-        if (!guest && roles.isEmpty()) scope.launch { readOptions() }
-        if (models.isEmpty()) scope.launch {
+        refreshChoices(if (models.isEmpty()) 0 else 15_000)
+        // The open talk may have gone on in the browser.
+        chatId?.takeIf { !guest && !running && turns.isNotEmpty() && turns.last().live.not() }?.let { id -> scope.launch { load(id) } }
+    }
+    private var chosenAt = 0L
+    /** Models, pictures and roles as they are on the site now. Not more often than once in [rest]; the old list stays until the new one is here. */
+    fun refreshChoices(rest: Long = 0) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (chosenAt > 0 && now - chosenAt < rest) return
+        chosenAt = now
+        scope.launch { readChoices() }
+    }
+    private suspend fun readChoices() {
+        if (!guest) readOptions()
             try {
                 val answer = wire.get("/models")
                 models = answer.optJSONArray("models").each { if (it.optString("type") != "chat") null else AiModel(it.optString("id"), it.text("displayName") ?: it.optString("id"), it.optDouble("contextKb", 0.0).toInt(), it.optBoolean("premium")) }.let(::withOptions)
                 if (models.none { it.id == model }) model = answer.text("default") ?: models.firstOrNull()?.id.orEmpty()
-            } catch (_: WireError) { }
-        }
+            } catch (_: WireError) { chosenAt = 0 }
+    }
+    /** A pull down: everything on this screen is asked for again. */
+    suspend fun renew() = kotlinx.coroutines.coroutineScope {
+        launch { chosenAt = android.os.SystemClock.elapsedRealtime(); readChoices() }
+        launch { refreshChats() }
+        chatId?.takeIf { !guest && !running }?.let { id -> launch { load(id) } }
+        Unit
     }
     private var extra: Map<String, AiModel> = emptyMap()
     private fun withOptions(list: List<AiModel>) = list.map { model -> extra[model.id]?.let { model.copy(icon = it.icon, reasoning = it.reasoning, premium = it.premium) } ?: model }
@@ -214,7 +232,10 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             val answer = wire.get("/ai/chat?id=${escape(id)}")
             if (chatId != id) return
             title = answer.optString("title")
-            turns = answer.optJSONArray("messages").each(::readTurn).map { if (it.live && System.currentTimeMillis() - it.at > 5 * 60_000) it.copy(live = false, error = it.error ?: if (it.text.isEmpty()) tr("Ответ не пришёл", "No answer came", "Жауап келмеді") else null) else it }
+            // The answers are read beside the screen first: then the talk opens and scrolls without jumps.
+            val read = withContext(Dispatchers.Default) { answer.optJSONArray("messages").each(::readTurn).also { all -> for (turn in all.takeLast(40)) if (!turn.question && !turn.live && turn.text.length < 60_000) for (piece in answerPieces(turn.text)) if (piece is AnswerPiece.Words) ReadBlocks.read(piece.text) } }
+            if (chatId != id) return
+            turns = read.map { if (it.live && System.currentTimeMillis() - it.at > 5 * 60_000) it.copy(live = false, error = it.error ?: if (it.text.isEmpty()) tr("Ответ не пришёл", "No answer came", "Жауап келмеді") else null) else it }
             problem = null
         } catch (error: WireError) { if (chatId == id && turns.isEmpty()) problem = error.message }
         finally { if (chatId == id) loading = false }
@@ -349,16 +370,24 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         val key = "app-$answerId"
         var last = ""
         var done = false
-        for (attempt in 0..PAUSES.size) {
+        // The network brings words one by one; the screen hears of them a few times in a tenth of a second.
+        var held: AiTurn? = null
+        var told = 0L
+        fun tell() { val next = held ?: return; held = null; told = android.os.SystemClock.uptimeMillis(); settle(answerId) { next } }
+        val teller = scope.launch { while (true) { delay(45); tell() } }
+        try { for (attempt in 0..PAUSES.size) {
             try {
                 wire.events("/chat", request, key, last).collect { event ->
                     if (event.id.isNotEmpty()) last = event.id
                     if (done) return@collect
-                    val now = turns.firstOrNull { it.id == answerId } ?: return@collect
+                    val now = held ?: turns.firstOrNull { it.id == answerId } ?: return@collect
                     val next = applyEvent(now, event)
-                    if (next == null) done = true else settle(answerId) { next }
+                    if (next == null) done = true
+                    else { held = next; if (event.name.isNotEmpty() && event.name != "message" && event.name != "reason" || android.os.SystemClock.uptimeMillis() - told > 45) tell() }
                 }
+                tell()
             } catch (error: WireError) {
+                tell()
                 // The answer goes on without this phone: take what the account has.
                 if (last.isNotEmpty() && (error.status == 404 || error.status == 409)) { recover(answerId); return }
                 if (!error.offline || attempt == PAUSES.size) throw error
@@ -366,7 +395,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             if (done || turns.firstOrNull { it.id == answerId }?.error != null) break
             if (stopping) break
             delay(PAUSES[minOf(attempt, PAUSES.size - 1)])
-        }
+        } } finally { teller.cancel(); tell() }
         settle(answerId) { it.copy(live = false, stopped = stopping, error = it.error ?: if (it.text.isEmpty() && it.image == null && it.taskId == null && !stopping) tr("Модель вернула пустой ответ", "The model returned nothing", "Модель бос жауап қайтарды") else null) }
     }
     private suspend fun recover(answerId: String) {

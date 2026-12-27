@@ -62,7 +62,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
             }
         } else Text(tr("Друзья", "Friends", "Достар"), Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         if (!friends && tab == "files") Box(Modifier.weight(1f).fillMaxWidth()) { AllFiles(store, needle, if (keyboard) 16.dp else 96.dp + LocalDock.current) }
-        else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp + LocalDock.current)) {
+        else Refreshable({ store.refresh() }, Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp + LocalDock.current)) {
             if (!friends && needle.isEmpty() && tab == "all") item(key = "stories") { StoriesRow(store.stories, store.me) }
             if (!friends && needle.isEmpty() && silent) item(key = "silent") {
                 Row(Modifier.fillMaxWidth().padding(4.dp, 2.dp, 4.dp, 8.dp).clip(RoundedCornerShape(20.dp)).background(p.tint).border(1.dp, p.edge, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { host.allowNotices() }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -105,7 +105,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
             }
             if (needle.isEmpty() && shown.isEmpty() && store.rooms != null && tab != "ai") item { Hint(tr("Личных чатов пока нет", "No chats yet", "Әзірге чат жоқ"), null, action = tr("Найти друга", "Find a friend", "Дос табу")) { friends = true } }
             if (store.rooms == null && store.problem == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Spinner() } }
-        }
+        } }
     }
     if (group) GroupSheet(store) { group = false }
 }

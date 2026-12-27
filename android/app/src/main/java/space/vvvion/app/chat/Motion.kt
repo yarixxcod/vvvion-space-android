@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
@@ -75,6 +78,24 @@ internal fun Stages(now: Stage, content: @Composable (Stage) -> Unit) {
     AnimatedContent(now, Modifier.fillMaxSize(), { between() using SizeTransform(clip = false) }, label = "place", contentKey = { it.key }) { stage ->
         Box(Modifier.fillMaxSize()) { holder.SaveableStateProvider(stage.key) { content(stage) } }
     }
+}
+
+/** A pull down asks for everything again; the mark of the system turns until the answer is here. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun Refreshable(onRefresh: suspend () -> Unit, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(busy, { if (!busy) { busy = true; Buzz.tap(context); scope.launch { try { kotlinx.coroutines.coroutineScope { val least = launch { kotlinx.coroutines.delay(450) }; onRefresh(); least.join() } } finally { busy = false } } } }, modifier, pull, indicator = { PullMark(pull, busy) }, content = content)
+}
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.PullMark(pull: androidx.compose.material3.pulltorefresh.PullToRefreshState, busy: Boolean) {
+    // Only whether it is there is read here; where it is, is read while drawing.
+    val there by remember(pull) { derivedStateOf { pull.distanceFraction > .02f } }
+    if (there || busy) Box(Modifier.align(Alignment.TopCenter).graphicsLayer { val part = pull.distanceFraction.coerceIn(0f, 1.3f); translationY = (part * 58 - 46) * density; alpha = part.coerceIn(0f, 1f); scaleX = .6f + .4f * part.coerceAtMost(1f); scaleY = scaleX }.size(44.dp).isle(LocalPalette.current), Alignment.Center) { Spinner(26.dp) }
 }
 
 /** A number that rolls to the next one: up when it grows, down when it falls. */

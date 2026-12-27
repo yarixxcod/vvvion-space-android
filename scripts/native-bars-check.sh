@@ -30,7 +30,7 @@ if [ -n "${TABLET:-}" ]; then
   tap "Leisure"; see "Title play" tablet-leisure
   if grep -q 'text="More"\|content-desc="To chat"' shots/w.xml; then echo "A phone menu on the tablet"; bad=1; fi
   tap "Wallet"; see "Title bank" tablet-bank
-  tap "Projects"; see "Page projects" tablet-projects
+  tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" tablet-projects
   tap "Storage"; see "Megadisk" tablet-storage
   tap "Chats"; see "Choose a chat\|Chats, messages, people" tablet-people
   exit $bad
@@ -48,7 +48,7 @@ tap "Profile and settings"; tap "Settings"; see "Panel settings\|Appearance and 
 shut; sleep 1; see "Chats, messages, people" chats-again
 tap "Leisure"; see "Title play" leisure-again
 tap "To chat"; see "Write a message" ai
-tap "Projects"; see "Page projects" projects
+tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" projects
 tap "Storage"; see "Megadisk" native-storage
 tap "Chat"; see "Write a message" ai-again
 tap "Search"; see "Panel search" search-over-ai

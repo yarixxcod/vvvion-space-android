@@ -26,7 +26,7 @@ internal data class Song(val id: String, val url: String, val title: String, val
     }
 }
 internal data class SongList(val id: String, val liked: Boolean, val name: String, val count: Int)
-internal data class ArtistCard(val title: String, val text: String, val url: String, val image: String, val genres: List<String>, val songs: List<Song>)
+internal data class ArtistCard(val title: String, val text: String, val url: String, val image: String, val genres: List<String>, val songs: List<Song>, val fans: Int = 0, val albums: Int = 0)
 internal data class SongText(val lines: List<SongLine>, val plain: String, val music: Boolean)
 
 /** The player as the screens see it. The sound and the queue live in NativePlayerService and go on without this screen, the page or the app window. */
@@ -196,7 +196,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     }
     suspend fun card(name: String): ArtistCard {
         val row = wire.get("/music?what=artist&name=" + escape(name))
-        return ArtistCard(row.optString("title").ifEmpty { name }, row.optString("text"), row.optString("url"), row.text("photo") ?: row.text("image")?.let { "/api/link-preview?image=" + escape(it) }.orEmpty(), row.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) } }, read(row.optJSONArray("songs")))
+        return ArtistCard(row.optString("title").ifEmpty { name }, row.optString("text"), row.optString("url"), row.text("photo") ?: row.text("image")?.let { "/api/link-preview?image=" + escape(it) }.orEmpty(), row.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) } }, read(row.optJSONArray("songs")), row.optInt("fans"), row.optInt("albums"))
     }
 }
 

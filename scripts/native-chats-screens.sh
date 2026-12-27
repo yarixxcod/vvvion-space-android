@@ -71,6 +71,18 @@ look circle circle true "0:04"
 look feed feed false "Как пользоваться"
 look feed-light feed true "Айгерим"
 look post post false "сохранил"
+look projects projects false "Магазин пластинок"
+look projects-light projects true "Игра с птицей"
+look artist artist false "Слушать\|Play"
+look artist-light artist true "Слушать\|Play"
+look doc-md notes.md false "Слайд 1"
+look doc-long long.txt true "строка 1:"
+adb shell input swipe 540 1900 540 400 120; adb shell input swipe 540 1900 540 400 120; sleep 1; adb exec-out screencap -p > shots/doc-long-scrolled.png
+# The answer in motion: the text grows from picture to picture and ends whole.
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen stream --ez light false >/dev/null
+for n in 1 2 3 4 5; do sleep .7; adb exec-out screencap -p > "shots/stream-$n.png"; done
+sleep 6; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/stream-end.png
+grep -q "Конец потока" shots/w.xml || { echo "The answer did not end"; bad=1; }
 look doc-word plan.docx false "План запуска"
 look doc-excel budget.xlsx true "1250.5"
 look doc-slides deck.pptx false "Второй слайд"

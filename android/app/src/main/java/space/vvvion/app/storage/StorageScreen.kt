@@ -25,10 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +71,6 @@ private sealed interface Over {
 }
 
 /** The Disk and the Megadisk of the person. [low]: the place taken by the menu at the bottom. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StorageScreen(store: StorageStore, low: Dp) {
     val p = LocalPalette.current
@@ -131,13 +127,7 @@ internal fun StorageScreen(store: StorageStore, low: Dp) {
             } else Stages(Stage(store.place + "/" + store.folder.orEmpty(), store.trail.size, if (store.place == "disk") 0 else 1)) { now ->
                 val place = now.key.substringBefore('/')
                 val shelf = store.kept(place, now.key.substringAfter('/').ifEmpty { null })
-                val pull = rememberPullToRefreshState()
-                var pulled by remember { mutableStateOf(false) }
-                LaunchedEffect(store.reading) { if (!store.reading) pulled = false }
-                PullToRefreshBox(pulled && store.reading, { pulled = true; store.refresh() }, Modifier.fillMaxSize(), pull, indicator = {
-                    val part = pull.distanceFraction.coerceIn(0f, 1.3f)
-                    if (part > .02f || pulled) Box(Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = (part * 58).dp.toPx() - 46.dp.toPx(); alpha = part.coerceIn(0f, 1f); scaleX = .6f + .4f * part.coerceAtMost(1f); scaleY = scaleX }.size(44.dp).isle(p), Alignment.Center) { Spinner(26.dp) }
-                }) {
+                Refreshable({ store.load() }, Modifier.fillMaxSize()) {
                     val listed = shelf?.items.orEmpty()
                     val items = remember(listed, store.order, store.filter) { inOrder(listed, store.order, store.filter) }
                     when {
@@ -215,13 +205,15 @@ internal fun StorageScreen(store: StorageStore, low: Dp) {
 @Composable
 private fun Grid(items: List<Stored>, tiles: Boolean, low: Dp, head: @Composable ColumnScope.() -> Unit, onOpen: (Stored) -> Unit, store: StorageStore, onMore: (Stored) -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val picking = store.chosen.isNotEmpty() && store.found == null
+    val picking by remember(store) { derivedStateOf { store.chosen.isNotEmpty() && store.found == null } }
     fun pick(item: Stored) { store.chosen = if (item.id in store.chosen) store.chosen - item.id else store.chosen + item.id }
     LazyVerticalGrid(GridCells.Adaptive(if (tiles) 108.dp else 330.dp), Modifier.fillMaxSize(), rememberLazyGridState(), contentPadding = PaddingValues(12.dp, 10.dp, 12.dp, low + 8.dp), horizontalArrangement = Arrangement.spacedBy(if (tiles) 8.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(if (tiles) 10.dp else 2.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), content = head) }
-        items(items, key = { it.id }, contentType = { tiles }) { item ->
-            val press = Modifier.animateItem(androidx.compose.animation.core.tween(180), Motion.firm(), androidx.compose.animation.core.tween(130)).combinedClickable(role = Role.Button, onLongClickLabel = tr("Выбрать", "Select", "Таңдау"), onLongClick = { if (store.found == null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); pick(item) } else onMore(item) }) { if (picking) pick(item) else onOpen(item) }.semantics { selected = item.id in store.chosen }
-            if (tiles) Tile(item, item.id in store.chosen, press) else Entry(item, item.id in store.chosen, picking, press) { onMore(item) }
+        items(items, key = { it.id }, contentType = { if (tiles) 1 else 0 }) { item ->
+            // Only the row that is chosen hears of the choice; the others stay as they are drawn.
+            val on by remember(item.id) { derivedStateOf { item.id in store.chosen } }
+            val press = Modifier.combinedClickable(role = Role.Button, onLongClickLabel = tr("Выбрать", "Select", "Таңдау"), onLongClick = { if (store.found == null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); pick(item) } else onMore(item) }) { if (store.chosen.isNotEmpty() && store.found == null) pick(item) else onOpen(item) }.semantics { selected = on }
+            if (tiles) Tile(item, on, press) else Entry(item, on, picking, press) { onMore(item) }
         }
     }
 }
@@ -231,34 +223,36 @@ private fun about(item: Stored): String = if (item.folder) tr("Файлов: ", 
 private fun Entry(item: Stored, on: Boolean, picking: Boolean, press: Modifier, onMore: () -> Unit) {
     val p = LocalPalette.current
     val back by androidx.compose.animation.animateColorAsState(if (on) p.tint else Color.Transparent, label = "chosen")
+    val note = remember(item) { about(item) }
     Row(press.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).background(back).padding(start = 8.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         Art(item, 48.dp, on)
         Column(Modifier.weight(1f)) {
             Text(item.name, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { if (item.link != null) Glyph(Lucide.Link, 12.dp, p.accentText); Text(about(item), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { if (item.link != null) Glyph(Lucide.Link, 12.dp, p.accentText); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (!picking) RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер") + ": " + item.name, onMore) else Spacer(Modifier.width(8.dp))
     }
 }
 @Composable
 private fun Tile(item: Stored, on: Boolean, press: Modifier) = Column(press.clip(RoundedCornerShape(20.dp)).padding(3.dp), Arrangement.spacedBy(6.dp)) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) { Art(item, maxWidth, on, maxWidth * .84f) }
+    Art(item, 100.dp, on, Modifier.fillMaxWidth().aspectRatio(1.19f))
     Text(item.name, Modifier.padding(horizontal = 3.dp), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
 }
 /** The face of a file: a small picture of a photo or a video, its kind for the rest. A chosen one gets a mark. */
 @Composable
-private fun Art(item: Stored, wide: Dp, on: Boolean, tall: Dp = wide) {
+private fun Art(item: Stored, wide: Dp, on: Boolean, box: Modifier = Modifier.size(wide)) {
     val p = LocalPalette.current
     val pictures = LocalPictures.current
     val shape = RoundedCornerShape(if (wide > 60.dp) 18.dp else 14.dp)
     val press by animateFloatAsState(if (on) .9f else 1f, Motion.lively(), label = "chosen")
-    Box(Modifier.size(wide, tall).graphicsLayer { scaleX = press; scaleY = press }) {
-        val (icon, tone) = if (item.folder) Lucide.Folder to p.accent else fileFace(item.name, item.file.mime)
-        val ink = if (p.light) lerp(tone, Color.Black, .45f) else tone
+    Box(box.graphicsLayer { scaleX = press; scaleY = press }) {
+        val (icon, tone) = remember(item, p) { if (item.folder) Lucide.Folder to p.accent else fileFace(item.name, item.file.mime) }
+        val ink = remember(tone, p.light) { if (p.light) lerp(tone, Color.Black, .45f) else tone }
+        val picture = remember(item) { item.picture || item.file.video }
         var seen by remember(item.id) { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().clip(shape).background(tone.copy(alpha = if (p.light) .24f else .16f)), Alignment.Center) {
             if (!seen) Glyph(icon, if (wide > 60.dp) 34.dp else 22.dp, ink)
-            if ((item.picture || item.file.video) && pictures != null) AsyncImage(LocalWire.current.picture(item.small), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { seen = true })
+            if (picture && pictures != null) AsyncImage(LocalWire.current.picture(item.small), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { seen = true })
             if (item.file.video && seen) Box(Modifier.size(if (wide > 60.dp) 34.dp else 22.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Glyph(Icons.Play, if (wide > 60.dp) 18.dp else 12.dp, Color.White) }
         }
         if (on) Box(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(21.dp).clip(CircleShape).background(p.bg).padding(2.dp).clip(CircleShape).background(p.accent), Alignment.Center) { Glyph(Icons.Check, 12.dp, p.accentFg) }

@@ -23,7 +23,10 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
@@ -47,8 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 internal class AiDoors { /** Set by the screen so that Back closes the list first. */ var closeList: (() -> Boolean)? = null }
@@ -67,9 +73,12 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
     var rules by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
-    val opened = store.turns.isNotEmpty() || store.chatId != null
+    val opened by remember { derivedStateOf { store.turns.isNotEmpty() || store.chatId != null } }
     DisposableEffect(drawer) { doors.closeList = { if (drawer.isOpen) { scope.launch { drawer.close() }; true } else false }; onDispose { doors.closeList = null } }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) store.refreshChats() }
+    // The list of models may have changed on the site a minute ago.
+    LaunchedEffect(settings) { if (settings) store.refreshChoices(4_000) }
+    val talk by remember { derivedStateOf { store.turns.isNotEmpty() } }
     fun ask() = menus.account()
     ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
         Column(Modifier.fillMaxSize().background(p.bg)) {
@@ -92,7 +101,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
             }
             Box(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
                 when {
-                    store.turns.isNotEmpty() -> Turns(store)
+                    talk -> Turns(store)
                     store.loading -> Box(Modifier.align(Alignment.Center)) { Spinner() }
                     store.problem != null && store.chatId != null -> Hint(tr("Диалог не загрузился", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { store.reload() }
                     else -> Welcome(store)
@@ -133,13 +142,13 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, unread: Int,
 private fun Welcome(store: AiStore) {
     val p = LocalPalette.current
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), Arrangement.Center) {
+    Refreshable({ store.renew() }, Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 22.dp), Arrangement.Center) {
         BrandFace(60.dp)
         Text(when (hour) { in 5..11 -> tr("Доброе утро", "Good morning", "Қайырлы таң"); in 12..17 -> tr("Добрый день", "Good afternoon", "Қайырлы күн"); in 18..22 -> tr("Добрый вечер", "Good evening", "Қайырлы кеш"); else -> tr("Доброй ночи", "Good night", "Қайырлы түн") }, Modifier.padding(top = 18.dp).semantics { heading() }, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
         Text(if (store.guest) tr("Спрашивайте без аккаунта. Со входом появятся файлы, картинки, история и друзья.", "Ask without an account. Sign in for files, pictures, history and friends.", "Аккаунтсыз сұраңыз. Кірсеңіз, файлдар, суреттер, тарих және достар ашылады.") else tr("Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.", "Ask, attach a photo or a file. The AI decides whether it needs to search.", "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді."), Modifier.padding(top = 6.dp, bottom = 20.dp), color = p.muted)
         for (idea in listOf(tr("Собери план на неделю из моих дел", "Make a week plan from my tasks", "Істерімнен апталық жоспар құр"), tr("Найди свежие новости по моей теме", "Find fresh news on my topic", "Тақырыбым бойынша жаңалық тап"), tr("Сделай таблицу расходов в Excel", "Make an Excel table of expenses", "Шығындар кестесін Excel-де жаса")))
             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(15.dp)).clickable(role = Role.Button) { store.draft = "$idea: " }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Glyph(Icons.Send, 17.dp, p.accentText); Text(idea, Modifier.weight(1f)) }
-    }
+    } } }
 }
 
 @Composable
@@ -149,9 +158,23 @@ private fun Turns(store: AiStore) {
     val scope = rememberCoroutineScope()
     val shown = remember(store.turns) { store.turns.asReversed() }
     LaunchedEffect(shown.firstOrNull()?.id) { list.scrollToItem(0) }
-    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(14.dp, 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0) } }
-    }
+    // A new line of the answer does not push the talk up by a jump: the talk rises after it. Who reads above stays at the same words.
+    val lift = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(lift) { while (true) {
+        snapshotFlow { lift.floatValue }.first { it != 0f }
+        var last = withFrameNanos { it }
+        while (lift.floatValue != 0f) {
+            val now = withFrameNanos { it }
+            val rest = lift.floatValue
+            if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 6) lift.floatValue = (rest * kotlin.math.exp(-(now - last) / 85_000_000f)).let { if (it < .6f) 0f else it }
+            else { lift.floatValue = 0f; list.dispatchRawDelta(rest) }
+            last = now
+        }
+    } }
+    val grew = remember { { by: Int -> lift.floatValue = (lift.floatValue + by).coerceAtMost(900f) } }
+    Refreshable({ store.renew() }, Modifier.fillMaxSize().clipToBounds()) { LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = lift.floatValue }, list, contentPadding = PaddingValues(14.dp, 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0, grew) } }
+    } }
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 900 } }
     if (far) Box(Modifier.fillMaxSize().padding(14.dp), Alignment.BottomEnd) { Box(Modifier.size(46.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = tr("К последним", "To the latest", "Соңғыларға") }, Alignment.Center) { Glyph(Icons.Down, 20.dp, p.accentText) } }
 }
@@ -214,7 +237,7 @@ internal fun decodeData(address: String): ByteArray = try { android.util.Base64.
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
+private fun Answered(store: AiStore, turn: AiTurn, last: Boolean, onGrow: (Int) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var smile by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -226,10 +249,12 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
     val pictures = LocalPictures.current
     var picture by remember { mutableStateOf(false) }
     // The answer is felt while it is written, and once more when it is ready.
-    if (turn.live) LaunchedEffect(turn.text.length) { if (turn.text.isNotEmpty()) Buzz.typing(context) }
+    val reveal = rememberReveal(turn)
+    val writing = turn.live || reveal.writing
     var wrote by remember { mutableStateOf(false) }
-    LaunchedEffect(turn.live) { if (turn.live) wrote = true else if (wrote) { wrote = false; if (turn.error == null) Buzz.done(context) else Buzz.fail(context) } }
-    Column(Modifier.fillMaxWidth().then(if (turn.live) Modifier else Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })), Arrangement.spacedBy(10.dp)) {
+    val tall = remember { intArrayOf(0) }
+    LaunchedEffect(writing) { if (writing) wrote = true else if (wrote) { wrote = false; if (turn.error == null) Buzz.done(context) else Buzz.fail(context) } }
+    Column(Modifier.fillMaxWidth().onSizeChanged { val by = it.height - tall[0]; if (last && tall[0] > 0 && by > 0) onGrow(by); tall[0] = it.height }.then(if (writing) Modifier else Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glyph(Icons.Spark, 17.dp, p.accentText)
             Text(turn.model.ifEmpty { "VVVion AI" }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -240,12 +265,8 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
         val placeholder = turn.taskId != null && turn.text.length < 90
         // A spoken answer is one card: its words are inside, under "Аа".
         val voiced = turn.error == null && turn.made.any(::isSound) && turn.made.size == turn.made.count(::isSound)
-        if (turn.text.isNotEmpty() && !placeholder && !voiced) for (piece in remember(turn.text) { answerPieces(turn.text) }) when (piece) {
-            is AnswerPiece.Words -> Markdown(piece.text, turn.live)
-            is AnswerPiece.Sticker -> StickerArt(stickerAddress(piece.code), "", 136.dp)
-            is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !turn.live) { store.say(it) } else if (turn.live) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
-        }
-        if (!turn.live) {
+        if (turn.text.isNotEmpty() && !placeholder && !voiced) AnswerWords(store, turn, reveal, writing, last)
+        if (!writing) {
             // Links of the text to the disk and files that came beside it are the same cards.
             val linked = remember(turn.text, turn.made) { answerFiles(turn.text).filter { (_, url) -> turn.made.none { it.url?.substringBefore('?') == url.substringBefore('?') } }.map { (name, url) -> ChatFile("ai" + url.hashCode().toUInt(), name, "", 0, url = url) } }
             MadeFiles(turn.made + linked, if (voiced) plainText(turn.text).trim() else "")
@@ -255,15 +276,15 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
             if (pictures != null) AsyncImage(wire.picture(address), tr("Готовая картинка", "The finished picture", "Дайын сурет"), pictures, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Image) { picture = true }, contentScale = ContentScale.FillWidth)
             if (picture) FullPicture(listOf(wire.picture(address)), 0, { host.open(wire.picture(address)) }) { picture = false }
         }
-        if (turn.sources.isNotEmpty() || turn.search != null && !turn.live) SourcesPanel(turn.sources, turn.search)
+        if (turn.sources.isNotEmpty() || turn.search != null && !writing) SourcesPanel(turn.sources, turn.search)
         turn.error?.let { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.danger.copy(alpha = .1f)).border(1.dp, p.danger.copy(alpha = .3f), RoundedCornerShape(15.dp)).padding(13.dp)) { Text(it, fontSize = 15.sp, lineHeight = 21.sp) } }
         if (turn.stopped && turn.text.isNotEmpty()) Text(tr("Остановлено", "Stopped", "Тоқтатылды"), color = p.muted, fontSize = 13.sp)
         if (turn.error != null && last && !store.running) MainButton(tr("Повторить ответ", "Try again", "Қайталап көру"), quiet = true) { store.again() }
-        if (turn.cut && last && !turn.live && turn.error == null && !turn.stopped) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (turn.cut && last && !writing && turn.error == null && !turn.stopped) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Ответ обрезан по лимиту длины.", "The reply reached the length limit.", "Жауап ұзындық шегіне жетті."), Modifier.weight(1f), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
             MainButton(tr("Продолжить", "Continue", "Жалғастыру"), quiet = true) { store.goOn() }
         }
-        if (!turn.live) Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!writing) Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Lucide.Face, tr("Поставить реакцию", "Add a reaction", "Реакция қою"), { smile = !smile }, on = smile)
             if (turn.text.isNotEmpty()) RoundButton(Icons.Copy, tr("Скопировать", "Copy", "Көшіру"), { copyText(context, plainText(turn.text)) })
             RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер"), { menu = true })
@@ -274,6 +295,27 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
         Reactions(store, turn)
     }
     if (menu) TurnMenu(store, turn, last) { menu = false }
+}
+
+/** Only this part is composed again while the text is written: the steps, the buttons and the other answers stay as they are. */
+@Composable
+private fun AnswerWords(store: AiStore, turn: AiTurn, reveal: Reveal, writing: Boolean, last: Boolean) {
+    val p = LocalPalette.current
+    val parts = if (writing) reveal.parts else rememberParts(turn.text, reveal)
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { parts.forEachIndexed { at, part -> when (val piece = part.piece) {
+            is AnswerPiece.Words -> Blocks(part.blocks, writing && at == parts.lastIndex, if (writing && at == parts.lastIndex) reveal.edge else 0)
+            is AnswerPiece.Sticker -> StickerArt(stickerAddress(piece.code), "", 136.dp)
+            is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !writing) { store.say(it) } else if (writing) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
+    } } }
+}
+/** The parts of an answer that is not being written: kept from the last time, or read beside the screen when it is long. */
+@Composable
+private fun rememberParts(text: String, reveal: Reveal): List<LivePart> {
+    if (reveal.parts.isNotEmpty() && reveal.whole == text) return reveal.parts
+    val quick = remember(text) { if (text.length < 3_000 || ReadBlocks.get(text.trim('\n')) != null) readyParts(text) else null }
+    if (quick != null) return quick
+    val parts by produceState<List<LivePart>>(emptyList(), text) { value = withContext(Dispatchers.Default) { readyParts(text) } }
+    return parts
 }
 
 internal val LocalSpeaker = staticCompositionLocalOf<Speaker?> { null }
@@ -411,7 +453,7 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) 
         Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(p.accent).clickable(role = Role.Button) { store.fresh(); onClose() }, Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Новый чат", "New chat", "Жаңа чат"), color = p.accentFg, fontWeight = FontWeight.SemiBold) }
         SearchField(query, { query = it }, tr("Найти диалог", "Find a chat", "Чат табу"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         val rows = store.chats.orEmpty().filter { query.isBlank() || query.trim().lowercase() in (it.title + " " + it.preview).lowercase() }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {
+        Refreshable({ store.renew() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {
             items(rows, key = { it.id }) { row ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (row.id == store.chatId) p.tint else Color.Transparent).clickable(role = Role.Button) { store.open(row.id); onClose() }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
@@ -422,7 +464,7 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) 
                 }
             }
             if (rows.isEmpty()) item { if (store.chats == null && store.problem == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { Spinner() } else Hint(null, store.problem.takeIf { store.chats == null } ?: if (query.isBlank()) tr("Здесь появятся ваши диалоги", "Your chats will appear here", "Чаттарыңыз осы жерде көрінеді") else tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады")) }
-        }
+        } }
     }
     menu?.let { row ->
         var name by remember(row.id) { mutableStateOf(row.title) }

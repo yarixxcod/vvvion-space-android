@@ -387,7 +387,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (customView == null) return;
                 customView.setKeepScreenOn(false);
                 root.removeView(customView);
-                customView = null; web.setVisibility(View.VISIBLE);
+                customView = null; web.setVisibility(View.VISIBLE); settleWeb();
                 if (customCb != null) { try { customCb.onCustomViewHidden(); } catch (Exception ignored) {} customCb = null; }
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 reapplyPadding(); applyBarColors(); applySystemBars();
@@ -471,6 +471,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             nativeShell.view.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         }
         applyBarColors(); applySystemBars();
+        settleWeb();
+    }
+    /** A page nobody sees must not be drawn: under the native screens it took a part of every frame. Its scripts go on. */
+    void settleWeb() {
+        if (web == null || customView != null) return;
+        int want = chatsOnTop() && !loaderVisible && !offlineVisible ? View.INVISIBLE : View.VISIBLE;
+        if (web.getVisibility() != want) web.setVisibility(want);
     }
 
     /** Match the active overlay; the offline screen and fullscreen video still use a dark background. */
@@ -627,6 +634,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         loader = new NativeLoader(this, themeLight, this::animationsOn, this::retryLoad);
         root.addView(loader, new FrameLayout.LayoutParams(-1, -1));
         loaderVisible = true;
+        settleWeb();
         loaderShownAt = SystemClock.uptimeMillis();
         ui.postDelayed(loaderTimeout, NativeLoaderTiming.TIMEOUT_MS);
     }
@@ -635,6 +643,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (loader == null) { if (root == null || isFinishing() || isDestroyed()) return; setupLoader(); }
         if (!error || !loaderVisible) loaderShownAt = SystemClock.uptimeMillis();
         loaderVisible = true;
+        settleWeb();
         loader.setLight(themeLight);
         if (error) loader.showError(message); else loader.showLoading();
         applyBarColors();
@@ -1393,6 +1402,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void releaseSplash(boolean pageReady) {
         if (!splashHeld) return;
         splashHeld = false;
+        settleWeb();
         ui.removeCallbacks(splashTimeout);
         if (pageReady) {
             hideLoaderNow();

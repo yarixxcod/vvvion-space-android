@@ -28,7 +28,6 @@ import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,6 +54,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -71,11 +71,9 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
     val list = rememberLazyListState()
     var filters by remember { mutableStateOf(false) }
     var write by remember { mutableStateOf(false) }
-    var pulled by remember { mutableStateOf(false) }
     val filter = store.filter
     LaunchedEffect(Unit) { store.start() }
     LaunchedEffect(store.toTop) { if (store.toTop > 0) list.animateScrollToItem(0) }
-    LaunchedEffect(store.loading) { if (!store.loading) pulled = false }
     val end by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 5 } }
     LaunchedEffect(end, store.posts?.size, store.hasMore) { if (end && store.hasMore) store.more() }
     Column(Modifier.fillMaxSize()) {
@@ -92,7 +90,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
             IsleButton(Lucide.Sliders, tr("Фильтры ленты", "Feed filters", "Таспа сүзгілері"), { filters = !filters }, on = filters || filter.narrow) { if (filter.narrow) Dot() }
         }
         AnimatedVisibility(filters, enter = expandVertically(Motion.firm()) + fadeIn(), exit = shrinkVertically(Motion.firm()) + fadeOut()) { Filters(filter, store::narrow) }
-        PullToRefreshBox(pulled && store.loading, { pulled = true; store.refresh() }, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).softTop()) {
+        Refreshable({ store.refresh(); kotlinx.coroutines.delay(60); androidx.compose.runtime.snapshotFlow { store.loading }.first { !it } }, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
             val posts = store.posts
             if (posts == null && store.problem == null) LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) { items(3) { Skeleton(it) } }
             else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 6.dp, bottom = if (keyboard) 20.dp else 104.dp + LocalDock.current)) {

@@ -23,10 +23,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,7 +96,10 @@ class ViewerActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { if (back.pop?.invoke() != true) finish() }
         setContentView(ComposeView(this).apply { setContent {
             ChatTheme(palette, remember { coil.ImageLoader.Builder(this@ViewerActivity).components { add(coil.decode.SvgDecoder.Factory()) }.build() }, OfflineWire) {
-                Box(Modifier.fillMaxSize().background(LocalPalette.current.bg).safeDrawingPadding()) { Look(folder, intent.getStringExtra("title").orEmpty(), intent.getStringExtra("entry"), light, back, intent.getBooleanExtra("net", false), ::finish) }
+                // Links of a document lead out of the app; nothing else is asked of the app from here.
+                val host = remember { ChatHost({ openAddress(this@ViewerActivity, it) }, { }, { }, { it(false) }, { it(false) }, { _, _ -> }, { }, { }) }
+                val voice = remember { VoicePlayback(lifecycleScope) }
+                CompositionLocalProvider(LocalHost provides host, LocalVoice provides voice) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg).safeDrawingPadding()) { Look(folder, intent.getStringExtra("title").orEmpty(), intent.getStringExtra("entry"), light, back, intent.getBooleanExtra("net", false), ::finish) } }
             }
         } })
     }
@@ -159,6 +160,7 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
             }
             if (!list && kind == DocKind.SITE) IsleButton(Icons.Code, if (code) tr("Показать страницу", "Show the page", "Бетті көрсету") else tr("Показать код", "Show the code", "Кодты көрсету"), { code = !code }, on = code)
             if (many) IsleButton(Icons.Menu, tr("Файлы", "Files", "Файлдар"), { list = !list }, on = list)
+            if (!list && shown != null) IsleButton(Icons.Save, tr("Сохранить в «Загрузки»", "Save to Downloads", "«Жүктеулерге» сақтау"), { scope.launch { ChatFiles.keepFile(context, shown, keptName(title, shown.name)) } })
             if (!list && shown != null) IsleButton(Icons.Share, tr("Поделиться или открыть в другом приложении", "Share or open in another app", "Бөлісу не басқа қолданбада ашу"), { scope.launch { ChatFiles.hand(context, shown, ChatFile("", shown.name, webMime(shown.name), shown.length()), true) } })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -183,12 +185,24 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
                 }
                 kind == DocKind.IMAGE -> LocalPictures.current?.let { AsyncImage(shown, shown.name, it, Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit) }
                 else -> {
-                    val text by produceState<String?>(null, shown) { value = withContext(Dispatchers.IO) { shown.inputStream().use { input -> val buffer = ByteArray(500_000); var n = 0; while (n < buffer.size) { val got = input.read(buffer, n, buffer.size - n); if (got < 0) break; n += got }; String(buffer, 0, n, Charsets.UTF_8) } } }
-                    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { SelectionContainer { val words = text; if (words == null) Text("…") else if (kind == DocKind.MARKDOWN) Markdown(words, false) else CodeText(words) } }
+                    // Of a very long file only what is on the screen is laid out.
+                    val text by produceState<String?>(null, shown) { value = withContext(Dispatchers.IO) { try { readWords(shown) } catch (_: IOException) { null } ?: "" } }
+                    val words = text
+                    if (words == null) Box(Modifier.align(Alignment.Center)) { Spinner(40.dp) }
+                    else if (words.isBlank()) Hint(tr("Файл пуст", "The file is empty", "Файл бос"), null, Modifier.align(Alignment.Center))
+                    else if (kind == DocKind.MARKDOWN) LongMarkdown(words, PaddingValues(18.dp, 14.dp, 18.dp, 40.dp))
+                    else LongText(words, shown.extension.lowercase() !in setOf("txt", "log", "srt", "vtt", ""), PaddingValues(16.dp, 12.dp, 16.dp, 40.dp))
                 }
             }
         }
     }
+}
+
+/** "document.md" of an answer is saved under the name of the document itself. */
+internal fun keptName(title: String, name: String): String {
+    val ext = name.substringAfterLast('.', "")
+    val own = title.trim().removeSuffix(".$ext").ifEmpty { name.substringBeforeLast('.') }
+    return if (name in setOf("document.md", "index.html", "image.svg", "table.csv", "table.tsv") && ext.isNotEmpty()) "${own.take(70)}.$ext" else name
 }
 
 /** An office file or a table as a page of its own. False: nothing could be read. */

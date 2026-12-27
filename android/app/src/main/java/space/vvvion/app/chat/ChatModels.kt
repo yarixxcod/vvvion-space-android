@@ -84,11 +84,13 @@ internal fun dayName(at: Long, now: Long = System.currentTimeMillis()): String =
     else -> SimpleDateFormat(if (dayKey(at) / 1000 == dayKey(now) / 1000) "d MMMM" else "d MMMM yyyy", Locale(chatLang())).format(Date(at))
 }
 /** Time in a list: the clock today, a word for yesterday, a short date before that. */
-internal fun listTime(at: Long, now: Long = System.currentTimeMillis()): String = when {
-    at <= 0 -> ""
-    dayKey(at) == dayKey(now) -> clock(at)
-    dayKey(at) == dayKey(now - 86_400_000L) -> tr("Вчера", "Yesterday", "Кеше")
-    else -> SimpleDateFormat("d MMM", Locale(chatLang())).format(Date(at))
+/** The date of a row. The formatter is dear to make, so it is kept with the language it was made for. */
+private var dayFormat: Pair<String, SimpleDateFormat>? = null
+@Synchronized private fun shortDay(at: Long): String { val lang = chatLang(); val now = dayFormat?.takeIf { it.first == lang } ?: (lang to SimpleDateFormat("d MMM", Locale(lang))).also { dayFormat = it }; return now.second.format(Date(at)) }
+internal fun listTime(at: Long, now: Long = System.currentTimeMillis()): String {
+    if (at <= 0) return ""
+    val day = dayKey(at)
+    return when (day) { dayKey(now) -> clock(at); dayKey(now - 86_400_000L) -> tr("Вчера", "Yesterday", "Кеше"); else -> shortDay(at) }
 }
 internal fun sizeText(bytes: Long): String = when {
     bytes >= 1L shl 30 -> String.format(Locale.ROOT, "%.1f", bytes / 1073741824.0).removeSuffix(".0") + tr(" ГБ", " GB", " ГБ")
@@ -118,6 +120,7 @@ internal sealed interface ChatPlace {
     data class People(val roomId: String? = null) : ChatPlace
     data class Feed(val postId: String? = null) : ChatPlace
     data object Storage : ChatPlace
+    data object Projects : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
 /** Null: the page of the site shows this address. Unknown parameters always go to the site. */
@@ -133,6 +136,7 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path == "/messages" || path == "/c/messages" -> if ((query - "room").isEmpty()) ChatPlace.People(query["room"]?.takeIf(id::matches)) else null
         path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
         path == "/disk" || path == "/c/disk" || path == "/" && query["place"] == "disk" -> if ((query - "place").isEmpty()) ChatPlace.Storage else null
+        path == "/projects" || path == "/artifacts" -> if (query.isEmpty()) ChatPlace.Projects else null
         path != "/" -> null
         query["place"] == "chat" && (query - "place" - "room").isEmpty() -> ChatPlace.People(query["room"]?.takeIf(id::matches))
         (query - "app" - "chat").isEmpty() -> ChatPlace.Ai(query["chat"]?.takeIf(id::matches))

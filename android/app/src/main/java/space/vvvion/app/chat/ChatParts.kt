@@ -31,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -69,6 +70,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -86,6 +88,7 @@ internal class ChatHost(
     /** Songs go to the player of the app. */ val play: (List<Song>, Int) -> Unit = { _, _ -> },
     /** Saves a file of the site with a notification of its progress, however big it is. */ val download: (String, String, String) -> Unit = { _, _, _ -> },
     /** Files go into a new question to a model. */ val askAi: (List<Picked>) -> Unit = { },
+    /** Words for a model wait in the field of a chat: of this one, or of a new one. */ val talk: (String, String, List<Picked>) -> Unit = { _, _, _ -> },
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
 internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no voice") }
@@ -225,69 +228,91 @@ private val Double.em get() = androidx.compose.ui.unit.TextUnit(toFloat(), andro
 
 /** A line of an answer with its formulas. */
 @Composable
-internal fun RichText(raw: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = 16.sp, lineHeight: TextUnit = 24.sp, fontWeight: FontWeight? = null) {
+internal fun RichText(raw: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = 16.sp, lineHeight: TextUnit = 24.sp, fontWeight: FontWeight? = null, /** So many last signs are still coming out of the background. */ edge: Int = 0) {
     val formulas = inlineFormulas(raw, fontSize.value)
     // A formula that could not be drawn is shown as its text.
     val text = if (MATH_IN in raw) MATH_MARK.replace(raw) { if ("f:" + it.groupValues[1] in formulas) it.value else "`" + showTex(it.groupValues[1]).replace('`', ' ').replace('\n', ' ') + "`" } else raw
-    Text(rich(text), modifier, color = color, fontSize = fontSize, lineHeight = if (formulas.isEmpty()) lineHeight else TextUnit.Unspecified, fontWeight = fontWeight, inlineContent = formulas)
+    val words = rich(text)
+    val ink = if (color == Color.Unspecified) LocalPalette.current.fg else color
+    val shown = if (edge <= 0 || words.isEmpty()) words else remember(words, edge, ink) { buildAnnotatedString {
+        append(words)
+        val from = maxOf(0, words.length - edge)
+        for (at in from until words.length step 2) addStyle(SpanStyle(color = ink.copy(alpha = ink.alpha * (1f - (at - from + 1f) / (edge + 2f)))), at, minOf(at + 2, words.length))
+    } }
+    Text(shown, modifier, color = color, fontSize = fontSize, lineHeight = if (formulas.isEmpty()) lineHeight else TextUnit.Unspecified, fontWeight = fontWeight, inlineContent = formulas)
 }
 
 /** An answer of a model: headings, lists, tables, code, formulas, cards and steps, all drawn by the phone. */
 @Composable
 internal fun Markdown(source: String, live: Boolean) {
+    // Short texts and those that were read before are here at once: a list with them does not jump while it is scrolled.
+    var blocks by remember { mutableStateOf(ReadBlocks.get(source) ?: if (source.length < 3_000 && !live) ReadBlocks.read(source) else emptyList()) }
+    val text by rememberUpdatedState(source)
+    val writing by rememberUpdatedState(live)
+    LaunchedEffect(Unit) {
+        val reader = GrowingMarkdown()
+        snapshotFlow { text to writing }.conflate().collect { (now, still) ->
+            blocks = ReadBlocks.get(now) ?: withContext(Dispatchers.Default) { reader.read(now, still).also { if (!still) ReadBlocks.put(now, it) } }
+            if (still) delay(50)
+        }
+    }
+    Blocks(blocks, live)
+}
+/** [edge]: the last signs of the last block are only appearing. A block that did not change is not drawn anew. */
+@Composable
+internal fun Blocks(blocks: List<ChatBlock>, live: Boolean, edge: Int = 0) {
+    val around = rememberUpdatedState(blocks)
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        blocks.forEachIndexed { at, block -> key(at) { MdBlock(block, live && at == blocks.lastIndex, if (at == blocks.lastIndex) edge else 0, around) } }
+    }
+}
+@Composable
+internal fun MdBlock(block: ChatBlock, live: Boolean, edge: Int, around: State<List<ChatBlock>>) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    var blocks by remember { mutableStateOf<List<ChatBlock>>(emptyList()) }
-    // A long answer is not laid out anew on every letter: at most a few times a second, away from the screen.
-    LaunchedEffect(source, live) {
-        if (live && blocks.isNotEmpty()) kotlinx.coroutines.delay(90)
-        blocks = withContext(Dispatchers.Default) { parseChatMarkdown(source) }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        for (block in blocks) when (block) {
-            is ChatBlock.Heading -> RichText(block.text, Modifier.semantics { heading() }.padding(top = 4.dp), fontSize = if (block.level == 1) 21.sp else if (block.level == 2) 19.sp else 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-            is ChatBlock.Paragraph -> RichText(block.text)
-            is ChatBlock.Item -> Row(Modifier.padding(start = (block.depth * 18).dp), Arrangement.spacedBy(9.dp)) {
-                if (block.done == null) Text(block.marker, color = p.accentText, fontWeight = FontWeight.SemiBold)
-                else Box(Modifier.padding(top = 3.dp).size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (block.done) p.accent else Color.Transparent).border(1.5.dp, if (block.done) p.accent else p.faint, RoundedCornerShape(6.dp)), Alignment.Center) { if (block.done) Glyph(Icons.Check, 13.dp, p.accentFg) }
-                RichText(block.text, Modifier.weight(1f), if (block.done == true) p.muted else Color.Unspecified)
-            }
-            is ChatBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(11.dp)) { Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.accent)); RichText(block.text, Modifier.weight(1f), p.muted) }
-            is ChatBlock.Code -> {
-                val name = remember(block) { codeName(block.language, block.text) }
-                if (name == null) CodeBox(block.text, block.language) { copyText(context, block.text) }
-                else PageCard(block, name, live && block === blocks.last()) { Viewer.openText(context, codeTitle(name, block.text), pageOf(blocks.filterIsInstance<ChatBlock.Code>(), block, name), name) }
-            }
-            is ChatBlock.Table -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
-                Column { (listOf(block.header) + block.rows).forEachIndexed { index, cells ->
-                    Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { RichText(it, Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
-                } }
-            }
-            is ChatBlock.Unformatted -> Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = p.muted)
-            is ChatBlock.Card -> InlineCard(block.html, block.closed, block.overflow, live)
-            is ChatBlock.Formula -> FormulaRow(block.tex)
-            is ChatBlock.Calc -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(16.dp))) { block.lines.forEachIndexed { at, line ->
-                if (at > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text(line, Modifier.weight(1f)); Text(evaluate(line)?.let(::formatCalc) ?: tr("не посчиталось", "could not count", "есептелмеді"), fontWeight = FontWeight.SemiBold) }
-            } }
-            is ChatBlock.Art -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).horizontalScroll(rememberScrollState())) { Text(block.text.trimEnd('\n'), Modifier.padding(14.dp, 13.dp), softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 14.4.sp) }
-            is ChatBlock.Picture -> LocalPictures.current?.let { coil.compose.AsyncImage(block.url, block.label, it, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) }
-            is ChatBlock.Steps -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { block.steps.forEachIndexed { at, step ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.elev).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(13.dp), Arrangement.spacedBy(9.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                        Box(Modifier.size(26.dp).clip(CircleShape).background(p.accent), Alignment.Center) { Text("${at + 1}", color = p.accentFg, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
-                        Column(Modifier.weight(1f)) { Text(step.title.ifEmpty { tr("Шаг", "Step", "Қадам") + " ${at + 1}" }, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
-                    }
-                    if (step.body.isNotEmpty()) Markdown(step.body, live && at == block.steps.lastIndex)
-                }
-            } }
-            ChatBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+    when (block) {
+        is ChatBlock.Heading -> RichText(block.text, Modifier.semantics { heading() }.padding(top = 4.dp), edge = edge, fontSize = if (block.level == 1) 21.sp else if (block.level == 2) 19.sp else 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+        is ChatBlock.Paragraph -> RichText(block.text, edge = edge)
+        is ChatBlock.Item -> Row(Modifier.padding(start = (block.depth * 18).dp), Arrangement.spacedBy(9.dp)) {
+            if (block.done == null) Text(block.marker, color = p.accentText, fontWeight = FontWeight.SemiBold)
+            else Box(Modifier.padding(top = 3.dp).size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (block.done) p.accent else Color.Transparent).border(1.5.dp, if (block.done) p.accent else p.faint, RoundedCornerShape(6.dp)), Alignment.Center) { if (block.done) Glyph(Icons.Check, 13.dp, p.accentFg) }
+            RichText(block.text, Modifier.weight(1f), if (block.done == true) p.muted else Color.Unspecified, edge = edge)
         }
+        is ChatBlock.Quote -> Box(Modifier.drawBehind { drawRoundRect(p.accent, size = Size(3.dp.toPx(), size.height), cornerRadius = CornerRadius(1.5.dp.toPx())) }.padding(start = 14.dp)) { RichText(block.text, Modifier.fillMaxWidth(), p.muted, edge = edge) }
+        is ChatBlock.Code -> {
+            val name = remember(block) { codeName(block.language, block.text) }
+            if (name == null) CodeBox(block.text, block.language) { copyText(context, block.text) }
+            else PageCard(block, name, live) { pageOf(around.value.filterIsInstance<ChatBlock.Code>(), block, name) }
+        }
+        is ChatBlock.Table -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
+            Column { (listOf(block.header) + block.rows).forEachIndexed { index, cells ->
+                Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { RichText(it, Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
+            } }
+        }
+        is ChatBlock.Unformatted -> Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = p.muted)
+        is ChatBlock.Card -> InlineCard(block.html, block.closed, block.overflow, live)
+        is ChatBlock.Formula -> FormulaRow(block.tex)
+        is ChatBlock.Calc -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(16.dp))) { block.lines.forEachIndexed { at, line ->
+            if (at > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text(line, Modifier.weight(1f)); Text(evaluate(line)?.let(::formatCalc) ?: tr("не посчиталось", "could not count", "есептелмеді"), fontWeight = FontWeight.SemiBold) }
+        } }
+        is ChatBlock.Art -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).horizontalScroll(rememberScrollState())) { Text(block.text.trimEnd('\n'), Modifier.padding(14.dp, 13.dp), softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 14.4.sp) }
+        is ChatBlock.Picture -> LocalPictures.current?.let { coil.compose.AsyncImage(block.url, block.label, it, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) }
+        is ChatBlock.Steps -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { block.steps.forEachIndexed { at, step ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.elev).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(13.dp), Arrangement.spacedBy(9.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Box(Modifier.size(26.dp).clip(CircleShape).background(p.accent), Alignment.Center) { Text("${at + 1}", color = p.accentFg, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
+                    Column(Modifier.weight(1f)) { Text(step.title.ifEmpty { tr("Шаг", "Step", "Қадам") + " ${at + 1}" }, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                }
+                if (step.body.isNotEmpty()) Markdown(step.body, live && at == block.steps.lastIndex)
+            }
+        } }
+        ChatBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
     }
 }
 /** A page, a drawing or a table a model has written: it opens with a tap, its code waits folded below. */
 @Composable
-private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, onOpen: suspend () -> Unit) {
+private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, files: () -> List<Pair<String, String>>) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -295,26 +320,34 @@ private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, onOp
     var code by remember { mutableStateOf(false) }
     val kind = when (name.substringAfterLast('.')) { "html" -> tr("Страница", "Web page", "Бет"); "svg" -> tr("Рисунок", "Drawing", "Сурет"); "csv", "tsv" -> tr("Таблица", "Table", "Кесте"); else -> tr("Документ", "Document", "Құжат") }
     val icon = when (name.substringAfterLast('.')) { "html" -> Icons.Globe; "svg" -> Icons.Image; else -> Icons.File }
-    fun open() { if (!writing) scope.launch { onOpen() } }
+    val title = remember(block) { codeTitle(name, block.text) }
+    fun open() { if (!writing) scope.launch { Viewer.openText(context, title, files(), name) } }
+    fun save() { scope.launch { ChatFiles.keepText(context, (title.ifEmpty { kind }) + "." + name.substringAfterLast('.'), files().firstOrNull { it.first == name }?.second ?: block.text) } }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.edge, RoundedCornerShape(20.dp))) {
         Row(Modifier.fillMaxWidth().clickable(!writing, role = Role.Button) { open() }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(p.tint), Alignment.Center) { if (writing) Spinner(24.dp) else Glyph(icon, 23.dp, p.accentText) }
             Column(Modifier.weight(1f)) {
-                Text(codeTitle(name, block.text).ifEmpty { kind }, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title.ifEmpty { kind }, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text((if (writing) tr("Создаю", "Creating", "Жасалуда") else kind) + ", " + tr("строк", "lines", "жол") + ": $lines", color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
             }
         }
         Row(Modifier.padding(start = 12.dp, end = 6.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             MainButton(tr("Посмотреть", "Preview", "Қарау"), Modifier.weight(1f), !writing) { open() }
+            RoundButton(Icons.Save, tr("Сохранить в «Загрузки»", "Save to Downloads", "«Жүктеулерге» сақтау"), ::save, enabled = !writing)
             RoundButton(Icons.Code, if (code) tr("Скрыть код", "Hide the code", "Кодты жасыру") else tr("Показать код", "Show the code", "Кодты көрсету"), { code = !code }, on = code)
             RoundButton(Icons.Copy, tr("Копировать код", "Copy the code", "Кодты көшіру"), { copyText(context, block.text) })
         }
-        AnimatedVisibility(code) { CodeText(block.text, Modifier.background(p.well).padding(horizontal = 14.dp, vertical = 11.dp)) }
+        AnimatedVisibility(code) { Column(Modifier.background(p.well)) {
+            CodeText(if (lines <= 120) block.text else block.text.lineSequence().take(100).joinToString("\n"), Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
+            if (lines > 120) WholeCode(lines) { scope.launch { Viewer.openText(context, title.ifEmpty { kind }, listOf("code.txt" to block.text), "code.txt") } }
+        } }
     }
 }
 @Composable
 internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
     val p = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.well).border(1.dp, p.hair, RoundedCornerShape(15.dp))) {
         Row(Modifier.fillMaxWidth().background(p.soft).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(language.ifBlank { tr("код", "code", "код") }, Modifier.weight(1f), fontSize = 13.sp, color = p.muted)
@@ -322,14 +355,24 @@ internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
         }
         val lines = remember(code) { code.lines() }
         var whole by remember { mutableStateOf(false) }
-        CodeText(if (whole || lines.size <= 24) code else lines.take(18).joinToString("\n"), Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
-        if (lines.size > 24) Text(if (whole) tr("Свернуть", "Collapse", "Жию") else tr("Показать весь код", "Show all the code", "Бүкіл кодты көрсету") + ": ${lines.size}", Modifier.fillMaxWidth().clickable(role = Role.Button) { whole = !whole }.background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        val shown = remember(lines, whole) { if (whole || lines.size <= 24) code else lines.take(18).joinToString("\n") }
+        CodeText(shown, Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
+        // Thousands of lines are not laid out inside of the chat: they have a screen of their own.
+        if (lines.size > 300) WholeCode(lines.size) { scope.launch { Viewer.openText(context, language.ifBlank { tr("Код", "Code", "Код") }, listOf("code.txt" to code), "code.txt") } }
+        else if (lines.size > 24) Text(if (whole) tr("Свернуть", "Collapse", "Жию") else tr("Показать весь код", "Show all the code", "Бүкіл кодты көрсету") + ": ${lines.size}", Modifier.fillMaxWidth().clickable(role = Role.Button) { whole = !whole }.background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+@Composable
+private fun WholeCode(lines: Int, onOpen: () -> Unit) { val p = LocalPalette.current; Text(tr("Открыть весь код", "Open all the code", "Бүкіл кодты ашу") + ": $lines", Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+/** A line without an end cannot be measured by the system, and a text without an end cannot be laid out: both get limits here. */
+internal fun tame(code: String, line: Int = 600, most: Int = 60_000): String {
+    val cut = if (code.length > most) code.substring(0, most) + "\n…" else code
+    return if (cut.lineSequence().none { it.length > line }) cut else cut.lineSequence().joinToString("\n") { if (it.length <= line) it else it.chunked(line).joinToString("\n") }
 }
 @Composable
 internal fun CodeText(code: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val text = remember(code, p.light) { paintCode(code, p.light) }
+    val text = remember(code, p.light) { paintCode(tame(code), p.light) }
     Box(Modifier.horizontalScroll(rememberScrollState())) { Text(text, modifier, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp) }
 }
 private val CODE_TOKENS = Regex("(?<note>//[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|(?m:^\\s*#(?![0-9a-fA-F]{3,8}\\b)[^\\n]*)|(?m:^\\s*--[^\\n]*)|<!--[\\s\\S]*?(?:-->|$))|(?<text>\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*'?|`(?:\\\\.|[^`\\\\])*`?)|(?<num>\\b(?:0x[0-9a-fA-F]+|\\d[\\d_]*(?:\\.\\d+)?)\\b)|(?<tag></?[A-Za-z][\\w:-]*)|(?<word>[A-Za-z_$][\\w$]*)(?<call>\\s*\\()?")
@@ -342,7 +385,9 @@ internal fun paintCode(code: String, light: Boolean): AnnotatedString = buildAnn
     if (code.length > 60_000) return@buildAnnotatedString
     val note = if (light) Color(0xFF7D7870) else Color(0xFF8A877F); val words = if (light) Color(0xFF7A5B32) else Color(0xFFE7C89A); val number = if (light) Color(0xFF1D6A46) else Color(0xFF9DCCB6)
     val key = if (light) Color(0xFF534477) else Color(0xFFC4B5E8); val name = if (light) Color(0xFF3D5270) else Color(0xFFB7C7DE)
-    for (m in CODE_TOKENS.findAll(code)) {
+    // A strange text may be too deep for the colours. Then it is simply without them.
+    val found = try { CODE_TOKENS.findAll(code).toList() } catch (_: StackOverflowError) { emptyList() } catch (_: RuntimeException) { emptyList() }
+    for (m in found) {
         val (from, to) = m.range.first to m.range.last + 1
         val g = m.groupValues
         when {
@@ -423,13 +468,61 @@ internal fun FullPicture(models: List<Any>, first: Int, onSave: ((Int) -> Unit)?
 @Composable
 internal fun TextFileSheet(name: String, file: File, onSave: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    val text by produceState<String?>(null, file) { value = withContext(Dispatchers.IO) { file.inputStream().use { String(it.readNBytesCompat(400_000), Charsets.UTF_8) } } }
-    Sheet(name, onClose) {
-        SelectionContainer { CodeText(text ?: "…") }
+    val text by produceState<String?>(null, file) { value = withContext(Dispatchers.IO) { readWords(file) } }
+    Sheet(name, onClose, scroll = false) {
+        Box(Modifier.weight(1f, false)) { LongText(text ?: "…", true, PaddingValues(vertical = 4.dp)) }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MainButton(tr("Копировать", "Copy", "Көшіру"), enabled = text != null) { text?.let { copyText(context, it) } }
             MainButton(tr("Сохранить", "Save", "Сақтау"), quiet = true, onClick = onSave)
         }
+    }
+}
+/** The text of a file, whatever it was written in: old Russian files are not in UTF-8. */
+internal fun readWords(file: File, limit: Int = 2_000_000): String {
+    val bytes = file.inputStream().use { it.readNBytesCompat(limit) }
+    if (bytes.size > 1 && (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() || bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte())) return String(bytes, Charsets.UTF_16)
+    val strict = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+    val text = try { strict.decode(java.nio.ByteBuffer.wrap(bytes)).toString() } catch (_: java.nio.charset.CharacterCodingException) {
+        val loose = String(bytes, Charsets.UTF_8)
+        // The limit may have cut a letter in two; then it is still UTF-8.
+        if (loose.count { it == '\uFFFD' } <= 4) loose else try { String(bytes, java.nio.charset.Charset.forName("windows-1251")) } catch (_: IllegalArgumentException) { loose }
+    }
+    return text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').replace("\u0000", "")
+}
+/** Parts of a long text small enough to be laid out while the finger moves. */
+internal fun textParts(text: String, lines: Int = 24, most: Int = 2_400): List<String> {
+    val out = ArrayList<String>()
+    val part = StringBuilder()
+    var count = 0
+    fun end() { if (count > 0) { out += part.toString(); part.clear(); count = 0 } }
+    for (line in text.lineSequence()) for (piece in if (line.length <= most) listOf(line) else line.chunked(most)) {
+        if (count >= lines || part.length + piece.length > most) end()
+        if (count > 0) part.append('\n')
+        part.append(piece); count++
+    }
+    end()
+    return out
+}
+/** A text of any length: only what is on the screen is laid out. */
+@Composable
+internal fun LongText(text: String, code: Boolean, pad: PaddingValues) {
+    val p = LocalPalette.current
+    val parts by produceState<List<String>>(emptyList(), text) { value = withContext(Dispatchers.Default) { textParts(text) } }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), contentPadding = pad) {
+        items(parts.size, contentType = { 0 }) { at -> SelectionContainer {
+            val part = parts[at]
+            if (code) Text(remember(part, p.light) { paintCode(part, p.light) }, Modifier.fillMaxWidth(), fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp)
+            else Text(part, Modifier.fillMaxWidth(), fontSize = 16.sp, lineHeight = 24.sp)
+        } }
+    }
+}
+/** Markdown of any length, block by block. */
+@Composable
+internal fun LongMarkdown(text: String, pad: PaddingValues) {
+    val blocks by produceState<List<ChatBlock>?>(null, text) { value = withContext(Dispatchers.Default) { parseChatMarkdown(text).flatMap { if (it is ChatBlock.Unformatted) textParts(it.text).map(ChatBlock::Unformatted) else listOf(it) } } }
+    val all = remember { derivedStateOf { blocks.orEmpty() } }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(all.value.size) { at -> SelectionContainer { MdBlock(all.value[at], false, 0, all) } }
     }
 }
 private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {

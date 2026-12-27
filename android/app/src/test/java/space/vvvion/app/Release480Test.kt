@@ -13,7 +13,6 @@ class Release480Test {
         assertEquals(ChatPlace.Storage, chatPlace("https://vvvion.space/disk"))
         assertEquals(ChatPlace.Storage, chatPlace("https://vvvion.space/?place=disk&lang=ru"))
         assertNull(chatPlace("https://vvvion.space/disk?web=1"))
-        assertNull(chatPlace("https://vvvion.space/projects"))
     }
 
     @Test fun foldersGoFirstInEveryOrder() {

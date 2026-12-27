@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -27,6 +26,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -171,7 +173,24 @@ internal object Icons {
 }
 
 @Composable
-internal fun Glyph(icon: ImageVector, size: Dp = 20.dp, tint: Color = LocalContentColor.current, modifier: Modifier = Modifier) = Icon(icon, null, modifier.size(size), tint)
+internal fun Glyph(icon: ImageVector, size: Dp = 20.dp, tint: Color = LocalContentColor.current, modifier: Modifier = Modifier) {
+    val ink = remember(icon) { Inks.of(icon) }
+    androidx.compose.foundation.layout.Spacer(modifier.size(size).drawBehind {
+        val by = this.size.minDimension / 24f
+        scale(by, by, androidx.compose.ui.geometry.Offset.Zero) { ink.fill?.let { drawPath(it, tint) }; ink.line?.let { drawPath(it, tint, style = Inks.pen) } }
+    })
+}
+/** The icons as plain lines, one path for all their uses. A list draws hundreds of them; the painter of Compose builds a small tree for each. */
+private object Inks {
+    class Ink(val line: androidx.compose.ui.graphics.Path?, val fill: androidx.compose.ui.graphics.Path?)
+    val pen = androidx.compose.ui.graphics.drawscope.Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    private val kept = java.util.IdentityHashMap<ImageVector, Ink>()
+    fun of(icon: ImageVector): Ink = kept.getOrPut(icon) {
+        val line = androidx.compose.ui.graphics.Path(); val fill = androidx.compose.ui.graphics.Path()
+        for (node in icon.root) if (node is androidx.compose.ui.graphics.vector.VectorPath) (if (node.fill != null) fill else line).addPath(node.pathData.toPath())
+        Ink(line.takeIf { !it.isEmpty }, fill.takeIf { !it.isEmpty })
+    }
+}
 
 /** A round button of at least 44dp with a name for screen readers. */
 @Composable

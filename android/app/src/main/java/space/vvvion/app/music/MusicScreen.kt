@@ -640,25 +640,63 @@ internal fun ArtistSheet(store: MusicStore, name: String, stage: MusicStage, onC
     var card by remember { mutableStateOf<ArtistCard?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(name) { try { card = store.card(name) } catch (error: WireError) { problem = error.message } }
-    val now = card
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(104.dp).clip(CircleShape).background(p.soft), Alignment.Center) {
-            Glyph(Lucide.Person, 34.dp, p.faint)
-            val loader = LocalPictures.current
-            if (!now?.image.isNullOrEmpty() && loader != null) AsyncImage(LocalWire.current.picture(now!!.image), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(now?.title ?: name, Modifier.semantics { heading() }, color = p.fg, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (!now?.genres.isNullOrEmpty()) Text(now!!.genres.take(3).joinToString(", "), Modifier.padding(top = 3.dp), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
+    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }) { stage.openLink(it) }
+}
+/** Listeners as people say it: 1,2 млн. */
+internal fun people(count: Int): String {
+    fun part(value: Double) = String.format(java.util.Locale(chatLang()), if (value < 10) "%.1f" else "%.0f", value).removeSuffix(",0").removeSuffix(".0")
+    return when { count >= 1_000_000 -> part(count / 1e6) + tr(" млн", "M", " млн"); count >= 1_000 -> part(count / 1e3) + tr(" тыс.", "K", " мың"); else -> "$count" }
+}
+/** The card of a musician: a large portrait, who it is and what to play. */
+@Composable
+internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay: (List<Song>, Int) -> Unit, onLink: (String) -> Unit) {
+    val p = LocalPalette.current
+    var whole by remember { mutableStateOf(false) }
+    var all by remember { mutableStateOf(false) }
+    val loader = LocalPictures.current
+    Box(Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .5f), lerp(p.elev, p.ok, .28f))))) {
+        Text((now?.title ?: name).take(1).uppercase(), Modifier.align(Alignment.Center), color = Color.White.copy(alpha = .34f), fontSize = 118.sp, lineHeight = 124.sp, fontWeight = FontWeight.Bold)
+        if (!now?.image.isNullOrEmpty() && loader != null) AsyncImage(LocalWire.current.picture(now!!.image), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.55f))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.42f to Color.Transparent, 1f to Color.Black.copy(alpha = .78f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(20.dp, 16.dp)) {
+            Text(now?.title ?: name, Modifier.semantics { heading() }, color = Color.White, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!now?.genres.isNullOrEmpty()) Text(now!!.genres.take(3).joinToString(", "), Modifier.padding(top = 3.dp), color = Color.White.copy(alpha = .82f), fontSize = 15.sp, lineHeight = 20.sp)
         }
     }
     Spacer(Modifier.height(16.dp))
     if (now == null && problem == null) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { Spinner(28.dp) }
     problem?.let { Text(it, color = p.danger, fontSize = 14.sp) }
-    if (now != null) {
-        if (now.songs.isNotEmpty()) { MainButton(tr("Слушать мои треки: ${now.songs.size}", "Play my tracks: ${now.songs.size}", "Тректерімді тыңдау: ${now.songs.size}"), Modifier.fillMaxWidth()) { store.play(now.songs, 0); onClose() }; Spacer(Modifier.height(14.dp)) }
-        Text(now.text.ifEmpty { tr("Короткой справки не нашлось.", "No short note yet.", "Қысқа анықтама табылмады.") }, color = p.muted, fontSize = 15.sp, lineHeight = 23.sp)
-        if (now.url.isNotEmpty()) Text(tr("Википедия", "Wikipedia", "Уикипедия"), Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { stage.openLink(now.url) }.padding(vertical = 10.dp), color = p.accentText, fontSize = 14.sp)
+    if (now == null) return
+    val facts = listOfNotNull(if (now.fans >= 1_000) people(now.fans) + tr(" слушателей", " listeners", " тыңдаушы") else null, if (now.albums > 1) tr("альбомов: ", "albums: ", "альбом: ") + now.albums else null)
+    if (facts.isNotEmpty()) Text(facts.joinToString(", "), Modifier.padding(bottom = 14.dp), fontSize = 15.sp, lineHeight = 20.sp)
+    if (now.songs.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            MainButton(tr("Слушать", "Play", "Тыңдау"), Modifier.weight(1f)) { onPlay(now.songs, 0) }
+            if (now.songs.size > 1) MainButton(tr("Вперемешку", "Shuffle", "Араластыру"), Modifier.weight(1f), quiet = true) { onPlay(now.songs.shuffled(), 0) }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+    @Composable fun title(text: String) = Text(text, Modifier.padding(bottom = 6.dp).semantics { heading() }, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+    if (now.text.isNotEmpty()) {
+        title(tr("Об исполнителе", "About", "Орындаушы туралы"))
+        val long = now.text.length > 260
+        Text(now.text, color = p.muted, fontSize = 15.sp, lineHeight = 23.sp, maxLines = if (long && !whole) 5 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            if (long) Text(if (whole) tr("Свернуть", "Less", "Жию") else tr("Читать дальше", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { whole = !whole }.padding(vertical = 12.dp), color = p.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            if (now.url.isNotEmpty()) Text(if ("deezer.com" in now.url) "Deezer" else tr("Википедия", "Wikipedia", "Уикипедия"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onLink(now.url) }.padding(vertical = 12.dp), color = p.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+        }
+    } else Text(tr("Описания пока нет.", "No description yet.", "Әзірге сипаттама жоқ."), color = p.muted, fontSize = 15.sp, lineHeight = 23.sp)
+    if (now.songs.isNotEmpty()) {
+        Spacer(Modifier.height(14.dp))
+        title(tr("Треки", "Tracks", "Тректер"))
+        now.songs.take(if (all) 200 else 6).forEachIndexed { at, song ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { onPlay(now.songs, at) }.padding(horizontal = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Text("${at + 1}", Modifier.width(24.dp), color = p.faint, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(song.title, Modifier.weight(1f), fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Glyph(Icons.Play, 15.dp, p.muted)
+            }
+        }
+        if (now.songs.size > 6 && !all) Text(tr("Все треки", "All tracks", "Барлық трек") + ": ${now.songs.size}", Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { all = true }.padding(horizontal = 6.dp, vertical = 12.dp), color = p.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
     }
 }
 

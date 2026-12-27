@@ -1,0 +1,9 @@
+HSPLspace/vvvion/app/**->**(**)**
+Lspace/vvvion/app/**;
+HSPLandroidx/compose/foundation/lazy/**->**(**)**
+HSPLandroidx/compose/foundation/text/**->**(**)**
+HSPLandroidx/compose/foundation/gestures/**->**(**)**
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/compose/material3/pulltorefresh/**->**(**)**
+HSPLandroidx/compose/ui/text/**->**(**)**
+HSPLcoil/compose/**->**(**)**

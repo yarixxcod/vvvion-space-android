@@ -53,6 +53,18 @@ internal object ChatFiles {
             true
         } catch (_: IOException) { sink?.abort(); false } catch (_: RuntimeException) { sink?.abort(); false }
     }
+    /** A text made here goes to "Downloads" under a name a person gave or would give. */
+    suspend fun keepText(context: Context, name: String, text: String): Boolean {
+        val file = File(folder(context, "export"), System.nanoTime().toString())
+        withContext(Dispatchers.IO) { file.writeText(text) }
+        return try { keepFile(context, file, name) } finally { file.delete() }
+    }
+    suspend fun keepFile(context: Context, file: File, name: String): Boolean {
+        val done = save(context, file, ChatFile("", name, webMime(name), file.length()))
+        if (done) Buzz.done(context) else Buzz.fail(context)
+        context.toast(if (done) tr("Файл в папке «Загрузки»", "Saved to Downloads", "Файл «Жүктеулер» қалтасында") else tr("Не удалось сохранить", "Could not save", "Сақтау мүмкін болмады"))
+        return done
+    }
     private fun pour(source: File, sink: FileSink) = source.inputStream().use { input ->
         val buffer = ByteArray(64 * 1024)
         while (true) { val n = input.read(buffer); if (n < 0) break; sink.write(buffer, 0, n) }

@@ -34,13 +34,20 @@ internal object Buzz {
     @JvmStatic fun typingOn(c: Context) = prefs(c).getBoolean(TYPING, true)
     fun setTyping(c: Context, on: Boolean) = prefs(c).edit().putBoolean(TYPING, on).apply()
 
+    /** The motor belongs to another process: asking it may take milliseconds, and the frame does not wait. */
+    private val hand = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "vv-buzz").apply { isDaemon = true } }
+    private val known = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+    private inline fun later(crossinline work: () -> Unit) = try { hand.execute { try { work() } catch (_: RuntimeException) { } } } catch (_: java.util.concurrent.RejectedExecutionException) { }
+
     /** [effect]: a crisp effect the maker of the phone has tuned; without it a short pulse of [ms] and [power]. */
-    private fun play(c: Context, effect: Int, ms: Long, power: Int) {
-        val motor = c.applicationContext.getSystemService(Vibrator::class.java) ?: return
-        if (!motor.hasVibrator()) return
+    private fun play(c: Context, effect: Int, ms: Long, power: Int) = later {
+        val motor = c.applicationContext.getSystemService(Vibrator::class.java)
+        if (motor != null && motor.hasVibrator()) drive(motor, effect, ms, power)
+    }
+    private fun drive(motor: Vibrator, effect: Int, ms: Long, power: Int) {
         try {
             if (Build.VERSION.SDK_INT < 26) { @Suppress("DEPRECATION") motor.vibrate(ms); return }
-            val tuned = Build.VERSION.SDK_INT >= 30 && motor.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+            val tuned = Build.VERSION.SDK_INT >= 30 && known.getOrPut(effect) { motor.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES }
             val wave = if (tuned) VibrationEffect.createPredefined(effect) else VibrationEffect.createOneShot(ms, if (motor.hasAmplitudeControl()) power else VibrationEffect.DEFAULT_AMPLITUDE)
             if (Build.VERSION.SDK_INT >= 33) motor.vibrate(wave, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
             else @Suppress("DEPRECATION") motor.vibrate(wave, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -58,8 +65,8 @@ internal object Buzz {
     /** Something went through: two light steps, the second one firmer. */
     @JvmStatic fun done(c: Context) { if (may(c, 60)) wave(c, longArrayOf(0, 14, 70, 26), intArrayOf(0, 90, 0, 190)) }
     @JvmStatic fun fail(c: Context) { if (may(c, 60)) wave(c, longArrayOf(0, 30, 60, 30, 60, 40), intArrayOf(0, 170, 0, 170, 0, 220)) }
-    private fun wave(c: Context, times: LongArray, power: IntArray) {
-        val motor = c.applicationContext.getSystemService(Vibrator::class.java) ?: return
+    private fun wave(c: Context, times: LongArray, power: IntArray) = later { c.applicationContext.getSystemService(Vibrator::class.java)?.let { ripple(it, times, power) } }
+    private fun ripple(motor: Vibrator, times: LongArray, power: IntArray) {
         if (!motor.hasVibrator()) return
         try {
             if (Build.VERSION.SDK_INT < 26) { @Suppress("DEPRECATION") motor.vibrate(times, -1); return }
@@ -70,7 +77,7 @@ internal object Buzz {
     /** The answer of a model is being written: a barely felt patter, never a buzz. */
     @JvmStatic fun typing(c: Context) {
         val now = SystemClock.uptimeMillis()
-        if (now - typed < 110 || now - last < 60 || !typingOn(c)) return
+        if (now - typed < 64 || now - last < 90 || !typingOn(c)) return
         typed = now
         play(c, 2, 8, 45)
     }
