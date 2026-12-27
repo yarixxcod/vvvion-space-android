@@ -122,7 +122,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
             val player = NativePlayer.controller() ?: return@launch
             if (at < 0 || at >= player.mediaItemCount || player.getMediaItemAt(at).mediaId != item.id) return@launch
             val meta = player.getMediaItemAt(at).mediaMetadata
-            val next = MediaMetadata.Builder().populate(meta)
+            val next = meta.buildUpon()
             if (found.title.isNotEmpty()) next.setTitle(found.title)
             if (found.artist.isNotEmpty() && meta.artist.isNullOrEmpty()) next.setArtist(found.artist)
             if (found.album.isNotEmpty() && meta.albumTitle.isNullOrEmpty()) next.setAlbumTitle(found.album)
