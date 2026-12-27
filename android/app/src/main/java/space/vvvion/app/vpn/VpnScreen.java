@@ -156,7 +156,11 @@ public final class VpnScreen {
         if (parent != null) parent.removeView(overlay);
         overlay = null;
         notice = null;
+        bars();
     }
+    /** How the clock and the buttons of Android must look over this screen; null while it is closed. */
+    public Boolean light() { return overlay == null ? null : colors.light; }
+    private void bars() { if (activity instanceof space.vvvion.app.MainActivity home) home.barsChanged(); }
 
     /** Rebuilds the screen after a theme change (MainActivity handles it itself); Compose follows size and font by itself. */
     public void onConfigurationChanged() {
@@ -308,12 +312,13 @@ public final class VpnScreen {
     private void build() {
         overlay = new FrameLayout(activity);
         overlay.setBackgroundColor(colors.bg);
+        main.post(this::bars);
         overlay.setClickable(true);
         overlay.setFocusable(false);
         overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         ComposeView content = new ComposeView(activity);
         overlay.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        String tokens = activity.getSharedPreferences("nativeChats", android.content.Context.MODE_PRIVATE).getString("chatTokens", null);
+        String tokens = activity.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getString("chatTokens", null);
         panel = new ConnectPanel(content, tokens, colors.light, new ConnectPanel.Actions() {
             @Override public void close() { hide(); }
             @Override public void power() {
@@ -419,7 +424,8 @@ public final class VpnScreen {
         VpnSession.State state = VvVpnService.state();
         panel.state(state);
         boolean active = VpnSession.active(state);
-        if (active && watch == null) watch = VpnWatch.start(view -> main.post(() -> { if (panel != null && overlay != null) panel.feed(view); }));
+        // Only a running engine has something to tell.
+        if ((state == VpnSession.State.ON || state == VpnSession.State.RECONNECTING) && watch == null) watch = VpnWatch.start(view -> main.post(() -> { if (panel != null && overlay != null) panel.feed(view); }));
         if (!active) unwatch();
         IO.execute(this::readJournal);
     }
