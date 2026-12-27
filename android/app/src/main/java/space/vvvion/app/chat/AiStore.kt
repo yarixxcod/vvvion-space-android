@@ -159,11 +159,11 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     }
     private suspend fun readChoices() {
         if (!guest) readOptions()
-            try {
-                val answer = wire.get("/models")
-                models = answer.optJSONArray("models").each { if (it.optString("type") != "chat") null else AiModel(it.optString("id"), it.text("displayName") ?: it.optString("id"), it.optDouble("contextKb", 0.0).toInt(), it.optBoolean("premium")) }.let(::withOptions)
-                if (models.none { it.id == model }) model = answer.text("default") ?: models.firstOrNull()?.id.orEmpty()
-            } catch (_: WireError) { chosenAt = 0 }
+        try {
+            val answer = wire.get("/models")
+            models = answer.optJSONArray("models").each { if (it.optString("type") != "chat") null else AiModel(it.optString("id"), it.text("displayName") ?: it.optString("id"), it.optDouble("contextKb", 0.0).toInt(), it.optBoolean("premium")) }.let(::withOptions)
+            if (models.none { it.id == model }) model = answer.text("default") ?: models.firstOrNull()?.id.orEmpty()
+        } catch (_: WireError) { chosenAt = 0 }
     }
     /** A pull down: everything on this screen is asked for again. */
     suspend fun renew() = kotlinx.coroutines.coroutineScope {
