@@ -83,6 +83,9 @@ internal class ChatHost(
     /** The photo editor over a file of the app: for a round face or for anything else. */ val edit: (File, Boolean, (File?) -> Unit) -> Unit = { _, _, _ -> },
     /** Asks for notifications, or opens the place where they are allowed. */ val allowNotices: () -> Unit = { },
     /** A call to the person of a private chat. */ val call: (Room, Boolean) -> Unit = { _, _ -> },
+    /** Songs go to the player of the app. */ val play: (List<Song>, Int) -> Unit = { _, _ -> },
+    /** Saves a file of the site with a notification of its progress, however big it is. */ val download: (String, String, String) -> Unit = { _, _, _ -> },
+    /** Files go into a new question to a model. */ val askAi: (List<Picked>) -> Unit = { },
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
 internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no voice") }

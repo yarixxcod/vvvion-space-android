@@ -645,7 +645,7 @@ internal fun ArtistSheet(store: MusicStore, name: String, stage: MusicStage, onC
         Box(Modifier.size(104.dp).clip(CircleShape).background(p.soft), Alignment.Center) {
             Glyph(Lucide.Person, 34.dp, p.faint)
             val loader = LocalPictures.current
-            if (!now?.image.isNullOrEmpty() && loader != null) AsyncImage(LocalWire.current.picture("/api/link-preview?image=" + escape(now!!.image)), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (!now?.image.isNullOrEmpty() && loader != null) AsyncImage(LocalWire.current.picture(now!!.image), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Column(Modifier.weight(1f)) {
             Text(now?.title ?: name, Modifier.semantics { heading() }, color = p.fg, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)

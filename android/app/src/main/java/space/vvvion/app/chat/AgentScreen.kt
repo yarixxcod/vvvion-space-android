@@ -46,7 +46,9 @@ internal class AgentStore(private val scope: CoroutineScope, private val wire: C
     var news by mutableStateOf<List<AgentNews>?>(null); private set
     var tickets by mutableStateOf<List<Ticket>>(emptyList()); private set
     var kinds by mutableStateOf<List<Pair<String, String>>>(emptyList()); private set
-    var face by mutableStateOf<String?>(null); private set
+    private val memory = context.getSharedPreferences("nativeChats", Context.MODE_PRIVATE)
+    /** The picture of the agent is known from the last time, so the list shows it at once. */
+    var face by mutableStateOf(memory.getString("agentFace", null)); private set
     var problem by mutableStateOf<String?>(null); private set
     /** The talk with the support that is open. */
     var open by mutableStateOf<Ticket?>(null); private set
@@ -61,6 +63,7 @@ internal class AgentStore(private val scope: CoroutineScope, private val wire: C
             tickets = row.optJSONArray("tickets").each(::ticket)
             kinds = row.optJSONArray("categories").each { it.optString("id") to it.optString("name") }
             face = row.optJSONObject("agent")?.text("image")
+            memory.edit().putString("agentFace", face).apply()
             problem = null
         } catch (error: WireError) { problem = if (error.status == 404) tr("Сервер ещё не обновлён", "The server is not updated yet", "Сервер әлі жаңартылмаған") else error.message }
     }
@@ -133,9 +136,8 @@ internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
 }
 @Composable
 internal fun AgentFace(image: String?, size: androidx.compose.ui.unit.Dp) {
-    val p = LocalPalette.current
     val pictures = LocalPictures.current
-    Box { Badge(Icons.Bell, size, listOf(p.accent, lerp(p.accent, Color.Black, .45f)), p.accentFg); if (image != null && pictures != null) AsyncImage(LocalWire.current.picture(image), null, pictures, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop) }
+    Box { BrandFace(size); if (image != null && pictures != null) AsyncImage(LocalWire.current.picture(image), null, pictures, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop) }
 }
 @Composable
 private fun Bubble(mine: Boolean, at: Long, content: @Composable ColumnScope.() -> Unit) {

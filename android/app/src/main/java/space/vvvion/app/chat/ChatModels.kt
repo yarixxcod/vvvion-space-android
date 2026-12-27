@@ -116,6 +116,7 @@ internal sealed interface ChatPlace {
     data class Ai(val chatId: String? = null) : ChatPlace
     data class People(val roomId: String? = null) : ChatPlace
     data class Feed(val postId: String? = null) : ChatPlace
+    data object Storage : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
 /** Null: the page of the site shows this address. Unknown parameters always go to the site. */
@@ -130,6 +131,7 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path.startsWith("/messages/") && query.isEmpty() -> path.removePrefix("/messages/").takeIf { id.matches(it) }?.let { ChatPlace.People(it) }
         path == "/messages" || path == "/c/messages" -> if ((query - "room").isEmpty()) ChatPlace.People(query["room"]?.takeIf(id::matches)) else null
         path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
+        path == "/disk" || path == "/c/disk" || path == "/" && query["place"] == "disk" -> if ((query - "place").isEmpty()) ChatPlace.Storage else null
         path != "/" -> null
         query["place"] == "chat" && (query - "place" - "room").isEmpty() -> ChatPlace.People(query["room"]?.takeIf(id::matches))
         (query - "app" - "chat").isEmpty() -> ChatPlace.Ai(query["chat"]?.takeIf(id::matches))

@@ -196,6 +196,8 @@ internal class RoomStore(private val people: PeopleStore, first: Room) {
         }
     }
     fun jump(id: String) = scope.launch {
+        // The chat may have just been opened.
+        for (step in 0 until 100) { if (messages != null) break; delay(80) }
         for (step in 0 until 9) {
             if (messages.orEmpty().any { it.id == id }) { target = id; return@launch }
             if (!more) break

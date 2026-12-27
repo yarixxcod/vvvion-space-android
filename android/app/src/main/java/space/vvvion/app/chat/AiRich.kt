@@ -184,7 +184,7 @@ internal fun SourcesPanel(sources: List<AiSource>, search: AiSearch?) {
 
 private val SHEETS = setOf("xls", "xlsx", "csv", "tsv", "ods"); private val PACKS = setOf("zip", "rar", "7z", "gz", "tar", "apk"); private val CODES = setOf("js", "jsx", "ts", "tsx", "json", "html", "htm", "css", "py", "sh", "go", "rs", "java", "kt", "sql", "yaml", "yml", "xml")
 private val SOUNDS = setOf("mp3", "m4a", "ogg", "opus", "wav", "flac", "aac"); private val SHOTS = setOf("png", "jpg", "jpeg", "webp", "gif", "avif", "svg"); private val FILMS = setOf("mp4", "webm", "mov", "mkv")
-private fun fileFace(name: String, mime: String): Pair<ImageVector, Color> { val ext = name.substringAfterLast('.', "").lowercase(); return when {
+internal fun fileFace(name: String, mime: String): Pair<ImageVector, Color> { val ext = name.substringAfterLast('.', "").lowercase(); return when {
     mime.startsWith("image/") || ext in SHOTS -> Lucide.Photo to Color(0xFF8BB8F0)
     mime.startsWith("video/") || ext in FILMS -> Lucide.Clapper to Color(0xFFF0A08B)
     mime.startsWith("audio/") || ext in SOUNDS -> Lucide.Music to Color(0xFFD9A0F0)
@@ -199,7 +199,7 @@ private fun fileFace(name: String, mime: String): Pair<ImageVector, Color> { val
 
 /** What the model made: pictures as pictures, music and voice with a player, everything else as a card with its type, the eye and saving. */
 @Composable
-internal fun MadeFiles(files: List<ChatFile>) {
+internal fun MadeFiles(files: List<ChatFile>, words: String = "") {
     if (files.isEmpty()) return
     val p = LocalPalette.current
     val wire = LocalWire.current
@@ -216,6 +216,7 @@ internal fun MadeFiles(files: List<ChatFile>) {
     if (full >= 0) FullPicture(shots.map { fileAddress(wire, it) }, full, { at -> scope.launch { save(context, wire, shots[at]) } }) { full = -1 }
     for (file in files.filter { it !in shots.take(3) }) {
         val sound = file.mime.startsWith("audio/") || ext(file) in SOUNDS
+        if (sound && (words.isNotEmpty() || spoken(file))) { VoiceCard(file, true, words.ifEmpty { null }, onSave = { scope.launch { save(context, wire, file) } }); continue }
         val (icon, tone) = fileFace(file.name, file.mime)
         val look: (() -> Unit)? = if (docKind(file.name) != null && file.url != null) ({ host.look(wire.picture(file.url), file.name) }) else null
         val voice = LocalVoice.current
@@ -244,6 +245,15 @@ internal fun MadeFiles(files: List<ChatFile>) {
             }
         }
     }
+}
+
+/** The kind of a file as a small tile of its own colour. */
+@Composable
+internal fun FileMark(name: String, mime: String, size: androidx.compose.ui.unit.Dp = 44.dp) {
+    val p = LocalPalette.current
+    val (icon, tone) = fileFace(name, mime)
+    val ink = if (p.light) androidx.compose.ui.graphics.lerp(tone, Color.Black, .52f) else tone
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(tone.copy(alpha = if (p.light) .26f else .17f)), Alignment.Center) { Glyph(icon, size * .46f, ink) }
 }
 
 /** What an answer cost in tokens: the line under it, as on the site. */

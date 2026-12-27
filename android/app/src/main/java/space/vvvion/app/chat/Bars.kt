@@ -120,7 +120,7 @@ internal fun SectionHeader(title: String, back: String, me: Person?, menus: Menu
 // ---------- the menu at the bottom ----------
 
 private class MenuItem(val id: String, val icon: ImageVector, val name: String, val count: Int = 0)
-private val MORE = setOf("disk", "bank", "shop", "apps")
+private val MORE = setOf("bank", "shop", "apps")
 
 @Composable
 private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick: (String) -> Unit) {
@@ -164,8 +164,8 @@ internal fun CircleMenu(tab: String, unread: Int, onMore: () -> Unit, onPick: (S
 
 @Composable
 internal fun WorkMenu(tab: String, onPick: (String) -> Unit) = IsleMenu(listOf(
-    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат")), MenuItem("forge", Lucide.CodeTag, "Forge"), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("artifacts", Lucide.Shapes, tr("Артефакты", "Artifacts", "Артефактілер")),
-), tab, 416, onPick)
+    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат")), MenuItem("projects", Lucide.Shapes, tr("Проекты", "Projects", "Жобалар")), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")),
+), if (tab == "forge" || tab == "artifacts") "projects" else tab, 440, onPick)
 
 // ---------- sheets of the menus ----------
 
@@ -181,14 +181,13 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
         // The same groups as in the menu of the site.
         @Composable fun group(name: String) = Text(name, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp).semantics { heading() }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
         group(tr("Досуг и инструменты", "Leisure and tools", "Демалыс пен құралдар"))
-        ActionRow(Lucide.Drive, tr("Диск", "Disk", "Диск"), onClick = then { menus.go("disk") })
         ActionRow(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян"), onClick = then { menus.go("bank") })
         ActionRow(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), onClick = then { menus.go("shop") })
         ActionRow(Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар"), onClick = then { menus.go("apps") })
         group(tr("ИИ", "AI", "ЖИ"))
-        ActionRow(Lucide.CodeTag, "Forge", onClick = then { menus.go("forge") })
+        ActionRow(Lucide.Shapes, tr("Проекты", "Projects", "Жобалар"), note = tr("Сайты и приложения из Forge", "Sites and apps from Forge", "Forge сайттары мен қолданбалары"), onClick = then { menus.go("projects") })
         ActionRow(Lucide.Clapper, "Studio", onClick = then { menus.go("studio") })
-        ActionRow(Lucide.Shapes, tr("Артефакты", "Artifacts", "Артефактілер"), onClick = then { menus.go("artifacts") })
+        ActionRow(Lucide.Drive, tr("Хранилище", "Storage", "Қойма"), note = tr("Диск и Мегадиск", "Disk and Megadisk", "Диск және Мегадиск"), onClick = then { menus.go("disk") })
     }
     if (desk.sheet == "sounds") SoundSheet(::close)
     if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
@@ -278,11 +277,11 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
     }
     fun close() { top.disposeComposition(); bottom.disposeComposition(); host.removeView(top); host.removeView(bottom) }
 
-    companion object { val WORK = setOf("forge", "studio", "artifacts") }
+    companion object { val WORK = setOf("projects", "forge", "studio", "artifacts", "disk") }
 }
 
 internal fun sectionTitle(id: String) = when (id) {
-    "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Диск", "Disk", "Диск")
+    "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
     "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "apps" -> tr("Приложения", "Apps", "Қолданбалар"); "admin" -> tr("Админ", "Admin", "Әкімші")
-    "forge" -> "Forge"; "studio" -> "Studio"; "artifacts" -> tr("Артефакты", "Artifacts", "Артефактілер"); else -> tr("Сообщения", "Messages", "Хабарламалар")
+    "forge" -> "Forge"; "studio" -> "Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); else -> tr("Сообщения", "Messages", "Хабарламалар")
 }

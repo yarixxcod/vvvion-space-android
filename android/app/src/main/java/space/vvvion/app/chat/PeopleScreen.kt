@@ -26,10 +26,9 @@ import androidx.compose.ui.unit.sp
 
 /** The list of chats: tabs, search in chats, messages and people, friends and requests. */
 @Composable
-internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAgent: () -> Unit, onAi: () -> Unit) {
+internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentStore, tab: String, onTab: (String) -> Unit, onAgent: () -> Unit, onAi: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
-    var tab by remember { mutableStateOf("all") }
     var friends by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(false) }
@@ -40,8 +39,9 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAgent: () -> 
     LaunchedEffect(live) { while (live) { silent = Notices.missing(context); kotlinx.coroutines.delay(1_500) } }
     LaunchedEffect(query) { store.search(query.trim().removePrefix("@")) }
     val needle = query.trim().lowercase()
+    LaunchedEffect(Unit) { if (agent.news == null) agent.refresh() }
     val rooms = store.rooms.orEmpty()
-    val shown = rooms.filter { room -> !room.saved && (tab == "all" || tab == "personal" && !room.group || tab == "files" && room.files) && (needle.isEmpty() || needle in room.title.lowercase() || needle in room.preview.lowercase()) }
+    val shown = rooms.filter { room -> !room.saved && (tab == "all" || tab == "personal" && !room.group) && (needle.isEmpty() || needle in room.title.lowercase() || needle in room.preview.lowercase()) }
     val saved = rooms.firstOrNull { it.saved }
     val savedName = tr("Избранное", "Saved", "Таңдаулы")
 
@@ -58,10 +58,11 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAgent: () -> 
         if (!friends) Row(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp).fillMaxWidth().isle(p, RoundedCornerShape(24.dp)).padding(4.dp)) {
             for ((id, name) in listOf("all" to tr("Все", "All", "Бәрі"), "personal" to tr("Личные", "Direct", "Жеке"), "ai" to tr("ИИ", "AI", "ЖИ"), "files" to tr("Файлы", "Files", "Файлдар"))) {
                 val on = tab == id
-                Box(Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(20.dp)).background(if (on) androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f) else Color.Transparent).clickable(role = Role.Tab) { tab = id }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.fg else p.muted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                Box(Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(20.dp)).background(if (on) androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f) else Color.Transparent).clickable(role = Role.Tab) { onTab(id) }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.fg else p.muted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
             }
         } else Text(tr("Друзья", "Friends", "Достар"), Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp + LocalDock.current)) {
+        if (!friends && tab == "files") Box(Modifier.weight(1f).fillMaxWidth()) { AllFiles(store, needle, if (keyboard) 16.dp else 96.dp + LocalDock.current) }
+        else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, if (keyboard) 16.dp else 96.dp + LocalDock.current)) {
             if (!friends && needle.isEmpty() && tab == "all") item(key = "stories") { StoriesRow(store.stories, store.me) }
             if (!friends && needle.isEmpty() && silent) item(key = "silent") {
                 Row(Modifier.fillMaxWidth().padding(4.dp, 2.dp, 4.dp, 8.dp).clip(RoundedCornerShape(20.dp)).background(p.tint).border(1.dp, p.edge, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { host.allowNotices() }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -85,10 +86,10 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAgent: () -> 
                 return@LazyColumn
             }
             if (needle.isEmpty() && (tab == "all" || tab == "ai")) {
-                item { ChatRow({ Badge(Icons.Spark, 44.dp, listOf(Color(0xFF9DCCB6), Color(0xFF4F846B)), Color(0xFF0B1310)) }, "VVVion AI", tr("Спросить, найти, сделать файл", "Ask, search, make a file", "Сұрау, іздеу, файл жасау"), "", onClick = onAi) }
-                item { ChatRow({ Badge(Icons.Bell, 44.dp, listOf(p.accent, androidx.compose.ui.graphics.lerp(p.accent, Color.Black, .45f)), p.accentFg) }, "VVVion Agent", tr("Уведомления и поддержка", "Notifications and support", "Хабарландырулар және қолдау"), "") { onAgent() } }
+                item { ChatRow({ BrandFace(44.dp) }, "VVVion AI", tr("Спросить, найти, сделать файл", "Ask, search, make a file", "Сұрау, іздеу, файл жасау"), "", onClick = onAi) }
+                item { ChatRow({ AgentFace(agent.face, 44.dp) }, "VVVion Agent", tr("Уведомления и поддержка", "Notifications and support", "Хабарландырулар және қолдау"), "") { onAgent() } }
             }
-            if (tab != "ai" && (tab != "files" || saved?.files == true) && (needle.isEmpty() || needle in savedName.lowercase() || saved != null && needle in saved.preview.lowercase()) && store.rooms != null)
+            if (tab != "ai" && (needle.isEmpty() || needle in savedName.lowercase() || saved != null && needle in saved.preview.lowercase()) && store.rooms != null)
                 item { ChatRow({ SavedBadge(44.dp) }, savedName, saved?.preview?.takeIf { it != "Нет сообщений" } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0)) { store.openWith(null) } }
             items(shown, key = { it.id }) { room -> ChatRow({ Face(room.title, room.image, 44.dp, room.online) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + room.preview else room.preview, listTime(room.at), room.unread) { store.show(room) } }
             val found = store.found
@@ -102,7 +103,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, onAgent: () -> 
                 } }
                 if (found.people.isEmpty() && words.isEmpty() && shown.isEmpty()) item { Hint(null, tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады")) }
             }
-            if (needle.isEmpty() && shown.isEmpty() && store.rooms != null && tab != "ai") item { Hint(if (tab == "files") tr("Файлов пока нет", "No files yet", "Әзірге файл жоқ") else tr("Личных чатов пока нет", "No chats yet", "Әзірге чат жоқ"), if (tab == "files") tr("Здесь появятся чаты, где есть файлы, фото или голосовые.", "Chats with files, photos or voice messages will appear here.", "Мұнда файлы, фотосы не дауысы бар чаттар шығады.") else null, action = if (tab == "files") null else tr("Найти друга", "Find a friend", "Дос табу")) { friends = true } }
+            if (needle.isEmpty() && shown.isEmpty() && store.rooms != null && tab != "ai") item { Hint(tr("Личных чатов пока нет", "No chats yet", "Әзірге чат жоқ"), null, action = tr("Найти друга", "Find a friend", "Дос табу")) { friends = true } }
             if (store.rooms == null && store.problem == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Spinner() } }
         }
     }

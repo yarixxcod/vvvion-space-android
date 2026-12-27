@@ -29,6 +29,7 @@ internal data class AiTurn(
     val image: String? = null, val sources: List<AiSource> = emptyList(), val steps: List<AiStep> = emptyList(), val files: List<ChatFile> = emptyList(), val taskId: String? = null, val reasoning: String = "",
     val reactions: List<String> = emptyList(), /** What the model put on a question. */ val given: String? = null,
     val search: AiSearch? = null, /** Tokens: sent, received, spent on thinking. */ val usage: Triple<Int, Int, Int>? = null, /** The answer reached the limit of length. */ val cut: Boolean = false, /** What the model made. */ val made: List<ChatFile> = emptyList(),
+    /** The answer is being recorded as a voice message. */ val voicing: Boolean = false,
 )
 
 internal fun readTurn(row: JSONObject) = AiTurn(
@@ -71,6 +72,7 @@ internal fun applyEvent(turn: AiTurn, event: ServerEvent): AiTurn? {
         }
         "sources" -> turn.copy(sources = row.optJSONArray("sources").each(::readSource), search = readSearch(row.optJSONObject("search")) ?: turn.search)
         "meta" -> turn.copy(cut = turn.cut || row.optBoolean("truncated"))
+        "voicing" -> turn.copy(voicing = true)
         "file" -> madeFile(row)?.let { file -> turn.copy(made = turn.made.filter { it.url != file.url } + file) } ?: turn
         "image" -> turn.copy(image = row.text("url") ?: turn.image)
         "error" -> turn.copy(error = row.text("message") ?: tr("Модель не ответила", "The model did not answer", "Модель жауап бермеді"))

@@ -134,7 +134,7 @@ private fun Welcome(store: AiStore) {
     val p = LocalPalette.current
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), Arrangement.Center) {
-        Box(Modifier.size(58.dp).clip(CircleShape).background(p.tint).border(1.dp, p.edge, CircleShape), Alignment.Center) { Glyph(Icons.Spark, 27.dp, p.accentText) }
+        BrandFace(60.dp)
         Text(when (hour) { in 5..11 -> tr("Доброе утро", "Good morning", "Қайырлы таң"); in 12..17 -> tr("Добрый день", "Good afternoon", "Қайырлы күн"); in 18..22 -> tr("Добрый вечер", "Good evening", "Қайырлы кеш"); else -> tr("Доброй ночи", "Good night", "Қайырлы түн") }, Modifier.padding(top = 18.dp).semantics { heading() }, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
         Text(if (store.guest) tr("Спрашивайте без аккаунта. Со входом появятся файлы, картинки, история и друзья.", "Ask without an account. Sign in for files, pictures, history and friends.", "Аккаунтсыз сұраңыз. Кірсеңіз, файлдар, суреттер, тарих және достар ашылады.") else tr("Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.", "Ask, attach a photo or a file. The AI decides whether it needs to search.", "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді."), Modifier.padding(top = 6.dp, bottom = 20.dp), color = p.muted)
         for (idea in listOf(tr("Собери план на неделю из моих дел", "Make a week plan from my tasks", "Істерімнен апталық жоспар құр"), tr("Найди свежие новости по моей теме", "Find fresh news on my topic", "Тақырыбым бойынша жаңалық тап"), tr("Сделай таблицу расходов в Excel", "Make an Excel table of expenses", "Шығындар кестесін Excel-де жаса")))
@@ -193,6 +193,7 @@ private fun Asked(store: AiStore, turn: AiTurn) {
         Column(Modifier.fillMaxWidth(.88f).wrapContentWidth(Alignment.End), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (turn.files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { for (file in turn.files) {
                 if (file.picture && file.local != null && pictures != null) AsyncImage(remember(file.local) { file.local.let { if (it.startsWith("data:")) decodeData(it) else if (it.startsWith("/api/")) DesktopQrProtocol.ORIGIN + it else File(it) } }, file.name, pictures, Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                else if (isSound(file) && file.local != null) VoiceCard(remember(file) { if (file.local.startsWith("/api/")) file.copy(local = null, url = file.local) else file }, false, null, Modifier.width(290.dp))
                 else {
                     // The eye: a document of the question opens right here, from the phone or from the site.
                     val address = file.local.orEmpty()
@@ -235,9 +236,11 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
         }
         if (turn.steps.isNotEmpty() && turn.taskId == null) StepTrace(turn)
         if (turn.reasoning.isNotBlank()) Thoughts(turn)
-        if (turn.live && turn.text.isEmpty() && turn.image == null && turn.taskId == null) Waiting(turn, store.preparing)
+        if (turn.live && turn.text.isEmpty() && turn.image == null && turn.taskId == null) { if (turn.voicing) Voicing() else Waiting(turn, store.preparing) }
         val placeholder = turn.taskId != null && turn.text.length < 90
-        if (turn.text.isNotEmpty() && !placeholder) for (piece in remember(turn.text) { answerPieces(turn.text) }) when (piece) {
+        // A spoken answer is one card: its words are inside, under "Аа".
+        val voiced = turn.error == null && turn.made.any(::isSound) && turn.made.size == turn.made.count(::isSound)
+        if (turn.text.isNotEmpty() && !placeholder && !voiced) for (piece in remember(turn.text) { answerPieces(turn.text) }) when (piece) {
             is AnswerPiece.Words -> Markdown(piece.text, turn.live)
             is AnswerPiece.Sticker -> StickerArt(stickerAddress(piece.code), "", 136.dp)
             is AnswerPiece.Ask -> if (piece.question != null) QuestionCard(piece.question, last && !store.running && !turn.live) { store.say(it) } else if (turn.live) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(18.dp); Text(tr("Готовлю вопрос", "Preparing a question", "Сұрақ дайындаудамын"), color = p.muted) }
@@ -245,7 +248,7 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean) {
         if (!turn.live) {
             // Links of the text to the disk and files that came beside it are the same cards.
             val linked = remember(turn.text, turn.made) { answerFiles(turn.text).filter { (_, url) -> turn.made.none { it.url?.substringBefore('?') == url.substringBefore('?') } }.map { (name, url) -> ChatFile("ai" + url.hashCode().toUInt(), name, "", 0, url = url) } }
-            MadeFiles(turn.made + linked)
+            MadeFiles(turn.made + linked, if (voiced) plainText(turn.text).trim() else "")
         }
         if (turn.taskId != null) TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty())
         turn.image?.let { address ->

@@ -196,7 +196,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     }
     suspend fun card(name: String): ArtistCard {
         val row = wire.get("/music?what=artist&name=" + escape(name))
-        return ArtistCard(row.optString("title").ifEmpty { name }, row.optString("text"), row.optString("url"), row.optString("image"), row.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) } }, read(row.optJSONArray("songs")))
+        return ArtistCard(row.optString("title").ifEmpty { name }, row.optString("text"), row.optString("url"), row.text("photo") ?: row.text("image")?.let { "/api/link-preview?image=" + escape(it) }.orEmpty(), row.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) } }, read(row.optJSONArray("songs")))
     }
 }
 

@@ -93,6 +93,10 @@ internal object Lucide {
     val SkipBack by lazy { solid("SkipBack", "M3 20V4", "M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z") }
     val Sums by lazy { of("Sums", "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M8 6h8", "M16 14v4", "M16 10h.01", "M12 10h.01", "M8 10h.01", "M12 14h.01", "M8 14h.01", "M12 18h.01", "M8 18h.01") }
     val FileFind by lazy { of("FileFind", "M14 2v5a1 1 0 0 0 1 1h5", "M4.300 7V4a2 2 0 0 1 2-2h8.500L20 7.500V20a2 2 0 0 1-2 2h-4", "M2.500 14.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0", "m11 20-2.500-3") }
+    val Folder by lazy { of("Folder", "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.900a2 2 0 0 1-1.690-.900L9.600 3.900A2 2 0 0 0 7.930 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z") }
+    val Order by lazy { of("Order", "m3 16 4 4 4-4", "M7 20V4", "M11 4h10", "M11 8h7", "M11 12h4") }
+    val Link by lazy { of("Link", "M10 13a5 5 0 0 0 7.540.540l3-3a5 5 0 0 0-7.070-7.070l-1.720 1.710", "M14 11a5 5 0 0 0-7.540-.540l-3 3a5 5 0 0 0 7.070 7.070l1.710-1.710") }
+    val Projects by lazy { of("Projects", "M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M16.500 13v7", "M13 16.500h7") }
     val FolderAdd by lazy { of("FolderAdd", "M12 10v6", "M9 13h6", "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.900a2 2 0 0 1-1.690-.900L9.600 3.900A2 2 0 0 0 7.930 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z") }
     val Slides by lazy { of("Slides", "M2 3h20", "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3", "m7 21 5-5 5 5") }
     val Days by lazy { of("Days", "M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01") }

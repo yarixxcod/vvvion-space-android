@@ -243,12 +243,15 @@ final class NativeLoader extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
         private final ValueAnimator phase = ValueAnimator.ofFloat(0f, 1f);
-        private Shader halo, core, tail;
+        private Shader halo, tail;
+        /** The mark of VVVion in the middle of its orbits. */
+        private final android.graphics.drawable.Drawable mark;
         private float turn;
         private int accent, second;
 
         OrbitMark(Context c) {
             super(c);
+            mark = c.getDrawable(R.drawable.ic_stat_logo).mutate();
             phase.setDuration((long) ROUND);
             phase.setRepeatCount(ValueAnimator.INFINITE);
             phase.setInterpolator(new LinearInterpolator());
@@ -275,18 +278,11 @@ final class NativeLoader extends FrameLayout {
             float x = getWidth() * .5f, y = getHeight() * .5f, half = Math.min(x, y);
             if (half <= 0f) return;
             halo = new RadialGradient(x, y, half, tint(accent, 86), tint(accent, 0), Shader.TileMode.CLAMP);
-            float small = half * .22f;
-            core = new RadialGradient(x - small * .3f, y - small * .3f, small * 1.5f,
-                    new int[] {mix(accent, Color.WHITE, .7f), accent, mix(accent, 0xFF37217A, .38f)}, new float[] {0f, .55f, 1f}, Shader.TileMode.CLAMP);
+            mark.setTint(accent);
             tail = new android.graphics.SweepGradient(x, y, new int[] {tint(accent, 0), tint(accent, 255), tint(accent, 0)}, new float[] {0f, .19f, .2f});
         }
 
         private int tint(int color, int alpha) { return (color & 0x00FFFFFF) | (alpha << 24); }
-
-        private int mix(int a, int b, float part) {
-            return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * part), Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * part),
-                    Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * part));
-        }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
@@ -331,11 +327,10 @@ final class NativeLoader extends FrameLayout {
             canvas.drawCircle(x + half * .625f, y, half * .047f, paint);
             canvas.restore();
 
-            float beat = 1f + .14f * (.5f - .5f * (float) Math.cos(at / 2_057f * 2 * Math.PI));
-            paint.setColor(accent);
-            paint.setShader(core);
-            canvas.drawCircle(x, y, half * .22f * beat, paint);
-            paint.setShader(null);
+            float beat = 1f + .08f * (.5f - .5f * (float) Math.cos(at / 2_057f * 2 * Math.PI));
+            int wide = Math.round(half * .37f * beat);
+            mark.setBounds(Math.round(x) - wide, Math.round(y) - wide, Math.round(x) + wide, Math.round(y) + wide);
+            mark.draw(canvas);
         }
     }
 
