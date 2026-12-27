@@ -1,0 +1,9 @@
+panel without access to photos
+panel with photos
+camera
+text from another app
+scanner frame
+answer in the notification
+fast first page
+offline
+connect
