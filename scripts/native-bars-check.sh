@@ -50,9 +50,9 @@ tap "To chat"; see "Write a message" ai
 tap "Forge"; see "Page forge" forge
 tap "Chat"; see "Write a message" ai-again
 tap "Search"; see "Panel search" search-over-ai
-adb shell input keyevent KEYCODE_BACK; sleep 1
+shut; see "Write a message" ai-after-search
 # The player of the app: from the small bar to the whole screen and back, also with a finger.
-tap "Chats"; see "Северный ветер" small-player
+tap "Circle"; see "Северный ветер" small-player
 tap "Северный ветер"; see "Now playing" whole-player
 adb shell input keyevent KEYCODE_BACK; sleep 1.5; see "Chats, messages, people" player-folded
 if grep -q "Now playing" shots/w.xml; then echo "Back did not fold the player"; bad=1; fi
