@@ -199,7 +199,7 @@ private fun Card(store: ProjectsStore, work: Work?, title: String, note: String,
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).drawBehind { drawRect(p.accent.copy(alpha = .22f)); drawRect(p.accent, size = Size(size.width * part, size.height)) })
             }
             if (opening || build?.live == true) Box(Modifier.align(Alignment.Center).size(46.dp).isle(p), Alignment.Center) { Spinner(26.dp) }
-            if (work != null && work.versions > 1) Text("${work.versions}", Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .58f)).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = tr("Версий", "Versions", "Нұсқа") + ": ${work.versions}" }, color = Color.White, fontSize = 12.sp, lineHeight = 16.sp)
+            if (work != null && work.versions > 1) Text("${work.versions}", Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .58f)).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = tr("Версий", "Versions", "Нұсқа") + ": ${work.versions}" }, color = Color.White, fontSize = 12.sp, lineHeight = 16.sp)
         }
         Row(Modifier.padding(start = 6.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(bottom = 4.dp)) {

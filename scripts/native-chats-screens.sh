@@ -79,10 +79,15 @@ look doc-md notes.md false "Слайд 1"
 look doc-long long.txt true "строка 1:"
 adb shell input swipe 540 1900 540 400 120; adb shell input swipe 540 1900 540 400 120; sleep 1; adb exec-out screencap -p > shots/doc-long-scrolled.png
 # The answer in motion: the text grows from picture to picture and ends whole.
-adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen stream --ez light false >/dev/null
-for n in 1 2 3 4 5; do sleep .7; adb exec-out screencap -p > "shots/stream-$n.png"; done
-sleep 6; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/stream-end.png
+# With animations on, as on a real phone: the film shows whether the text goes evenly.
+adb shell settings put global animator_duration_scale 1; adb shell am force-stop space.vvvion.app; sleep 1
+adb shell screenrecord --time-limit 12 --bit-rate 6000000 --size 540x1200 /sdcard/stream.mp4 & film=$!
+sleep 1; adb shell am start -W -n space.vvvion.app/.ChatPreviewActivity --es screen stream --ez light false >/dev/null
+wait $film || true; sleep 1; adb pull /sdcard/stream.mp4 shots/stream.mp4 >/dev/null 2>&1 || true
+adb shell dumpsys gfxinfo space.vvvion.app > shots/stream-frames.txt 2>&1 || true
+sleep 1; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/stream-end.png
 grep -q "Конец потока" shots/w.xml || { echo "The answer did not end"; bad=1; }
+adb shell settings put global animator_duration_scale 0
 look doc-word plan.docx false "План запуска"
 look doc-excel budget.xlsx true "1250.5"
 look doc-slides deck.pptx false "Второй слайд"

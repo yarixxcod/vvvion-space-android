@@ -58,7 +58,7 @@ tap "Circle"; see "Северный ветер" small-player
 tap "Северный ветер"; see "Now playing" whole-player
 adb shell input keyevent KEYCODE_BACK; sleep 1.5; see "Chats, messages, people" player-folded
 if grep -q "Now playing" shots/w.xml; then echo "Back did not fold the player"; bad=1; fi
-adb shell input swipe 400 1960 400 700 250; sleep 1.5; see "Now playing" player-pulled-up
+adb shell input swipe 400 1960 400 700 250; sleep 1.5; dump; if ! grep -q "Now playing" shots/w.xml; then adb shell input swipe 400 1960 400 600 500; sleep 1.5; fi; see "Now playing" player-pulled-up
 adb shell input swipe 540 800 540 1800 400; sleep 1.5; dump; if grep -q "Now playing" shots/w.xml; then adb shell input swipe 540 800 540 1900 600; sleep 1.5; fi; see "Chats, messages, people" player-pulled-down
 tap "VVVion Agent"; see "News of the service" agent
 adb shell input keyevent KEYCODE_BACK; sleep 1

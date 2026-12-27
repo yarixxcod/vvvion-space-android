@@ -22,7 +22,8 @@ internal class Pace(start: Int = 0) {
     /** [seconds] have passed, [total] signs are here. [ended]: nothing more will come, the rest should not take long. */
     fun step(total: Int, seconds: Float, ended: Boolean): Int {
         if (at >= total) { at = total.toFloat(); speed *= .8f; return total }
-        val wanted = maxOf(42f, (total - at) / if (ended) .32f else .55f)
+        // While more may come the last signs are not hurried: the pause between two pieces is written over.
+        val wanted = maxOf(if (ended) 60f else 13f, (total - at) / if (ended) .32f else .55f)
         // The speed itself changes softly, so a big piece does not make a jerk.
         speed += (wanted - speed) * (1f - kotlin.math.exp(-seconds / .15f))
         at = minOf(total.toFloat(), at + speed * seconds)

@@ -29,7 +29,7 @@ class Release490Test {
         }
         assertTrue("it never stands still: $steps", steps.windowed(6).all { it.sum() > 0 })
         assertTrue("it never jumps: $steps", steps.max() <= 5)
-        assertTrue("it is not far behind", total - before < 60)
+        assertTrue("it is not far behind", total - before < 95)
         var frames = 0
         while (pace.step(total + 3_000, 1 / 60f, true) < total + 3_000) frames++
         assertTrue("the rest does not take long: $frames", frames < 180)

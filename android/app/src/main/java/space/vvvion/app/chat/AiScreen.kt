@@ -171,7 +171,12 @@ private fun Turns(store: AiStore) {
             last = now
         }
     } }
-    val grew = remember { { by: Int -> lift.floatValue = (lift.floatValue + by).coerceAtMost(900f) } }
+    // A short talk stands at the top and grows down: there is nothing to lift.
+    val moves = remember { booleanArrayOf(true) }
+    LaunchedEffect(Unit) { moves[0] = kotlinx.coroutines.currentCoroutineContext()[androidx.compose.ui.MotionDurationScale]?.scaleFactor != 0f }
+    val grew = remember(list) { { by: Int -> androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        if (list.canScrollForward || list.canScrollBackward) { if (moves[0] || list.firstVisibleItemScrollOffset >= 6) lift.floatValue = (lift.floatValue + by).coerceAtMost(900f) }
+    } } }
     Refreshable({ store.renew() }, Modifier.fillMaxSize().clipToBounds()) { LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = lift.floatValue }, list, contentPadding = PaddingValues(14.dp, 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0, grew) } }
     } }
