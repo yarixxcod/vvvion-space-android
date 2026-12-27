@@ -67,7 +67,8 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
     var shot by remember { mutableStateOf<Stored?>(null) }
     var film by remember { mutableStateOf<Stored?>(null) }
     LaunchedEffect(Unit) { if (store.query.isEmpty()) focus.requestFocus(); store.load() }
-    LaunchedEffect(store.kind, store.query) { list.scrollToItem(0) }
+    // Sections that arrive above the last row would otherwise push the beginning of the answer off the screen.
+    LaunchedEffect(store.kind, store.groups) { list.scrollToItem(0) }
     val words = remember(store.query, store.turned) { plainWords(store.turned.ifEmpty { store.query }) }
 
     fun download(item: Stored) = host.download(wire.picture(item.url.substringBefore('?') + "?dl=1"), item.name, item.file.mime)
