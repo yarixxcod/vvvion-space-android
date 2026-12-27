@@ -55,11 +55,7 @@ final class VpnPing {
             StringBuilder text = new StringBuilder();
             int count;
             while ((count = ping.getInputStream().read(buffer)) > 0 && text.length() < 8_000) text.append(new String(buffer, 0, count, java.nio.charset.StandardCharsets.US_ASCII));
-            ping.waitFor(1, TimeUnit.SECONDS);
             return time(text.toString());
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
-            return NONE;
         } finally { ping.destroy(); }
     }
 
