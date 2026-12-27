@@ -336,6 +336,8 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             File base = new File(getNoBackupFilesDir(), "libbox");
             if (!base.isDirectory() && !base.mkdirs()) throw new IOException("Cannot create engine directory");
             File rules = installRules(base);
+            // The library itself before any part of it, as in VpnWatch.
+            Libbox.touch();
             SetupOptions setup = new SetupOptions();
             setup.setBasePath(base.getAbsolutePath());
             setup.setWorkingPath(base.getAbsolutePath());

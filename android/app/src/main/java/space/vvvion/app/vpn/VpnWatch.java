@@ -38,6 +38,8 @@ final class VpnWatch implements CommandClientHandler {
         WORK.execute(() -> {
             if (!watch.open) return;
             try {
+                // The library itself first: its parts loaded from two threads at once wait for each other for ever.
+                Libbox.touch();
                 CommandClientOptions options = new CommandClientOptions();
                 options.addCommand(Libbox.CommandStatus);
                 options.addCommand(Libbox.CommandGroup);

@@ -480,7 +480,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (loaderVisible) return themeLight ? VvDialog.L_CARD : BG;
         return themeColor;
     }
-    boolean barLight() { return (nativeChats == null || !nativeChats.playerOpen()) && (chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight); }
+    /** For VVVion Connect, which is drawn over everything in its own colours. */
+    public void barsChanged() { applyBarColors(); if (Build.VERSION.SDK_INT < 30) applySystemBars(); }
+    boolean barLight() { if (vpnScreen != null && vpnScreen.light() != null) return vpnScreen.light(); return (nativeChats == null || !nativeChats.playerOpen()) && (chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight); }
 
     /** Site theme from the injected script (meta[name=theme-color] / html.light). Untrusted pages are filtered in Bridge. */
     void setTheme(String color, boolean light) {

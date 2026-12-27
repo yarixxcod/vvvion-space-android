@@ -277,6 +277,7 @@ grep -q 'space.vvvion.app:id/native_offline_retry' emulator-evidence/offline.xml
 adb exec-out screencap -p > emulator-evidence/offline.png
 adb shell svc wifi enable
 adb shell svc data enable
+step 'connect'
 # The VPN entry is native and available from its launcher shortcut without a profile.
 adb shell cmd package query-services -a android.net.VpnService -p space.vvvion.app > emulator-evidence/vpn-service.txt
 adb shell cmd package query-services -a android.service.quicksettings.action.QS_TILE -p space.vvvion.app > emulator-evidence/vpn-tile.txt
@@ -307,6 +308,7 @@ if grep -q 'isForeground=true' emulator-evidence/vpn-idle-stop.txt; then echo 'S
 adb shell am start -W -n space.vvvion.app/.MainActivity -a space.vvvion.app.action.VPN >/dev/null
 sleep 4
 adb exec-out screencap -p > emulator-evidence/vpn-screen-profile.png
+# Connecting with the screen open: the screen and the service load the engine at the same moment.
 vpn_hook connect
 for attempt in {1..20}; do tun_up && break; sleep 1; done
 adb shell ls /sys/class/net > emulator-evidence/vpn-net-connected.txt
