@@ -195,6 +195,7 @@ private class SampleWire(private val context: android.content.Context, private v
         emit(ServerEvent("", """{"done":true}""", "2"))
     }
     override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) { if ("id=circle" !in path) throw WireError(0, "sample"); into.parentFile?.mkdirs(); sample(context, "circle.mp4").copyTo(into, true) }
+    override suspend fun fetch(address: String, into: File) { if ("sample-voice" !in address) throw WireError(0, "sample"); into.parentFile?.mkdirs(); sample(context, "circle.mp4").copyTo(into, true) }
     override suspend fun transcribe(file: File, mime: String) = ""
     override fun picture(address: String) = Regex("(?:id=|/)pic-([a-z0-9]+)").find(address)?.groupValues?.get(1)?.let { when (it) { "tall", "tall2" -> shot(it, 540, 1170); "square" -> shot(it, 600, 600); else -> shot(it, 960, 540) } } ?: address
 }

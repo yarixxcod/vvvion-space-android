@@ -36,7 +36,7 @@ look storage-light storage true "Договор аренды"
 look storage-tiles storage-tiles false "Обложка"
 look storage-mega storage-mega false "вублей\|vubles"
 look files files false "отпуск\|Felmochka"
-look voice voice false "1×"
+look ai-voice voice false "Аа"
 look card card false "Откликов"
 look card-light card true "Откликов"
 look cards cards false "Файлы готовы"
@@ -105,7 +105,7 @@ tap ai-list ai false "85 170"
 bash scripts/native-bars-check.sh || bad=1
 # The same app on a tablet: one menu at the left edge, chats beside the talk, nothing of the page doubled.
 adb shell wm size 1600x2560; adb shell wm density 320; sleep 4
-look tablet-room room false "Artifacts\|Артефакты"
+look tablet-room room false "Projects\|Проекты"
 look tablet-chats list true "Choose a chat\|Выберите чат"
 look tablet-ai ai false "martinfowler"
 look tablet-feed feed true "Как пользоваться"
@@ -113,7 +113,7 @@ look tablet-login login false "Forgot\|Забыли"
 look tablet-settings settings false "AI writes\|ИИ печатает"
 TABLET=1 bash scripts/native-bars-check.sh || bad=1
 adb shell wm size 2560x1600; sleep 4
-look tablet-wide room false "Artifacts\|Артефакты"
+look tablet-wide room false "Projects\|Проекты"
 look tablet-wide-feed feed false "Как пользоваться"
 adb shell wm size reset; adb shell wm density reset; sleep 3
 rm -f shots/w.xml

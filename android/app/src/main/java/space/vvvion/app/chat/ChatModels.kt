@@ -91,6 +91,7 @@ internal fun listTime(at: Long, now: Long = System.currentTimeMillis()): String 
     else -> SimpleDateFormat("d MMM", Locale(chatLang())).format(Date(at))
 }
 internal fun sizeText(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> String.format(Locale.ROOT, "%.1f", bytes / 1073741824.0).removeSuffix(".0") + tr(" ГБ", " GB", " ГБ")
     bytes < 1024 -> "$bytes ${tr("Б", "B", "Б")}"
     bytes < 1024 * 1024 -> "${maxOf(1, bytes / 1024)} ${tr("КБ", "KB", "КБ")}"
     else -> String.format(Locale.getDefault(), if (bytes >= 10L * 1024 * 1024) "%.0f" else "%.1f", bytes / 1048576.0) + " " + tr("МБ", "MB", "МБ")
