@@ -120,7 +120,8 @@ internal sealed interface ChatPlace {
     data class People(val roomId: String? = null) : ChatPlace
     data class Feed(val postId: String? = null) : ChatPlace
     data object Storage : ChatPlace
-    data object Projects : ChatPlace
+    data class Projects(/** One thing of them, from the search. */ val item: String? = null) : ChatPlace
+    data object Services : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
 /** Null: the page of the site shows this address. Unknown parameters always go to the site. */
@@ -136,7 +137,8 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path == "/messages" || path == "/c/messages" -> if ((query - "room").isEmpty()) ChatPlace.People(query["room"]?.takeIf(id::matches)) else null
         path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
         path == "/disk" || path == "/c/disk" || path == "/" && query["place"] == "disk" -> if ((query - "place").isEmpty()) ChatPlace.Storage else null
-        path == "/projects" || path == "/artifacts" -> if (query.isEmpty()) ChatPlace.Projects else null
+        path == "/projects" || path == "/artifacts" -> if ((query - "item").isEmpty()) ChatPlace.Projects(query["item"]?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: IllegalArgumentException) { null } }?.take(300)) else null
+        path == "/c/services" || path == "/" && query["place"] == "services" -> if ((query - "place").isEmpty()) ChatPlace.Services else null
         path != "/" -> null
         query["place"] == "chat" && (query - "place" - "room").isEmpty() -> ChatPlace.People(query["room"]?.takeIf(id::matches))
         (query - "app" - "chat").isEmpty() -> ChatPlace.Ai(query["chat"]?.takeIf(id::matches))

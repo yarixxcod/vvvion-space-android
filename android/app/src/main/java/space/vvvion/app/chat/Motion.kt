@@ -73,9 +73,9 @@ private fun AnimatedContentTransitionScope<Stage>.between(): ContentTransform {
 
 /** Changes one place for another. Every place keeps its scroll and what was typed in it. */
 @Composable
-internal fun Stages(now: Stage, content: @Composable (Stage) -> Unit) {
+internal fun Stages(now: Stage, /** The native part has just come over a page: only that is seen, not its own change of place. */ calm: Boolean = false, content: @Composable (Stage) -> Unit) {
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    AnimatedContent(now, Modifier.fillMaxSize(), { between() using SizeTransform(clip = false) }, label = "place", contentKey = { it.key }) { stage ->
+    AnimatedContent(now, Modifier.fillMaxSize(), { if (calm) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None else between() using SizeTransform(clip = false) }, label = "place", contentKey = { it.key }) { stage ->
         Box(Modifier.fillMaxSize()) { holder.SaveableStateProvider(stage.key) { content(stage) } }
     }
 }

@@ -140,8 +140,9 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
             for (item in items) {
                 val on = item.id == current
                 val touch = remember { MutableInteractionSource() }
+                val context = androidx.compose.ui.platform.LocalContext.current
                 Column(Modifier.weight(1f).height(55.dp).clip(RoundedCornerShape(27.dp)).springy(touch)
-                    .clickable(touch, ripple(), role = Role.Tab) { onPick(item.id) }.semantics { selected = on }.padding(horizontal = 2.dp),
+                    .clickable(touch, ripple(), role = Role.Tab) { Buzz.tap(context); onPick(item.id) }.semantics { selected = on }.padding(horizontal = 2.dp),
                     Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Box {
                         Glyph(item.icon, 22.dp, if (on) p.fg else p.muted)
@@ -217,14 +218,23 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
 /**
  * The header and the menu over the page of the site. Two small views and not one over everything: the page keeps every touch between them.
  */
-internal class SiteBars(activity: MainActivity, private val host: FrameLayout, private val desk: ChatDesk, private val menus: Menus, private val doors: ChatHost) {
+internal class SiteBars(private val activity: MainActivity, private val host: FrameLayout, private val desk: ChatDesk, private val menus: Menus, private val doors: ChatHost) {
     private var bars by mutableStateOf<PageBars?>(null)
     private var shown by mutableStateOf(false)
     private val density = activity.resources.displayMetrics.density
     private val top = ComposeView(activity)
     private val bottom = ComposeView(activity)
-    /** The page has the screen: no native chat, loader or keyboard over it. */
-    var free = false; set(value) { field = value; place() }
+    /** What the page looks like while it goes to another section: its ground in the colours of the theme, under the header and the menu. */
+    private val veil = ComposeView(activity)
+    private var late by mutableStateOf(false)
+    private var ready: ((PageBars) -> Boolean)? = null
+    private var turn = 0
+    /** The last words of the page itself, not what is expected of it. */
+    private var said: PageBars? = null
+    /** The page has the screen: no loader or keyboard over it. While a native screen comes over it, the bars wait under that screen. */
+    var free = false; set(value) { val same = field == value; field = value; place(!same) }
+    /** The sheets of the menus belong to the page only while no native screen shows them itself. */
+    var sheets = false; set(value) { field = value; shown = value }
     val now get() = bars
 
     init {
@@ -241,41 +251,91 @@ internal class SiteBars(activity: MainActivity, private val host: FrameLayout, p
                 if (now?.tabs == "circle") CircleMenu(now.tab, now.unread, { desk.sheet = "more" }) { pick(it) } else if (now != null) WorkMenu(now.tab) { pick(it) }
             }
         } }
+        veil.visibility = View.GONE
+        veil.setOnTouchListener { _, _ -> true }
+        veil.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { val p = LocalPalette.current; Box(Modifier.fillMaxSize().background(p.bg), Alignment.Center) { if (late) Spinner(32.dp) } } }
+        host.addView(veil, FrameLayout.LayoutParams(-1, -1))
         host.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         host.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
     }
 
-    /** The menu answers at once; the page follows and says the same a moment later. */
-    fun mark(id: String) { bars = bars?.let { if (it.tabs == "circle") it.copy(tab = id) else it } }
     /** The section of the page, by the names the rail uses. */
     val section get() = bars?.let { if (it.tabs == "work" && it.tab == "chat") "ai" else it.tab }.orEmpty()
     private fun pick(id: String) {
-        mark(id)
         menus.go(if (bars?.tabs == "work" && id == "chat") "ai" else id)
     }
     /** Before the page has opened a section, its bars are already here. */
-    fun expect(tab: String, title: String) {
+    fun expect(tab: String, title: String, back: String = "home") {
         val last = bars
         bars = if (tab in WORK) PageBars("work", tab, title, false, "", 0, last?.admin == true, false, last?.takeIf { it.tabs == "work" }?.low ?: 12)
-            else PageBars("circle", tab, title, true, "home", last?.unread ?: 0, last?.admin == true, false, last?.takeIf { it.tabs == "circle" }?.low ?: 12)
+            else PageBars("circle", tab, title, true, back, last?.unread ?: 0, last?.admin == true, false, last?.takeIf { it.tabs == "circle" }?.low ?: 12)
         place()
     }
-    fun update(next: PageBars?) { bars = next; place() }
+    /** Null: a new document has begun and has not said anything yet. */
+    fun update(next: PageBars?) {
+        said = next
+        val test = ready
+        if (test != null) {
+            // The old section still talks while the new one is opening: the header already shows the new one.
+            if (next == null || !test(next)) return
+            ready = null
+            val mine = turn
+            activity.ui.postDelayed({ if (mine == turn) uncover() }, 60)
+        }
+        bars = next
+        place()
+    }
 
-    fun place() {
+    /**
+     * The page goes to another section. What it draws on the way (the old section, an empty place, the new one without its content) is not seen:
+     * the ground of the theme covers it until the page says that the section is here. [at]: at once, because a native screen is still over it.
+     */
+    fun cover(at: Boolean, limit: Long = 2_500, test: (PageBars) -> Boolean) {
+        val mine = ++turn
+        late = false
+        veil.animate().cancel()
+        if (veil.visibility != View.VISIBLE) { veil.alpha = 0f; veil.visibility = View.VISIBLE }
+        if (at || !activity.animationsOn()) veil.alpha = 1f else veil.animate().alpha(1f).setDuration(80).start()
+        // The page stands there already: only its first frame is waited for.
+        val here = said?.let(test) == true
+        ready = if (here) null else test
+        activity.ui.postDelayed({ if (mine == turn && ready != null) late = true }, 500)
+        activity.ui.postDelayed({ if (mine == turn && veil.visibility == View.VISIBLE) { if (ready != null) { ready = null; said?.let { bars = it; place() } }; uncover() } }, if (here) 170L else limit)
+    }
+    private fun uncover() {
+        late = false
+        if (!activity.animationsOn()) { veil.visibility = View.GONE; return }
+        veil.animate().cancel()
+        veil.animate().alpha(0f).setDuration(180).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction { veil.visibility = View.GONE }.start()
+    }
+    /** An address without a known header: it appears together with the page. */
+    fun blank() { bars = null; place(true) }
+    /** A native screen covers the page now; nothing has to be hidden any more. */
+    fun drop() { turn++; if (ready != null) { ready = null; said?.let { bars = it } }; late = false; veil.animate().cancel(); veil.visibility = View.GONE }
+    val covered get() = ready != null
+
+    private fun show(part: View, on: Boolean, at: Boolean) {
+        if (on == (part.tag == true)) return
+        part.tag = on
+        part.animate().cancel()
+        if (at || !activity.animationsOn()) { part.alpha = 1f; part.visibility = if (on) View.VISIBLE else View.GONE; return }
+        if (on) { if (part.visibility != View.VISIBLE) part.alpha = 0f; part.visibility = View.VISIBLE; part.animate().alpha(1f).setDuration(130).start() }
+        else part.animate().alpha(0f).setDuration(110).withEndAction { part.visibility = View.GONE; part.alpha = 1f }.start()
+    }
+    /** [at]: without a fade, because the whole page comes or goes. */
+    fun place(at: Boolean = false) {
         val now = bars
         val open = free && now != null && !now.cover
-        shown = free
-        top.visibility = if (open && now?.head == true) View.VISIBLE else View.GONE
+        show(top, open && now?.head == true, at)
         val low = now?.low
-        bottom.visibility = if (open && !desk.rail && low != null && !now?.tabs.isNullOrEmpty()) View.VISIBLE else View.GONE
+        show(bottom, open && !desk.rail && low != null && !now?.tabs.isNullOrEmpty(), at)
         if (low != null) {
             val margin = (maxOf(0, low - 12) * density).toInt()
             val box = bottom.layoutParams as FrameLayout.LayoutParams
             if (box.bottomMargin != margin) { box.bottomMargin = margin; bottom.layoutParams = box }
         }
     }
-    fun close() { top.disposeComposition(); bottom.disposeComposition(); host.removeView(top); host.removeView(bottom) }
+    fun close() { turn++; top.disposeComposition(); bottom.disposeComposition(); veil.disposeComposition(); host.removeView(veil); host.removeView(top); host.removeView(bottom) }
 
     companion object { val WORK = setOf("projects", "forge", "studio", "artifacts", "disk") }
 }

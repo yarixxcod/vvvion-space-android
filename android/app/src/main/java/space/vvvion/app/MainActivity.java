@@ -467,7 +467,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** The page under the native chats neither draws nor speaks, but keeps running: music, the account and notifications live there. */
     void chatsShown(boolean on) {
         if (nativeShell != null) {
-            nativeShell.view.setVisibility(on && !loaderVisible ? View.INVISIBLE : View.VISIBLE);
+            nativeShell.view.setVisibility(on && !loaderVisible && nativeChats != null && nativeChats.covers() ? View.INVISIBLE : View.VISIBLE);
             nativeShell.view.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         }
         applyBarColors(); applySystemBars();
@@ -476,7 +476,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** A page nobody sees must not be drawn: under the native screens it took a part of every frame. Its scripts go on. */
     void settleWeb() {
         if (web == null || customView != null) return;
-        int want = chatsOnTop() && !loaderVisible && !offlineVisible ? View.INVISIBLE : View.VISIBLE;
+        int want = chatsOnTop() && nativeChats.covers() && !loaderVisible && !offlineVisible ? View.INVISIBLE : View.VISIBLE;
         if (web.getVisibility() != want) web.setVisibility(want);
     }
 

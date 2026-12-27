@@ -69,8 +69,9 @@ internal fun Rail(current: String, unread: Int, me: Person?, admin: Boolean, onS
 @Composable
 private fun RailTab(item: RailItem, on: Boolean, count: Int, onClick: () -> Unit) {
     val p = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val mark by animateColorAsState(if (on) lerp(p.isle, p.accent, .26f) else Color.Transparent, tween(180), label = "rail")
-    Column(Modifier.width(80.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(vertical = 5.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.width(80.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { Buzz.tap(context); onClick() }.semantics { selected = on }.padding(vertical = 5.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 32.dp).clip(CircleShape).background(mark), Alignment.Center) {
             Glyph(item.icon, 22.dp, if (on) p.fg else p.muted)
             if (count > 0) Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp).heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(p.accent).padding(horizontal = 4.dp), Alignment.Center) { Text(if (count > 99) "99+" else "$count", color = p.accentFg, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold) }

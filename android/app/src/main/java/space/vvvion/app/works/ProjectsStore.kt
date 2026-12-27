@@ -63,6 +63,8 @@ internal class ProjectsStore(private val scope: CoroutineScope, private val wire
     var kind by mutableStateOf("all")
     var saved by mutableStateOf(false)
     val shots = PageShots(context)
+    /** The key of one thing the search has led to; it opens as soon as the list is here. */
+    var wanted by mutableStateOf<String?>(null)
 
     suspend fun load() {
         try {

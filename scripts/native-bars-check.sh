@@ -51,8 +51,19 @@ tap "To chat"; see "Write a message" ai
 tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" projects
 tap "Storage"; see "Megadisk" native-storage
 tap "Chat"; see "Write a message" ai-again
-tap "Search"; see "Panel search" search-over-ai
-shut; see "Write a message" ai-after-search
+# With a new server the search is a screen of the app, with an old one it is the panel of the page.
+tap "Search"; see "Panel search\|People, chats, files" search-over-ai
+if grep -q "Close the search" shots/w.xml; then tap "Close the search"; else shut; fi; see "Write a message" ai-after-search
+tap "Circle"; tap "Services"; see "Title services\|Everyday essentials\|did not load" services
+# From section to section, page to page: no frame may show the old section under the new header.
+tap "Leisure"; see "Title play" leisure-from-services
+adb shell settings put global animator_duration_scale 1
+adb shell screenrecord --time-limit 14 --bit-rate 8000000 --size 540x1200 /sdcard/moves.mp4 & film=$!
+sleep 1; for name in Feed Leisure Chats Leisure Services Feed; do dump; tap "$name"; done
+wait $film || true; sleep 1; adb pull /sdcard/moves.mp4 "shots/moves.mp4" >/dev/null 2>&1 || true
+adb shell settings put global animator_duration_scale 0
+tap "Chats"; see "Chats, messages, people" people-after-moves
+tap "To chat"; see "Write a message" ai-after-moves
 # The player of the app: from the small bar to the whole screen and back, also with a finger.
 tap "Circle"; see "Северный ветер" small-player
 tap "Северный ветер"; see "Now playing" whole-player

@@ -9,8 +9,8 @@ import java.io.File
 
 class Release490Test {
     @Test fun projectsOpenNatively() {
-        assertEquals(ChatPlace.Projects, chatPlace("https://vvvion.space/projects"))
-        assertEquals(ChatPlace.Projects, chatPlace("https://vvvion.space/artifacts?lang=en"))
+        assertEquals(ChatPlace.Projects(), chatPlace("https://vvvion.space/projects"))
+        assertEquals(ChatPlace.Projects(), chatPlace("https://vvvion.space/artifacts?lang=en"))
         assertNull(chatPlace("https://vvvion.space/projects?web=1"))
         assertNull(chatPlace("https://vvvion.space/forge?project=abcdefgh1"))
     }

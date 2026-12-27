@@ -81,6 +81,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp) {
         opening = work.key
         scope.launch { try { val body = store.read(work, version); Viewer.openText(context, work.title, listOf(work.fileName to body.code), work.fileName) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { opening = null } }
     }
+    LaunchedEffect(store.wanted, store.works) { val work = store.works?.firstOrNull { it.key == store.wanted } ?: return@LaunchedEffect; store.wanted = null; open(work) }
     fun save(work: Work) {
         if (work.url != null) { host.download(wire.picture(work.url), work.fileName, webMime(work.fileName)); return }
         scope.launch { try { ChatFiles.keepText(context, work.fileName, store.read(work).code) } catch (error: WireError) { context.toast(error.message.orEmpty()) } }
