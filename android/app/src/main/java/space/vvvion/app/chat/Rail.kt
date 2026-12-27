@@ -47,7 +47,7 @@ private class RailItem(val id: String, val icon: androidx.compose.ui.graphics.ve
 internal fun Rail(current: String, unread: Int, me: Person?, admin: Boolean, onSearch: () -> Unit, onMore: () -> Unit, onFace: () -> Unit, onPick: (String) -> Unit) {
     val p = LocalPalette.current
     BoxWithConstraints(Modifier.fillMaxSize().background(lerp(p.bg, p.elev, .6f)).drawBehind { drawLine(p.hair, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }) {
-        val work = listOf(RailItem("ai", Lucide.Bubbles, "VVVion"), RailItem("projects", Lucide.Shapes, tr("Проекты", "Projects", "Жобалар")), RailItem("studio", Lucide.Clapper, "Studio"), RailItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")))
+        val work = listOf(RailItem("ai", Lucide.Bubbles, "VVVion"), RailItem("projects", Lucide.Projects, tr("Проекты", "Projects", "Жобалар")), RailItem("studio", Lucide.Clapper, "Studio"), RailItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")))
         val people = listOf(RailItem("chat", Lucide.Bubble, tr("Чаты", "Chats", "Чаттар")), RailItem("feed", Lucide.Paper, tr("Лента", "Feed", "Таспа")), RailItem("play", Lucide.Book, tr("Досуг", "Leisure", "Демалыс")), RailItem("services", Lucide.Compass, tr("Сервисы", "Services", "Қызметтер")))
         val rest = listOf(RailItem("bank", Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")), RailItem("shop", Lucide.Bag, tr("Магазин", "Shop", "Дүкен")), RailItem("apps", Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар")))
         // A tablet on its side is not tall enough for everything: the rest waits under "Ещё".

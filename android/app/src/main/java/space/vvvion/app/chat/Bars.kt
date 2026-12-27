@@ -164,7 +164,7 @@ internal fun CircleMenu(tab: String, unread: Int, onMore: () -> Unit, onPick: (S
 
 @Composable
 internal fun WorkMenu(tab: String, onPick: (String) -> Unit) = IsleMenu(listOf(
-    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат")), MenuItem("projects", Lucide.Shapes, tr("Проекты", "Projects", "Жобалар")), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")),
+    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат")), MenuItem("projects", Lucide.Projects, tr("Проекты", "Projects", "Жобалар")), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")),
 ), if (tab == "forge" || tab == "artifacts") "projects" else tab, 440, onPick)
 
 // ---------- sheets of the menus ----------
@@ -185,7 +185,7 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
         ActionRow(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), onClick = then { menus.go("shop") })
         ActionRow(Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар"), onClick = then { menus.go("apps") })
         group(tr("ИИ", "AI", "ЖИ"))
-        ActionRow(Lucide.Shapes, tr("Проекты", "Projects", "Жобалар"), note = tr("Сайты и приложения из Forge", "Sites and apps from Forge", "Forge сайттары мен қолданбалары"), onClick = then { menus.go("projects") })
+        ActionRow(Lucide.Projects, tr("Проекты", "Projects", "Жобалар"), note = tr("Сайты и приложения из Forge", "Sites and apps from Forge", "Forge сайттары мен қолданбалары"), onClick = then { menus.go("projects") })
         ActionRow(Lucide.Clapper, "Studio", onClick = then { menus.go("studio") })
         ActionRow(Lucide.Drive, tr("Хранилище", "Storage", "Қойма"), note = tr("Диск и Мегадиск", "Disk and Megadisk", "Диск және Мегадиск"), onClick = then { menus.go("disk") })
     }
