@@ -79,7 +79,7 @@ class Release490Test {
     }
 
     @Test fun oldRussianFilesAreRead() {
-        val file = File.createTempFile("vv", ".txt")
+        val file = File.createTempFile("vvvion", ".txt")
         file.writeBytes("Привет, мир".toByteArray(java.nio.charset.Charset.forName("windows-1251")))
         assertEquals("Привет, мир", readWords(file))
         file.writeText("\uFEFFПривет\r\nмир")
