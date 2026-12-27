@@ -48,6 +48,10 @@ public final class UiTestHook extends Activity {
                 android.webkit.CookieManager.getInstance().setCookie("https://vvvion.space", "__Host-grok-auth.session_token=stub.stub; Path=/; Secure");
                 a.web.loadUrl("https://vvvion.space/api/ping");
                 a.ui.postDelayed(() -> a.web.evaluateJavascript(STUB, null), 7_000);
+            } else if ("banner".equals(op)) {
+                java.util.Map<String, String> d = new java.util.HashMap<>();
+                d.put("id", "msg:banner"); d.put("channel", "messages"); d.put("kind", "message"); d.put("title", "Аня"); d.put("body", "Во сколько встречаемся?"); d.put("url", "/messages/0f8fad5b-d9cb");
+                Notices.receive(a, d, null, null);
             } else if ("notice".equals(op)) {
                 NotifySpec s = new NotifySpec();
                 s.id = "msg:test"; s.channel = "messages"; s.kind = "message"; s.title = "Аня"; s.body = "Привет! Во сколько встречаемся?";

@@ -56,7 +56,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     /** The room the small player takes over the lists. */
     var dock by mutableStateOf(0.dp)
     /** The menu at the bottom is on this screen. */
-    val menu get() = !rail && (place == "people" && people.open == null && !agent || place == "feed" && feed.thread == null)
+    val menu get() = !rail && (place == "ai" || place == "people" && people.open == null && !agent || place == "feed" && feed.thread == null)
     /** The big screen: one menu at the left edge for everything. */
     var rail by mutableStateOf(false)
 
@@ -93,7 +93,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                 Stages(stage) { now ->
                     when {
                         now.key == "ai" -> AiScreen(desk.ai, desk.doors, menus, unread) {
-                            if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Box(Modifier.padding(top = 8.dp, bottom = 12.dp)) { WorkMenu("chat") { if (it != "chat") menus.go(it) } }
+                            if (desk.keyboard || desk.rail) Spacer(Modifier.height(10.dp)) else Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) { Spacer(Modifier.height(desk.dock)); WorkMenu("chat") { if (it != "chat") menus.go(it) } }
                         }
                         now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
                         now.key == "agent" -> Reading { AgentScreen(desk.agentTalk) { desk.back() } }

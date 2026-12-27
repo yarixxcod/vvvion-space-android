@@ -51,4 +51,16 @@ tap "Forge"; see "Page forge" forge
 tap "Chat"; see "Write a message" ai-again
 tap "Search"; see "Panel search" search-over-ai
 adb shell input keyevent KEYCODE_BACK; sleep 1
+# The player of the app: from the small bar to the whole screen and back, also with a finger.
+tap "Chats"; see "Северный ветер" small-player
+tap "Северный ветер"; see "Now playing" whole-player
+adb shell input keyevent KEYCODE_BACK; sleep 1.5; see "Chats, messages, people" player-folded
+if grep -q "Now playing" shots/w.xml; then echo "Back did not fold the player"; bad=1; fi
+adb shell input swipe 400 1960 400 700 250; sleep 1.5; see "Now playing" player-pulled-up
+adb shell input swipe 540 800 540 1700 250; sleep 1.5; see "Chats, messages, people" player-pulled-down
+tap "VVVion Agent"; see "News of the service" agent
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W -n space.vvvion.app/.UiTestHook --es op banner >/dev/null; sleep 1.6; snap banner
+adb shell dumpsys window windows | grep -q "VVVion notice" || { echo "No notice over the app"; bad=1; }
+adb shell dumpsys activity services space.vvvion.app | grep -q NoticeService || { echo "No line for notifications"; bad=1; }
 exit $bad
