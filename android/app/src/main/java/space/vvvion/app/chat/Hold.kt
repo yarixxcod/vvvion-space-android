@@ -95,7 +95,7 @@ internal fun Slides(right: Deed?, left: Deed?, modifier: Modifier = Modifier, co
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shift = remember { androidx.compose.animation.core.Animatable(0f) }
-    val far = with(LocalDensity.current) { 84.dp.toPx() }
+    val far = with(LocalDensity.current) { 92.dp.toPx() }
     val now by rememberUpdatedState(right to left)
     var ready by remember { mutableStateOf(false) }
     Box(modifier.pointerInput(Unit) {
@@ -109,9 +109,11 @@ internal fun Slides(right: Deed?, left: Deed?, modifier: Modifier = Modifier, co
         }
     }) {
         val side = if (shift.value > 0) right else if (shift.value < 0) left else null
-        if (side != null) Row(Modifier.matchParentSize().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(if (ready) p.accent else p.tint).padding(horizontal = 20.dp), if (shift.value > 0) Arrangement.Start else Arrangement.End, Alignment.CenterVertically) {
-            Glyph(side.icon, 21.dp, if (ready) p.accentFg else p.accentText)
-            Text(side.name, Modifier.padding(start = 9.dp), color = if (ready) p.accentFg else p.accentText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (side != null) Row(Modifier.matchParentSize().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(if (ready) p.accent else p.tint).padding(horizontal = 4.dp), if (shift.value > 0) Arrangement.Start else Arrangement.End, Alignment.CenterVertically) {
+            Column(Modifier.width(88.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                Glyph(side.icon, 20.dp, if (ready) p.accentFg else p.accentText)
+                Text(side.name, color = if (ready) p.accentFg else p.accentText, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Box(Modifier.graphicsLayer { translationX = shift.value }.then(if (side != null) Modifier.clip(RoundedCornerShape(18.dp)).background(p.bg) else Modifier)) { content() }
     }

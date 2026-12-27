@@ -123,7 +123,7 @@ press hold-ai ai false "Рецепт на вечер" "Удалить диало
 press hold-service services false "Voice Studio" "Поделиться ссылкой\|Share the link"
 press hold-song music-queue false "Lavender" "Убрать из очереди\|Remove from the queue"
 press hold-mini mini true "Северный ветер" "Открыть очередь\|Open the queue"
-press hold-found search-found false "Северный ветер" "Слушать\|Play"
+press hold-found search-found false "Северный ветер" "Открыть\|Open"
 press hold-story stories false "Felmochka" "Смотреть\|Watch"
 press hold-menu list false "Сервисы|Services" "Кошелёк\|Wallet"
 press hold-file files true "отпуск" "Показать в чате\|Show in the chat"
