@@ -1,4 +1,4 @@
-name: VVVion Android 4.7.0 signed upgrade
+# Triggered by a push to the release branch. name: VVVion Android 4.7.0 signed upgrade
 
 on:
   push:
