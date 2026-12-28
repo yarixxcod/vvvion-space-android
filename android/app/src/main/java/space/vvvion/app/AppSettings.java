@@ -16,10 +16,6 @@ final class AppSettings {
     static void show(MainActivity a) {
         if (a == null || a.isFinishing() || a.isDestroyed() || VvDialog.showing()) return;
         VvDialog d = new VvDialog(a).title(a.getString(R.string.settings_title)).chip(a.updater.currentName()).cancelable(true);
-        d.row(new VvDialog.Row(a.getString(R.string.settings_desktop_signin), a.getString(R.string.settings_desktop_signin_description), () -> {
-            VvDialog.dismissActive();
-            a.startActivity(new Intent(a, DesktopQrActivity.class));
-        }));
         d.row(new VvDialog.Row("VVVion Connect", a.getString(R.string.vpn_settings_state,
                 a.getString(space.vvvion.app.vpn.VpnScreen.stateText(space.vvvion.app.vpn.VvVpnService.state()))), () -> {
             VvDialog.dismissActive();
@@ -55,6 +51,15 @@ final class AppSettings {
                 a.nativeShell.openCalendar();
             }));
         }
+        if (a.nativeChats != null) {
+            final VvDialog.Row[] chats = new VvDialog.Row[1];
+            chats[0] = new VvDialog.Row(a.getString(R.string.ns_setting_chats),
+                    a.getString(a.nativeChats.enabled() ? R.string.ns_setting_chats_on : R.string.ns_setting_chats_off), () -> {
+                a.nativeChats.setEnabled(!a.nativeChats.enabled());
+                chats[0].sub(a.getString(a.nativeChats.enabled() ? R.string.ns_setting_chats_on : R.string.ns_setting_chats_off));
+            });
+            d.row(chats[0]);
+        }
         if (a.nativeShell != null && NativeChatSpike.available(a)) {
             d.row(new VvDialog.Row(a.getString(R.string.native_chat_title), a.getString(R.string.native_chat_local), () -> {
                 VvDialog.dismissActive();
@@ -69,6 +74,16 @@ final class AppSettings {
         });
         d.row(responseHaptics[0]);
         d.row(new VvDialog.Row(a.getString(R.string.settings_notifications), notifState(a), () -> onNotifications(a)));
+        if (a.nativeChats != null) d.row(new VvDialog.Row(a.getString(R.string.settings_sounds), a.getString(R.string.settings_sounds_description), () -> {
+            VvDialog.dismissActive();
+            a.nativeChats.sounds();
+        }));
+        final VvDialog.Row[] line = new VvDialog.Row[1];
+        line[0] = new VvDialog.Row(ChatKitKt.tr("Уведомления, когда приложение закрыто", "Notifications while the app is closed", "Қолданба жабық кездегі хабарландырулар"), lineState(a), () -> {
+            NoticeLine.INSTANCE.wish(a, !NoticeLine.needed(a));
+            line[0].sub(lineState(a));
+        });
+        d.row(line[0]);
         d.row(new VvDialog.Row(a.getString(R.string.settings_notification_channels), a.getString(R.string.settings_notification_channels_description), () -> openChannels(a)));
         d.row(new VvDialog.Row(a.getString(R.string.settings_background), a.getString(R.string.settings_background_description), () -> openBattery(a)));
         final VvDialog.Row[] cache = new VvDialog.Row[1];
@@ -90,6 +105,10 @@ final class AppSettings {
                 ? R.string.settings_response_haptics_on : R.string.settings_response_haptics_off);
     }
 
+    static String lineState(MainActivity a) {
+        return NoticeLine.needed(a) ? ChatKitKt.tr("Своя линия связи включена", "The own line is on", "Өз байланыс желісі қосулы")
+            : ChatKitKt.tr("Приходят через Google, своя линия выключена", "They come through Google, the own line is off", "Google арқылы келеді, өз желісі өшірулі");
+    }
     static String notifState(MainActivity a) {
         if (AppNotifier.canNotify(a)) return a.getString(R.string.settings_notifications_enabled);
         if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)

@@ -51,7 +51,12 @@ final class Bridge {
     /** JSON: {id, channel, title, body, url, onlyWhenBackground (default true)} plus the optional 3.0.5 fields of {@link NotifySpec}: preview, chat, model, ts, icon, group, actions[{title,url}], kind. */
     @JavascriptInterface public boolean notify(String capability, String json) {
         if (!ok(capability) || json == null || json.length() > 20000) return false;
-        try { return AppNotifier.show(a, NotifySpec.fromJson(new JSONObject(json))); } catch (Exception e) { return false; }
+        try {
+            NotifySpec spec = NotifySpec.fromJson(new JSONObject(json));
+            // 4.5.0: a notice the page has made can be answered like the one from the server.
+            if (("message".equals(spec.kind) || "ai_ready".equals(spec.kind)) && NotifyReply.allowed(spec.url)) spec.reply = true;
+            return AppNotifier.show(a, spec);
+        } catch (Exception e) { return false; }
     }
 
     @JavascriptInterface public void cancelNotification(String capability, String id) { if (ok(capability)) AppNotifier.cancel(a, id); }
@@ -135,9 +140,16 @@ final class Bridge {
         });
     }
 
+    /** What the page's own header and menu show (JSON); the app draws them. */
+    @JavascriptInterface public void bars(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 4000) return;
+        a.ui.post(() -> { if (ok(capability) && a.nativeChats != null) a.nativeChats.pageBars(json); });
+    }
+
     @JavascriptInterface public String webViewVersion(String capability) { return ok(capability) ? a.wvVersion : ""; }
 
     /** 2.9.2: true on tablets (shorter display side >= 600 dp). The user agent carries the token "VvvionTablet" too. */
+    @JavascriptInterface public boolean rail(String capability) { return ok(capability) && a.nativeChats != null && a.nativeChats.getRailOn(); }
     @JavascriptInterface public boolean isTablet(String capability) { return ok(capability) && a.isTablet(); }
 
     /** 2.9.2: {tablet, smallestWidthDp, widthDp, heightDp, landscape} */
@@ -212,6 +224,53 @@ final class Bridge {
         if (!ok(capability) || json == null || json.length() > 8_000_000 || !NativePlayer.active()) return;
         try { final JSONObject o = new JSONObject(json); final int idx = o.optInt("index", -1); NativePlayer.exec(a, c -> NativePlayer.updateMeta(c, idx, o)); } catch (Throwable ignored) {}
     }
+    // ----- 4.0.6: queue edits, speed and sound of the native player -----
+    /** JSON {items:[...], at}. Items as in plQueue; data: pictures are left out, they come later through plMeta. */
+    @JavascriptInterface public void plInsert(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 2_000_000 || !NativePlayer.active()) return;
+        try {
+            JSONObject o = new JSONObject(json);
+            JSONArray arr = o.optJSONArray("items");
+            if (arr == null || arr.length() == 0 || arr.length() > NativePlayer.MAX_ITEMS) return;
+            final java.util.List<androidx.media3.common.MediaItem> items = new java.util.ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject io = arr.optJSONObject(i);
+                androidx.media3.common.MediaItem it = io == null ? null : NativePlayer.item(io, false);
+                if (it != null) items.add(it);
+            }
+            final int at = o.optInt("at", Integer.MAX_VALUE);
+            if (!items.isEmpty()) NativePlayer.exec(a, c -> NativePlayer.insert(c, items, at));
+        } catch (Throwable ignored) {}
+    }
+    @JavascriptInterface public void plMove(String capability, int from, int to) { if (ok(capability) && NativePlayer.active()) NativePlayer.exec(a, c -> NativePlayer.move(c, from, to)); }
+    @JavascriptInterface public void plRemove(String capability, int index) { if (ok(capability) && NativePlayer.active()) NativePlayer.exec(a, c -> NativePlayer.remove(c, index)); }
+    @JavascriptInterface public void plJump(String capability, int index) { if (ok(capability) && NativePlayer.active()) NativePlayer.exec(a, c -> NativePlayer.jump(c, index)); }
+    @JavascriptInterface public void plSpeed(String capability, double rate) {
+        if (!ok(capability)) return;
+        final float speed = PlayerSound.speed(rate);
+        PlayerSound.saveSpeed(a, speed);
+        if (NativePlayer.active()) NativePlayer.exec(a, c -> c.setPlaybackSpeed(speed));
+    }
+    /** JSON {preset, even}. */
+    @JavascriptInterface public void plSound(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 500) return;
+        try { PlayerSound.saveSound(a, new JSONObject(json)); } catch (Throwable e) { return; }
+        a.ui.post(() -> { NativePlayerService s = NativePlayerService.inst; if (s != null) s.applySound(); });
+    }
+    // ----- 4.7.0: the app draws the player and the notices itself -----
+    /** "full" opens the player of the app, "mini" folds it. */
+    @JavascriptInterface public void plUi(String capability, String mode) { if (ok(capability)) a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.showPlayer("full".equals(mode)); }); }
+    /** Minutes until the music stops; -1: after this track, 0: off. */
+    @JavascriptInterface public void plSleep(String capability, double minutes) { if (ok(capability)) a.ui.post(() -> NativePlayerService.sleep((int) Math.max(-1, Math.min(600, minutes)))); }
+    /** JSON {id, type, title, text?, action?, ms?, gone?}: a short notice of the page in the look of the app. */
+    @JavascriptInterface public void toast(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 4000) return;
+        a.ui.post(() -> Banners.INSTANCE.fromPage(json));
+    }
+
+    /** The person leaves the account: the music kept on the phone goes too. */
+    @JavascriptInterface public void plForget(String capability) { if (ok(capability)) { NativePlayer.stopIfAny(a); PlayerCache.clear(a); } }
+
     /** 3.0.0-beta3: the page tells the weather widget which city to show (the user's first saved city). Same validation as the site's cleanCity(). */
     @JavascriptInterface public void setWidgetCity(String capability, String city) { if (ok(capability) && city != null && city.length() <= 200) Widgets.setCity(a, city); }
 
@@ -241,6 +300,44 @@ final class Bridge {
         final java.util.concurrent.FutureTask<Boolean> f = new java.util.concurrent.FutureTask<>(() -> a.openExternal(u));
         a.ui.post(f);
         try { return f.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (Throwable e) { return true; }
+    }
+
+    /** 4.3.0: a document of the site in the viewer of the app. */
+    @JavascriptInterface public boolean viewFile(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 9000) return false;
+        try {
+            JSONObject o = new JSONObject(json);
+            final String url = o.optString("url"), name = o.optString("name");
+            if (!NativeUrlPolicy.isTrusted(url) || !NativeChats.Companion.viewable(name)) return false;
+            a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.look(url, name); });
+            return true;
+        } catch (org.json.JSONException e) { return false; }
+    }
+
+    /** 4.5.0: a call to the person of a private chat, on the screen of the app. */
+    @JavascriptInterface public boolean startCall(String capability, String roomId, String video) {
+        if (!ok(capability) || roomId == null || !roomId.matches("[A-Za-z0-9_-]{8,80}") || a.nativeChats == null) return false;
+        a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.call(roomId, "1".equals(video)); });
+        return true;
+    }
+
+    /** 4.4.0: a page of the disk with its styles, scripts and pictures: {name, entry, files: [{path, url}]}. */
+    @JavascriptInterface public boolean viewSite(String capability, String json) {
+        if (!ok(capability) || json == null || json.length() > 400_000) return false;
+        try {
+            JSONObject o = new JSONObject(json);
+            org.json.JSONArray rows = o.getJSONArray("files");
+            final java.util.List<kotlin.Pair<String, String>> files = new java.util.ArrayList<>();
+            for (int i = 0; i < rows.length() && i < 400; i++) {
+                String url = rows.getJSONObject(i).getString("url");
+                if (!NativeUrlPolicy.isTrusted(url)) return false;
+                files.add(new kotlin.Pair<>(rows.getJSONObject(i).getString("path"), url));
+            }
+            if (files.isEmpty()) return false;
+            final String name = NativePlayer.clip(o.optString("name"), 160), entry = o.optString("entry");
+            a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.lookSite(name, entry, files); });
+            return true;
+        } catch (org.json.JSONException e) { return false; }
     }
 
     // ----- 3.0.8 -----

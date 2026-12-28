@@ -6,4 +6,7 @@
     <string name="ns_setting_calendar_on">Включён. Нажмите, чтобы вернуться к календарю сайта.</string>
     <string name="ns_setting_calendar_off">Выключен. Нажмите, чтобы включить нативный календарь.</string>
     <string name="ns_setting_calendar_open">Открыть календарь</string>
+    <string name="ns_setting_chats">Нативные чаты</string>
+    <string name="ns_setting_chats_on">Включены. Чаты рисует само приложение, без загрузки страницы. Нажмите, чтобы вернуть веб-версию.</string>
+    <string name="ns_setting_chats_off">Выключены. Чаты открываются в веб-версии. Нажмите, чтобы включить.</string>
 </resources>

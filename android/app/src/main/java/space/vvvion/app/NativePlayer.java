@@ -48,10 +48,16 @@ final class NativePlayer {
         boolean active, playing, playWhenReady, buffering; String state = "idle";
         int index = -1, count = 0, repeat = 0; boolean shuffle;
         String id = "", url = "", title = "", artist = "", album = "";
-        long pos, dur, buffered, at = SystemClock.elapsedRealtime();
+        long pos, dur, buffered, at = SystemClock.elapsedRealtime(); float speed = 1f;
     }
     private static volatile Snap snap = new Snap();
     private static volatile boolean live = false;      // there is a loaded queue (or a start request in flight)
+
+    /** 4.7.0: the native player screen. Told on the main thread after every change, and once a second while music plays in front. */
+    static volatile java.util.function.Consumer<String> watcher;
+    /** The connected controller, or null. Main thread only. */
+    static MediaController controller() { MediaController c = ctl; return c != null && c.isConnected() ? c : null; }
+    private static void tell(String event) { java.util.function.Consumer<String> w = watcher; if (w != null) w.accept(event); }
 
     /** True while the native player owns playback (loaded queue or start in flight). Used to keep the old WebView-audio path quiet. */
     static boolean active() { return live; }
@@ -145,6 +151,7 @@ final class NativePlayer {
         snap = new Snap();
         Widgets.player(app, false, false, "", "", "");
         emit("stop");
+        tell("stop");
     }
 
     static void updateMeta(MediaController c, int index, JSONObject o) {
@@ -157,6 +164,23 @@ final class NativePlayer {
         if (o.has("album")) mb.setAlbumTitle(clip(o.optString("album"), 200));
         if (o.has("artwork")) art(mb, o.optString("artwork"));
         c.replaceMediaItem(i, old.buildUpon().setMediaMetadata(mb.build()).build());
+    }
+
+    // ---------------- 4.0.6: queue edits (playback is not interrupted) ----------------
+    static void insert(MediaController c, List<MediaItem> items, int at) {
+        int room = MAX_ITEMS - c.getMediaItemCount();
+        if (room > 0) c.addMediaItems(Math.max(0, Math.min(at, c.getMediaItemCount())), items.subList(0, Math.min(room, items.size())));
+    }
+    static void move(MediaController c, int from, int to) {
+        int n = c.getMediaItemCount();
+        if (from >= 0 && to >= 0 && from < n && to < n && from != to) c.moveMediaItem(from, to);
+    }
+    static void remove(MediaController c, int at) { if (at >= 0 && at < c.getMediaItemCount()) c.removeMediaItem(at); }
+    static void jump(MediaController c, int at) {
+        if (at < 0 || at >= c.getMediaItemCount()) return;
+        c.seekToDefaultPosition(at);
+        if (c.getPlaybackState() == Player.STATE_IDLE) c.prepare();
+        c.play();
     }
 
     // ---------------- parsing ----------------
@@ -212,6 +236,16 @@ final class NativePlayer {
         } catch (Throwable t) { return null; }
     }
 
+    /** The same for a cover kept in a file. */
+    static byte[] smallJpeg(java.io.File file) {
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2;
+        Bitmap bm = BitmapFactory.decodeFile(file.getPath(), o);
+        if (bm == null) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bm.compress(Bitmap.CompressFormat.JPEG, 82, out); bm.recycle();
+        return out.size() < 300_000 ? out.toByteArray() : null;
+    }
+
     static String clip(String s, int n) { return s == null ? "" : (s.length() > n ? s.substring(0, n) : s); }
 
     static int repeatOf(String m) { return "one".equals(m) ? Player.REPEAT_MODE_ONE : "all".equals(m) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF; }
@@ -261,6 +295,7 @@ final class NativePlayer {
         long d = c.getDuration(); s.dur = d == C.TIME_UNSET ? 0 : Math.max(0, d);
         s.buffered = Math.max(0, c.getBufferedPosition());
         s.at = SystemClock.elapsedRealtime();
+        s.speed = c.getPlaybackParameters().speed;
         boolean was = snap.playing;
         snap = s;
         live = s.active;
@@ -268,6 +303,7 @@ final class NativePlayer {
         if (s.playing) startTick();
         if (s.playing && !was) MainActivity.musicStarted();   // first sound: ask for the Android 13+ notification permission (once)
         if (ev != null) emit(ev);
+        tell(ev);
     }
 
     private static void startTick() {
@@ -288,13 +324,13 @@ final class NativePlayer {
         JSONObject o = new JSONObject();
         try {
             long now = SystemClock.elapsedRealtime();
-            long pos = s.playing ? s.pos + (now - s.at) : s.pos;
+            long pos = s.playing ? s.pos + (long) ((now - s.at) * s.speed) : s.pos;
             if (s.dur > 0) pos = Math.min(pos, s.dur);
             o.put("event", ev).put("available", true).put("active", s.active).put("playing", s.playing).put("playWhenReady", s.playWhenReady)
                 .put("buffering", s.buffering).put("state", s.state).put("index", s.index).put("count", s.count)
                 .put("id", s.id).put("url", s.url).put("title", s.title).put("artist", s.artist).put("album", s.album)
                 .put("positionMs", pos).put("durationMs", s.dur).put("bufferedMs", s.buffered)
-                .put("repeat", repeatName(s.repeat)).put("shuffle", s.shuffle).put("updatedAt", System.currentTimeMillis());
+                .put("repeat", repeatName(s.repeat)).put("shuffle", s.shuffle).put("speed", s.speed).put("updatedAt", System.currentTimeMillis());
         } catch (Exception ignored) {}
         return o;
     }
@@ -312,6 +348,7 @@ final class NativePlayer {
             JSONObject o = json(snap, "error");
             try { o.put("errorCode", errorCode).put("errorName", errorName == null ? "" : errorName).put("message", clip(String.valueOf(message), 300)); } catch (Exception ignored) {}
             push(o);
+            tell("error");
         });
     }
     private static void push(JSONObject o) { MainActivity.emitToPage(EVENT, o.toString()); }
@@ -319,7 +356,7 @@ final class NativePlayer {
     /** The activity came back to the front: let the page re-sync its UI from the real player state. */
     static void onAppResumed() { main.post(() -> { if (live) { refresh(null); emit("sync"); } }); }
 
-    private static void gone() { ctl = null; fut = null; pending.clear(); live = false; snap = new Snap(); Widgets.player(app, false, false, "", "", ""); emit("stop"); }
+    private static void gone() { ctl = null; fut = null; pending.clear(); live = false; snap = new Snap(); Widgets.player(app, false, false, "", "", ""); emit("stop"); tell("stop"); }
     /** The service was destroyed (idle timeout, swipe while paused, stop): forget the controller. */
     static void onServiceGone() { main.post(() -> { if (ctl != null || fut != null || live) gone(); }); }
 }

@@ -6,4 +6,5 @@
     <string name="native_loader_gateway">The server is temporarily unavailable. Try again in a minute.</string>
     <string name="native_loader_timeout">The site is taking too long to respond. Check your connection and try again.</string>
     <string name="native_loader_progress">Loading…</string>
+    <string name="native_loader_slow">Still loading. The connection may be weak.</string>
 </resources>

@@ -21,6 +21,8 @@ final class SiteIntercept {
             Map<String, String> rh = r.getRequestHeaders();
             if (rh != null && (rh.containsKey("Authorization") || rh.containsKey("authorization"))) return null;
             String url = r.getUrl().toString();
+            WebResourceResponse shared = Incoming.serve(c, url);
+            if (shared != null) return shared;
             BundleIndex ix = BundledAssets.index(c);
             BundleIndex.Entry e = ix.lookup(url);
             if (e != null) {

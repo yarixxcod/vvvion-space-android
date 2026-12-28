@@ -38,6 +38,14 @@ final class DesktopQrClient {
         return HTTP.newCall(request(step, bearer, code, displayCode));
     }
 
+    /** Opens the connection while the camera starts, so the first answer comes without a handshake. No account data. */
+    static void warm() {
+        HTTP.newCall(new Request.Builder().url(DesktopQrProtocol.ORIGIN + "/favicon.ico").head().build()).enqueue(new okhttp3.Callback() {
+            @Override public void onFailure(Call call, IOException e) {}
+            @Override public void onResponse(Call call, Response response) { response.close(); }
+        });
+    }
+
     static JSONObject read(Response response) throws IOException, JSONException {
         ResponseBody max = response.peekBody(MAX_BODY_BYTES + 1L);
         if (max.contentLength() > MAX_BODY_BYTES) throw new IOException("Invalid response length");

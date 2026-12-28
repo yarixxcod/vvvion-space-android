@@ -1,0 +1,131 @@
+name: Native chats check
+
+on:
+  push:
+    branches: [release/android-4.12.0, feat/native-music-ai, feat/native-chats, feat/islands, feat/native-stories, feat/calls-settings, feat/calls-fast]
+    paths: ['android/**', 'scripts/native-*.sh', '.github/workflows/native-chats.yml']
+
+permissions:
+  contents: read
+concurrency:
+  group: native-chats
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '13114758'
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Read pinned toolchain versions
+        id: vpn
+        run: |
+          echo "go=$(jq -r .go android/libbox.lock.json)" >> "$GITHUB_OUTPUT"
+          echo "ndk=$(jq -r .ndk android/libbox.lock.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.vpn.outputs.go }}
+          cache: false
+      - name: Restore libbox
+        id: libbox
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: libbox-${{ runner.os }}-${{ hashFiles('android/libbox.lock.json', 'scripts/build-android-libbox.sh') }}
+      - name: Compile libbox from pinned sources
+        if: steps.libbox.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager "ndk;${{ steps.vpn.outputs.ndk }}"
+          bash scripts/build-android-libbox.sh
+      - name: Keep libbox for the next builds of this branch
+        if: steps.libbox.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: ${{ steps.libbox.outputs.cache-primary-key }}
+      - name: Verify cached library and routing assets
+        run: |
+          cmp android/libbox.lock.json android/app/build/vpn/libbox.lock.json
+          (cd android/app/build/vpn && sha256sum --check --strict libbox.sha256)
+          bash scripts/prepare-android-vpn-rules.sh
+          bash scripts/check-android-vpn-build.sh elf
+
+      - name: Compile the native chats
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon :app:compileDebugKotlin :app:compileDebugJavaWithJavac > /tmp/k.log 2>&1 || { grep -E '^e: |error:|What went wrong|Could not' -A2 /tmp/k.log | head -80; exit 1; }
+      - name: Unit tests, lint and APK
+        working-directory: android
+        run: |
+          VV_VPN_RULES="$PWD/app/build/vpn/assets/vpn-rules" VV_VPN_CONFIGS="$RUNNER_TEMP/vpn-configs" \
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug > /tmp/g.log 2>&1 || { grep -E '^e: |error:|FAILED|AssertionError|Exception|expected|Error:|What went wrong' -A2 /tmp/g.log | head -80
+            python3 -c "import re;[print('e: lint', re.findall(r'message=.(.{0,160})|(?:file|line)=.([^ ]+)', m[0])) for m in re.finditer(r'<issue[^>]*severity=.(?:Error|Fatal)[\s\S]*?</issue>', open('app/build/reports/lint-results-debug.xml').read())]" || true
+            exit 1; }
+      - name: Release build with shrinking
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease > /tmp/r.log 2>&1 || { grep -E 'Missing class|error|What went wrong' -A3 /tmp/r.log | head -60; exit 1; }
+          ls -l app/build/outputs/apk/release/*.apk
+      - run: mkdir -p device-apk && cp android/app/build/outputs/apk/debug/app-debug.apk device-apk/
+      - uses: actions/cache/save@v4
+        with:
+          path: device-apk
+          key: native-apk-${{ github.run_id }}-${{ github.run_attempt }}
+  screens:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: device-apk
+          key: native-apk-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: bash scripts/native-chats-screens.sh
+      - name: Show crashes
+        if: failure()
+        run: head -c 5000 shots/crash.txt || true
+      - name: Hand over the screens for review
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots && git init -q . && git checkout -q -b ci/native-chats-screens && git add -- $(ls *.png *.txt *.mp4 2>/dev/null)
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens [skip ci]"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/native-chats-screens

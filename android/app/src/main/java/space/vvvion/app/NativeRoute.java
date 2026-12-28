@@ -54,8 +54,8 @@ final class NativeRoute {
     }
 
     static String shellUserAgent(String current, boolean enabled) {
-        String base = current.replaceAll("(?<!\\S)VVVionShell/1(?!\\S)", "").trim();
-        return enabled ? base + " VVVionShell/1" : base;
+        String base = current.replaceAll("(?<!\\S)VVVionShell/[12](?!\\S)", "").trim();
+        return enabled ? base + " VVVionShell/2" : base;
     }
 
     static String shellReportedRoute(String value) {

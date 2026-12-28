@@ -12,9 +12,6 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
@@ -33,6 +30,7 @@ final class NativeLoader extends FrameLayout {
     private final LinearLayout loading;
     private final LinearLayout error;
     private final OrbitMark mark;
+    private final Line line;
     private final TextView logo;
     private final TextView status;
     private final TextView heading;
@@ -40,11 +38,13 @@ final class NativeLoader extends FrameLayout {
     private final Button retry;
     private boolean errored;
     private int transition;
+    private final Runnable slowHint;
 
     NativeLoader(Context context, boolean light, BooleanSupplier motion, Runnable onRetry) {
         super(context);
         this.density = getResources().getDisplayMetrics().density;
         this.motion = motion;
+        slowHint = this::showSlow;
         setClickable(true); // Don't pass touches through the startup overlay.
 
         ScrollView scroll = new ScrollView(context);
@@ -65,10 +65,10 @@ final class NativeLoader extends FrameLayout {
 
         mark = new OrbitMark(context);
         mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        loading.addView(mark, new LinearLayout.LayoutParams(dp(72), dp(72)));
-        logo = label(context, 18);
+        loading.addView(mark, new LinearLayout.LayoutParams(dp(104), dp(104)));
+        logo = label(context, 22);
         logo.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        logo.setLetterSpacing(.115f);
+        logo.setLetterSpacing(.04f);
         logo.setIncludeFontPadding(false);
         logo.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         loading.addView(logo, gap(12));
@@ -77,6 +77,11 @@ final class NativeLoader extends FrameLayout {
         status.setIncludeFontPadding(false);
         status.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         loading.addView(status, gap(8));
+        line = new Line(context);
+        line.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(dp(144), dp(3));
+        wide.topMargin = dp(16);
+        loading.addView(line, wide);
 
         error = column(context);
         center.addView(error, row());
@@ -107,11 +112,10 @@ final class NativeLoader extends FrameLayout {
         int fg = light ? VvDialog.L_FG : VvDialog.D_FG;
         int accent = light ? VvDialog.L_ACC : VvDialog.D_ACC;
         setBackgroundColor(light ? VvDialog.L_CARD : MainActivity.BG);
-        mark.setAccent(accent);
-        SpannableString wordmark = new SpannableString("VVVION ! SPACE");
-        wordmark.setSpan(new ForegroundColorSpan(accent), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        mark.setColors(accent, light ? 0xFF1D6A46 : 0xFF9DCCB6);
+        line.setColors(accent, light ? 0xFF1D6A46 : 0xFF9DCCB6, fg);
         logo.setTextColor(fg);
-        logo.setText(wordmark);
+        logo.setText("VVVion");   // the same wordmark as the site's own page loader
         status.setTextColor(light ? VvDialog.L_MUTED : VvDialog.D_MUTED);
         heading.setTextColor(fg);
         message.setTextColor(light ? VvDialog.L_MUTED : VvDialog.D_MUTED);
@@ -138,11 +142,24 @@ final class NativeLoader extends FrameLayout {
         setVisibility(VISIBLE);
         error.setVisibility(isError ? VISIBLE : GONE);
         loading.setVisibility(isError ? GONE : VISIBLE);
+        removeCallbacks(slowHint);
+        if (!isError) {
+            status.setText(R.string.native_loader_progress);
+            loading.setContentDescription(getContext().getString(R.string.native_loader_loading));
+            postDelayed(slowHint, NativeLoaderTiming.SLOW_MS);
+        }
         updateMotion();
+    }
+
+    private void showSlow() {
+        if (errored || getVisibility() != VISIBLE) return;
+        status.setText(R.string.native_loader_slow);
+        loading.setContentDescription(getContext().getString(R.string.native_loader_slow));
     }
 
     void hideImmediately() {
         transition++;
+        removeCallbacks(slowHint);
         animate().cancel();
         mark.stop();
         setVisibility(GONE);
@@ -169,6 +186,7 @@ final class NativeLoader extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         transition++;
+        removeCallbacks(slowHint);
         animate().cancel();
         mark.stop();
         super.onDetachedFromWindow();
@@ -219,30 +237,31 @@ final class NativeLoader extends FrameLayout {
         return drawable;
     }
 
-    /** Fixed optical bounds in all frames. Only the highlight travels, never the wordmark. */
+    /** The mark of the site (page-loader.tsx): two orbits around a glowing core. Without motion it stands still. */
     private final class OrbitMark extends View {
+        private static final float ROUND = 14_400f; // both orbits come back to the start: 3 turns of 4.8 s and 2 of 7.2 s
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF orbit = new RectF();
+        private final RectF box = new RectF();
         private final ValueAnimator phase = ValueAnimator.ofFloat(0f, 1f);
-        private Shader halo;
+        private Shader halo, tail;
+        /** The mark of VVVion in the middle of its orbits. */
+        private final android.graphics.drawable.Drawable mark;
         private float turn;
-        private int accent;
+        private int accent, second;
 
         OrbitMark(Context c) {
             super(c);
-            phase.setDuration(2350);
+            mark = c.getDrawable(R.drawable.ic_stat_logo).mutate();
+            phase.setDuration((long) ROUND);
             phase.setRepeatCount(ValueAnimator.INFINITE);
             phase.setInterpolator(new LinearInterpolator());
-            phase.addUpdateListener(a -> {
-                turn = a.getAnimatedFraction();
-                invalidate();
-            });
+            phase.addUpdateListener(a -> { turn = a.getAnimatedFraction(); line.move(turn * ROUND); invalidate(); });
         }
 
-        void setAccent(int color) {
-            if (accent == color) return;
-            accent = color;
-            refreshHalo();
+        void setColors(int first, int other) {
+            if (accent == first && second == other) return;
+            accent = first; second = other;
+            prepare();
             invalidate();
         }
 
@@ -250,63 +269,95 @@ final class NativeLoader extends FrameLayout {
 
         void stop() {
             if (phase.isStarted()) phase.cancel();
-            if (turn != 0f) {
-                turn = 0f;
-                invalidate();
-            }
+            if (turn != 0f) { turn = 0f; invalidate(); }
         }
 
-        @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-            super.onSizeChanged(w, h, oldW, oldH);
-            refreshHalo();
+        @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) { super.onSizeChanged(w, h, oldW, oldH); prepare(); }
+
+        private void prepare() {
+            float x = getWidth() * .5f, y = getHeight() * .5f, half = Math.min(x, y);
+            if (half <= 0f) return;
+            halo = new RadialGradient(x, y, half, tint(accent, 86), tint(accent, 0), Shader.TileMode.CLAMP);
+            mark.setTint(accent);
+            tail = new android.graphics.SweepGradient(x, y, new int[] {tint(accent, 0), tint(accent, 255), tint(accent, 0)}, new float[] {0f, .19f, .2f});
         }
 
-        private void refreshHalo() {
-            float x = getWidth() * .5f, y = getHeight() * .5f;
-            float radius = Math.min(x, y);
-            if (radius <= 0f) return;
-            halo = new RadialGradient(x, y, radius, tint(52), tint(0), Shader.TileMode.CLAMP);
-            float ring = radius * .72f;
-            orbit.set(x - ring, y - ring, x + ring, y + ring);
-        }
-
-        private int tint(int alpha) { return (accent & 0x00FFFFFF) | (alpha << 24); }
+        private int tint(int color, int alpha) { return (color & 0x00FFFFFF) | (alpha << 24); }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (halo == null) return;
-            float x = getWidth() * .5f, y = getHeight() * .5f;
-            float half = Math.min(x, y);
-
+            float x = getWidth() * .5f, y = getHeight() * .5f, half = Math.min(x, y), at = turn * ROUND;
+            float breath = .5f - .5f * (float) Math.cos(at / 2_880f * 2 * Math.PI);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(accent);
             paint.setShader(halo);
-            canvas.drawCircle(x, y, half, paint);
+            paint.setAlpha(Math.round(255 * (.5f + .45f * breath)));
+            canvas.drawCircle(x, y, half * (.92f + .08f * breath), paint);
             paint.setShader(null);
 
+            float orbit = half * .84f;
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(half * .036f);
-            paint.setColor(tint(85));
-            canvas.drawOval(orbit, paint);
-            paint.setStrokeWidth(half * .032f);
-            paint.setColor(tint(100));
-            canvas.drawCircle(x, y, half * .46f, paint);
-
-            // Tail follows the tip continuously, including when the cycle wraps at 360°.
-            float tip = turn * 360f - 48f;
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(half * .049f);
-            paint.setColor(tint(120));
-            canvas.drawArc(orbit, tip - 78f, 28f, false, paint);
-            paint.setColor(tint(225));
-            canvas.drawArc(orbit, tip - 50f, 50f, false, paint);
-
-            paint.setStyle(Paint.Style.FILL);
+            paint.setStrokeWidth(half * .022f);
+            paint.setColor(tint(accent, 51));
+            canvas.drawCircle(x, y, orbit, paint);
+            canvas.save();
+            canvas.rotate(at / 4_800f * 360f - 90f, x, y);
+            box.set(x - orbit, y - orbit, x + orbit, y + orbit);
             paint.setColor(accent);
-            canvas.drawCircle(x, y, half * .145f, paint);
-            double angle = Math.toRadians(tip);
-            canvas.drawCircle(x + orbit.width() * .5f * (float) Math.cos(angle),
-                    y + orbit.height() * .5f * (float) Math.sin(angle), half * .065f, paint);
+            paint.setShader(tail);
+            paint.setStrokeWidth(half * .042f);
+            canvas.drawArc(box, 2f, 66f, false, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.rotate(68f, x, y);
+            canvas.drawCircle(x + orbit, y, half * .06f, paint);
+            canvas.restore();
+
+            canvas.save();
+            canvas.rotate(-at / 7_200f * 360f - 32f, x, y);
+            box.set(x - half * .625f, y - half * .28f, x + half * .625f, y + half * .28f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(half * .024f);
+            paint.setColor(tint(second, 107));
+            canvas.drawOval(box, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(second);
+            canvas.drawCircle(x + half * .625f, y, half * .047f, paint);
+            canvas.restore();
+
+            float beat = 1f + .08f * (.5f - .5f * (float) Math.cos(at / 2_057f * 2 * Math.PI));
+            int wide = Math.round(half * .37f * beat);
+            mark.setBounds(Math.round(x) - wide, Math.round(y) - wide, Math.round(x) + wide, Math.round(y) + wide);
+            mark.draw(canvas);
+        }
+    }
+
+    /** How long the start takes is not known, so the line shows movement and no invented percentage. */
+    private final class Line extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int accent, second, base;
+        private float at;
+
+        Line(Context c) { super(c); }
+
+        void setColors(int first, int other, int fg) { accent = first; second = other; base = (fg & 0x00FFFFFF) | (23 << 24); invalidate(); }
+
+        void move(float ms) {
+            float part = ms % 1_440f / 1_440f;
+            at = part < .5f ? 2 * part * part : 1 - 2 * (1 - part) * (1 - part);
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight(), long45 = w * .45f, from = -long45 * 1.1f + at * (w + long45 * 1.2f);
+            paint.setShader(null);
+            paint.setColor(base);
+            canvas.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
+            paint.setShader(new android.graphics.LinearGradient(from, 0, from + long45, 0, new int[] {accent & 0x00FFFFFF, accent, second}, null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(Math.max(0, from), 0, Math.min(w, from + long45), h, h / 2, h / 2, paint);
         }
     }
 }

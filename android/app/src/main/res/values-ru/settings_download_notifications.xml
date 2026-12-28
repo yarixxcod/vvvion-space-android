@@ -49,4 +49,6 @@
         <item quantity="many">%1$d уведомлений</item>
         <item quantity="other">%1$d уведомления</item>
     </plurals>
+    <string name="settings_sounds">Звуки и вибрация</string>
+    <string name="settings_sounds_description">Мелодии и вибрация для каждого вида уведомлений</string>
 </resources>

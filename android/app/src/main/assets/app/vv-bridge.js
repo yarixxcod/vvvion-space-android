@@ -40,6 +40,9 @@
     /* low-end devices / "remove animations": switch off decorative infinite animations that keep the main thread busy 24/7 */
     + DECOR.replace(/(^|\})([^{]+)\{/g, function (m, p, sel) { return p + sel.split(',').map(function (x) { return 'html.vv-lowend ' + x + ',html.vv-reduce-motion ' + x; }).join(',') + '{'; })
     + 'html.vv-lowend *,html.vv-lowend *::before,html.vv-lowend *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';
+  /* 4.5.0: on a big screen the app has its own menu at the left edge, so every menu of the page goes, with the room it took. */
+  APP_CSS += 'html.vv-native-rail [data-site-nav="sections"],html.vv-native-rail .wd,html.vv-native-rail .wd-page{display:none!important}'
+    + 'html.vv-native-rail{--nav-room:1rem!important}';
   function css() {
     try {
       H = H || document.documentElement; if (!H) return;
@@ -65,6 +68,7 @@
       if ((PERF.lowEnd || storedLow()) && !H.classList.contains('vv-lowend')) H.classList.add('vv-lowend');
       if (PERF.reduceMotion && !H.classList.contains('vv-reduce-motion')) H.classList.add('vv-reduce-motion');
       H.classList.toggle('vv-tablet', isTab());
+      try { H.classList.toggle('vv-native-rail', !!N.rail()); } catch (e) {}
     } catch (e) {}
   }
   applyCls();
@@ -93,7 +97,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.0.2';
+  var VERSION = '4.12.0';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */
@@ -159,7 +163,13 @@
       'backFallback', 'fileChooser', 'capture', 'deepLinks', 'fullscreenVideo', 'pullToRefresh', 'tablet', 'screen', 'nativePlayer', 'openExternal', 'bundledStatic', 'widgets',
       /* 3.0.4: detect with VvvionApp.has(..) before showing the button */ 'appSettings', 'checkUpdates', 'diagnostics', 'widgetSession', 'playerRestore',
       /* 3.0.5: notify() accepts preview/chat/model/ts/icon/group/actions/kind */ 'richNotify',
-      /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar'],
+      /* 3.0.8 */ 'saveFile', 'shareFile', 'reminders', 'imageMenu', 'calendar',
+      /* 4.0.5 */ 'attachPanel', 'camera', 'notifyReply', 'shareTarget',
+      /* 4.0.6 */ 'playerTools', 'musicForget',
+      /* 4.3.0: a live station plays in the native player; viewFile(url, name) */ 'radio', 'viewFile',
+      /* 4.4.0: viewSite(name, entry, [{path, url}]) */ 'viewSite',
+      /* 4.5.0: startCall(roomId, video) */ 'calls',
+      /* 4.7.0: the app draws the player and the notices */ 'playerScreen', 'toasts'],
     has: function (f) { return App.features.indexOf(f) >= 0; }
   };
   // VPN uses the separately origin-scoped WebView message channel.
@@ -315,6 +325,10 @@
       }
     });
     shellObserver.observe(H, { attributes: true, attributeFilter: ['class'] });
+    // The header and the menu of a section are drawn by the app; the page only says what they show.
+    var sendBars = function () { safe(function () { N.bars(H.dataset.vvBars || ''); }); };
+    new MutationObserver(sendBars).observe(H, { attributes: true, attributeFilter: ['data-vv-bars'] });
+    sendBars();
     function watchChrome() {
       if (document.body) shellObserver.observe(document.body, {
         childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class']
@@ -330,6 +344,40 @@
   document.addEventListener('visibilitychange', scheduleChromeChange);
   scheduleChromeChange();
   window.VvvionApp = App;
+
+  /* ---------- 4.0.5: text and files shared from another app, or a photo from the shortcut ---------- */
+  /* Fills the composer of the open chat the way a person would: a draft and attachments. Nothing is sent. */
+  window.__vvIncoming = function (data) {
+    if (!data || location.origin !== 'https://vvvion.space') return;
+    var wanted = Array.isArray(data.files) ? data.files : [];
+    var files = Promise.all(wanted.map(function (f) {
+      if (!/^\/__vv\/incoming\/[0-9a-f]{32}\/[0-9]$/.test(f.url)) return null;
+      return fetch(f.url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.blob() : null; })
+        .then(function (b) { return b && new File([b], String(f.name || 'file'), { type: String(f.type || b.type) }); })
+        .catch(function () { return null; });
+    }));
+    var tries = 0;
+    function ready(node) { return node && Object.keys(node).some(function (k) { return k.indexOf('__reactProps') === 0; }); }
+    (function look() {
+      var input = document.getElementById('chat-file');
+      var form = input && input.closest('form');
+      var field = form && form.querySelector('textarea');
+      if (!ready(input) || (data.text && !ready(field))) { if (++tries < 80) setTimeout(look, 150); return; }
+      if (data.text && field) {
+        var old = field.value ? field.value + '\n' : '';
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, old + data.text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      files.then(function (list) {
+        list = list.filter(Boolean);
+        if (!list.length) return;
+        var box = new DataTransfer();
+        list.forEach(function (f) { box.items.add(f); });
+        input.files = box.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    })();
+  };
 
   /* ---------- message hold compatibility ---------- */
   (function installMessageHold() {
@@ -462,6 +510,20 @@
   App.setShuffle = function (on) { safe(function () { N.plShuffle(!!on); }); };
   /** updateMeta({index?, title?, artist?, album?, artwork?}) -> late tags / cover for a queued item (playback is not interrupted). */
   App.updateMeta = function (o) { var j = o && plJson(o); if (j) safe(function () { N.plMeta(j); }); };
+  /** 4.0.6 (feature 'playerTools'): edits of the running queue without a break in the music. Items as in setQueue. */
+  App.insertTracks = function (items, at) { if (!Array.isArray(items) || !items.length) return; var j = plJson({ items: items, at: at | 0 }); if (j) safe(function () { N.plInsert(j); }); };
+  App.moveTrack = function (from, to) { safe(function () { N.plMove(from | 0, to | 0); }); };
+  App.removeTrack = function (index) { safe(function () { N.plRemove(index | 0); }); };
+  App.jumpTo = function (index) { safe(function () { N.plJump(index | 0); }); };
+  /** 0.5 … 2, kept between launches. */
+  App.setSpeed = function (rate) { rate = +rate; if (isFinite(rate)) safe(function () { N.plSpeed(rate); }); };
+  /** {preset: 'flat'|'bass'|'vocal'|'bright'|'warm'|'night', even: boolean}, kept between launches. */
+  App.setSound = function (o) { var j = o && plJson({ preset: String(o.preset || 'flat'), even: !!o.even }); if (j) safe(function () { N.plSound(j); }); };
+  /** 4.0.6 (feature 'musicForget'): sign-out. Stops the player and deletes the music kept on the phone. */
+  App.playerUi = function (mode) { safe(function () { N.plUi(mode === 'full' ? 'full' : 'mini'); }); };
+  App.setSleep = function (minutes) { minutes = +minutes; if (isFinite(minutes)) safe(function () { N.plSleep(minutes); }); };
+  App.toast = function (o) { var j = o && plJson(o); if (j) safe(function () { N.toast(j); }); };
+  App.forgetMusic = function () { safe(function () { N.plForget(); }); };
   /** {available, active, playing, playWhenReady, buffering, state:'idle'|'buffering'|'ready'|'ended', index, count, id, url, title, artist, album, positionMs, durationMs, bufferedMs, repeat, shuffle, updatedAt} */
   App.getState = function () { return safe(function () { return JSON.parse(N.plState() || '{}'); }) || { available: false, active: false }; };
   /** 3.0.3: savedQueue() -> {has, count, index, id, title, artist, positionMs, savedAt}: the queue the native player had before the app/service was killed. */
@@ -491,6 +553,11 @@
   /** 3.0.3: call after login / logout so the home-screen balance widget updates at once. */
   App.widgetSessionChanged = function () { safe(function () { N.widgetSessionChanged(); }); };
   /** openExternal(url) -> boolean. https/http/tg/mailto/tel; t.me and tg: go to the Telegram app (browser if it is missing). */
+  /** 4.3.0: a document of the site over the page: PDF pages, Word, Excel, slides, tables, HTML, ZIP. */
+  App.viewFile = function (url, name) { return !!plCall('viewFile', JSON.stringify({ url: new URL(url, location.href).href, name: String(name || '') })); };
+  App.viewSite = function (name, entry, files) { return !!plCall('viewSite', JSON.stringify({ name: String(name || ''), entry: String(entry || ''), files: (files || []).map(function (f) { return { path: String(f.path), url: new URL(f.url, location.href).href }; }) })); };
+  /** 4.5.0: a call to the person of a private chat, on the app's own screen. */
+  App.startCall = function (roomId, video) { return !!safe(function () { return N.startCall(String(roomId || '').slice(0, 80), video ? '1' : '0'); }); };
   App.openExternal = function (url) { return !!plCall('openExternal', String(url == null ? '' : url)); };
 
   /* ---------- 3.0.6: the site's «Продолжить: <трек>» bar ----------

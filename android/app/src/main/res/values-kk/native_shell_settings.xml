@@ -6,4 +6,7 @@
     <string name="ns_setting_calendar_on">Қосулы. Сайт күнтізбесіне ауысу үшін басыңыз.</string>
     <string name="ns_setting_calendar_off">Өшірулі. Қолданба күнтізбесін қосу үшін басыңыз.</string>
     <string name="ns_setting_calendar_open">Күнтізбені ашу</string>
+    <string name="ns_setting_chats">Нативті чаттар</string>
+    <string name="ns_setting_chats_on">Қосулы. Чаттарды қолданбаның өзі салады, бет жүктелмейді. Веб нұсқаны қайтару үшін басыңыз.</string>
+    <string name="ns_setting_chats_off">Өшірулі. Чаттар веб нұсқада ашылады. Қосу үшін басыңыз.</string>
 </resources>
