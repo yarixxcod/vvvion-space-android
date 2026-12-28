@@ -151,7 +151,7 @@ private fun PackGrid(pack: StickerPack, edit: Boolean, onPick: (String, String) 
         }
     }
     if (edit) {
-        if (pack.items.isEmpty()) Text(tr("Набор пуст. Нажмите «+» и выберите картинки.", "The pack is empty. Tap “+” and choose pictures.", "Жинақ бос. «+» басып, суреттерді таңдаңыз."), Modifier.fillMaxWidth().padding(8.dp), color = p.muted, fontSize = 13.5.sp, textAlign = TextAlign.Center)
+        if (pack.items.isEmpty()) Text(tr("Набор пуст. Нажмите «+» и выберите картинки.", "The pack is empty. Tap “+” and choose pictures.", "Жинақ бос. «+» басып, суреттерді таңдаңыз."), Modifier.fillMaxWidth().padding(8.dp), color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
             MainButton(tr("Из файлов", "From files", "Файлдардан"), enabled = adding == null, quiet = true) { host.pickFiles(::add) }
             if (pack.items.isNotEmpty()) MainButton(if (removing) tr("Готово", "Done", "Дайын") else tr("Убрать стикеры", "Remove stickers", "Стикерлерді алу"), quiet = true) { removing = !removing }
@@ -172,7 +172,7 @@ internal fun PackSheet(people: PeopleStore, code: String, onClose: () -> Unit) {
     Sheet(pack?.title, onClose, scroll = false) {
         val now = pack
         if (now == null) { if (problem != null) Hint(null, problem) else Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { Spinner() }; return@Sheet }
-        if (now.author.isNotEmpty()) Text(tr("Автор", "Author", "Авторы") + ": " + now.author, Modifier.padding(bottom = 8.dp), color = p.muted, fontSize = 13.5.sp)
+        if (now.author.isNotEmpty()) Text(tr("Автор", "Author", "Авторы") + ": " + now.author, Modifier.padding(bottom = 8.dp), color = p.muted, fontSize = 14.sp)
         LazyVerticalGrid(GridCells.Fixed(4), Modifier.heightIn(max = 320.dp)) { items(now.items, key = { it.code }) { item -> Box(Modifier.aspectRatio(1f).padding(8.dp)) { if (pictures != null) AsyncImage(wire.picture(item.url), item.label, pictures, Modifier.fillMaxSize()) } } }
         if (!now.mine) MainButton(if (now.added) tr("Убрать набор", "Remove the pack", "Жинақты алып тастау") else tr("Добавить набор", "Add the pack", "Жинақты қосу"), Modifier.padding(top = 12.dp).fillMaxWidth(), !people.busy, quiet = now.added) {
             people.act("action" to if (now.added) "pack-remove" else "pack-add", "packId" to now.id) { refreshPacks(wire); onClose() }

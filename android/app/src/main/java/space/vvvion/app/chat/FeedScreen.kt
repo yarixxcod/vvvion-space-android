@@ -77,7 +77,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
     LaunchedEffect(end, store.posts?.size, store.hasMore) { if (end && store.hasMore) store.more() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(46.dp).isle(p, RoundedCornerShape(23.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                 Glyph(Lucide.Find, 17.dp, p.faint)
                 Field(filter.query, { store.narrow(filter.copy(query = it.take(160))) }, tr("Поиск или #тег", "Search or #tag", "Іздеу немесе #тег"), Modifier.weight(1f), capital = false)
                 if (filter.query.isNotEmpty()) RoundButton(Icons.Close, tr("Очистить", "Clear", "Тазалау"), { store.narrow(filter.copy(query = "")) }) else Spacer(Modifier.width(12.dp))
@@ -116,7 +116,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
 internal fun SlidingTabs(tabs: List<Pair<String, String>>, current: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
     val p = LocalPalette.current
     val at by androidx.compose.animation.core.animateFloatAsState(tabs.indexOfFirst { it.first == current }.toFloat(), Motion.firm(), label = "tab")
-    BoxWithConstraints(modifier.height(46.dp).isle(p, RoundedCornerShape(23.dp)).padding(4.dp)) {
+    BoxWithConstraints(modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(4.dp)) {
         val step = maxWidth / tabs.size
         if (at > -.99f) Box(Modifier.offset(x = step * at).width(step).fillMaxHeight().clip(RoundedCornerShape(19.dp)).background(androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f)))
         Row(Modifier.fillMaxSize()) { for ((id, name) in tabs) {
@@ -130,7 +130,7 @@ internal fun SlidingTabs(tabs: List<Pair<String, String>>, current: String, modi
 private fun Filters(filter: FeedFilter, onChange: (FeedFilter) -> Unit) {
     val p = LocalPalette.current
     var picking by remember { mutableStateOf("") }
-    @Composable fun line(title: String, content: @Composable RowScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), content = content) }
+    @Composable fun line(title: String, content: @Composable RowScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), content = content) }
     val day = SimpleDateFormat("d MMM yyyy", Locale(chatLang()))
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp).fillMaxWidth().isle(p, RoundedCornerShape(24.dp)).padding(14.dp), Arrangement.spacedBy(12.dp)) {
         line(tr("Период", "Period", "Кезең")) {
@@ -143,7 +143,7 @@ private fun Filters(filter: FeedFilter, onChange: (FeedFilter) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Choice(tr("Мне понравилось", "Liked by me", "Маған ұнағандар"), filter.liked) { onChange(filter.copy(liked = !filter.liked)) }
             Spacer(Modifier.weight(1f))
-            if (filter.narrow) Text(tr("Сбросить всё", "Reset all", "Бәрін тазарту"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onChange(FeedFilter(query = filter.query)) }.padding(horizontal = 10.dp, vertical = 11.dp), color = p.accentText, fontSize = 13.5.sp)
+            if (filter.narrow) Text(tr("Сбросить всё", "Reset all", "Бәрін тазарту"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onChange(FeedFilter(query = filter.query)) }.padding(horizontal = 10.dp, vertical = 11.dp), color = p.accentText, fontSize = 14.sp)
         }
     }
     if (picking.isNotEmpty()) DayPicker({ picking = "" }) { at ->
@@ -158,7 +158,7 @@ private fun Choice(text: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     val touch = remember { MutableInteractionSource() }
     val back by animateColorAsState(if (on) p.tint else p.soft, label = "choice")
-    Box(Modifier.springy(touch, .95f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(back).border(1.dp, if (on) p.edge else p.hair, RoundedCornerShape(20.dp)).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), Alignment.Center) { Text(text, color = if (on) p.accentText else p.fg, fontSize = 13.5.sp, lineHeight = 17.sp, maxLines = 1) }
+    Box(Modifier.springy(touch, .95f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(back).border(1.dp, if (on) p.edge else p.hair, RoundedCornerShape(20.dp)).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), Alignment.Center) { Text(text, color = if (on) p.accentText else p.fg, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1) }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -212,7 +212,7 @@ internal fun PostView(store: FeedStore, people: PeopleStore, post: Post, whole: 
                 Text(post.author.who.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (replyTo != null) Text(tr("Ответ для", "Reply to", "Жауап:") + " " + replyTo, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(postTime(post.at), color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp)
+            Text(postTime(post.at), color = p.muted, fontSize = 13.sp, lineHeight = 16.sp)
         }
         if (post.nodes != null || !post.text.isNullOrBlank()) PostBody(post.text, post.nodes, whole)
         PostMedia(store, post) { if (!post.liked) store.like(post, true); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -284,9 +284,9 @@ internal fun FileLine(name: String, note: String, onLook: (() -> Unit)?, action:
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(16.dp)).clickable(onLook != null || onAction != null, role = Role.Button) { (onLook ?: onAction)?.invoke() }.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Column(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(p.tint), Arrangement.Center, Alignment.CenterHorizontally) {
             Glyph(Icons.File, 16.dp, p.accentText)
-            Text(name.substringAfterLast('.', "").take(4).uppercase(), color = p.accentText, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
+            Text(name.substringAfterLast('.', "").take(4).uppercase(), color = p.accentText, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.weight(1f)) { Text(name, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace) }
+        Column(Modifier.weight(1f)) { Text(name, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace) }
         if (onLook != null) RoundButton(if (change) Icons.Edit else Icons.Eye, (if (change) tr("Изменить", "Edit", "Өзгерту") else tr("Посмотреть", "View", "Қарау")) + ": " + name, onLook, tint = p.accentText)
         if (onAction != null) RoundButton(action, (if (action === Icons.Save) tr("Скачать", "Download", "Жүктеу") else tr("Убрать", "Remove", "Алып тастау")) + ": " + name, onAction)
     }
@@ -310,7 +310,7 @@ private fun PostCardView(card: PostCard) {
     else if (card.kind == "file") FileLine(card.title, card.note, if (docKind(card.title) != null) ({ host.look("$site&proxy=1", card.title) }) else null) { scope.launch { save(context, wire, ChatFile("mega" + card.id, card.title, "", 0, url = card.path)) } }
     else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(16.dp)).clickable(role = Role.Button) { host.open(site) }.padding(13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(if (card.kind == "book") Lucide.Book else Lucide.Paper, 22.dp, p.accentText)
-        Column { Text(card.title, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis); if (card.note.isNotEmpty()) Text(card.note, color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1) }
+        Column { Text(card.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis); if (card.note.isNotEmpty()) Text(card.note, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1) }
     }
     if (play && card.embed != null) ClipScreen(card.embed, card.title) { play = false }
 }
@@ -384,13 +384,13 @@ internal fun PersonSheet(people: PeopleStore, author: Author, onClose: () -> Uni
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             AuthorFace(author, 88.dp)
             Text(author.who.name, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-            card?.text("handle")?.let { Text("@$it", color = p.accentText, fontSize = 14.5.sp) }
+            card?.text("handle")?.let { Text("@$it", color = p.accentText, fontSize = 15.sp) }
             val about = listOfNotNull(if (author.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (author.premium) "Premium" else null, card?.text("city"), card?.text("country"))
-            if (about.isNotEmpty()) Text(about.joinToString(" · "), color = p.muted, fontSize = 13.5.sp)
+            if (about.isNotEmpty()) Text(about.joinToString(" · "), color = p.muted, fontSize = 14.sp)
             card?.optString("joinedAt")?.let(::serverTime)?.takeIf { it > 0 }?.let { Text(tr("В VVVion с", "On VVVion since", "VVVion-да") + " " + SimpleDateFormat("LLLL yyyy", Locale(chatLang())).format(Date(it)), color = p.muted, fontSize = 13.sp) }
         }
         val gifts = card?.optJSONArray("gifts").each { it.optString("title") to it.optInt("count") }
-        if (gifts.isNotEmpty()) { Text(tr("Подарки", "Gifts", "Сыйлықтар"), Modifier.padding(top = 16.dp, bottom = 8.dp), color = p.muted, fontSize = 13.sp); Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) { for ((title, count) in gifts) Text(if (count > 1) "$title × $count" else title, Modifier.clip(CircleShape).background(p.soft).border(1.dp, p.hair, CircleShape).padding(horizontal = 13.dp, vertical = 8.dp), fontSize = 13.5.sp) } }
+        if (gifts.isNotEmpty()) { Text(tr("Подарки", "Gifts", "Сыйлықтар"), Modifier.padding(top = 16.dp, bottom = 8.dp), color = p.muted, fontSize = 13.sp); Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) { for ((title, count) in gifts) Text(if (count > 1) "$title × $count" else title, Modifier.clip(CircleShape).background(p.soft).border(1.dp, p.hair, CircleShape).padding(horizontal = 13.dp, vertical = 8.dp), fontSize = 14.sp) } }
         if (!me) Row(Modifier.padding(top = 18.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (friend) MainButton(tr("Написать", "Message", "Жазу"), Modifier.weight(1f)) { onClose(); people.openWith(author.who); host.open("https://vvvion.space/?place=chat") }
             else MainButton(if (asked) tr("Заявка отправлена", "Request sent", "Өтінім жіберілді") else tr("Добавить в друзья", "Add as a friend", "Достарға қосу"), Modifier.weight(1f), !asked && !people.busy) { people.act("action" to "friend", "personId" to author.who.id) { asked = true } }
@@ -409,7 +409,7 @@ internal fun TalkScreen(store: FeedStore, people: PeopleStore, id: String, onBac
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IsleButton(Icons.Back, tr("Вернуться в ленту", "Back to the feed", "Таспаға оралу"), onBack)
-            Box(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) { Text(tr("Обсуждение", "Discussion", "Талқылау"), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold) }
+            Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) { Text(tr("Обсуждение", "Discussion", "Талқылау"), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().softTop(), contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
             if (root != null) item(key = root.id) { PostView(store, people, root, true, onOpen = null) }

@@ -61,7 +61,7 @@ private const val FORGE = "https://vvvion.space/forge"
 
 /** Everything the person has made with the models: projects of Forge and finished things from the chats. [low]: the place of the menu. */
 @Composable
-internal fun ProjectsScreen(store: ProjectsStore, low: Dp) {
+internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val context = LocalContext.current
@@ -92,15 +92,16 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp) {
             if (finding) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                Row(Modifier.weight(1f).height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     Glyph(Lucide.Find, 17.dp, p.faint)
                     Field(store.query, { store.query = it.take(80) }, tr("Название или чат", "Name or chat", "Атауы немесе чат"), Modifier.weight(1f).focusRequester(focus), capital = false)
                     RoundButton(Icons.Close, tr("Закрыть поиск", "Close the search", "Іздеуді жабу"), { store.query = ""; finding = false })
                 }
             } else {
-                Box(Modifier.weight(1f)) { Box(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) { Text(tr("Проекты", "Projects", "Жобалар"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
+                IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), onBack)
+                Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) { Text(tr("Проекты", "Projects", "Жобалар"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
                 IsleButton(Lucide.Find, tr("Найти проект", "Find a project", "Жоба іздеу"), { finding = true })
-                Row(Modifier.height(44.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) { host.open(FORGE) }.padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text("Forge", color = p.accentFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                Row(Modifier.height(48.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) { host.open(FORGE) }.padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text("Forge", color = p.accentFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         Refreshable({ store.load() }, Modifier.weight(1f).fillMaxWidth()) {
@@ -178,7 +179,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp) {
 @Composable
 private fun Choice(name: String, count: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onPick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.height(38.dp).clip(CircleShape).background(if (on) lerp(p.isle, p.accent, .26f) else p.soft).clickable(role = Role.Checkbox, onClick = onPick).semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.height(44.dp).clip(CircleShape).background(if (on) lerp(p.isle, p.accent, .26f) else p.soft).clickable(role = Role.Checkbox, onClick = onPick).semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         if (icon != null) Glyph(icon, 15.dp, if (on) p.fg else p.muted)
         Text(name, color = if (on) p.fg else p.muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         if (count.isNotEmpty()) Text(count, color = p.faint, fontSize = 13.sp, lineHeight = 17.sp)

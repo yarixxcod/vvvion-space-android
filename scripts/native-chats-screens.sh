@@ -51,10 +51,11 @@ look notice notice false "Макеты готовы"
 look sounds sounds false "ибрац\|ibration"
 look me me false "Алматы"
 look me-light me true "Алматы"
-look edit edit false "Логин\|Display name"
+look edit edit false "Имя, его\|Display name"
 look settings settings false "ИИ печатает\|AI writes"
 look settings-light settings true "ИИ печатает\|AI writes"
 look guest guest false "Sign in\|Войти"
+look guest-chats guest-chats true "Sign in or sign up\|Войти или создать"
 look login login false "Forgot\|Забыли"
 look login-light login true "Forgot\|Забыли"
 look code code false "Посмотреть\|View"
@@ -73,8 +74,8 @@ look feed-light feed true "Айгерим"
 look post post false "сохранил"
 look projects projects false "Магазин пластинок"
 look projects-light projects true "Игра с птицей"
-look services services false "Новый сервис"
-look services-light services true "Voice Studio"
+look services services false "Projects\|Проекты"
+look services-light services true "Wallet\|Кошелёк"
 look search search false "Слушальня"
 look search-found search-found false "Северина Ли"
 look search-found-light search-found true "Северный ветер"
@@ -110,6 +111,8 @@ press() { # name, screen, light, what to hold, a word of the menu, a tap before
   adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 5
   [ -z "${6:-}" ] || { adb shell input tap $6; sleep 3; }
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
+  # What is below the screen is brought into it first.
+  adb exec-out cat /sdcard/w.xml | grep -qE "$4" || { adb shell input swipe 540 1700 540 700 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; }
   local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4")
   if [ -z "$at" ]; then echo "Nothing to hold on $1"; bad=1; return; fi
   adb shell input swipe $at $at 900; sleep 3
@@ -159,16 +162,16 @@ tap ai-list ai false "85 170"
 bash scripts/native-bars-check.sh || bad=1
 # The same app on a tablet: one menu at the left edge, chats beside the talk, nothing of the page doubled.
 adb shell wm size 1600x2560; adb shell wm density 320; sleep 4
-look tablet-room room false "Projects\|Проекты"
+look tablet-room room false "Services\|Сервисы"
 look tablet-chats list true "Choose a chat\|Выберите чат"
 look tablet-ai ai false "martinfowler"
 look tablet-feed feed true "Как пользоваться"
-look tablet-services services false "Voice Studio"
+look tablet-services services false "Wallet\|Кошелёк"
 look tablet-login login false "Forgot\|Забыли"
 look tablet-settings settings false "AI writes\|ИИ печатает"
 TABLET=1 bash scripts/native-bars-check.sh || bad=1
 adb shell wm size 2560x1600; sleep 4
-look tablet-wide room false "Projects\|Проекты"
+look tablet-wide room false "Services\|Сервисы"
 look tablet-wide-feed feed false "Как пользоваться"
 adb shell wm size reset; adb shell wm density reset; sleep 3
 rm -f shots/w.xml

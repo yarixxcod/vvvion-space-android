@@ -97,7 +97,7 @@ internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
             Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 6.dp, end = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 AgentFace(store.face, 36.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(talk?.subject ?: "VVVion Agent", Modifier.semantics { heading() }, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(talk?.subject ?: "VVVion Agent", Modifier.semantics { heading() }, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (talk != null) talk.category + " · " + statusName(talk.status) else tr("Новости сервиса и поддержка", "News of the service and support", "Қызмет жаңалықтары және қолдау"), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -112,8 +112,8 @@ internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
                 if (store.tickets.isEmpty()) item { Hint(tr("Обращений нет", "No requests", "Өтініш жоқ"), tr("Опишите, что случилось, и приложите скриншоты. Ответ придёт сюда и уведомлением.", "Tell what happened and attach screenshots. The answer comes here and as a notification.", "Не болғанын жазып, скриншот тіркеңіз. Жауап осында және хабарландырумен келеді.")) }
                 items(store.tickets, key = { it.id }) { row -> Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { store.show(row) }.padding(horizontal = 8.dp, vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(p.tint), Alignment.Center) { Glyph(Lucide.Ticket, 19.dp, p.accentText) }
-                    Column(Modifier.weight(1f)) { Text(row.subject, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(row.category, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Column(horizontalAlignment = Alignment.End) { Text(listTime(row.at), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp); Text(statusName(row.status), color = if (row.status in setOf("waiting", "answered")) p.accentText else p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                    Column(Modifier.weight(1f)) { Text(row.subject, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(row.category, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Column(horizontalAlignment = Alignment.End) { Text(listTime(row.at), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp); Text(statusName(row.status), color = if (row.status in setOf("waiting", "answered")) p.accentText else p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
                 } }
             } else {
                 val list = rememberLazyListState()
@@ -124,7 +124,7 @@ internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
                         val row = news[at]
                         val day = at == news.lastIndex || dayKey(news[at + 1].at) != dayKey(row.at)
                         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) {
-                            if (day) Box(Modifier.fillMaxWidth(), Alignment.Center) { Text(dayName(row.at), Modifier.clip(CircleShape).background(p.soft).padding(horizontal = 12.dp, vertical = 4.dp), color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                            if (day) Box(Modifier.fillMaxWidth(), Alignment.Center) { Text(dayName(row.at), Modifier.clip(CircleShape).background(p.soft).padding(horizontal = 12.dp, vertical = 4.dp), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
                             Bubble(false, row.at, listOf(row.title, row.text).filter { it.isNotEmpty() }.joinToString("\n\n")) { if (row.title.isNotEmpty()) Text(row.title, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(rich(row.text, true), fontSize = 15.sp, lineHeight = 22.sp) }
                         }
                     }
@@ -166,7 +166,7 @@ private fun ColumnScope.TicketTalk(store: AgentStore, talk: Ticket) {
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp, 10.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         items(words.asReversed(), key = { it.id }) { row -> Bubble(row.mine, row.at, row.text) {
             if (!row.mine) Text(tr("Поддержка", "Support", "Қолдау"), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (row.text.isNotEmpty()) Text(rich(row.text, true), fontSize = 15.5.sp, lineHeight = 22.sp)
+            if (row.text.isNotEmpty()) Text(rich(row.text, true), fontSize = 16.sp, lineHeight = 22.sp)
             if (row.pictures.isNotEmpty() && pictures != null) { val shots = remember(row.id) { row.pictures.map(::decodeData) }; FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { shots.forEachIndexed { at, shot -> AsyncImage(shot, null, pictures, Modifier.size(112.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Image) { full = shots to at }, contentScale = ContentScale.Crop) } } }
         } }
     }

@@ -232,7 +232,7 @@ private fun Editor(file: File, face: Boolean, onClose: () -> Unit, onDone: (File
             }
             else -> Column {
                 if (tab == "draw") Row(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Text(tr("Толщина", "Width", "Қалыңдық"), fontSize = 13.5.sp)
+                    Text(tr("Толщина", "Width", "Қалыңдық"), fontSize = 14.sp)
                     Slider(thick, { thick = it }, Modifier.weight(1f), valueRange = 5f..60f, colors = SliderDefaults.colors(p.accent, p.accent, inactiveTrackColor = p.line))
                 }
                 Row(row, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
@@ -272,7 +272,7 @@ private fun Chip(text: String, on: Boolean = false, onClick: () -> Unit) {
 private fun Slide(name: String, value: Int, onChange: (Int) -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.height(42.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Text(name, Modifier.width(84.dp), fontSize = 13.5.sp, maxLines = 1)
+        Text(name, Modifier.width(84.dp), fontSize = 14.sp, maxLines = 1)
         Slider(value.toFloat(), { onChange(Math.round(it)) }, Modifier.weight(1f), valueRange = -100f..100f, colors = SliderDefaults.colors(p.accent, p.accent, inactiveTrackColor = p.line))
         Text("$value", Modifier.width(36.dp), color = p.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }

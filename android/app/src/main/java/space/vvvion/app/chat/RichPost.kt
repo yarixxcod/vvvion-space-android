@@ -123,7 +123,7 @@ internal fun PostBody(text: String?, nodes: List<PostNode>?, whole: Boolean = fa
             if (over != tall) over = tall
             layout(content.width, if (open || !tall) content.height else most) { content.place(0, 0) }
         }
-        if (over && !whole) Text(if (open) tr("Свернуть", "Show less", "Жию") else tr("Читать далее", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open = !open }.padding(horizontal = 4.dp, vertical = 11.dp), color = p.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+        if (over && !whole) Text(if (open) tr("Свернуть", "Show less", "Жию") else tr("Читать далее", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open = !open }.padding(horizontal = 4.dp, vertical = 11.dp), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 

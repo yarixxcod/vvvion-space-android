@@ -25,47 +25,52 @@ shut() { dump; if grep -q "Close panel" shots/w.xml; then tap "Close panel"; els
 adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 18
 adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; sleep 9
+back() { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
 if [ -n "${TABLET:-}" ]; then
   see "Search or #tag" tablet-native-feed
+  tap "Services"; see "Wallet" tablet-services
   tap "Leisure"; see "Title play" tablet-leisure
-  if grep -q 'text="More"\|content-desc="To chat"' shots/w.xml; then echo "A phone menu on the tablet"; bad=1; fi
-  tap "Wallet"; see "Title bank" tablet-bank
-  tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" tablet-projects
-  tap "Storage"; see "Megadisk" tablet-storage
+  if [ "$(grep -o 'text="Feed"' shots/w.xml | wc -l)" -gt 1 ]; then echo "A phone menu on the tablet"; bad=1; fi
+  tap "Services"; tap "Wallet"; see "Title bank" tablet-bank
+  tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" tablet-projects
+  back; see "Wallet" tablet-up; tap "Storage"; see "Megadisk" tablet-storage
   tap "Chats"; see "Choose a chat\|Chats, messages, people" tablet-people
   exit $bad
 fi
 see "Search or #tag" native-feed
+tap "Services"; see "Wallet" services
 tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch
-tap "More"; see "Wallet" more; tap "Wallet"; see "Title bank" bank
-tap "Profile and settings"; see "Open my profile" account
-tap "Settings"; see "Panel settings\|Appearance and language" panel-over-page
-if grep -q "Title bank" shots/w.xml; then echo "The bars stay over the panel"; bad=1; fi
-shut; see "Title bank" panel-closed
-tap "Chats"; see "Messages" people
-tap "Profile and settings"; tap "Settings"; see "Panel settings\|Appearance and language" panel-over-chats
-shut; sleep 1; see "Chats, messages, people" chats-again
-tap "Leisure"; see "Title play" leisure-again
-tap "To chat"; see "Write a message" ai
-tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" projects
+# The arrow of the header goes one step up, as the button of the phone does.
+tap "Back"; see "Wallet" up-to-services
+tap "Wallet"; see "Title bank" bank
+tap "Profile"; see "Sign in on a computer" profile
+tap "Settings"; see "Panel settings\|Appearance and language" settings
+shut; see "Sign in on a computer" settings-closed
+# Back: every tab once, as it was left, and the AI at the end.
+back; see "Title bank" back-to-bank
+back; see "Leisure" back-to-services
+back; see "Search or #tag" back-to-feed
+back; see "Write a message" back-to-ai
+tap "Chats"; see "Chats, messages, people" people
+tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" projects
+tap "Back"; see "Wallet" projects-up
 tap "Storage"; see "Megadisk" native-storage
-tap "Chat"; see "Write a message" ai-again
+tap "Chats"; tap "Services"; see "Megadisk" storage-as-left
+tap "Services"; see "Wallet" services-root
+tap "AI"; see "Write a message" ai-again
 # With a new server the search is a screen of the app, with an old one it is the panel of the page.
 tap "Search"; see "Panel search\|People, chats, files" search-over-ai
 if grep -q "Close the search" shots/w.xml; then tap "Close the search"; else shut; fi; see "Write a message" ai-after-search
-tap "Circle"; tap "Services"; see "Title services\|Everyday essentials\|did not load" services
 # From section to section, page to page: no frame may show the old section under the new header.
-tap "Leisure"; see "Title play" leisure-from-services
 adb shell settings put global animator_duration_scale 1
 adb shell screenrecord --time-limit 14 --bit-rate 8000000 --size 540x1200 /sdcard/moves.mp4 & film=$!
-sleep 1; for name in Feed Leisure Chats Leisure Services Feed; do dump; tap "$name"; done
+sleep 1; for name in Feed Services Leisure Chats Services Feed; do dump; tap "$name"; done
 wait $film || true; sleep 1; adb pull /sdcard/moves.mp4 "shots/moves.mp4" >/dev/null 2>&1 || true
 adb shell settings put global animator_duration_scale 0
 tap "Chats"; see "Chats, messages, people" people-after-moves
-tap "To chat"; see "Write a message" ai-after-moves
 # The player of the app: from the small bar to the whole screen and back, also with a finger.
-tap "Circle"; see "Северный ветер" small-player
+see "Северный ветер" small-player
 tap "Северный ветер"; see "Now playing" whole-player
 adb shell input keyevent KEYCODE_BACK; sleep 1.5; see "Chats, messages, people" player-folded
 if grep -q "Now playing" shots/w.xml; then echo "Back did not fold the player"; bad=1; fi

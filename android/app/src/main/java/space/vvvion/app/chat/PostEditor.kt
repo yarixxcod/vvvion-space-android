@@ -192,7 +192,7 @@ internal fun ReplyBar(store: FeedStore, parent: String, onFull: () -> Unit) {
         Attached(draft) { store.answer = it }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IsleButton(Lucide.Clip, tr("Прикрепить", "Attach", "Тіркеу"), { host.pickFiles { uris -> scope.launch { take(store, context, uris, { store.answer }, { store.answer = it }) } } })
-            Row(Modifier.weight(1f).heightIn(min = 46.dp).isle(p, RoundedCornerShape(23.dp)).padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
                 BasicTextField(draft.words, { if (it.text.length <= POST_MAX) store.answer = store.answer.copy(words = it) }, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = tr("Ответ", "Reply", "Жауап") }, textStyle = TextStyle(color = p.fg, fontSize = 16.sp, lineHeight = 22.sp), cursorBrush = SolidColor(p.accent), maxLines = 6,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), decorationBox = { inner -> Box { if (draft.words.text.isEmpty()) Text(tr("Ответить", "Reply", "Жауап беру"), color = p.faint, maxLines = 1); inner() } })
                 RoundButton(Icons.Edit, tr("Открыть редактор", "Open the editor", "Өңдегішті ашу"), onFull)

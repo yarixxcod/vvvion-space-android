@@ -1007,9 +1007,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Called by the bridge when a back press it consumed changed nothing (400 ms): run the default so the user is never trapped. */
     void backDefault() { ui.post(() -> { backPending = false; if (!offlineVisible) fallbackBack(); }); }
 
-    /** 2) WebView history  3) minimise while music plays  4) system default (leave / move task to back). */
+    /** 2) the way back between the tabs, then WebView history  3) minimise while music plays  4) system default (leave / move task to back). */
     void fallbackBack() {
         if (web == null) { moveTaskToBack(true); return; }
+        if (nativeChats != null && nativeChats.pageBack()) return;   // one step up in the section, then the previous tab
         if (web.canGoBack()) web.goBack();
         else if (MediaPlaybackService.active() && MediaPlaybackService.state.playing) moveTaskToBack(true);   // keep the music going
         else moveTaskToBack(true);

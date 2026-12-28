@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,12 +69,16 @@ internal class Menus(
     val account: () -> Unit,
     /** Something the page itself has to do: the theme, the language, signing out. */ val act: (String, String) -> Unit = { _, _ -> },
     /** Reads the theme of the page. */ val look: ((PageLook) -> Unit) -> Unit = { },
+    /** A tab of the menu. */ val tab: (String) -> Unit = { },
+    /** The same step back as the one of the phone. */ val back: () -> Unit = { },
     val support: () -> Unit = { }, /** The camera reads the code of a sign-in page on a computer. */ val computer: () -> Unit = { },
 )
 
 // ---------- islands ----------
 
 internal val ChatPalette.isle get() = if (light) elev else lerp(elev, fg, .08f)
+/** What is written on the colour of danger. That colour is pale in the dark theme, and white cannot be read on it. */
+internal val ChatPalette.onDanger get() = if (light) Color.White else Color(0xFF33100D)
 internal val ChatPalette.isleLine get() = lerp(line, fg, .06f)
 
 /** One island over the page: its own surface, a hairline and a soft shadow, as on the site (bars.css). */
@@ -91,7 +96,7 @@ internal fun Modifier.softTop(): Modifier = graphicsLayer { compositingStrategy 
 internal fun IsleButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, content: @Composable BoxScope.() -> Unit = {}) {
     val p = LocalPalette.current
     val touch = remember { MutableInteractionSource() }
-    Box(modifier.size(44.dp).springy(touch).isle(p).background(if (on) p.accent.copy(alpha = .18f) else Color.Transparent).clickable(touch, ripple(), role = Role.Button, onClick = onClick)
+    Box(modifier.size(48.dp).springy(touch).isle(p).background(if (on) p.accent.copy(alpha = .18f) else Color.Transparent).clickable(touch, ripple(), role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, Alignment.Center) {
         Glyph(icon, 19.dp, if (on) p.accentText else p.fg)
         content()
@@ -100,39 +105,42 @@ internal fun IsleButton(icon: ImageVector, label: String, onClick: () -> Unit, m
 @Composable
 internal fun BoxScope.Dot() { val p = LocalPalette.current; Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(9.dp).clip(CircleShape).background(p.accent)) }
 
-/** The header of a section: a step back, the name, the search and the account. */
+/** The header of a section: its name and the search; inside a tab also a step back, the same as the one of the phone. */
 @Composable
-internal fun SectionHeader(title: String, back: String, me: Person?, menus: Menus, onFace: () -> Unit) {
+internal fun SectionHeader(title: String, menus: Menus, up: Boolean = false, find: Boolean = true) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        val rail = LocalRail.current
-        if (back.isNotEmpty() && !(rail && back == "home")) IsleButton(Lucide.Left, if (back == "service") tr("Сервисы", "Services", "Қызметтер") else tr("К чату", "To chat", "Чатқа"), { menus.go(back) })
+        if (up) IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), { menus.back() })
         Box(Modifier.weight(1f)) {
-            Box(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) {
+            Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 18.dp), Alignment.CenterStart) {
                 Text(title, Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!rail) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
-        if (!rail) Box(Modifier.size(44.dp).isle(p).clickable(role = Role.Button, onClick = onFace).semantics { contentDescription = tr("Профиль и настройки", "Profile and settings", "Профиль және баптаулар") }, Alignment.Center) { Face(me?.name.orEmpty().ifEmpty { "V" }, me?.image, 36.dp) }
+        if (find && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
     }
 }
 
 // ---------- the menu at the bottom ----------
 
 private class MenuItem(val id: String, val icon: ImageVector, val name: String, val count: Int = 0, /** What a hold on it offers. */ val quick: List<Deed> = emptyList())
-private val MORE = setOf("bank", "shop", "apps")
+/** The menu and the gaps around it: this much of the bottom belongs to it. A phone on its side gets a lower menu. */
+@Composable
+internal fun menuRoom() = if (low()) 68.dp else 85.dp
+@Composable
+private fun low() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
 
 @Composable
 private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick: (String) -> Unit) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(32.dp)
+    val squat = low()
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Alignment.Center) {
         // The mark slides to the chosen place on a spring; nothing is marked while another section is open.
         val chosen = items.indexOfFirst { it.id == current }
         val at = remember { androidx.compose.animation.core.Animatable(chosen.coerceAtLeast(0).toFloat()) }
         LaunchedEffect(chosen) { if (chosen >= 0) at.animateTo(chosen.toFloat(), Motion.firm()) }
         val pill = lerp(p.isle, p.accent, .24f)
-        Row(Modifier.widthIn(max = widest.dp).fillMaxWidth().isle(p, shape).padding(5.dp).drawBehind {
+        Row(Modifier.widthIn(max = widest.dp).fillMaxWidth().isle(p, shape).padding(if (squat) 0.dp else 5.dp).drawBehind {
             if (chosen < 0) return@drawBehind
             val step = (size.width + 1.dp.toPx()) / items.size
             drawRoundRect(pill, androidx.compose.ui.geometry.Offset(step * at.value, 0f), androidx.compose.ui.geometry.Size(step - 1.dp.toPx(), size.height), androidx.compose.ui.geometry.CornerRadius(27.dp.toPx()))
@@ -141,32 +149,28 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
                 val on = item.id == current
                 val touch = remember { MutableInteractionSource() }
                 val context = androidx.compose.ui.platform.LocalContext.current
-                Column(Modifier.weight(1f).height(55.dp).clip(RoundedCornerShape(27.dp)).springy(touch)
-                    .then(if (item.quick.isEmpty()) Modifier.clickable(touch, ripple(), role = Role.Tab) { Buzz.tap(context); onPick(item.id) } else Modifier.holds({ HoldMenu(item.name, face = { Badge(item.icon, 44.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = item.quick) }, role = Role.Tab, sink = false) { Buzz.tap(context); onPick(item.id) }).semantics { selected = on }.padding(horizontal = 2.dp),
-                    Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).height(if (squat) 48.dp else 55.dp).clip(RoundedCornerShape(27.dp)).springy(touch)
+                    .then(if (item.quick.isEmpty()) Modifier.clickable(touch, ripple(), role = Role.Tab) { Buzz.tap(context); onPick(item.id) } else Modifier.holds({ HoldMenu(item.name, face = { Badge(item.icon, 44.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = item.quick) }, role = Role.Tab, sink = false) { Buzz.tap(context); onPick(item.id) }).semantics { selected = on; if (item.count > 0) stateDescription = tr("Непрочитанных", "Unread", "Оқылмаған") + ": ${item.count}" }.padding(horizontal = 2.dp),
+                    Arrangement.spacedBy(if (squat) 1.dp else 4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Box {
                         Glyph(item.icon, 22.dp, if (on) p.fg else p.muted)
                         if (item.count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(p.accent).padding(horizontal = 4.dp), Alignment.Center) {
-                            Text(if (item.count > 99) "99+" else "${item.count}", color = p.accentFg, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (item.count > 99) "99+" else "${item.count}", color = p.accentFg, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Text(item.name, color = if (on) p.fg else p.muted, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.name, color = if (on) p.fg else p.muted, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 }
 
+internal fun tabIcon(tab: String) = when (tab) { "ai" -> Lucide.Bubbles; "chat" -> Lucide.Bubble; "feed" -> Lucide.Paper; "services" -> Lucide.Compass; else -> Lucide.Person }
+internal fun tabName(tab: String) = when (tab) { "ai" -> tr("ИИ", "AI", "ЖИ"); else -> sectionTitle(tab) }
+/** The only menu of the app: the same five places over the native screens and over the page. [section]: what is open now. */
 @Composable
-internal fun CircleMenu(tab: String, unread: Int, onMore: () -> Unit, quick: Map<String, List<Deed>> = emptyMap(), onPick: (String) -> Unit) = IsleMenu(listOf(
-    MenuItem("chat", Lucide.Bubble, tr("Чаты", "Chats", "Чаттар"), unread, quick["chat"].orEmpty()), MenuItem("feed", Lucide.Paper, tr("Лента", "Feed", "Таспа"), quick = quick["feed"].orEmpty()), MenuItem("play", Lucide.Book, tr("Досуг", "Leisure", "Демалыс")),
-    MenuItem("services", Lucide.Compass, tr("Сервисы", "Services", "Қызметтер"), quick = quick["services"].orEmpty()), MenuItem("more", Lucide.Dots, tr("Ещё", "More", "Тағы")),
-), if (tab in MORE) "more" else tab, 464) { if (it == "more") onMore() else onPick(it) }
-
-@Composable
-internal fun WorkMenu(tab: String, quick: Map<String, List<Deed>> = emptyMap(), onPick: (String) -> Unit) = IsleMenu(listOf(
-    MenuItem("chat", Lucide.Bubbles, tr("Чат", "Chat", "Чат"), quick = quick["ai"].orEmpty()), MenuItem("projects", Lucide.Projects, tr("Проекты", "Projects", "Жобалар"), quick = quick["projects"].orEmpty()), MenuItem("studio", Lucide.Clapper, "Studio"), MenuItem("disk", Lucide.Drive, tr("Хранилище", "Storage", "Қойма")),
-), if (tab == "forge" || tab == "artifacts") "projects" else tab, 440, onPick)
+internal fun MainMenu(section: String, unread: Int, quick: Map<String, List<Deed>> = emptyMap(), onPick: (String) -> Unit) =
+    IsleMenu(TABS.map { MenuItem(it, tabIcon(it), tabName(it), if (it == "chat") unread else 0, quick[it].orEmpty()) }, tabOf(section), 520, onPick)
 
 /** A hold on a section of the menu: the frequent things of it at once, from any other section. */
 internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
@@ -179,55 +183,29 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
             Deed(Icons.File, tr("Файлы из чатов", "Files of the chats", "Чаттардағы файлдар")) { desk.peopleTab = "files"; menus.go("chat") },
         ),
         "feed" to listOf(Deed(Icons.Edit, tr("Новая запись", "New post", "Жаңа жазба")) { menus.go("feed"); desk.feed.writing = true }),
-        "services" to listOf(Deed(Lucide.Find, tr("Найти сервис", "Find a service", "Қызмет іздеу")) { menus.page("search") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
+        "services" to listOf(Deed(Lucide.Projects, tr("Проекты", "Projects", "Жобалар")) { menus.go("projects") }, Deed(Lucide.Drive, tr("Хранилище", "Storage", "Қойма")) { menus.go("disk") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
         "ai" to listOf(Deed(Icons.Plus, tr("Новый диалог", "New chat", "Жаңа чат")) { desk.ai.fresh(); menus.go("ai") }, Deed(Lucide.Waves, tr("Поговорить голосом", "Talk by voice", "Дауыспен сөйлесу")) { menus.page("call") }, Deed(Lucide.Find, tr("Найти в диалогах", "Search the chats", "Чаттардан іздеу")) { menus.page("search") }),
-        "projects" to listOf(Deed(Icons.Plus, tr("Новый проект в Forge", "New project in Forge", "Forge жаңа жобасы")) { menus.go("forge") }),
+        "profile" to listOf(Deed(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар")) { menus.go("profile"); desk.sheet = "settings" }, Deed(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), run = menus.computer), Deed(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), run = menus.support)),
     )
 }
 
 // ---------- sheets of the menus ----------
 
-/** "Ещё" and the account: the same in every section, over the native chats and over the page. */
+/** The sheets that open from the tabs. "more" and "account" stand in for "Сервисы" and "Профиль" when the native part is switched off or the server is too old for it. */
 @Composable
 internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
-    val p = LocalPalette.current
     fun close() { desk.sheet = "" }
     fun then(run: () -> Unit): () -> Unit = { close(); run() }
     // Without an account there is nothing to set up yet: the way in opens.
     if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, ::close); return }
-    if (desk.sheet == "more") Sheet(tr("Ещё", "More", "Тағы"), ::close) {
-        // The same groups as in the menu of the site.
-        @Composable fun group(name: String) = Text(name, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp).semantics { heading() }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-        group(tr("Досуг и инструменты", "Leisure and tools", "Демалыс пен құралдар"))
-        ActionRow(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян"), onClick = then { menus.go("bank") })
-        ActionRow(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), onClick = then { menus.go("shop") })
-        ActionRow(Lucide.Screens, tr("Приложения", "Apps", "Қолданбалар"), onClick = then { menus.go("apps") })
-        group(tr("ИИ", "AI", "ЖИ"))
-        ActionRow(Lucide.Projects, tr("Проекты", "Projects", "Жобалар"), note = tr("Сайты и приложения из Forge", "Sites and apps from Forge", "Forge сайттары мен қолданбалары"), onClick = then { menus.go("projects") })
-        ActionRow(Lucide.Clapper, "Studio", onClick = then { menus.go("studio") })
-        ActionRow(Lucide.Drive, tr("Хранилище", "Storage", "Қойма"), note = tr("Диск и Мегадиск", "Disk and Megadisk", "Диск және Мегадиск"), onClick = then { menus.go("disk") })
+    if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
+        for (door in serviceDoors(menus)) ActionRow(door.icon, door.title, onClick = then(door.run))
+        ActionRow(Lucide.Compass, tr("На каждый день", "Everyday essentials", "Күн сайын"), onClick = then { menus.go("day") })
     }
+    if (desk.sheet == "rules") AiSettingsSheet(desk.ai, { close(); menus.page("chat-settings") }, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
     if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
-    if (desk.sheet == "account") Sheet(null, ::close) {
-        val me = desk.people.me
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = { desk.sheet = "me" }).padding(14.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
-            Face(me?.name.orEmpty().ifEmpty { "V" }, me?.image, 52.dp)
-            Column(Modifier.weight(1f)) {
-                Text(me?.name.orEmpty().ifEmpty { tr("Аккаунт VVVion", "VVVion account", "VVVion аккаунты") }, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tr("Открыть мой профиль", "Open my profile", "Профилімді ашу"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
-            }
-            Glyph(Lucide.Next, 18.dp, p.muted)
-        }
-        Spacer(Modifier.height(8.dp))
-        ActionRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), note = tr("Тема, язык, звуки, уведомления, выход", "Theme, language, sounds, notifications, sign out", "Тақырып, тіл, дыбыс, хабарландыру, шығу"), onClick = { desk.sheet = "settings" })
-        ActionRow(Lucide.Person, tr("Редактировать профиль и аккаунт", "Edit profile and account", "Профиль мен аккаунтты өңдеу"), onClick = { desk.sheet = "edit" })
-        ActionRow(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), note = tr("Наведите камеру на код со страницы входа", "Point the camera at the code of the sign-in page", "Камераны кіру бетіндегі кодқа бағыттаңыз"), onClick = then(menus.computer))
-        if (desk.admin) ActionRow(Lucide.Shield, tr("Админ-панель", "Admin panel", "Әкімші панелі"), onClick = then { menus.go("admin") })
-        ActionRow(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), onClick = then(menus.support))
-        ActionRow(Lucide.Web, "Connect", note = "VPN", onClick = then(menus.connect))
-        ActionRow(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), onClick = then(menus.app))
-    }
+    if (desk.sheet == "account") Sheet(null, ::close) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { run -> close(); run() } } }
 }
 
 // ---------- over the page ----------
@@ -259,13 +237,13 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
         bottom.visibility = View.GONE
         top.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) {
             val now = bars
-            if (now != null) CompositionLocalProvider(LocalRail provides desk.rail) { Box(Modifier.tapBuzz(activity)) { SectionHeader(now.title, now.back, desk.people.me, menus) { desk.sheet = "account" } } }
+            if (now != null) CompositionLocalProvider(LocalRail provides desk.rail) { Box(Modifier.tapBuzz(activity)) { SectionHeader(now.title, menus, up = now.back == "service" || upOf(section) != null, find = !desk.ai.guest) } }
             if (shown) CompositionLocalProvider(LocalHost provides doors) { MenuSheets(desk, menus) }
         } }
         bottom.setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) {
             val now = bars
             Box(Modifier.tapBuzz(activity).padding(top = 14.dp, bottom = minOf(12, now?.low ?: 12).dp)) {
-                if (now?.tabs == "circle") CircleMenu(now.tab, now.unread, { desk.sheet = "more" }) { pick(it) } else if (now != null) WorkMenu(now.tab) { pick(it) }
+                if (now != null) MainMenu(section, if (desk.people.rooms == null) now.unread else desk.unread) { menus.tab(it) }
             }
         } }
         veil.visibility = View.GONE
@@ -278,9 +256,6 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 
     /** The section of the page, by the names the rail uses. */
     val section get() = bars?.let { if (it.tabs == "work" && it.tab == "chat") "ai" else it.tab }.orEmpty()
-    private fun pick(id: String) {
-        menus.go(if (bars?.tabs == "work" && id == "chat") "ai" else id)
-    }
     /** Before the page has opened a section, its bars are already here. */
     fun expect(tab: String, title: String, back: String = "home") {
         val last = bars
@@ -360,5 +335,5 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
     "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "apps" -> tr("Приложения", "Apps", "Қолданбалар"); "admin" -> tr("Админ", "Admin", "Әкімші")
-    "forge" -> "Forge"; "studio" -> "Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); else -> tr("Сообщения", "Messages", "Хабарламалар")
+    "forge" -> "Forge"; "studio" -> "Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
 }

@@ -65,6 +65,9 @@ internal class SearchStore(private val scope: CoroutineScope, private val wire: 
     /** The server is older than this app: the page of the site has the search and the services. */
     var missing by mutableStateOf(false); private set
     private var looking: Job? = null
+    /** What the person keeps at the top of "Сервисы", in the order it was pinned. */
+    var pins by mutableStateOf(prefs.getString("pins", "").orEmpty().split('\n').filter { it.isNotEmpty() }); private set
+    fun pin(id: String) { pins = if (id in pins) pins - id else pins + id; prefs.edit().putString("pins", pins.joinToString("\n")).apply() }
 
     init {
         try { prefs.getString("home-${chatLang()}", null)?.let { take(JSONObject(it)) } } catch (_: JSONException) { }

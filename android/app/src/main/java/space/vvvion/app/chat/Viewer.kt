@@ -154,9 +154,9 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             IsleButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose)
-            Column(Modifier.weight(1f).height(46.dp).isle(p, RoundedCornerShape(23.dp)).padding(horizontal = 16.dp), Arrangement.Center) {
-                Text(if (list || shown == null) title else keptName(title, shown.name), fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                if (!list && shown != null && shown.name != title && keptName(title, shown.name) == shown.name) Text(title, color = p.muted, fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp), Arrangement.Center) {
+                Text(if (list || shown == null) title else keptName(title, shown.name), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                if (!list && shown != null && shown.name != title && keptName(title, shown.name) == shown.name) Text(title, color = p.muted, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!list && kind == DocKind.SITE) IsleButton(Icons.Code, if (code) tr("Показать страницу", "Show the page", "Бетті көрсету") else tr("Показать код", "Show the code", "Кодты көрсету"), { code = !code }, on = code)
             if (many) IsleButton(Icons.Menu, tr("Файлы", "Files", "Файлдар"), { list = !list }, on = list)

@@ -30,20 +30,24 @@ class ChatPreviewActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         window.decorView.setBackgroundColor(if (light) 0xFFFFFCF8.toInt() else 0xFF141417.toInt())
-        desk = ChatDesk(this, SampleWire(this, intent.getStringExtra("screen") !in setOf("guest", "login"), intent.getStringExtra("screen").orEmpty()), coil.ImageLoader.Builder(this).build())
+        desk = ChatDesk(this, SampleWire(this, intent.getStringExtra("screen") !in setOf("guest", "guest-chats", "login"), intent.getStringExtra("screen").orEmpty()), coil.ImageLoader.Builder(this).build())
         desk.palette = if (light) ChatPalette.Light else ChatPalette.Dark
         desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
-        val menus = Menus({ }, { }, { }, { }, { desk.sheet = "account" })
+        fun open(section: String) { if (section in setOf("ai", "chat", "people", "feed", "services", "profile", "disk", "projects")) desk.place = if (section == "chat") "people" else section }
+        val menus = Menus(::open, { }, { }, { }, { if (desk.ai.guest) desk.sheet = "login" else open("profile") }, tab = { open(desk.order.last(it)) }, back = { desk.back() })
         desk.rail = railFits(resources.configuration.smallestScreenWidthDp >= 600, resources.configuration.screenWidthDp)
         setContentView(ComposeView(this).apply { setContent { androidx.compose.foundation.layout.Row(Modifier.safeDrawingPadding()) {
-            if (desk.rail) Box(Modifier.width(RAIL_DP.dp)) { ChatTheme(desk.palette, null, desk.wire) { Rail(if (desk.place == "people") "chat" else desk.place, 3, null, true, { }, { }, { }) { desk.place = if (it == "chat") "people" else it } } }
+            if (desk.rail) Box(Modifier.width(RAIL_DP.dp)) { ChatTheme(desk.palette, null, desk.wire) { Rail(desk.place, 3, desk.ai.guest, { }) { open(it) } } }
             Box(Modifier.weight(1f)) { ChatRoot(desk, host, menus) }
         } } })
         val screen = intent.getStringExtra("screen")
         val start = { chat: String -> desk.ai.open(chat) }
         when (screen) {
-            "account", "more", "sounds" -> { desk.place = "people"; desk.admin = true; desk.scope.launch { delay(1_500); desk.sheet = screen } }
+            "account" -> { desk.admin = true; desk.place = "profile" }
+            "more" -> desk.place = "services"
+            "guest-chats" -> desk.place = "people"
+            "sounds" -> { desk.place = "people"; desk.scope.launch { delay(1_500); desk.sheet = screen } }
             "media" -> { desk.place = "people"; desk.people.show("room-media") }
             "stories" -> desk.place = "people"
             "circle" -> { desk.place = "people"; desk.people.show("room-circle") }

@@ -69,6 +69,19 @@ internal fun keepUnsent(local: List<AiTurn>, server: List<AiTurn>): List<AiTurn>
     return if (server.lastOrNull()?.let { it.question && it.text == question.text } == true) server + answer else server + question + answer
 }
 
+private val UPLOADED = Regex("^[0-9a-fA-F-]{36}$")
+/** Files of a question that never reached the account but are still in this phone: they go again together with the question. */
+internal fun filesToRepeat(files: List<ChatFile>, there: (String) -> Boolean = { File(it).isFile }): List<Picked> =
+    files.filter { file -> !UPLOADED.matches(file.id) && file.local != null && file.local.startsWith("/") && !file.local.startsWith("/api/") && there(file.local) }.map { Picked(File(it.local!!), it.name, it.mime) }
+/** The server takes four pictures and six other files with one question. What does not fit is told about at once, not left behind in silence. */
+internal const val PICTURES_MAX = 4
+internal const val FILES_MAX = 6
+internal fun fitPicked(have: List<Picked>, more: List<Picked>): Pair<List<Picked>, List<Picked>> {
+    val kept = have.toMutableList()
+    val left = more.filter { file -> val picture = file.mime.startsWith("image/"); val room = if (picture) PICTURES_MAX else FILES_MAX; if (kept.count { it.mime.startsWith("image/") == picture } < room) { kept += file; false } else true }
+    return kept to left
+}
+
 /** One event of the answer applied to the answer on the screen. Null: the stream said it is done. */
 internal fun applyEvent(turn: AiTurn, event: ServerEvent): AiTurn? {
     val row = try { JSONObject(event.data.ifEmpty { "{}" }) } catch (_: JSONException) { return turn }
@@ -140,8 +153,10 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     suspend fun jobs(): List<AiJob> = wire.get("/ai/task?list=1").optJSONArray("tasks").each { AiJob(it.optString("id"), it.optString("chatId"), it.optString("title"), it.optString("status"), it.optLong("createdAt"), it.optInt("done"), it.optInt("total"), it.optString("tool")) }
     /** A question that is being written anew. */
     var editing by mutableStateOf<AiTurn?>(null); private set
-    fun edit(turn: AiTurn) { editing = turn; draft = turn.text }
-    fun keep() { editing = null; draft = "" }
+    /** What was being written when the change of an old question began. */
+    private var held = ""
+    fun edit(turn: AiTurn) { if (editing == null) held = draft; editing = turn; draft = turn.text }
+    fun keep() { if (editing == null) return; editing = null; draft = held; held = "" }
     fun think(level: String) { reasoningChoice = level; prefs.edit().putString("reasoning", level).apply() }
     fun askBack(on: Boolean) { questions = on; prefs.edit().putBoolean("questions", on).apply() }
     fun chooseImage(next: AiModel) { imageModel = next.id; prefs.edit().putString("imageModel", next.id).apply() }
@@ -248,7 +263,13 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     }
     fun choose(next: AiModel) { model = next.id; prefs.edit().putString("model", next.id).apply() }
 
-    fun fresh() {
+    /** A guest has one talk, and only in this phone: a new one would erase it, so the person is asked first. */
+    var asking by mutableStateOf(false)
+    fun fresh() { if (guest && turns.isNotEmpty()) asking = true else begin() }
+    /** Something came from outside for a new talk. A guest goes on in the only one. */
+    fun freshIfKept() { if (!guest) begin() }
+    fun begin() {
+        asking = false
         detach()
         if (guest) kept.delete()
         editing = null; chatId = null; title = ""; turns = emptyList(); problem = null; loading = false
@@ -322,8 +343,9 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         val text = draft.trim()
         val files = picked
         if (running || (text.isEmpty() && files.isEmpty())) return
+        if (text.length > QUESTION_MAX) { context.toast(tr("Вопрос длиннее $QUESTION_MAX знаков. Сократите его или приложите файлом", "The question is over $QUESTION_MAX characters. Shorten it or attach a file", "Сұрақ $QUESTION_MAX таңбадан ұзын. Қысқартыңыз не файл етіп тіркеңіз")); return }
         val old = editing
-        if (old != null) { editing = null; draft = ""; picked = emptyList(); redo(old, text.ifEmpty { old.text }, files); return }
+        if (old != null) { keep(); picked = emptyList(); redo(old, text.ifEmpty { old.text }, files); return }
         draft = ""; picked = emptyList()
         ask(text.ifEmpty { tr("Посмотри файл", "Look at the file", "Файлды қара") }, files)
     }
@@ -344,7 +366,13 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
 
     /** An answer to a question card, an idea or a sticker: goes at once, the draft stays. */
     fun say(text: String, voice: Boolean = false) { if (!running && text.isNotBlank()) ask(text, emptyList(), voice) }
-    suspend fun attach(context: Context, uris: List<android.net.Uri>) { for (uri in uris.take(10 - picked.size)) ChatFiles.take(context, uri)?.let { picked = picked + it } ?: context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) }
+    suspend fun attach(context: Context, uris: List<android.net.Uri>) { add(uris.take(PICTURES_MAX + FILES_MAX).mapNotNull { uri -> ChatFiles.take(context, uri).also { if (it == null) context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) } }, uris.size > PICTURES_MAX + FILES_MAX) }
+    /** Files join the question while there is room for them. */
+    fun add(files: List<Picked>, more: Boolean = false) {
+        val (kept, left) = fitPicked(picked, files)
+        picked = kept
+        if (left.isNotEmpty() || more) context.toast(tr("К вопросу можно приложить до $PICTURES_MAX картинок и $FILES_MAX других файлов. Остальные не добавлены", "A question takes up to $PICTURES_MAX pictures and $FILES_MAX other files. The rest were not added", "Сұраққа $PICTURES_MAX суретке және $FILES_MAX басқа файлға дейін тіркеледі. Қалғандары қосылмады"))
+    }
     /** The conversation as Markdown, to share or to keep. */
     fun markdown(): String = asMarkdown(title, turns)
     private fun asMarkdown(title: String, turns: List<AiTurn>): String = "# ${title.ifEmpty { "VVVion" }}\n\n" + turns.filter { it.text.isNotBlank() }.joinToString("\n\n") { "**${if (it.question) tr("Вы", "You", "Сіз") else it.model.ifEmpty { "VVVion AI" }}**\n\n${it.text}" } + "\n"
@@ -366,17 +394,21 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         val at = turns.indexOfFirst { it.id == question.id }
         if (running || at < 0) return
         val id = chatId
+        val again = filesToRepeat(question.files)
+        val (all, left) = fitPicked(again, files)
+        if (left.isNotEmpty()) context.toast(tr("Поместились не все файлы: до $PICTURES_MAX картинок и $FILES_MAX других", "Not all files fit: up to $PICTURES_MAX pictures and $FILES_MAX others", "Барлық файл сыймады: $PICTURES_MAX сурет және $FILES_MAX басқа файл"))
+        val old = question.files.filter { file -> again.none { it.file.path == file.local } }
         turns = turns.take(at)
-        if (guest || id == null) { ask(text, files); return }
+        if (guest || id == null) { ask(text, all, old = old); return }
         running = true
         scope.launch {
             // A question that never reached the account has nothing to remove there.
             try { wire.post("/ai/act", body("action" to "trim", "chatId" to id, "messageId" to question.id)) } catch (_: WireError) { }
             running = false
-            if (chatId == id) ask(text, files, old = question.files)
+            if (chatId == id) ask(text, all, old = old)
         }
     }
-    fun goOn() { say("Продолжи последний ответ с места обрыва. Не повторяй начало и не запускай инструменты заново.") }
+    fun goOn() { say(tr("Продолжи последний ответ с места обрыва. Не повторяй начало и не запускай инструменты заново.", "Go on with the last answer from where it stopped. Do not repeat the beginning and do not run the tools again.", "Соңғы жауапты үзілген жерінен жалғастыр. Басын қайталама және құралдарды қайта іске қоспа.")) }
 
     private fun ask(text: String, files: List<Picked>, voice: Boolean = false, old: List<ChatFile> = emptyList()) {
         val id = chatId ?: UUID.randomUUID().toString().also { chatId = it; title = text.replace(Regex("\\s+"), " ").take(60) }
@@ -400,19 +432,19 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
                 if (questions && !voice && format != "image") request.put("ask", true)
                 if (reasoning != "auto") request.put("reasoning", reasoning)
                 if (role.isNotEmpty()) request.put("persona", role)
-                val pictures = files.filter { it.mime.startsWith("image/") }.take(4)
+                val pictures = files.filter { it.mime.startsWith("image/") }.take(PICTURES_MAX)
                 val others = files - pictures.toSet()
-                if (pictures.isNotEmpty()) request.put("images", JSONArray(withContext(Dispatchers.IO) { pictures.mapNotNull { smallPicture(it.file, 2_300_000 / pictures.size) } }))
+                if (pictures.isNotEmpty()) request.put("images", JSONArray(withContext(Dispatchers.IO) { pictures.map { smallPicture(it.file, 2_300_000 / pictures.size) ?: throw WireError(400, tr("Картинка не читается: ", "The picture cannot be read: ", "Сурет оқылмайды: ") + it.name) } }))
                 if (others.isNotEmpty()) {
                     val ids = JSONArray()
-                    others.take(6).forEachIndexed { index, file ->
+                    others.take(FILES_MAX).forEachIndexed { index, file ->
                         val fileId = upload(wire, file, body("scope" to "chat")) { ratio, _ -> preparing = (index + ratio) / others.size }
                         patiently { wire.post("/circle/upload", body("op" to "finish", "id" to fileId, "scope" to "chat")) }
                         ids.put(fileId)
                     }
-                    for (kept in old) if (Regex("^[0-9a-fA-F-]{36}$").matches(kept.id) && ids.length() < 6) ids.put(kept.id)
+                    for (kept in old) if (UPLOADED.matches(kept.id) && ids.length() < FILES_MAX) ids.put(kept.id)
                     request.put("files", ids)
-                } else old.filter { Regex("^[0-9a-fA-F-]{36}$").matches(it.id) }.take(6).takeIf { it.isNotEmpty() }?.let { all -> request.put("files", JSONArray(all.map { it.id })) }
+                } else old.filter { UPLOADED.matches(it.id) }.take(FILES_MAX).takeIf { it.isNotEmpty() }?.let { all -> request.put("files", JSONArray(all.map { it.id })) }
                 preparing = null
                 follow(answerId, request)
             } catch (error: WireError) { settle(answerId) { it.copy(live = false, error = error.message) } }

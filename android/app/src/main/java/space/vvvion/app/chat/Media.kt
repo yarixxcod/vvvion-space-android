@@ -119,7 +119,7 @@ internal fun ShotTile(file: ChatFile, modifier: Modifier, sending: Float?, waiti
             if (frame != null) Image(remember(frame) { frame.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(p.accent.copy(alpha = .28f), p.ok.copy(alpha = .16f)))))
             if (sending == null) Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black.copy(alpha = .55f)), Alignment.Center) { Glyph(Icons.Play, 25.dp, Color.White) }
-            Text(listOf(shot?.seconds?.takeIf { it > 0 }?.let(::duration).orEmpty(), sizeText(file.size)).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.align(Alignment.TopStart).padding(7.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 11.5.sp, lineHeight = 15.sp)
+            Text(listOf(shot?.seconds?.takeIf { it > 0 }?.let(::duration).orEmpty(), sizeText(file.size)).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.align(Alignment.TopStart).padding(7.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 12.sp, lineHeight = 15.sp)
         } else {
             if (pictures != null) AsyncImage(fileAddress(wire, file), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { done ->
                 ready = true

@@ -307,9 +307,9 @@ private fun StoryScreen(store: StoryStore, start: Int, onClose: () -> Unit) {
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f)))).imePadding().navigationBarsPadding().padding(12.dp)) {
                 if (pile.mine) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).clickable(role = Role.Button) { showViewers = true }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(Icons.People, 20.dp, Color.White); Text(tr("Просмотров", "Views", "Қаралым") + ": ${viewers?.first ?: "…"}", color = Color.White, fontSize = 14.5.sp) }
+                    Row(Modifier.heightIn(min = 46.dp).clip(CircleShape).clickable(role = Role.Button) { showViewers = true }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(Icons.People, 20.dp, Color.White); Text(tr("Просмотров", "Views", "Қаралым") + ": ${viewers?.first ?: "…"}", color = Color.White, fontSize = 15.sp) }
                     Spacer(Modifier.weight(1f))
-                    if (sure) { Text(tr("Удалить?", "Delete?", "Жою керек пе?"), color = Color.White, fontSize = 14.5.sp); RoundButton(Icons.Close, tr("Нет", "No", "Жоқ"), { sure = false }, tint = Color.White) }
+                    if (sure) { Text(tr("Удалить?", "Delete?", "Жою керек пе?"), color = Color.White, fontSize = 15.sp); RoundButton(Icons.Close, tr("Нет", "No", "Жоқ"), { sure = false }, tint = Color.White) }
                     RoundButton(if (sure) Icons.Check else Icons.Trash, tr("Удалить историю", "Delete the story", "Стористі жою"), {
                         if (!sure) sure = true else store.scope.launch { try { store.act("story-delete", story); gone += story.id; store.refresh(true); sure = false; move(1) } catch (error: WireError) { context.toast(error.message.orEmpty()) } }
                     }, tint = Color.White)

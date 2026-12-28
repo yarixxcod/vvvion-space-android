@@ -145,7 +145,7 @@ internal fun FormulaRow(tex: String) {
     val context = LocalContext.current
     val size = with(LocalDensity.current) { 18.sp.toPx() }
     val art = remember(tex, size, p.fg) { Formulas.of(context, tex, size, p.fg.toArgb()) }
-    if (art == null) { Text(tex, fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, lineHeight = 20.sp, color = p.muted); return }
+    if (art == null) { Text(tex, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp, color = p.muted); return }
     Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.horizontalScroll(rememberScrollState())) { Drawing(art, tex) } }
 }
 @Composable

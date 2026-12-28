@@ -59,15 +59,15 @@ internal fun HoldSheet(menu: HoldMenu, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 14.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
             menu.face?.invoke()
             Column(Modifier.weight(1f)) {
-                Text(menu.title, Modifier.semantics { heading() }, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (menu.note.isNotEmpty()) Text(menu.note, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(menu.title, Modifier.semantics { heading() }, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (menu.note.isNotEmpty()) Text(menu.note, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         val main = menu.deeds.take(menu.main)
         if (main.size > 1) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
             for (deed in main) Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 76.dp).clip(RoundedCornerShape(20.dp)).background(p.soft).clickable(role = Role.Button) { press(deed) }.padding(horizontal = 4.dp, vertical = 12.dp), Arrangement.spacedBy(7.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Glyph(deed.icon, 23.dp, p.accentText)
-                Text(deed.name, fontSize = 12.5.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(deed.name, fontSize = 13.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         for (deed in if (main.size > 1) menu.deeds.drop(main.size) else menu.deeds) ActionRow(deed.icon, if (asked?.name == deed.name) deed.sure ?: deed.name else deed.name, deed.danger, deed.note) { press(deed) }
@@ -112,7 +112,7 @@ internal fun Slides(right: Deed?, left: Deed?, modifier: Modifier = Modifier, co
         if (side != null) Row(Modifier.matchParentSize().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(if (ready) p.accent else p.tint).padding(horizontal = 4.dp), if (shift.value > 0) Arrangement.Start else Arrangement.End, Alignment.CenterVertically) {
             Column(Modifier.width(88.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                 Glyph(side.icon, 20.dp, if (ready) p.accentFg else p.accentText)
-                Text(side.name, color = if (ready) p.accentFg else p.accentText, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(side.name, color = if (ready) p.accentFg else p.accentText, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.graphicsLayer { translationX = shift.value }.then(if (side != null) Modifier.clip(RoundedCornerShape(18.dp)).background(p.bg) else Modifier)) { content() }

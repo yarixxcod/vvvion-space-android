@@ -101,7 +101,7 @@ internal fun AllFiles(store: PeopleStore, needle: String, low: androidx.compose.
                     if (tab == "voice") Column(Modifier.weight(1f)) { VoiceCard(row.file, false, null, frame = false, listen = { wire.post("/circle/ask", body("fileId" to row.item.id)).optString("text") }); Text(listOf(row.item.from, note).filter { it.isNotEmpty() }.joinToString(" · "), color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     else {
                         FileMark(row.item.name, row.item.mime)
-                        Column(Modifier.weight(1f)) { Text(row.item.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); Text(note, color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Column(Modifier.weight(1f)) { Text(row.item.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     RoundButton(Lucide.Bubble, tr("Показать в чате", "Show in the chat", "Чатта көрсету") + ": " + row.item.name, { toChat(row) })
                 }

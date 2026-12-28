@@ -147,7 +147,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), actions::close)
-                    Box(Modifier.weight(1f)) { Box(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(horizontal = 17.dp), Alignment.Center) { Text("VVVion Connect", Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
+                    Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.Center) { Text("VVVion Connect", Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
                     if (now.linked) IsleButton(Icons.Again, tr("Обновить подписку", "Update the subscription", "Жазылымды жаңарту"), actions::refresh)
                 }
                 Hero(now, active)
@@ -230,7 +230,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
     private fun Fact(icon: ImageVector, value: String, name: String) = Column(Modifier.widthIn(min = 84.dp).clearAndSetSemantics { contentDescription = "$name: $value" }, horizontalAlignment = Alignment.CenterHorizontally) {
         val p = LocalPalette.current
         Row(Modifier, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(icon, 15.dp, p.accentText); Text(value, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-        Text(name, color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp)
+        Text(name, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp)
     }
 
     @Composable
@@ -252,7 +252,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             Box(Modifier.size(44.dp).clip(CircleShape).background(p.tint), Alignment.Center) { Glyph(if (now.selected < 0) Icons.Spark else Lucide.Pin, 21.dp, p.accentText) }
             Column(Modifier.weight(1f)) {
                 Text(now.serverName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (now.selected < 0) tr("Самый быстрый сервер", "The fastest server", "Ең жылдам сервер") else now.servers.firstOrNull { it.index == now.selected }?.detail.orEmpty(), color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (now.selected < 0) tr("Самый быстрый сервер", "The fastest server", "Ең жылдам сервер") else now.servers.firstOrNull { it.index == now.selected }?.detail.orEmpty(), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             PingBadge(ping, measuring > 0)
             Glyph(Lucide.Next, 18.dp, p.muted)
@@ -269,7 +269,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             names.forEachIndexed { index, name ->
                 val chosen = now.mode == index
                 Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(if (chosen) lerp(p.isle, p.accent, .26f) else Color.Transparent).clickable(role = Role.RadioButton) { actions.mode(index) }.semantics { selected = chosen }.padding(horizontal = 4.dp), Alignment.Center) {
-                    Text(name, color = if (chosen) p.fg else p.muted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(name, color = if (chosen) p.fg else p.muted, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -277,7 +277,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             1 -> tr("Сайты России и Казахстана открываются напрямую, остальные через VPN.", "Sites of Russia and Kazakhstan open directly, the rest through the VPN.", "Ресей мен Қазақстан сайттары тікелей, қалғаны VPN арқылы ашылады.")
             2 -> tr("Через VPN идут только заблокированные сайты, остальное напрямую.", "Only blocked sites go through the VPN, the rest directly.", "VPN арқылы тек бұғатталған сайттар, қалғаны тікелей өтеді.")
             else -> tr("Весь интернет идёт через VPN.", "The whole Internet goes through the VPN.", "Бүкіл интернет VPN арқылы өтеді.")
-        }, Modifier.padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 4.dp), color = p.muted, fontSize = 13.5.sp, lineHeight = 19.sp)
+        }, Modifier.padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 4.dp), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
         val none = tr("Список пуст", "The list is empty", "Тізім бос")
         Setting(Lucide.Plane, tr("Сайты напрямую", "Sites that go directly", "Тікелей сайттар"), now.direct.joinToString(", ", limit = 3) { VpnSites.shown(it) }.ifEmpty { none }) { onSheet("direct") }
         Setting(Lucide.Key, tr("Сайты всегда через VPN", "Sites always through the VPN", "Әрқашан VPN арқылы"), now.proxied.joinToString(", ", limit = 3) { VpnSites.shown(it) }.ifEmpty { none }) { onSheet("proxied") }
@@ -299,7 +299,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
                     journal.isEmpty() -> tr("Здесь появятся обрывы и их причины", "Breaks and their reasons will appear here", "Мұнда үзілістер мен себептері шығады")
                     sum.drops() == 0 -> tr("Без обрывов", "No breaks", "Үзіліссіз") + if (sum.upMs() > 0) " · " + span(sum.upMs()) else ""
                     else -> tr("Обрывов", "Breaks", "Үзіліс") + ": ${sum.drops()} · " + cause(sum.mainCause())
-                }, color = p.muted, fontSize = 13.5.sp, lineHeight = 19.sp)
+                }, color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
             }
             Glyph(Lucide.Next, 18.dp, p.muted)
         }
@@ -318,7 +318,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
                     drawRect(if (part.on) p.ok else p.danger, Offset(left, 0f), Size(wide, size.height))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.SpaceBetween) { val style = SimpleDateFormat("HH:mm", Locale.ROOT); for (part in 0..2) Text(style.format(Date(now - DAY + DAY / 2 * part)), color = p.faint, fontSize = 11.5.sp, lineHeight = 15.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.SpaceBetween) { val style = SimpleDateFormat("HH:mm", Locale.ROOT); for (part in 0..2) Text(style.format(Date(now - DAY + DAY / 2 * part)), color = p.faint, fontSize = 12.sp, lineHeight = 15.sp) }
         }
     }
     @Composable
@@ -336,7 +336,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         if (sum.causes().isNotEmpty()) {
             Text(tr("Почему рвалось", "Why it broke", "Неге үзілді"), Modifier.padding(bottom = 6.dp), fontWeight = FontWeight.SemiBold)
             for ((why, count) in sum.causes().entries.sortedByDescending { it.value }) Column(Modifier.padding(bottom = 9.dp)) {
-                Row { Text(cause(why), Modifier.weight(1f), fontSize = 14.5.sp); Text("$count", color = p.muted, fontSize = 14.5.sp) }
+                Row { Text(cause(why), Modifier.weight(1f), fontSize = 15.sp); Text("$count", color = p.muted, fontSize = 15.sp) }
                 Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(p.soft)) { Box(Modifier.fillMaxWidth(count.toFloat() / sum.drops()).fillMaxHeight().clip(CircleShape).background(p.accent)) }
             }
             Text(advice(sum.mainCause()), Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.tint).padding(13.dp), fontSize = 14.sp, lineHeight = 20.sp)
@@ -357,7 +357,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             Text(SimpleDateFormat(if (days == 1) "HH:mm" else "dd.MM HH:mm", Locale.ROOT).format(Date(event.at())), color = p.faint, fontSize = 13.sp)
         }
         if (journal.isNotEmpty()) ActionRow(Icons.Trash, tr("Очистить журнал", "Clear the journal", "Журналды тазалау"), true) { actions.clearJournal(); onClose() }
-        Text(tr("Журнал хранится только на этом телефоне. В нём нет адресов и открытых сайтов.", "The journal is kept only on this phone. It has no addresses and no visited sites.", "Журнал тек осы телефонда сақталады. Онда мекенжайлар мен ашылған сайттар жоқ."), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = p.faint, fontSize = 12.5.sp, lineHeight = 17.sp)
+        Text(tr("Журнал хранится только на этом телефоне. В нём нет адресов и открытых сайтов.", "The journal is kept only on this phone. It has no addresses and no visited sites.", "Журнал тек осы телефонда сақталады. Онда мекенжайлар мен ашылған сайттар жоқ."), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = p.faint, fontSize = 13.sp, lineHeight = 17.sp)
     }
     @Composable
     private fun RowScope.Stat(value: String, name: String) { val p = LocalPalette.current; Column(Modifier.weight(1f).clip(RoundedCornerShape(17.dp)).background(p.soft).padding(12.dp)) { Text(value, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(name, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp) } }
@@ -377,7 +377,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         if (now.servers.size > 7) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(46.dp).clip(CircleShape).background(p.soft).padding(horizontal = 15.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(Lucide.Find, 18.dp, p.muted); Field(find, { find = it.take(60) }, tr("Название или протокол", "Name or protocol", "Атауы не протокол"), Modifier.weight(1f)) }
         val rows = now.servers.filter { find.isBlank() || (it.name + " " + it.detail).contains(find.trim(), true) }.let { list -> if (fast) list.sortedBy { pings[it.index]?.takeIf { ms -> ms > 0 } ?: Int.MAX_VALUE } else list }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-            if (find.isBlank()) item(key = "auto") { ServerRow(ConnectServer(-1, tr("Автоматически", "Automatic", "Автоматты"), tr("Самый быстрый, меняется сам", "The fastest one, changes by itself", "Ең жылдамы, өзі ауысады")), now.selected < 0, null) { actions.pick(-1); onClose() } }
+            if (find.isBlank()) item(key = "auto") { ServerRow(ConnectServer(-1, tr("Автоматически", "Automatic", "Автоматты"), tr("Самый быстрый, меняется сам", "The fastest one, changes by itself", "Ең жылдамы, өзі ауысады")), now.selected < 0, pings.values.filter { it > 0 }.minOrNull()) { actions.pick(-1); onClose() } }
             items(rows, key = { it.index }) { ServerRow(it, it.index == now.selected, pings[it.index], VpnSession.active(state) && watch.current() == it.index) { actions.pick(it.index); onClose() } }
             if (now.skipped.isNotEmpty()) item(key = "skipped") { Text(tr("Приложение не умеет", "Not supported by the app", "Қолданба қолдамайды") + ": " + now.skipped.joinToString(", ") { it.name + if (it.detail.isEmpty()) "" else " (${it.detail})" }, Modifier.padding(12.dp), color = p.faint, fontSize = 13.sp, lineHeight = 18.sp) }
             if (rows.isEmpty() && find.isNotBlank()) item(key = "none") { Text(tr("Такого сервера нет", "No such server", "Мұндай сервер жоқ"), Modifier.padding(16.dp), color = p.muted) }
@@ -389,7 +389,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(17.dp)).background(if (on) p.tint else Color.Transparent).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(22.dp).clip(CircleShape).border(if (on) 7.dp else 2.dp, if (on) p.accent else p.line, CircleShape))
             Column(Modifier.weight(1f)) { Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(server.detail + if (working) " · " + tr("работает сейчас", "in use now", "қазір жұмыс істеуде") else "", color = if (working) p.ok else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (server.index >= 0) PingBadge(ping, measuring > 0 && ping == null)
+            PingBadge(ping, measuring > 0 && ping == null)
         }
     }
     /** The number speaks for itself; the bars repeat it for a quick look. */
@@ -417,13 +417,13 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             Field(text, { text = it.take(4_000); wrong = false }, "example.com", Modifier.weight(1f).padding(vertical = 12.dp), lines = 3, capital = false)
             AccentButton(Icons.Plus, tr("Добавить", "Add", "Қосу"), ::add, enabled = text.isNotBlank())
         }
-        if (wrong) Text(tr("Это не похоже на адрес сайта", "This does not look like a site", "Бұл сайт мекенжайына ұқсамайды"), color = p.danger, fontSize = 13.5.sp)
+        if (wrong) Text(tr("Это не похоже на адрес сайта", "This does not look like a site", "Бұл сайт мекенжайына ұқсамайды"), color = p.danger, fontSize = 14.sp)
         for (site in list) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(VpnSites.shown(site), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); RoundButton(Icons.Close, tr("Убрать", "Remove", "Алып тастау") + ": " + site, { put(list - site) }) }
         val ideas = (if (direct) listOf("gosuslugi.ru", "sberbank.ru", "tbank.ru", "kaspi.kz", "egov.kz") else listOf("instagram.com", "youtube.com", "discord.com", "chatgpt.com")) - list.toSet()
         if (ideas.isNotEmpty()) @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(7.dp), Arrangement.spacedBy(7.dp)) {
-            for (site in ideas) Row(Modifier.heightIn(min = 40.dp).clip(CircleShape).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { put(list + site) }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 14.dp, p.accentText); Text(site, fontSize = 13.5.sp) }
+            for (site in ideas) Row(Modifier.heightIn(min = 40.dp).clip(CircleShape).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { put(list + site) }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 14.dp, p.accentText); Text(site, fontSize = 14.sp) }
         }
-        Text(tr("Поддомены входят сами. Изменения сработают после переподключения.", "Subdomains are included. Changes apply after reconnecting.", "Ішкі домендер өзі кіреді. Өзгерістер қайта қосылғаннан кейін іске қосылады."), Modifier.padding(top = 12.dp), color = p.faint, fontSize = 12.5.sp, lineHeight = 17.sp)
+        Text(tr("Поддомены входят сами. Изменения сработают после переподключения.", "Subdomains are included. Changes apply after reconnecting.", "Ішкі домендер өзі кіреді. Өзгерістер қайта қосылғаннан кейін іске қосылады."), Modifier.padding(top = 12.dp), color = p.faint, fontSize = 13.sp, lineHeight = 17.sp)
     }
     @Composable
     private fun CheckSheet(active: Boolean, onClose: () -> Unit) = Sheet(tr("Проверка сайтов", "Site check", "Сайттарды тексеру"), onClose) {
@@ -467,7 +467,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         val p = LocalPalette.current
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Glyph(icon, 20.dp, p.accentText)
-            Column(Modifier.weight(1f)) { Text(name, fontSize = 15.5.sp, lineHeight = 21.sp); if (value.isNotEmpty()) Text(value, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Column(Modifier.weight(1f)) { Text(name, fontSize = 16.sp, lineHeight = 21.sp); if (value.isNotEmpty()) Text(value, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Glyph(Lucide.Next, 17.dp, p.faint)
         }
     }

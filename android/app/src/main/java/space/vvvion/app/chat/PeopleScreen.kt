@@ -48,7 +48,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                 Glyph(Lucide.Find, 17.dp, p.faint)
                 Field(query, { query = it.take(120) }, tr("Чаты, сообщения, люди", "Chats, messages, people", "Чаттар, хабарламалар, адамдар"), Modifier.weight(1f), capital = false)
                 if (query.isNotEmpty()) RoundButton(Icons.Close, tr("Очистить", "Clear", "Тазалау"), { query = "" }) else Spacer(Modifier.width(12.dp))
@@ -59,7 +59,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
         if (!friends) Row(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp).fillMaxWidth().isle(p, RoundedCornerShape(24.dp)).padding(4.dp)) {
             for ((id, name) in listOf("all" to tr("Все", "All", "Бәрі"), "personal" to tr("Личные", "Direct", "Жеке"), "ai" to tr("ИИ", "AI", "ЖИ"), "files" to tr("Файлы", "Files", "Файлдар"))) {
                 val on = tab == id
-                Box(Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(20.dp)).background(if (on) androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f) else Color.Transparent).clickable(role = Role.Tab) { onTab(id) }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.fg else p.muted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(20.dp)).background(if (on) androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f) else Color.Transparent).clickable(role = Role.Tab) { onTab(id) }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.fg else p.muted, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
             }
         } else Text(tr("Друзья", "Friends", "Достар"), Modifier.padding(start = 18.dp, top = 14.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         if (!friends && tab == "files") Box(Modifier.weight(1f).fillMaxWidth()) { AllFiles(store, needle, if (keyboard) 16.dp else 96.dp + LocalDock.current) }
@@ -68,7 +68,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
             if (!friends && needle.isEmpty() && silent) item(key = "silent") {
                 Row(Modifier.fillMaxWidth().padding(4.dp, 2.dp, 4.dp, 8.dp).clip(RoundedCornerShape(20.dp)).background(p.tint).border(1.dp, p.edge, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { host.allowNotices() }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Glyph(Icons.Bell, 22.dp, p.accentText)
-                    Column(Modifier.weight(1f)) { Text(tr("Включите уведомления", "Turn notifications on", "Хабарландыруларды қосыңыз"), fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(tr("Иначе сообщения и звонки не будет видно, пока приложение закрыто.", "Otherwise messages and calls are not seen while the app is closed.", "Әйтпесе қолданба жабықта хабарлар мен қоңыраулар көрінбейді."), color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp) }
+                    Column(Modifier.weight(1f)) { Text(tr("Включите уведомления", "Turn notifications on", "Хабарландыруларды қосыңыз"), fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(tr("Иначе сообщения и звонки не будет видно, пока приложение закрыто.", "Otherwise messages and calls are not seen while the app is closed.", "Әйтпесе қолданба жабықта хабарлар мен қоңыраулар көрінбейді."), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) }
                     Glyph(Lucide.Next, 18.dp, p.muted)
                 }
             }
@@ -76,7 +76,7 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
             items(store.requests, key = { "ask" + it.id }) { who ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Face(who.name, who.image, 44.dp)
-                    Column(Modifier.weight(1f)) { Text(who.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tr("Хочет в друзья", "Wants to be friends", "Дос болғысы келеді"), color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp) }
+                    Column(Modifier.weight(1f)) { Text(who.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tr("Хочет в друзья", "Wants to be friends", "Дос болғысы келеді"), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) }
                     AccentButton(Icons.Check, tr("Принять", "Accept", "Қабылдау") + ": " + who.name, { store.act("action" to "accept", "personId" to who.id) })
                     RoundButton(Icons.Close, tr("Отклонить", "Decline", "Қабылдамау") + ": " + who.name, { store.act("action" to "decline", "personId" to who.id) })
                 }
@@ -91,9 +91,9 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
                 item { ChatRow({ AgentFace(agent.face, 44.dp) }, "VVVion Agent", tr("Уведомления и поддержка", "Notifications and support", "Хабарландырулар және қолдау"), "", menu = { HoldMenu("VVVion Agent", "", { AgentFace(agent.face, 48.dp) }, deeds = listOf(Deed(Icons.Bell, tr("Уведомления сервиса", "News of the service", "Қызмет хабарландырулары")) { agent.tab = "news"; onAgent() }, Deed(Lucide.Ticket, tr("Написать в поддержку", "Write to the support", "Қолдауға жазу")) { agent.tab = "support"; onAgent() })) }) { onAgent() } }
             }
             if (tab != "ai" && (needle.isEmpty() || needle in savedName.lowercase() || saved != null && needle in saved.preview.lowercase()) && store.rooms != null)
-                item { ChatRow({ SavedBadge(44.dp) }, savedName, saved?.preview?.takeIf { it != "Нет сообщений" } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0), menu = saved?.let { room -> { HoldMenu(savedName, tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"), { SavedBadge(48.dp) }, deeds = listOfNotNull(Deed(Lucide.Bubble, tr("Открыть", "Open", "Ашу")) { store.show(room) }, homeDeed(context, savedName, "$SITE/messages/${room.id}"))) } }) { store.openWith(null) } }
+                item { ChatRow({ SavedBadge(44.dp) }, savedName, saved?.preview?.takeIf { previewText(it) == it && it.isNotEmpty() } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0), menu = saved?.let { room -> { HoldMenu(savedName, tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"), { SavedBadge(48.dp) }, deeds = listOfNotNull(Deed(Lucide.Bubble, tr("Открыть", "Open", "Ашу")) { store.show(room) }, homeDeed(context, savedName, "$SITE/messages/${room.id}"))) } }) { store.openWith(null) } }
             items(shown, key = { it.id }) { room -> Slides(readDeed(store, room), pinDeed(store, room), Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.firm())) {
-                ChatRow({ Face(room.title, room.image, 44.dp, room.online) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + room.preview else room.preview, listTime(room.at), room.unread, room.pinned, room.muted, { roomMenu(store, room, context, host, wire) { person = it } }) { store.show(room) }
+                ChatRow({ Face(room.title, room.image, 44.dp, room.online) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + previewText(room.preview) else previewText(room.preview), listTime(room.at), room.unread, room.pinned, room.muted, { roomMenu(store, room, context, host, wire) { person = it } }) { store.show(room) }
             } }
             val found = store.found
             if (needle.isNotEmpty() && found != null) {
@@ -104,7 +104,8 @@ internal fun PeopleScreen(store: PeopleStore, keyboard: Boolean, agent: AgentSto
                 items(found.people, key = { "who" + it.id }) { who -> ChatRow({ Face(who.name, who.image, 44.dp) }, who.name, when (who.relation) { "friend" -> tr("Написать", "Message", "Жазу"); "pending-out" -> tr("Заявка отправлена", "Request sent", "Сұрау жіберілді"); "pending-in" -> tr("Принять заявку", "Accept the request", "Сұрауды қабылдау"); else -> tr("Добавить в друзья", "Add as a friend", "Досқа қосу") }, "") {
                     when (who.relation) { "friend" -> store.openWith(who); "pending-in" -> store.act("action" to "accept", "personId" to who.id) { store.search(query) }; "none" -> store.act("action" to "friend", "personId" to who.id) { store.search(query) } }
                 } }
-                if (found.people.isEmpty() && words.isEmpty() && shown.isEmpty()) item { Hint(null, tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады")) }
+                if (found.problem != null) item { Hint(tr("Поиск не сработал", "The search did not work", "Іздеу орындалмады"), found.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.search(query.trim().removePrefix("@")) } }
+                else if (found.people.isEmpty() && words.isEmpty() && shown.isEmpty()) item { Hint(null, tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады")) }
             }
             if (needle.isEmpty() && shown.isEmpty() && store.rooms != null && tab != "ai") item { Hint(tr("Личных чатов пока нет", "No chats yet", "Әзірге чат жоқ"), null, action = tr("Найти друга", "Find a friend", "Дос табу")) { friends = true } }
             if (store.rooms == null && store.problem == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Spinner() } }
@@ -123,10 +124,10 @@ private fun ChatRow(face: @Composable () -> Unit, title: String, note: String, t
     Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).then(if (menu != null) Modifier.holds(menu, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         face()
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (muted) RowMark(Lucide.Hush); if (pinned) RowMark(Lucide.Tack); Text(time, Modifier.padding(start = 8.dp), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (muted) RowMark(Lucide.Hush); if (pinned) RowMark(Lucide.Tack); Text(time, Modifier.padding(start = 8.dp), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(note, Modifier.weight(1f), color = if (unread > 0) p.fg else p.muted, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (unread > 0) Box(Modifier.padding(start = 8.dp).heightIn(min = 21.dp).widthIn(min = 21.dp).clip(CircleShape).background(if (muted) p.faint else p.accent).padding(horizontal = 6.dp).semantics { contentDescription = tr("Непрочитанных", "Unread", "Оқылмаған") + ": $unread" }, Alignment.Center) { Text(if (unread > 99) "99+" else "$unread", color = p.accentFg, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold) }
+                if (unread > 0) Box(Modifier.padding(start = 8.dp).heightIn(min = 21.dp).widthIn(min = 21.dp).clip(CircleShape).background(if (muted) p.faint else p.accent).padding(horizontal = 6.dp).semantics { contentDescription = tr("Непрочитанных", "Unread", "Оқылмаған") + ": $unread" }, Alignment.Center) { Text(if (unread > 99) "99+" else "$unread", color = p.accentFg, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -143,7 +144,7 @@ private fun roomMenu(store: PeopleStore, room: Room, context: android.content.Co
     val drop = tr("Удалить чат", "Delete the chat", "Чатты өшіру")
     val clear = tr("Очистить историю у себя", "Clear the history for me", "Тарихты өзімнен тазалау")
     val block = tr("Заблокировать", "Block", "Бұғаттау")
-    return HoldMenu(room.title, room.preview, { Face(room.title, room.image, 48.dp, room.online) }, 3, listOfNotNull(
+    return HoldMenu(room.title, previewText(room.preview), { Face(room.title, room.image, 48.dp, room.online) }, 3, listOfNotNull(
         pinDeed(store, room),
         if (room.muted) Deed(Icons.Bell, tr("Включить звук", "Unmute", "Дыбысын қосу")) { store.turn(room, "mute", false) } else Deed(Lucide.Hush, tr("Без звука", "Mute", "Дыбыссыз")) { store.turn(room, "mute", true) },
         readDeed(store, room),

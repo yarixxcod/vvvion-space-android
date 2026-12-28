@@ -128,9 +128,9 @@ internal fun MiniPlayer(store: MusicStore, stage: MusicStage) {
         .padding(start = 9.dp, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Cover(store, song, Modifier.size(46.dp), 12.dp, 18.dp)
         Column(Modifier.weight(1f).padding(start = 9.dp)) {
-            Text(store.title(song), color = p.fg, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(store.title(song), color = p.fg, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val by = store.artist(song)
-            Text(if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             MiniLine(store, Modifier.padding(top = 5.dp))
         }
         val touch = remember { MutableInteractionSource() }
@@ -209,8 +209,8 @@ internal fun FullPlayer(store: MusicStore, stage: MusicStage) {
             if (stage.bar != Rect.Zero) with(LocalDensity.current) {
                 val p = LocalPalette.current
                 Column(Modifier.graphicsLayer { translationX = stage.bar.left * (1 - part.value) + 64.dp.toPx(); translationY = stage.bar.top * (1 - part.value) + 11.dp.toPx(); alpha = (1f - part.value * 5f).coerceIn(0f, 1f) }.width((stage.bar.width.toDp() - 210.dp).coerceAtLeast(40.dp)).clearAndSetSemantics { }) {
-                    Text(store.title(song), color = p.fg, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(store.artist(song), color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(store.title(song), color = p.fg, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(store.artist(song), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // Another panel has no big cover: the small one fades with the words.
                 if (stage.panel != "cover") Cover(store, song, Modifier.graphicsLayer { translationX = stage.bar.left * (1 - part.value) + 9.dp.toPx(); translationY = stage.bar.top * (1 - part.value) + 9.dp.toPx(); alpha = (1f - part.value * 4f).coerceIn(0f, 1f) }.size(46.dp), 12.dp, 18.dp)
@@ -705,7 +705,7 @@ internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay
         Column(Modifier.weight(1f)) {
             Text(now?.title ?: name, Modifier.semantics { heading() }, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             val facts = if (now == null) emptyList() else listOfNotNull(if (now.fans >= 1_000) people(now.fans) + tr(" слушателей", " listeners", " тыңдаушы") else null, if (now.albums > 0) albumsOf(now.albums) else null)
-            if (facts.isNotEmpty()) Text(facts.joinToString(" • "), Modifier.padding(top = 5.dp), color = p.muted, fontSize = 14.5.sp, lineHeight = 20.sp)
+            if (facts.isNotEmpty()) Text(facts.joinToString(" • "), Modifier.padding(top = 5.dp), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
             if (!now?.genres.isNullOrEmpty()) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(7.dp), Arrangement.spacedBy(7.dp)) {
                 for (genre in now!!.genres.take(3)) Text(genre, Modifier.clip(CircleShape).background(p.soft).border(1.dp, p.hair, CircleShape).padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
             }
@@ -730,13 +730,13 @@ internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay
         if (now.liked != null) round(if (now.liked) Lucide.HeartFull else Lucide.Heart, if (now.liked) tr("Убрать из любимых", "Remove from favourites", "Сүйіктілерден алып тастау") else tr("Любимый исполнитель", "Favourite artist", "Сүйікті орындаушы"), if (now.liked) p.danger else p.fg, true, onHeart)
     }
     Column(Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.soft).padding(18.dp, 16.dp)) {
-        Text(tr("Об исполнителе", "About the artist", "Орындаушы туралы"), Modifier.semantics { heading() }, fontSize = 16.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("Об исполнителе", "About the artist", "Орындаушы туралы"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
         val long = now.text.length > 260
         Text(now.text.ifEmpty { tr("Описания пока нет.", "No description yet.", "Әзірге сипаттама жоқ.") }, Modifier.padding(top = 7.dp), color = p.muted, fontSize = 15.sp, lineHeight = 22.sp, maxLines = if (long && !whole) 5 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         if (long || now.url.isNotEmpty()) Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(22.dp)) {
-            if (long) Text(if (whole) tr("Свернуть", "Less", "Жию") else tr("Читать дальше", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { whole = !whole }.padding(vertical = 12.dp), color = p.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            if (long) Text(if (whole) tr("Свернуть", "Less", "Жию") else tr("Читать дальше", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { whole = !whole }.padding(vertical = 12.dp), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             if (now.url.isNotEmpty()) Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onLink(now.url) }.padding(vertical = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Text(if ("deezer.com" in now.url) "Deezer" else tr("Википедия", "Wikipedia", "Уикипедия"), color = p.accentText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                Text(if ("deezer.com" in now.url) "Deezer" else tr("Википедия", "Wikipedia", "Уикипедия"), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Glyph(Lucide.Away, 15.dp, p.accentText)
             }
         }
@@ -756,7 +756,7 @@ internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay
                 else if (photo != null && loader != null) AsyncImage(wire.picture(photo), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.55f))
             }
             Column(Modifier.weight(1f)) {
-                Text(title(song), fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title(song), fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song.artist.ifEmpty { now.title }, Modifier.padding(top = 2.dp), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Glyph(Lucide.PlayFull, 16.dp, p.muted)

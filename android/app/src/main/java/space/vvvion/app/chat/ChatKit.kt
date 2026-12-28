@@ -192,12 +192,12 @@ private object Inks {
     }
 }
 
-/** A round button of at least 44dp with a name for screen readers. */
+/** A round button of 48dp with a name for screen readers. */
 @Composable
 internal fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, tint: Color? = null, content: @Composable BoxScope.() -> Unit = {}) {
     val p = LocalPalette.current
     val touch = remember { MutableInteractionSource() }
-    Box(modifier.size(44.dp).springy(touch, .86f).clip(RoundedCornerShape(14.dp)).background(if (on) p.tint else Color.Transparent)
+    Box(modifier.size(48.dp).springy(touch, .86f).clip(RoundedCornerShape(14.dp)).background(if (on) p.tint else Color.Transparent)
         .clickable(touch, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) {
         Glyph(icon, 21.dp, tint ?: if (on) p.accentText else p.muted)
         content()
@@ -207,7 +207,7 @@ internal fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, 
 internal fun AccentButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val p = LocalPalette.current
     val touch = remember { MutableInteractionSource() }
-    Box(modifier.size(44.dp).springy(touch, .86f).clip(CircleShape).background(if (enabled) p.accent else p.accent.copy(alpha = .4f)).clickable(touch, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
+    Box(modifier.size(48.dp).springy(touch, .86f).clip(CircleShape).background(if (enabled) p.accent else p.accent.copy(alpha = .4f)).clickable(touch, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 21.dp, p.accentFg) }
 }
 

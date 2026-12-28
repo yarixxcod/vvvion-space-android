@@ -210,7 +210,7 @@ private fun Knob(icon: ImageVector, label: String, color: Color, size: Int, unde
     val touch = remember { MutableInteractionSource() }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(size.dp).springy(touch).clip(CircleShape).background(color).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, (size * .38f).dp, Color.White, Modifier.graphicsLayer { rotationZ = turn }) }
-        if (under != null) Text(under, color = Color.White.copy(alpha = .85f), fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1)
+        if (under != null) Text(under, color = Color.White.copy(alpha = .85f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
     }
 }
 /** White while it works, dim glass while it does not. */
@@ -219,6 +219,6 @@ private fun Switch(icon: ImageVector, label: String, on: Boolean, onClick: () ->
     val touch = remember { MutableInteractionSource() }
     Column(Modifier.widthIn(min = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(60.dp).springy(touch).clip(CircleShape).background(if (on) Color(0xFFF4F2EE) else Color.White.copy(alpha = .15f)).clickable(touch, androidx.compose.material3.ripple(), role = Role.Switch, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, 23.dp, if (on) Color(0xFF141417) else Color.White) }
-        Text(label, color = Color.White.copy(alpha = .85f), fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1)
+        Text(label, color = Color.White.copy(alpha = .85f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
     }
 }

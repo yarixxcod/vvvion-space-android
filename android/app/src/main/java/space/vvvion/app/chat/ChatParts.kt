@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
@@ -133,15 +134,15 @@ internal fun ActionRow(icon: ImageVector, text: String, danger: Boolean = false,
 @Composable
 internal fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.accent.copy(alpha = .2f) else Color.Transparent).clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp), Alignment.Center) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (on) p.accentText else p.muted, maxLines = 1)
+    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.accent.copy(alpha = .2f) else Color.Transparent).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (on) p.accentText else p.muted, maxLines = 1)
     }
 }
 @Composable
 internal fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Box(modifier.heightIn(min = 46.dp).springy(touch, .96f).clip(RoundedCornerShape(15.dp)).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, RoundedCornerShape(15.dp)) else Modifier)
+    Box(modifier.heightIn(min = 48.dp).springy(touch, .96f).clip(RoundedCornerShape(15.dp)).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, RoundedCornerShape(15.dp)) else Modifier)
         .clickable(touch, androidx.compose.material3.ripple(), enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) { Text(text, color = if (quiet) p.fg else p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
 }
 @Composable
@@ -149,7 +150,7 @@ internal fun Hint(title: String?, text: String?, modifier: Modifier = Modifier, 
     val p = LocalPalette.current
     Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (title != null) Text(title, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (text != null) Text(text, color = p.muted, fontSize = 14.5.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (text != null) Text(text, color = p.muted, fontSize = 15.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (action != null) Text(action, Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -178,10 +179,18 @@ internal fun Field(value: String, onChange: (String) -> Unit, hint: String, modi
         keyboardOptions = KeyboardOptions(capitalization = if (capital) KeyboardCapitalization.Sentences else KeyboardCapitalization.None),
         decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Text(hint, color = p.faint, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } })
 }
+/** Nothing is cut in silence: near the limit the length is shown, over it the text stays whole and is not sent until it is shorter. */
+@Composable
+internal fun TextLeft(length: Int, most: Int, modifier: Modifier = Modifier) {
+    if (length < most * 9 / 10) return
+    val p = LocalPalette.current
+    val over = length - most
+    Text(if (over > 0) tr("Длиннее на $over. Предел: $most знаков", "Too long by $over. The limit is $most characters", "$over таңбаға ұзын. Шегі: $most таңба") else "$length / $most", modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp), color = if (over > 0) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+}
 @Composable
 internal fun SearchField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    Row(modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(Icons.Search, 18.dp, p.faint)
         Field(value, onChange, hint, Modifier.weight(1f), capital = false)
         if (value.isNotEmpty()) RoundButton(Icons.Close, tr("Очистить", "Clear", "Тазалау"), { onChange("") }) else Spacer(Modifier.width(14.dp))
@@ -296,13 +305,13 @@ internal fun MdBlock(block: ChatBlock, live: Boolean, edge: Int, around: State<L
             if (at > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text(line, Modifier.weight(1f)); Text(evaluate(line)?.let(::formatCalc) ?: tr("не посчиталось", "could not count", "есептелмеді"), fontWeight = FontWeight.SemiBold) }
         } }
-        is ChatBlock.Art -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).horizontalScroll(rememberScrollState())) { Text(block.text.trimEnd('\n'), Modifier.padding(14.dp, 13.dp), softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 14.4.sp) }
+        is ChatBlock.Art -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).horizontalScroll(rememberScrollState())) { Text(block.text.trimEnd('\n'), Modifier.padding(14.dp, 13.dp), softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 14.4.sp) }
         is ChatBlock.Picture -> LocalPictures.current?.let { coil.compose.AsyncImage(block.url, block.label, it, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) }
         is ChatBlock.Steps -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { block.steps.forEachIndexed { at, step ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.elev).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(13.dp), Arrangement.spacedBy(9.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                     Box(Modifier.size(26.dp).clip(CircleShape).background(p.accent), Alignment.Center) { Text("${at + 1}", color = p.accentFg, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold) }
-                    Column(Modifier.weight(1f)) { Text(step.title.ifEmpty { tr("Шаг", "Step", "Қадам") + " ${at + 1}" }, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                    Column(Modifier.weight(1f)) { Text(step.title.ifEmpty { tr("Шаг", "Step", "Қадам") + " ${at + 1}" }, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
                 }
                 if (step.body.isNotEmpty()) Markdown(step.body, live && at == block.steps.lastIndex)
             }
@@ -327,7 +336,7 @@ private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, file
         Row(Modifier.fillMaxWidth().clickable(!writing, role = Role.Button) { open() }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(p.tint), Alignment.Center) { if (writing) Spinner(24.dp) else Glyph(icon, 23.dp, p.accentText) }
             Column(Modifier.weight(1f)) {
-                Text(title.ifEmpty { kind }, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title.ifEmpty { kind }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text((if (writing) tr("Создаю", "Creating", "Жасалуда") else kind) + ", " + tr("строк", "lines", "жол") + ": $lines", color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
             }
         }
@@ -359,11 +368,11 @@ internal fun CodeBox(code: String, language: String, onCopy: () -> Unit) {
         CodeText(shown, Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
         // Thousands of lines are not laid out inside of the chat: they have a screen of their own.
         if (lines.size > 300) WholeCode(lines.size) { scope.launch { Viewer.openText(context, language.ifBlank { tr("Код", "Code", "Код") }, listOf("code.txt" to code), "code.txt") } }
-        else if (lines.size > 24) Text(if (whole) tr("Свернуть", "Collapse", "Жию") else tr("Показать весь код", "Show all the code", "Бүкіл кодты көрсету") + ": ${lines.size}", Modifier.fillMaxWidth().clickable(role = Role.Button) { whole = !whole }.background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        else if (lines.size > 24) Text(if (whole) tr("Свернуть", "Collapse", "Жию") else tr("Показать весь код", "Show all the code", "Бүкіл кодты көрсету") + ": ${lines.size}", Modifier.fillMaxWidth().clickable(role = Role.Button) { whole = !whole }.background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 @Composable
-private fun WholeCode(lines: Int, onOpen: () -> Unit) { val p = LocalPalette.current; Text(tr("Открыть весь код", "Open all the code", "Бүкіл кодты ашу") + ": $lines", Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+private fun WholeCode(lines: Int, onOpen: () -> Unit) { val p = LocalPalette.current; Text(tr("Открыть весь код", "Open all the code", "Бүкіл кодты ашу") + ": $lines", Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).background(p.soft).padding(horizontal = 14.dp, vertical = 12.dp), color = p.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 /** A line without an end cannot be measured by the system, and a text without an end cannot be laid out: both get limits here. */
 internal fun tame(code: String, line: Int = 600, most: Int = 60_000): String {
     val cut = if (code.length > most) code.substring(0, most) + "\n…" else code
@@ -373,7 +382,7 @@ internal fun tame(code: String, line: Int = 600, most: Int = 60_000): String {
 internal fun CodeText(code: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val text = remember(code, p.light) { paintCode(tame(code), p.light) }
-    Box(Modifier.horizontalScroll(rememberScrollState())) { Text(text, modifier, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp) }
+    Box(Modifier.horizontalScroll(rememberScrollState())) { Text(text, modifier, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp) }
 }
 private val CODE_TOKENS = Regex("(?<note>//[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|(?m:^\\s*#(?![0-9a-fA-F]{3,8}\\b)[^\\n]*)|(?m:^\\s*--[^\\n]*)|<!--[\\s\\S]*?(?:-->|$))|(?<text>\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*'?|`(?:\\\\.|[^`\\\\])*`?)|(?<num>\\b(?:0x[0-9a-fA-F]+|\\d[\\d_]*(?:\\.\\d+)?)\\b)|(?<tag></?[A-Za-z][\\w:-]*)|(?<word>[A-Za-z_$][\\w$]*)(?<call>\\s*\\()?")
 private val CODE_WORDS = ("abstract and as async await break case catch class const continue data def default del do elif else end enum except export extends extern final finally fn for from fun func function global goto if impl implements import in inline instanceof interface internal is lambda let match module mut namespace new not object of open operator or override package pass private protected public raise return sealed select self static struct super suspend switch template then this throw throws trait try type typedef typeof union unsafe until use using val var virtual void volatile when where while with yield " +
@@ -511,7 +520,7 @@ internal fun LongText(text: String, code: Boolean, pad: PaddingValues) {
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth(), contentPadding = pad) {
         items(parts.size, contentType = { 0 }) { at -> SelectionContainer {
             val part = parts[at]
-            if (code) Text(remember(part, p.light) { paintCode(part, p.light) }, Modifier.fillMaxWidth(), fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp)
+            if (code) Text(remember(part, p.light) { paintCode(part, p.light) }, Modifier.fillMaxWidth(), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp)
             else Text(part, Modifier.fillMaxWidth(), fontSize = 16.sp, lineHeight = 24.sp)
         } }
     }

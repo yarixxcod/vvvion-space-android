@@ -44,8 +44,11 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
     private var searching: Job? = null
     /** Unread messages at the last look; -1 before the first one. */
     private var heard = -1
+    val outbox = Outbox(context)
+    /** Whose unsent messages are back on their places already. */
+    private var restored = ""
 
-    internal data class Found(val people: List<Person>, val messages: List<Triple<String, String, String>>)
+    internal data class Found(val people: List<Person>, val messages: List<Triple<String, String, String>>, val problem: String? = null)
 
     suspend fun refresh() {
         val asked = turned
@@ -64,6 +67,11 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
             if (heard in 0 until waiting && polling?.isActive == true) NotifySound.touch(context)
             heard = waiting
             for (store in kept.values) fresh[store.room.id]?.let(store::update)
+            val owner = me?.id.orEmpty()
+            if (owner.isNotEmpty() && restored != owner) {
+                restored = owner
+                for ((id, items) in outbox.all(owner).groupBy { it.roomId }) fresh[id]?.let { room -> kept.getOrPut(id) { RoomStore(this, room) }.restore(items) }
+            }
         } catch (error: WireError) {
             if (error.status == 404 && rooms == null) missing = true
             problem = error.message
@@ -91,14 +99,21 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
         scope.launch { refresh() }
     }
 
-    /** One change at a time; the list is read again after it. */
+    /** The network is back: what could not leave goes now. */
+    fun connected() { for (store in kept.values) store.connected(); if (polling?.isActive == true) scope.launch { refresh() } }
+
+    private val turns = kotlinx.coroutines.sync.Mutex()
+    private val asked = HashSet<String>()
+    /** One change at a time: the next one waits for its turn and is not lost. Only the very same one, tapped twice, is made once. */
     fun act(vararg pairs: Pair<String, Any?>, done: suspend (JSONObject) -> Unit = {}) {
-        if (busy) return
+        val request = body(*pairs)
+        val name = request.toString()
+        if (!asked.add(name)) return
         busy = true
         scope.launch {
-            try { val answer = wire.post("/circle/act", body(*pairs)); refresh(); done(answer) }
+            try { turns.lock(); try { val answer = wire.post("/circle/act", request); refresh(); done(answer) } finally { turns.unlock() } }
             catch (error: WireError) { context.toast(error.message.orEmpty()) }
-            finally { busy = false }
+            finally { asked -= name; busy = asked.isNotEmpty() }
         }
     }
     private var turned = 0
@@ -132,7 +147,7 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
             try {
                 val answer = wire.get("/circle/find?q=${escape(query.take(120))}")
                 found = Found(answer.optJSONArray("people").each(::readPerson), answer.optJSONArray("rooms").each { row -> row.text("snippet")?.let { Triple(row.optString("roomId"), row.optString("title"), it) } })
-            } catch (error: WireError) { found = Found(emptyList(), emptyList()) }
+            } catch (error: WireError) { found = Found(emptyList(), emptyList(), error.message ?: tr("Нет связи", "No connection", "Байланыс жоқ")) }
         }
     }
     fun forgetFound() { searching?.cancel(); found = null }
@@ -155,14 +170,30 @@ internal class RoomStore(private val people: PeopleStore, first: Room) {
     var more by mutableStateOf(false); private set
     var loadingMore by mutableStateOf(false); private set
     var problem by mutableStateOf<String?>(null); private set
-    var draft by mutableStateOf("")
+    private var typed by mutableStateOf(people.outbox.draft(people.me?.id.orEmpty(), first.id))
+    private var keeping: Job? = null
+    /** Kept in the phone too: a half-written message waits for its writer. A text being changed is not a draft. */
+    var draft: String
+        get() = typed
+        set(value) {
+            typed = value
+            if (editing != null) return
+            keeping?.cancel()
+            keeping = scope.launch { delay(350); people.outbox.draft(meId, room.id, value) }
+        }
     var reply by mutableStateOf<Message?>(null)
     var picked by mutableStateOf<List<Picked>>(emptyList())
-    var editing by mutableStateOf<Message?>(null)
+    var editing by mutableStateOf<Message?>(null); private set
+    /** What was being written when the change of an old message began. */
+    private var held = ""
+    fun edit(message: Message) { if (editing == null) held = draft; reply = null; editing = message; draft = message.text }
+    fun keep() { if (editing == null) return; editing = null; draft = held; held = "" }
     var digest by mutableStateOf<Digest?>(null); private set
     /** The message a search or a quote leads to. */
     var target by mutableStateOf<String?>(null)
     private val confirmed = HashSet<String>()
+    /** By the row that shows the progress: the message the server has already made from its first files. */
+    private val begun = HashMap<String, String>()
     private val uploads = HashMap<String, Job>()
     private var live: Job? = null
     private var asking: Job? = null
@@ -180,7 +211,7 @@ internal class RoomStore(private val people: PeopleStore, first: Room) {
             val page = wire.get("/circle/room?id=${escape(room.id)}")
             val fresh = page.optJSONArray("rows").each(::readMessage)
             val had = messages.orEmpty()
-            messages = mergeMessages(had, fresh, confirmed)
+            messages = mergeMessages(had, fresh, confirmed, begun.values.toSet())
             if (had.none { !it.local } || (fresh.isNotEmpty() && had.none { !it.local && it.at < fresh.first().at })) more = page.optBoolean("hasMore")
             problem = null
         } catch (error: WireError) { problem = error.message }
@@ -231,94 +262,118 @@ internal class RoomStore(private val people: PeopleStore, first: Room) {
     }
 
     private fun change(id: String, update: (Message) -> Message?) { messages = messages?.mapNotNull { if (it.id == id) update(it) else it } }
-    private fun draftMessage(text: String, files: List<ChatFile> = emptyList(), sticker: String? = null, ai: Boolean = false) = Message(
-        "local-${UUID.randomUUID()}", meId, "", null, text, true, "", System.currentTimeMillis(), files = files, sticker = sticker, ai = ai, local = true,
-        quote = reply?.let { Quote(it.id, it.name.ifEmpty { tr("Вы", "You", "Сіз") }, it.text) })
-
     fun submit() {
         val text = draft.trim()
-        val files = picked
-        val question = if (files.isEmpty()) aiCommand(text) else null
-        if (question != null) { draft = ""; ask(question); return }
+        if (text.length > TEXT_MAX) { people.context.toast(tr("Сообщение длиннее $TEXT_MAX знаков. Разделите его на части", "The message is over $TEXT_MAX characters. Split it into parts", "Хабарлама $TEXT_MAX таңбадан ұзын. Бөліктерге бөліңіз")); return }
         val changed = editing
         if (changed != null) {
             if (text.isEmpty()) return
-            draft = ""; editing = null
+            keep()
+            if (text == changed.text) return
             change(changed.id) { it.copy(text = text, edited = true) }
-            run(mapOf("action" to "edit", "roomId" to room.id, "messageId" to changed.id, "text" to text))
+            // Not saved: the new words come back to the field, nothing has to be typed again.
+            run(mapOf("action" to "edit", "roomId" to room.id, "messageId" to changed.id, "text" to text), { if (editing == null) { edit(changed); draft = text } })
             return
         }
+        val files = picked
+        val question = if (files.isEmpty()) aiCommand(text) else null
+        if (question != null) { draft = ""; ask(question); return }
         if (text.isEmpty() && files.isEmpty()) return
         draft = ""; picked = emptyList()
         if (files.isEmpty()) sendText(text) else sendFiles(text, files)
     }
-    fun sendText(text: String, ai: Boolean = false) = queue(draftMessage(text, ai = ai), if (ai) "$AI_NOTE\n$text" else text, null)
-    fun sendSticker(code: String, address: String) = queue(draftMessage("", sticker = address), "", code)
+    fun sendText(text: String, ai: Boolean = false) = queue(unsent(text).copy(words = if (ai) "$AI_NOTE\n$text" else text, ai = ai))
+    fun sendSticker(code: String, address: String) = queue(unsent("").copy(sticker = code, art = address))
+    fun sendFiles(text: String, files: List<Picked>) = queue(unsent(text).copy(files = files))
 
-    private fun queue(message: Message, words: String, sticker: String?) {
-        val quote = reply?.id
+    private fun unsent(text: String) = Unsent("local-${UUID.randomUUID()}", room.id, System.currentTimeMillis(), text, quote = reply?.let { Quote(it.id, it.name.ifEmpty { tr("Вы", "You", "Сіз") }, it.text) })
+    private fun queue(item: Unsent) {
         reply = null
-        messages = messages.orEmpty() + message
-        scope.launch { deliver(message, body("action" to "send", "roomId" to room.id, "text" to words.take(4000).ifEmpty { null }, "sticker" to sticker, "replyToId" to quote)) }
+        messages = messages.orEmpty() + unsentMessage(item, meId)
+        people.outbox.put(meId, item)
+        send(item)
     }
+    /** What this phone could not send before the app was closed. */
+    fun restore(items: List<Unsent>) {
+        val now = System.currentTimeMillis()
+        val lost = items.filter { item -> messages.orEmpty().none { it.id == item.key } }
+        messages = messages.orEmpty() + lost.map { unsentMessage(it, meId, if (sendsItself(it, now)) null else tr("Не отправлено до закрытия приложения", "Not sent before the app was closed", "Қолданба жабылғанша жіберілмеді")) }
+        // Its first files are there already: the row with the rest stands for that message.
+        for (item in lost) if (item.messageId.isNotEmpty()) begun[item.key] = item.messageId
+        for (item in lost) if (sendsItself(item, now)) send(item) else resend[item.key] = { send(item) }
+    }
+    private val resend = HashMap<String, () -> Unit>()
+    /** Stopped only because there was no network. */
+    private val stalled = LinkedHashSet<String>()
+    fun connected() { for (key in stalled.toList()) resend[key]?.invoke() }
+    fun retry(message: Message) { resend[message.id]?.invoke() }
+    fun discard(message: Message) {
+        uploads.remove(message.id)?.cancel(); resend.remove(message.id); stalled.remove(message.id); begun.remove(message.id)
+        people.outbox.drop(meId, message.id)
+        messages = messages?.filter { it.id != message.id }
+    }
+    private fun send(item: Unsent) {
+        if (uploads[item.key]?.isActive == true) return
+        stalled.remove(item.key)
+        uploads[item.key] = scope.launch { if (item.files.isEmpty()) deliver(item) else push(item) }
+    }
+    private fun failed(item: Unsent, error: WireError) {
+        val kept = item.copy(refused = !error.offline && error.status != 409)
+        resend[item.key] = { send(item.copy(refused = false)) }
+        if (error.status == 0) stalled += item.key
+        people.outbox.put(meId, kept)
+        change(item.key) { it.copy(problem = error.message ?: tr("Нет связи", "No connection", "Байланыс жоқ"), sending = null, waiting = false) }
+    }
+
     /** The same key on every try: the server never stores one message twice. */
-    private suspend fun deliver(message: Message, request: JSONObject) {
-        val key = message.id
-        resend[message.id] = { scope.launch { deliver(message, request) } }
-        change(message.id) { it.copy(problem = null, waiting = false) }
-        for (attempt in 0..5) {
+    private suspend fun deliver(item: Unsent) {
+        val request = body("action" to "send", "roomId" to room.id, "text" to item.words.ifEmpty { null }, "sticker" to item.sticker, "replyToId" to item.quote?.id)
+        change(item.key) { it.copy(problem = null, waiting = false) }
+        for (attempt in 0..PAUSES.size) {
             try {
-                val answer = wire.post("/circle/act", request, key)
-                settle(message.id, answer.optString("id"))
+                val answer = wire.post("/circle/act", request, item.key)
+                settle(item.key, answer.optString("id"))
                 return
             } catch (error: WireError) {
-                if (!error.offline && error.status != 409 || attempt == 5) { change(message.id) { it.copy(problem = error.message, waiting = false) }; return }
-                change(message.id) { it.copy(waiting = true) }
+                if (!error.offline && error.status != 409 || attempt == PAUSES.size) { failed(item, error); return }
+                change(item.key) { it.copy(waiting = true) }
                 delay(PAUSES[attempt])
             }
         }
     }
-    private val resend = HashMap<String, () -> Unit>()
-    fun retry(message: Message) { resend[message.id]?.invoke() }
-    fun discard(message: Message) { uploads.remove(message.id)?.cancel(); resend.remove(message.id); messages = messages?.filter { it.id != message.id } }
 
     private suspend fun settle(localId: String, realId: String) {
         confirmed += localId
-        resend.remove(localId)
-        change(localId) { it.copy(id = realId.ifEmpty { localId }, local = false, sending = null, waiting = false, problem = null, stamp = "", files = it.files) }
+        resend.remove(localId); stalled.remove(localId); begun.remove(localId)
+        people.outbox.drop(meId, localId)
+        messages = messages?.let { settleMessages(it, localId, realId) }
         refresh()
     }
 
-    fun sendFiles(text: String, files: List<Picked>) {
-        val message = draftMessage(text, files.map { ChatFile("local-${it.file.name}", it.name, it.mime, it.size, it.file.path) }).copy(sending = 0f)
-        val quote = reply?.id
-        reply = null
-        messages = messages.orEmpty() + message
-        val state = Batch(files, text, quote)
-        resend[message.id] = { uploads[message.id] = scope.launch { push(message.id, state) } }
-        resend[message.id]?.invoke()
-    }
-    private class Batch(val files: List<Picked>, val text: String, val quote: String?) { var index = 0; var messageId = "" }
-    private suspend fun push(localId: String, batch: Batch) {
-        change(localId) { it.copy(problem = null, sending = 0f, sendingFile = batch.index) }
+    private suspend fun push(first: Unsent) {
+        var item = first
+        change(item.key) { it.copy(problem = null, sending = 0f, sendingFile = item.sent) }
         try {
-            while (batch.index < batch.files.size) {
-                val file = batch.files[batch.index]
-                change(localId) { it.copy(sending = 0f, sendingFile = batch.index) }
-                val id = upload(wire, file, body("roomId" to room.id), { ratio, waiting -> change(localId) { it.copy(sending = ratio, waiting = waiting) } })
-                val done = patiently({ change(localId) { it.copy(waiting = true) } }) {
-                    wire.post("/circle/upload", body("op" to "finish", "id" to id, "body" to if (batch.index == 0) batch.text else "", "messageId" to batch.messageId.ifEmpty { null }, "replyToId" to batch.quote))
+            while (item.sent < item.files.size) {
+                val index = item.sent
+                change(item.key) { it.copy(sending = 0f, sendingFile = index) }
+                val id = upload(wire, item.files[index], body("roomId" to room.id)) { ratio, waiting -> change(item.key) { it.copy(sending = ratio, waiting = waiting) } }
+                val done = patiently({ change(item.key) { it.copy(waiting = true) } }) {
+                    wire.post("/circle/upload", body("op" to "finish", "id" to id, "body" to if (index == 0) item.text else "", "messageId" to item.messageId.ifEmpty { null }, "replyToId" to item.quote?.id))
                 }
-                batch.messageId = done.optString("messageId")
-                batch.index++
+                item = item.copy(sent = index + 1, messageId = done.optString("messageId"))
+                people.outbox.put(meId, item)
+                // The message is on the server with its first file. Until all the files are there, the row with the progress is shown and not both.
+                begun[item.key] = item.messageId
+                messages = messages?.filter { it.local || it.id != item.messageId }
             }
-            settle(localId, batch.messageId)
-        } catch (error: WireError) { change(localId) { it.copy(problem = error.message, sending = null, waiting = false) } }
+            settle(item.key, item.messageId)
+        } catch (error: WireError) { failed(item, error) }
     }
 
-    private fun run(request: Map<String, Any?>, done: (JSONObject) -> Unit = {}) = scope.launch {
+    private fun run(request: Map<String, Any?>, lost: () -> Unit = {}, done: (JSONObject) -> Unit = {}) = scope.launch {
         try { done(wire.post("/circle/act", body(*request.map { it.key to it.value }.toTypedArray()))); refresh() }
-        catch (error: WireError) { people.context.toast(error.message.orEmpty()); refresh() }
+        catch (error: WireError) { people.context.toast(error.message.orEmpty()); lost(); refresh() }
     }
     fun react(message: Message, kind: String) {
         if (kind == "heart") {
@@ -392,6 +447,7 @@ private const val BIGGEST_PIECE = 1_500_000
 /** Sends a file in pieces that grow on a good connection and shrink on a bad one. Returns its id; the message is made by "finish". */
 internal suspend fun upload(wire: ChatWire, file: Picked, place: JSONObject, onProgress: (Float, Boolean) -> Unit): String {
     val size = file.size
+    if (!file.file.isFile) throw WireError(400, tr("Файла больше нет в телефоне. Приложите его заново", "The file is no longer on this phone. Attach it again", "Файл телефонда жоқ. Оны қайта тіркеңіз"))
     if (size <= 0) throw WireError(400, tr("Файл пустой", "The file is empty", "Файл бос"))
     if (size > 200L * 1024 * 1024) throw WireError(413, tr("Файл больше 200 МБ", "The file exceeds 200 MB", "Файл 200 МБ-тан үлкен"))
     val id = patiently({ onProgress(0f, true) }) {

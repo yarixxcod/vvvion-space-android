@@ -148,7 +148,7 @@ private fun Line(nodes: List<CardNode>, style: TextStyle, modifier: Modifier = M
     // A mark on its own is a small plate, inside of a text it is a tinted word.
     val lonely = nodes.filter { it !is CardNode.Words || it.text.isNotBlank() }
     if (lonely.isNotEmpty() && lonely.all { it is CardNode.Box && "badge" in it.looks }) {
-        FlowRow(modifier, Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { for (badge in lonely) Text(words((badge as CardNode.Box).children, p), Modifier.clip(RoundedCornerShape(8.dp)).background(p.subtle).padding(horizontal = 9.dp, vertical = 3.dp), style = tone(badge.looks, style.copy(fontSize = 12.5.sp, lineHeight = 17.sp))) }
+        FlowRow(modifier, Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { for (badge in lonely) Text(words((badge as CardNode.Box).children, p), Modifier.clip(RoundedCornerShape(8.dp)).background(p.subtle).padding(horizontal = 9.dp, vertical = 3.dp), style = tone(badge.looks, style.copy(fontSize = 13.sp, lineHeight = 17.sp))) }
         return
     }
     val text = remember(nodes, p) { trim(words(nodes, p)) }

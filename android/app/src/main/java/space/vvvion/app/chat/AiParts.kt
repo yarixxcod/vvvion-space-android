@@ -132,13 +132,13 @@ internal fun QuestionCard(question: AiQuestion, open: Boolean, onAnswer: (String
         question.steps.forEachIndexed { index, step ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(step.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp)
-                if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp)
+                if (step.note.isNotEmpty()) Text(step.note, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp)
                 for (option in step.options) {
                     val on = option.label in picked[index]
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) p.tint else p.soft).border(1.dp, if (on) p.accent else p.hair, RoundedCornerShape(16.dp)).clickable(live, role = if (step.kind == "multi") Role.Checkbox else Role.RadioButton) {
                         if (quick) send(option.label) else picked = picked.toMutableList().also { all -> all[index] = if (step.kind != "multi") listOf(option.label) else if (on) all[index] - option.label else (all[index] + option.label).take(step.most) }
                     }.semantics { selected = on }.padding(horizontal = 13.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(option.label, fontSize = 15.sp, lineHeight = 20.sp); if (option.hint.isNotEmpty()) Text(option.hint, color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+                        Column(Modifier.weight(1f)) { Text(option.label, fontSize = 15.sp, lineHeight = 20.sp); if (option.hint.isNotEmpty()) Text(option.hint, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
                         if (on) Glyph(Icons.Check, 18.dp, p.accentText)
                     }
                 }
@@ -244,7 +244,7 @@ internal fun TaskCard(store: AiStore, id: String, wordless: Boolean) {
             fun reply(choice: String?, words: String? = null) = act("action" to "task-answer", "id" to id, "questionId" to question.id, "choice" to choice, "text" to words)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tint).padding(12.dp), Arrangement.spacedBy(8.dp)) {
                 Text(question.title, fontWeight = FontWeight.SemiBold)
-                for (line in question.lines) Text(line, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                for (line in question.lines) Text(line, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 if (question.kind == "approve") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MainButton(tr("Разрешить", "Allow", "Рұқсат беру"), enabled = !busy) { reply("yes") }; MainButton(tr("Не надо", "No", "Керек емес"), enabled = !busy, quiet = true) { reply("no") } }
                 else for (option in question.options) MainButton(option.label, Modifier.fillMaxWidth(), !busy, quiet = true) { reply(option.id) }
                 if (question.kind == "ask") Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(p.elev).padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -334,7 +334,7 @@ internal fun ChatSettings(store: AiStore, onFile: () -> Unit, onPhoto: () -> Uni
                     @Composable fun line(icon: @Composable () -> Unit, label: String, value: String, badge: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
                         icon()
                         Column(Modifier.weight(1f)) { Text(label, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp); Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        if (badge.isNotEmpty()) Text(badge, Modifier.clip(RoundedCornerShape(8.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp), color = p.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
+                        if (badge.isNotEmpty()) Text(badge, Modifier.clip(RoundedCornerShape(8.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp)
                         Glyph(Lucide.Next, 16.dp, p.muted)
                     }
                     val image = store.images.firstOrNull { it.id == store.imageModel }

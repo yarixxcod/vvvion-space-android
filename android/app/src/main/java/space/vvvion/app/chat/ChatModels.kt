@@ -107,13 +107,27 @@ internal fun shortLink(url: String): String = url.replace(Regex("^https?://(?:ww
 /** "/ai question" asks about the chat. A bare "/ai" asks for the digest. Null: an ordinary message. */
 internal fun aiCommand(text: String): String? = Regex("^/(?:ai|ии)(?:\\s+([\\s\\S]*))?$", RegexOption.IGNORE_CASE).matchEntire(text.trim())?.let { it.groupValues[1].trim().take(1500) }
 
-/** Keeps what is still being sent under the confirmed messages, without showing anything twice. */
-internal fun mergeMessages(old: List<Message>, fresh: List<Message>, confirmed: Set<String>): List<Message> {
+/**
+ * Keeps what is still being sent under the confirmed messages, without showing anything twice.
+ * [hidden]: messages the server has already made from the first files of what is still going; the row that shows the progress stands for them.
+ */
+internal fun mergeMessages(old: List<Message>, page: List<Message>, confirmed: Set<String>, hidden: Set<String> = emptySet()): List<Message> {
+    val fresh = page.filter { it.id !in hidden }.distinctBy { it.id }
     val ids = fresh.mapTo(HashSet()) { it.id }
     val first = fresh.firstOrNull()
     val before = if (first == null) emptyList() else old.filter { !it.local && it.id !in ids && it.at < first.at }
     return before + fresh + old.filter { it.local && it.id !in confirmed }
 }
+/** A message has reached the server and gets its name there. The server may have told about it earlier than it answered: then its own row stays, and only that one. */
+internal fun settleMessages(all: List<Message>, localId: String, realId: String): List<Message> =
+    if (realId.isNotEmpty() && all.any { it.id == realId }) all.filter { it.id != localId }
+    else all.map { if (it.id == localId) it.copy(id = realId.ifEmpty { localId }, local = false, sending = null, waiting = false, problem = null, stamp = "") else it }
+/** The server writes this in Russian for every language. */
+internal fun previewText(preview: String) = if (preview == "Нет сообщений") tr("Нет сообщений", "No messages yet", "Хабарлама жоқ") else preview
+
+/** The longest message between people and the longest question to a model, as the server takes them. */
+internal const val TEXT_MAX = 4_000
+internal const val QUESTION_MAX = 24_000
 
 // ---------- which screen an address opens ----------
 
@@ -124,6 +138,7 @@ internal sealed interface ChatPlace {
     data object Storage : ChatPlace
     data class Projects(/** One thing of them, from the search. */ val item: String? = null) : ChatPlace
     data object Services : ChatPlace
+    data object Profile : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
 /** Null: the page of the site shows this address. Unknown parameters always go to the site. */

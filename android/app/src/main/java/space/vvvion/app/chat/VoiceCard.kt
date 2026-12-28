@@ -95,7 +95,7 @@ internal fun VoiceCard(file: ChatFile, byAi: Boolean, words: String?, modifier: 
             Column(Modifier.weight(1f)) {
                 Wave(wave?.first, if (on && total > 0) (voice.at / total).coerceIn(0f, 1f) else 0f, Modifier.fillMaxWidth().height(32.dp), tr("Перемотка", "Seek", "Айналдыру")) { part -> if (on) voice.seek(file.id, part * total) else if (total > 0) play(part * total) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (total > 0) "${duration(if (on) voice.at.toInt() else 0)} / ${duration(total.roundToInt())}" else if (file.size > 0) sizeText(file.size) else "0:00", Modifier.weight(1f), color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp, style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
+                    Text(if (total > 0) "${duration(if (on) voice.at.toInt() else 0)} / ${duration(total.roundToInt())}" else if (file.size > 0) sizeText(file.size) else "0:00", Modifier.weight(1f), color = p.muted, fontSize = 13.sp, lineHeight = 16.sp, style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
                     Tag(if (voice.speed == 1.5f) "1.5×" else "${voice.speed.toInt()}×", tr("Скорость", "Speed", "Жылдамдық")) { voice.nextSpeed() }
                     Tag("Аа", if (open) tr("Скрыть текст", "Hide the text", "Мәтінді жасыру") else tr("Показать текст", "Show the text", "Мәтінді көрсету"), open) { read() }
                     if (onSave != null) Box(Modifier.size(40.dp, 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onSave).semantics { contentDescription = tr("Скачать", "Download", "Жүктеу") }, Alignment.Center) { Glyph(Lucide.Fetch, 17.dp, p.muted) }
@@ -134,6 +134,6 @@ internal fun Voicing() {
                 drawRoundRect(p.accent, androidx.compose.ui.geometry.Offset(bar * (size.width - wide) / 5, (size.height - tall) / 2), androidx.compose.ui.geometry.Size(wide, tall), androidx.compose.ui.geometry.CornerRadius(wide / 2))
             }
         }
-        Text(tr("Записываю голосовое", "Recording a voice reply", "Дауыстық жауап жазудамын"), color = p.muted, fontSize = 14.5.sp)
+        Text(tr("Записываю голосовое", "Recording a voice reply", "Дауыстық жауап жазудамын"), color = p.muted, fontSize = 15.sp)
     }
 }

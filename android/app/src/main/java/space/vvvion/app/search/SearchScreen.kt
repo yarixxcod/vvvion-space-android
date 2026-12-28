@@ -193,7 +193,7 @@ private fun Mark(icon: ImageVector, size: androidx.compose.ui.unit.Dp, image: St
 private fun Names(title: String, note: String, words: List<String>, modifier: Modifier) = Column(modifier) {
     val p = LocalPalette.current
     val shown = remember(title, note, words, p) { listOf(title, note).map { text -> buildAnnotatedString { append(text); for (mark in marksOf(text, words)) addStyle(SpanStyle(color = p.accentText, fontWeight = FontWeight.SemiBold), mark.first, mark.last + 1) } } }
-    Text(shown[0], fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(shown[0], fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (note.isNotEmpty()) Text(shown[1], Modifier.padding(top = 1.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 @Composable
@@ -217,7 +217,7 @@ internal class SearchLayer(private val activity: MainActivity, private val root:
             // What is opened from here takes the place of the search.
             val host = remember { ChatHost({ close(); doors.open(it) }, doors.pickFiles, doors.pickPhotos, doors.askMicrophone, doors.askCamera, doors.look, doors.settings, doors.account, doors.edit, doors.allowNotices, doors.call, doors.play, doors.download, doors.askAi, doors.talk) }
             CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice) { Box(Modifier.fillMaxSize().tapBuzz(activity)) {
-                SearchScreen(desk.search, desk.people, music(), { path -> close(); visit(path) }, { text -> close(); visit("/"); desk.ai.fresh(); desk.ai.say(text) }, { folder -> close(); visit("/disk"); desk.storage.reveal(folder) }, ::close)
+                SearchScreen(desk.search, desk.people, music(), { path -> close(); visit(path) }, { text -> close(); visit("/"); desk.ai.freshIfKept(); desk.ai.say(text) }, { folder -> close(); visit("/disk"); desk.storage.reveal(folder) }, ::close)
             } }
         } }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))

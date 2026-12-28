@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -168,11 +169,11 @@ internal fun SourcesPanel(sources: List<AiSource>, search: AiSearch?) {
             Row(Modifier.weight(1f, false).heightIn(min = 36.dp).clip(RoundedCornerShape(9.dp)).background(p.elev).border(1.dp, p.line, RoundedCornerShape(9.dp)).clickable(role = Role.Button) { host.open(source.url) }.padding(horizontal = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Text("${at + 1}", fontSize = 12.sp); Text(siteOf(source.url), color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         } }
         AnimatedVisibility(open) { Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-            if (!search?.query.isNullOrEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glyph(Lucide.Find, 13.dp, p.muted, Modifier.padding(top = 2.dp)); Text(search!!.query, color = p.muted, fontSize = 12.5.sp, lineHeight = 17.sp) }
+            if (!search?.query.isNullOrEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glyph(Lucide.Find, 13.dp, p.muted, Modifier.padding(top = 2.dp)); Text(search!!.query, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
             sources.forEachIndexed { at, source -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.elev).border(1.dp, p.line, RoundedCornerShape(12.dp)).clickable(role = Role.Button) { host.open(source.url) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(p.subtle), Alignment.Center) { Text("${at + 1}", fontSize = 12.sp, lineHeight = 14.sp) }; Text(siteOf(source.url), Modifier.weight(1f), color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(source.title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (source.snippet.isNotEmpty()) Text(source.snippet, color = p.muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (source.snippet.isNotEmpty()) Text(source.snippet, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val time = remember(source.at) { serverTime(source.at) }
                 if (time > 0) Text(java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale(chatLang())).format(java.util.Date(time)), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp)
             } }
@@ -233,13 +234,13 @@ internal fun MadeFiles(files: List<ChatFile>, words: String = "") {
                 Column(Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(tone.copy(alpha = if (p.light) .26f else .17f)), Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     val ink = if (p.light) androidx.compose.ui.graphics.lerp(tone, Color.Black, .52f) else tone
                     if (loading != null) Spinner(24.dp, ink) else Glyph(if (sound) (if (on && !voice.paused) Icons.Pause else Icons.Play) else icon, if (sound) 24.dp else 22.dp, ink)
-                    if (!sound) Text(ext(file).take(4).uppercase(), color = ink, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
+                    if (!sound) Text(ext(file).take(4).uppercase(), color = ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                     Text(file.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
                     if (sound && on) Box(Modifier.fillMaxWidth().height(16.dp).pointerInput(file.id) { detectTapGestures { voice.seek(file.id, it.x / size.width * voice.total) } }, Alignment.CenterStart) { Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(p.hair)) { Box(Modifier.fillMaxWidth(if (voice.total > 0) (voice.at / voice.total).coerceIn(0f, 1f) else 0f).fillMaxHeight().clip(CircleShape).background(p.accent)) } }
                     val note = if (sound && on) "${duration(voice.at.toInt())} / ${duration(voice.total.toInt())}" else listOf(when { sound -> tr("Аудио", "Audio", "Аудио"); look != null -> tr("Нажмите, чтобы посмотреть", "Tap to view", "Көру үшін басыңыз"); else -> tr("Нажмите, чтобы скачать", "Tap to download", "Жүктеу үшін басыңыз") }, if (file.size > 0) sizeText(file.size) else "").filter { it.isNotEmpty() }.joinToString(" · ")
-                    Text(note, color = p.muted, fontSize = 12.5.sp, lineHeight = 16.sp)
+                    Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp)
                 }
                 RoundButton(Lucide.Fetch, tr("Скачать", "Download", "Жүктеу") + ": " + file.name, { scope.launch { save(context, wire, file) } })
             }
@@ -273,7 +274,7 @@ internal fun JobsSheet(store: AiStore, onClose: () -> Unit) = Sheet(tr("Зада
     for (job in now) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).clickable(job.chatId.isNotEmpty(), role = Role.Button) { store.open(job.chatId); onClose() }.padding(horizontal = 8.dp, vertical = 9.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp), Alignment.Center) {
             if (job.live && job.total == 0) Spinner(32.dp) else CircularProgressIndicator({ if (job.status == "done") 1f else if (job.total > 0) job.done.toFloat() / job.total else 0f }, Modifier.size(36.dp), if (job.status == "failed") p.danger else p.accent, 3.dp, p.hair)
-            if (job.status == "done") Glyph(Icons.Check, 17.dp, p.ok) else if (job.total > 0) Text("${job.done}/${job.total}", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (job.status == "done") Glyph(Icons.Check, 17.dp, p.ok) else if (job.total > 0) Text("${job.done}/${job.total}", fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.weight(1f)) {
             Text(job.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -288,10 +289,10 @@ internal data class AiJob(val id: String, val chatId: String, val title: String,
 
 /** Everything the page of the site keeps in "Настройки ИИ-чата" that the phone sends with a question. */
 @Composable
-internal fun AiSettingsSheet(store: AiStore, onMore: () -> Unit, onClose: () -> Unit) = Sheet(tr("Настройки ИИ-чата", "AI chat settings", "ЖИ чат баптаулары"), onClose) {
+internal fun AiSettingsSheet(store: AiStore, onMore: () -> Unit, onClose: () -> Unit) = Sheet(tr("Настройки ИИ", "AI settings", "ЖИ баптаулары"), onClose) {
     val p = LocalPalette.current
     @Composable fun head(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp), color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    @Composable fun switch(icon: ImageVector, title: String, note: String, on: Boolean, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Switch) { change(!on) }.semantics { contentDescription = title }.padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+    @Composable fun switch(icon: ImageVector, title: String, note: String, on: Boolean, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).toggleable(on, role = Role.Switch, onValueChange = change).padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         Glyph(icon, 20.dp, p.accentText)
         Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium, lineHeight = 21.sp); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp) }
         val knob by androidx.compose.animation.core.animateDpAsState(if (on) 21.dp else 3.dp, Motion.firm(), label = "knob")

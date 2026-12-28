@@ -72,7 +72,7 @@ private sealed interface Over {
 
 /** The Disk and the Megadisk of the person. [low]: the place taken by the menu at the bottom. */
 @Composable
-internal fun StorageScreen(store: StorageStore, low: Dp) {
+internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val context = LocalContext.current
@@ -101,20 +101,20 @@ internal fun StorageScreen(store: StorageStore, low: Dp) {
             if (finding) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                Row(Modifier.weight(1f).height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     Glyph(Lucide.Find, 17.dp, p.faint)
                     Field(store.query, store::search, tr("Имя файла на обоих дисках", "File name on both disks", "Екі дискідегі файл атауы"), Modifier.weight(1f).focusRequester(focus), capital = false)
                     RoundButton(Icons.Close, tr("Закрыть поиск", "Close the search", "Іздеуді жабу"), { store.search(""); finding = false })
                 }
             } else {
-                AnimatedVisibility(store.trail.isNotEmpty()) { IsleButton(Lucide.Left, tr("На уровень выше", "Up one level", "Бір деңгей жоғары"), { store.back() }) }
-                Box(Modifier.weight(1f)) { Box(Modifier.height(44.dp).isle(p, RoundedCornerShape(22.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) {
+                IsleButton(Lucide.Left, if (store.trail.isEmpty()) tr("Назад", "Back", "Артқа") else tr("На уровень выше", "Up one level", "Бір деңгей жоғары"), onBack)
+                Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) {
                     Text(store.trail.lastOrNull()?.second?.ifEmpty { null } ?: tr("Хранилище", "Storage", "Қойма"), Modifier.animateContentSize().semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
                 IsleButton(Lucide.Find, tr("Поиск файлов", "Search files", "Файл іздеу"), { finding = true })
                 IsleButton(Lucide.Order, tr("Порядок и вид", "Order and view", "Рет және көрініс"), { over = Over.Look })
                 val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Box(Modifier.size(44.dp).springy(touch, .86f).clip(CircleShape).background(p.accent).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button) { over = Over.Add }.semantics { contentDescription = tr("Добавить", "Add", "Қосу") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.accentFg) }
+                Box(Modifier.size(48.dp).springy(touch, .86f).clip(CircleShape).background(p.accent).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button) { over = Over.Add }.semantics { contentDescription = tr("Добавить", "Add", "Қосу") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.accentFg) }
             }
         }
         if (store.found == null) Box(Modifier.padding(horizontal = 12.dp)) { SlidingTabs(listOf("disk" to tr("Диск", "Disk", "Диск"), "mega" to tr("Мегадиск", "Megadisk", "Мегадиск")), store.place, Modifier.fillMaxWidth()) { store.turn(it) } }
@@ -167,7 +167,7 @@ internal fun StorageScreen(store: StorageStore, low: Dp) {
         null -> { }
         Over.Add -> Sheet(tr("Добавить", "Add", "Қосу"), ::close) {
             val mega = store.place == "mega"
-            if (mega && store.shelf?.active != true) Text(tr("Мегадиск откроется после подключения.", "The Megadisk opens after you connect it.", "Мегадиск қосылғаннан кейін ашылады."), color = p.muted, fontSize = 14.5.sp, lineHeight = 20.sp)
+            if (mega && store.shelf?.active != true) Text(tr("Мегадиск откроется после подключения.", "The Megadisk opens after you connect it.", "Мегадиск қосылғаннан кейін ашылады."), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
             else {
                 ActionRow(Icons.File, tr("Файлы", "Files", "Файлдар"), note = if (mega) tr("Любые, до 2 ГБ", "Any, up to 2 GB", "Кез келген, 2 ГБ-қа дейін") else tr("Картинки, документы и файлы сайта до 3 МБ", "Pictures, documents and site files up to 3 MB", "Сурет, құжат және сайт файлдары, 3 МБ-қа дейін")) { close(); host.pickFiles(store::send) }
                 ActionRow(Lucide.Photo, tr("Фото и видео", "Photos and videos", "Фото мен бейне"), note = if (mega) tr("Из галереи, в исходном качестве", "From the gallery, in full quality", "Галереядан, бастапқы сапада") else null) { close(); host.pickPhotos(store::send) }
@@ -227,7 +227,7 @@ private fun Entry(item: Stored, on: Boolean, picking: Boolean, press: Modifier, 
     Row(press.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).background(back).padding(start = 8.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         Art(item, 48.dp, on)
         Column(Modifier.weight(1f)) {
-            Text(item.name, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(item.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { if (item.link != null) Glyph(Lucide.Link, 12.dp, p.accentText); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (!picking) RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер") + ": " + item.name, onMore) else Spacer(Modifier.width(8.dp))
@@ -352,11 +352,11 @@ private fun Uploads(store: StorageStore) {
             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 14.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp), Alignment.Center) {
                     if (one.problem == null && !one.done && part < .02f) Spinner(34.dp) else CircularProgressIndicator({ part }, Modifier.size(36.dp), if (one.problem != null) p.danger else p.accent, 3.dp, p.hair)
-                    if (one.done) Glyph(Icons.Check, 17.dp, p.ok) else if (one.problem != null) Glyph(Icons.Close, 15.dp, p.danger) else if (part >= .02f) Text("${(part * 100).toInt()}", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (one.done) Glyph(Icons.Check, 17.dp, p.ok) else if (one.problem != null) Glyph(Icons.Close, 15.dp, p.danger) else if (part >= .02f) Text("${(part * 100).toInt()}", fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(one.name, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                    Text(one.problem ?: if (one.done) tr("Загружено", "Uploaded", "Жүктелді") else if (one.waiting) tr("Ждёт сеть, продолжит сам", "Waits for the network and goes on", "Желіні күтуде, өзі жалғастырады") else sizeText((one.picked.size * part).toLong()) + " / " + sizeText(one.picked.size), color = if (one.problem != null) p.danger else p.muted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(one.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    Text(one.problem ?: if (one.done) tr("Загружено", "Uploaded", "Жүктелді") else if (one.waiting) tr("Ждёт сеть, продолжит сам", "Waits for the network and goes on", "Желіні күтуде, өзі жалғастырады") else sizeText((one.picked.size * part).toLong()) + " / " + sizeText(one.picked.size), color = if (one.problem != null) p.danger else p.muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (one.problem != null) RoundButton(Icons.Again, tr("Повторить", "Try again", "Қайталау"), { store.again(one) })
                 if (!one.done) RoundButton(Icons.Close, tr("Отменить загрузку", "Cancel the upload", "Жүктеуді тоқтату") + ": " + one.name, { store.stop(one) })
@@ -380,7 +380,7 @@ private fun ItemSheet(store: StorageStore, item: Stored, onClose: () -> Unit, on
     fun copy(then: suspend (java.io.File) -> Unit) { if (fetching.isEmpty()) { fetching = "on"; scope.launch { try { then(ChatFiles.get(context, wire, item.file)); onClose() } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { fetching = "" } } } }
     Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Art(item, 58.dp, false)
-        Column(Modifier.weight(1f)) { SelectionContainer { Text(item.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis) }; Text(about(item), color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp) }
+        Column(Modifier.weight(1f)) { SelectionContainer { Text(item.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis) }; Text(about(item), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) }
         if (fetching.isNotEmpty()) Spinner(24.dp)
     }
     val known = item.picture || item.file.video || item.sound || docKind(item.name) != null
@@ -421,7 +421,7 @@ private fun ShareSheet(store: StorageStore, item: Stored?, onClose: () -> Unit) 
     androidx.compose.animation.AnimatedContent(now, label = "link") { ready -> Column(Modifier.padding(top = 14.dp).fillMaxWidth(), Arrangement.spacedBy(9.dp)) {
         if (ready == null) { if (store.busy) Box(Modifier.fillMaxWidth().height(46.dp), Alignment.Center) { Spinner(28.dp) } else MainButton(tr("Создать ссылку", "Create a link", "Сілтеме жасау"), Modifier.fillMaxWidth()) { store.share(item) { link = it } } }
         else {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.soft).padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) { Text(ready.removePrefix("https://"), Modifier.weight(1f), fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); RoundButton(Icons.Copy, tr("Скопировать", "Copy", "Көшіру"), { copyText(context, ready) }, tint = p.accentText) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.soft).padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) { Text(ready.removePrefix("https://"), Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); RoundButton(Icons.Copy, tr("Скопировать", "Copy", "Көшіру"), { copyText(context, ready) }, tint = p.accentText) }
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 MainButton(tr("Закрыть доступ", "Turn off", "Қолжетімді жабу"), Modifier.weight(1f), quiet = true) { store.unshare(item) { link = null } }
                 MainButton(tr("Отправить", "Send", "Жіберу"), Modifier.weight(1f)) { ChatFiles.shareText(context, ready) }
@@ -445,7 +445,7 @@ private fun MoveSheet(store: StorageStore, items: List<Stored>, onClose: () -> U
     @Composable fun line(id: String?, name: String, depth: Int) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(15.dp)).clickable(id != here, role = Role.Button) { store.move(items, id); onClose() }.padding(start = (12 + depth.coerceAtMost(6) * 18).dp, end = 12.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         Glyph(if (id == null) Lucide.Drive else Lucide.Folder, 21.dp, if (id == here) p.faint else p.accentText)
         Text(name, Modifier.weight(1f), color = if (id == here) p.faint else p.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (id == here) Text(tr("Сейчас здесь", "It is here", "Қазір осында"), color = p.faint, fontSize = 12.5.sp)
+        if (id == here) Text(tr("Сейчас здесь", "It is here", "Қазір осында"), color = p.faint, fontSize = 13.sp)
     }
     line(null, if (place == "mega") tr("Мегадиск", "Megadisk", "Мегадиск") else tr("Диск", "Disk", "Диск"), 0)
     for ((id, name, depth) in open) line(id, name, depth + 1)

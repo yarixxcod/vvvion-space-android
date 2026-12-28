@@ -14,12 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
@@ -31,12 +33,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -127,9 +131,9 @@ internal fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScop
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(24.dp)).padding(6.dp), content = content)
 }
 @Composable
-private fun Entry(icon: ImageVector, title: String, note: String = "", tint: Color? = null, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)?) {
+private fun Entry(icon: ImageVector, title: String, note: String = "", tint: Color? = null, danger: Boolean = false, trailing: (@Composable () -> Unit)? = null, role: Role = Role.Button, onClick: (() -> Unit)?) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).then(if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         val color = if (danger) p.danger else tint ?: p.accentText
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(color.copy(alpha = .14f)), Alignment.Center) { Glyph(icon, 20.dp, color) }
         Column(Modifier.weight(1f)) { Text(title, color = if (danger) p.danger else p.fg, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -143,23 +147,24 @@ private fun Toggle(on: Boolean) {
     Box(Modifier.size(50.dp, 31.dp).clip(CircleShape).background(if (on) p.accent else p.line)) { Box(Modifier.offset(x = at, y = 3.dp).size(25.dp).clip(CircleShape).background(if (on) p.accentFg else p.fg)) }
 }
 @Composable
-private fun SwitchEntry(icon: ImageVector, title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Box(Modifier.semantics(true) { stateDescription = if (on) tr("Включено", "On", "Қосулы") else tr("Выключено", "Off", "Өшірулі") }) { Entry(icon, title, note, trailing = { Toggle(on) }) { onChange(!on) } }
+private fun SwitchEntry(icon: ImageVector, title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Box(Modifier.semantics(true) { stateDescription = if (on) tr("Включено", "On", "Қосулы") else tr("Выключено", "Off", "Өшірулі") }) { Entry(icon, title, note, trailing = { Toggle(on) }, role = Role.Switch) { onChange(!on) } }
 @Composable
 private fun Label(text: String) = Text(text, Modifier.padding(start = 12.dp, top = 6.dp).semantics { heading() }, color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
 @Composable
-private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 12.dp), color = LocalPalette.current.muted, fontSize = 13.5.sp, lineHeight = 19.sp)
+private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 12.dp), color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 19.sp)
 
 /** A field with its name above, as big as a finger. */
 @Composable
-internal fun Line(name: String, value: String, hint: String = "", kind: KeyboardType = KeyboardType.Text, secret: Boolean = false, prefix: String = "", onChange: (String) -> Unit) {
+internal fun Line(name: String, value: String, hint: String = "", kind: KeyboardType = KeyboardType.Text, secret: Boolean = false, prefix: String = "",
+    /** What a password manager may put here. */ fill: ContentType? = null, /** The key at the corner of the keyboard: the next field, or [onDone]. */ onDone: (() -> Unit)? = null, onChange: (String) -> Unit) {
     val p = LocalPalette.current
     var seen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
         Text(name, Modifier.padding(start = 4.dp, bottom = 6.dp), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(16.dp)).padding(start = 15.dp, end = if (secret) 2.dp else 15.dp), verticalAlignment = Alignment.CenterVertically) {
             if (prefix.isNotEmpty()) Text(prefix, color = p.faint, fontSize = 17.sp)
-            BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = name }, textStyle = TextStyle(color = p.fg, fontSize = 17.sp, lineHeight = 23.sp), cursorBrush = SolidColor(p.accent), singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = kind, autoCorrectEnabled = kind == KeyboardType.Text && !secret), visualTransformation = if (secret && !seen) PasswordVisualTransformation() else VisualTransformation.None,
+            BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = name; if (fill != null) contentType = fill }, textStyle = TextStyle(color = p.fg, fontSize = 17.sp, lineHeight = 23.sp), cursorBrush = SolidColor(p.accent), singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = kind, autoCorrectEnabled = kind == KeyboardType.Text && !secret, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next), keyboardActions = KeyboardActions(onDone = { if (onDone != null) onDone() else defaultKeyboardAction(ImeAction.Done) }), visualTransformation = if (secret && !seen) PasswordVisualTransformation() else VisualTransformation.None,
                 decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = p.faint, fontSize = 17.sp, maxLines = 1); inner() } })
             if (secret) RoundButton(if (seen) Icons.Hide else Icons.Eye, if (seen) tr("Скрыть пароль", "Hide the password", "Құпиясөзді жасыру") else tr("Показать пароль", "Show the password", "Құпиясөзді көрсету"), { seen = !seen })
         }
@@ -169,7 +174,7 @@ internal fun Line(name: String, value: String, hint: String = "", kind: Keyboard
 private fun Save(store: AccountStore, name: String, text: String, enabled: Boolean, danger: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxWidth().padding(8.dp).heightIn(min = 50.dp).clip(RoundedCornerShape(17.dp)).background((if (danger) p.danger else p.accent).copy(alpha = if (enabled) 1f else .35f)).clickable(enabled && store.busy.isEmpty(), role = Role.Button, onClick = onClick), Alignment.Center) {
-        if (store.busy == name) Spinner(22.dp, if (danger) Color.White else p.accentFg) else Text(text, color = if (danger) Color.White else p.accentFg, fontWeight = FontWeight.SemiBold)
+        if (store.busy == name) Spinner(22.dp, if (danger) p.onDanger else p.accentFg) else Text(text, color = if (danger) p.onDanger else p.accentFg, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -205,7 +210,7 @@ private fun ColumnScope.Me(account: Account, go: (String) -> Unit) {
         Portrait(account, 128.dp)
         Text(account.name, Modifier.padding(top = 12.dp), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (account.handle.isNotEmpty()) Text("@" + account.handle, color = p.muted, fontSize = 16.sp)
-        if (account.admin || account.premium) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { for (mark in listOfNotNull(if (account.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (account.premium) "Premium" else null)) Text(mark, Modifier.clip(CircleShape).background(p.tint).padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 13.5.sp, lineHeight = 18.sp) }
+        if (account.admin || account.premium) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { for (mark in listOfNotNull(if (account.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (account.premium) "Premium" else null)) Text(mark, Modifier.clip(CircleShape).background(p.tint).padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 14.sp, lineHeight = 18.sp) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         MainButton(tr("Редактировать", "Edit", "Өңдеу"), Modifier.weight(1f)) { go("edit") }
@@ -255,8 +260,8 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, go: (String)
         }
     }
     Card {
-        Line(tr("Логин, его видят другие", "Display name, others see it", "Атыңыз, оны басқалар көреді"), name) { name = it.take(48) }
-        AnimatedVisibility(name.trim() != account.name) { Save(store, "name", tr("Сохранить логин", "Save the name", "Атты сақтау"), name.isNotBlank()) { store.act("name", "name" to name.trim(), said = tr("Логин сохранён", "Name saved", "Ат сақталды")) } }
+        Line(tr("Имя, его видят другие", "Display name, others see it", "Атыңыз, оны басқалар көреді"), name) { name = it.take(48) }
+        AnimatedVisibility(name.trim() != account.name) { Save(store, "name", tr("Сохранить имя", "Save the name", "Атты сақтау"), name.isNotBlank()) { store.act("name", "name" to name.trim(), said = tr("Имя сохранено", "Name saved", "Ат сақталды")) } }
         Line(tr("Юзернейм, по нему присылают подарки", "Username, gifts are sent to it", "Пайдаланушы аты, сыйлық осыған жіберіледі"), handle, "username", KeyboardType.Ascii, prefix = "@") { text -> handle = text.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(20) }
         AnimatedVisibility(handle != account.handle) { Column {
             if (handle.isNotEmpty() && handle.length < 3) Note(tr("Не короче 3 знаков, первая — буква.", "At least 3 characters, the first is a letter.", "Кемінде 3 таңба, біріншісі әріп."))
@@ -282,24 +287,28 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, go: (String)
 @Composable
 private fun About(store: AccountStore, account: Account) {
     val p = LocalPalette.current
-    val countries = remember { Locale.getISOCountries().map { it to Locale("", it).getDisplayCountry(Locale("ru")) }.sortedBy { it.second } }
-    var country by remember(account.country) { mutableStateOf(account.country) }
+    val lang = chatLang()
+    // The account keeps the Russian name, the person sees the one of the chosen language.
+    val countries = remember(lang) { Locale.getISOCountries().map { Triple(it, Locale("", it).getDisplayCountry(Locale(lang)), Locale("", it).getDisplayCountry(Locale("ru"))) }.sortedBy { it.second } }
+    fun shown(kept: String) = countries.firstOrNull { it.third.equals(kept, true) }?.second ?: kept
+    fun kept(typed: String) = typed.trim().let { name -> countries.firstOrNull { it.second.equals(name, true) || it.third.equals(name, true) }?.third ?: name }
+    var country by remember(account.country, lang) { mutableStateOf(shown(account.country)) }
     var city by remember(account.city) { mutableStateOf(account.city) }
     var birth by remember(account.birth) { mutableStateOf(birthShown(account.birth)) }
     var found by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    val iso = countries.firstOrNull { it.second.equals(country.trim(), true) }?.first
+    val iso = countries.firstOrNull { it.second.equals(country.trim(), true) || it.third.equals(country.trim(), true) }?.first
     var asked by remember { mutableStateOf("") }
     LaunchedEffect(asked, iso) { found = emptyList(); if (iso != null && asked.length >= 2) { delay(320); found = store.cities(iso, asked) } }
     val suggested = if (iso == null && country.length >= 2) countries.filter { it.second.contains(country.trim(), true) }.take(4) else emptyList()
     @Composable fun Pick(name: String, note: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(Lucide.Pin, 16.dp, p.accentText); Text(name); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     Card {
         Line(tr("Страна", "Country", "Ел"), country) { country = it.take(48) }
-        for ((_, name) in suggested) Pick(name, "") { country = name; city = "" }
+        for ((_, name, _) in suggested) Pick(name, "") { country = name; city = "" }
         Line(tr("Город", "City", "Қала"), city) { city = it.take(48); asked = it.trim().take(40) }
         for ((name, region) in found.take(4)) if (name != city) Pick(name, region) { city = name; asked = ""; found = emptyList() }
         Line(tr("Дата рождения", "Date of birth", "Туған күні"), birth, tr("ДД.ММ.ГГГГ", "DD.MM.YYYY", "КК.АА.ЖЖЖЖ"), KeyboardType.Number) { birth = birthTyped(it) }
-        val kept = birthKept(birth)
-        AnimatedVisibility(country.trim() != account.country || city.trim() != account.city || kept != account.birth) { Save(store, "facts", tr("Сохранить", "Save", "Сақтау"), kept != null) { store.act("facts", "country" to country.trim(), "city" to city.trim(), "birthDate" to kept, said = tr("Данные сохранены", "Details saved", "Деректер сақталды")) } }
+        val day = birthKept(birth)
+        AnimatedVisibility(kept(country) != account.country || city.trim() != account.city || day != account.birth) { Save(store, "facts", tr("Сохранить", "Save", "Сақтау"), day != null) { store.act("facts", "country" to kept(country), "city" to city.trim(), "birthDate" to day, said = tr("Данные сохранены", "Details saved", "Деректер сақталды")) } }
     }
 }
 @Composable
@@ -367,7 +376,7 @@ private fun ColumnScope.Gifts(store: AccountStore, account: Account) {
         GiftArt(gift.sku, Modifier.size(92.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(gift.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            Text(tr("От ", "From ", "") + gift.from, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp)
+            Text(tr("От ", "From ", "") + gift.from, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp)
             if (gift.note.isNotEmpty()) Text(gift.note, fontSize = 14.sp, lineHeight = 19.sp)
             MainButton(if (sure == gift.id) tr("Точно продать?", "Really sell?", "Шынымен сату керек пе?") else tr("Продать за ", "Sell for ", "Сату: ") + "${gift.value} " + tr("вуб.", "vub.", "вуб."), Modifier.padding(top = 6.dp), store.busy.isEmpty(), quiet = sure != gift.id) { if (sure == gift.id) { sure = ""; store.act("gift-sell", "id" to gift.id, said = tr("Подарок продан", "Gift sold", "Сыйлық сатылды")) } else sure = gift.id }
         }
@@ -378,12 +387,13 @@ private fun ColumnScope.Gifts(store: AccountStore, account: Account) {
 private fun ColumnScope.Telegram(store: AccountStore, account: Account) {
     val context = LocalContext.current
     var waiting by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) { while (waiting) { delay(3_000); store.refresh().join(); if (store.account?.telegram != null) waiting = false } }
     Card {
         Entry(Lucide.Plane, tr("VVVion в Telegram", "VVVion on Telegram", "Telegram-дағы VVVion"), if (account.telegram != null) tr("Привязан", "Linked", "Байланыстырылған") + if (account.telegram.isNotEmpty()) " @${account.telegram.removePrefix("@")}" else "" else tr("Те же модели, история и банк, что и здесь", "The same models, history and bank as here", "Мұндағыдай модельдер, тарих және банк"), onClick = null)
         when {
             account.bot.isEmpty() -> Note(tr("Бот сейчас не подключён.", "The bot is not connected now.", "Бот қазір қосылмаған."))
-            account.telegram != null -> { Save(store, "open", tr("Открыть бота", "Open the bot", "Ботты ашу"), true) { openAddress(context, "https://t.me/${account.bot}") }; MainButton(tr("Отвязать", "Unlink", "Ажырату"), Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp), store.busy.isEmpty(), quiet = true) { store.act("telegram-unlink", said = tr("Telegram отвязан", "Telegram unlinked", "Telegram ажыратылды")) } }
+            account.telegram != null -> { Save(store, "open", tr("Открыть бота", "Open the bot", "Ботты ашу"), true) { openAddress(context, "https://t.me/${account.bot}") }; if (sure) Note(tr("Бот перестанет видеть ваши диалоги. Привязать снова можно в любой момент.", "The bot will no longer see your chats. You can link it again at any time.", "Бот диалогтарыңызды көрмейді. Кез келген уақытта қайта байланыстыруға болады.")); MainButton(if (sure) tr("Точно отвязать", "Yes, unlink", "Иә, ажырату") else tr("Отвязать", "Unlink", "Ажырату"), Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp), store.busy.isEmpty(), quiet = true) { if (sure) store.act("telegram-unlink", said = tr("Telegram отвязан", "Telegram unlinked", "Telegram ажыратылды")) else sure = true } }
             else -> { Save(store, "telegram-link", if (waiting) tr("Открыть бота ещё раз", "Open the bot again", "Ботты тағы ашу") else tr("Привязать", "Link", "Байланыстыру"), true) { store.act("telegram-link") { answer -> openAddress(context, answer.optString("url")); waiting = true } }; if (waiting) Note(tr("Нажмите Start в боте. Ссылка живёт 15 минут, пароль туда не вводите.", "Press Start in the bot. The link lives 15 minutes; do not enter your password there.", "Ботта Start басыңыз. Сілтеме 15 минут жарамды, құпиясөз енгізбеңіз.")) }
         }
     }
@@ -410,13 +420,14 @@ private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus
     var sure by remember { mutableStateOf(false) }
     if (account != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(26.dp)).clickable(role = Role.Button) { go("edit") }.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Portrait(account, 60.dp)
-        Column(Modifier.weight(1f)) { Text(account.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(account.mail, color = p.muted, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f)) { Text(account.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(account.mail, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Glyph(Lucide.Next, 18.dp, p.faint)
     }
     Card {
         Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём и когда", "What about and when", "Не туралы және қашан")) { go("push") }
         Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.sheet = "sounds" } }
         Entry(if (p.light) Lucide.Sun else Lucide.Moon, tr("Оформление и язык", "Appearance and language", "Көрініс және тіл"), tr("Тема, палитра, язык", "Theme, palette, language", "Тақырып, палитра, тіл")) { go("look") }
+        if (account != null) Entry(Lucide.Brain, tr("ИИ", "AI", "ЖИ"), tr("Поиск, агент, память и стиль ответов", "Search, agent, memory and style of answers", "Іздеу, агент, жад және жауап стилі")) { leave { desk.sheet = "rules" } }
     }
     Label(tr("Вибрация", "Vibration", "Діріл"))
     Card {
@@ -425,10 +436,8 @@ private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus
     }
     Label(tr("Приложение", "App", "Қолданба"))
     Card {
-        Entry(Lucide.Shield, "Connect", "VPN") { leave(menus.connect) }
-        Entry(Lucide.Cog, tr("Настройки приложения", "App settings", "Қолданба баптаулары"), tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { leave(menus.app) }
+        Entry(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { leave(menus.app) }
         Entry(Lucide.Info, tr("О проекте и обновления", "About and updates", "Жоба және жаңартулар")) { leave { menus.page("about") } }
-        Entry(Lucide.Headset, tr("Поддержка", "Support", "Қолдау")) { leave(menus.support) }
     }
     Card { Entry(Lucide.Leave, if (sure) tr("Нажмите ещё раз, чтобы выйти", "Tap again to sign out", "Шығу үшін тағы басыңыз") else tr("Выйти из аккаунта", "Sign out", "Аккаунттан шығу"), danger = true) { if (sure) leave { menus.act("sign-out", "") } else sure = true } }
 }
@@ -485,7 +494,7 @@ private fun NoticeCheck(store: AccountStore, free: Boolean) {
                 linked to if (linked) tr("Связь с сервером есть", "Connected to the server", "Сервермен байланыс бар") else tr("Нет связи с сервером, подключаюсь", "No connection to the server, connecting", "Сервермен байланыс жоқ, қосылудамын"),
                 pops to if (pops) tr("Всплывают поверх экрана", "Pop up over the screen", "Экран үстінен шығады") else tr("Всплывающие окна выключены в телефоне", "Pop-ups are turned off in the phone", "Қалқымалы терезелер телефонда өшірулі"),
                 free to if (free) tr("Телефон не усыпляет приложение", "The phone keeps the app awake", "Телефон қолданбаны ұйықтатпайды") else tr("Телефон может усыпить приложение", "The phone may put the app to sleep", "Телефон қолданбаны ұйықтатуы мүмкін"),
-            )) Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(if (good) Icons.Check else Lucide.Info, 18.dp, if (good) p.ok else p.danger); Text(words, fontSize = 14.5.sp, lineHeight = 19.sp) }
+            )) Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(if (good) Icons.Check else Lucide.Info, 18.dp, if (good) p.ok else p.danger); Text(words, fontSize = 15.sp, lineHeight = 19.sp) }
             MainButton(if (wait > 0) tr("Придёт через", "Comes in", "Келеді:") + " $wait " + tr("с, сверните приложение", "s, leave the app", "с, қолданбаны жиыңыз") else tr("Проверить уведомления", "Test the notifications", "Хабарландыруды тексеру"), Modifier.fillMaxWidth(), wait == 0) { store.pushTest { ok -> if (ok) wait = 6 } }
             if (!pops) MainButton(tr("Включить всплывающие", "Allow pop-ups", "Қалқымалыны қосу"), Modifier.fillMaxWidth(), quiet = true) { channel() }
         }
@@ -496,7 +505,7 @@ private fun Hour(name: String, value: Int, modifier: Modifier, onChange: (Int) -
     val p = LocalPalette.current
     Row(modifier.clip(RoundedCornerShape(17.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(17.dp)), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         RoundButton(Icons.Down, "$name: " + tr("раньше", "earlier", "ертерек"), { onChange((value + 23) % 24) })
-        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(name, color = p.muted, fontSize = 11.5.sp, lineHeight = 14.sp); Text("%02d:00".format(value), fontWeight = FontWeight.SemiBold) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(name, color = p.muted, fontSize = 12.sp, lineHeight = 14.sp); Text("%02d:00".format(value), fontWeight = FontWeight.SemiBold) }
         RoundButton(Icons.Up, "$name: " + tr("позже", "later", "кешірек"), { onChange((value + 1) % 24) })
     }
 }
@@ -509,7 +518,7 @@ private fun ColumnScope.Look(desk: ChatDesk, menus: Menus) {
     Label(tr("Режим", "Mode", "Режим"))
     Card { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, icon, name) in listOf(Triple("system", Lucide.Device, tr("Как в телефоне", "As the phone", "Телефондағыдай")), Triple("light", Lucide.Sun, tr("Светлая", "Light", "Жарық")), Triple("dark", Lucide.Moon, tr("Тёмная", "Dark", "Қараңғы")))) {
         val on = now.mode == id
-        Column(Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.tint else Color.Transparent).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { choose(now.copy(mode = id)) }.semantics { selected = on }, Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Glyph(icon, 21.dp, if (on) p.accentText else p.muted); Text(name, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1) }
+        Column(Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.tint else Color.Transparent).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { choose(now.copy(mode = id)) }.semantics { selected = on }, Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Glyph(icon, 21.dp, if (on) p.accentText else p.muted); Text(name, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1) }
     } } }
     Label(tr("Палитра", "Palette", "Палитра"))
     for (line in PAPERS.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for ((id, dark, light) in line) {
