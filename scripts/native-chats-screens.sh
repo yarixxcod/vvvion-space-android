@@ -20,6 +20,10 @@ look() { # name, screen, light, word that must be on the screen
   adb exec-out screencap -p > "shots/$1.png"
   grep -q "$4" shots/w.xml || { echo "No \"$4\" on $1"; cp shots/w.xml "shots/$1.xml.txt"; bad=1; }
 }
+tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 4; adb shell input tap $4; sleep 4; adb exec-out screencap -p > "shots/$1.png"; }
+# Every part stands alone, so that CI gives each its own emulator at the same time. Without PART all of them go one after another.
+part() { [ -z "${PART:-}" ] || [ "$PART" = "$1" ]; }
+if part screens-1; then
 look list list false "Felmochka"
 look room room false "ssh-fix-commands.txt"
 look room-light room true "Felmochka"
@@ -28,7 +32,6 @@ look ai ai false "martinfowler"
 look ai-light ai true "martinfowler"
 look ask ask false "11:00"
 look welcome none true "VVVion"
-tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 4; adb shell input tap $4; sleep 4; adb exec-out screencap -p > "shots/$1.png"; }
 look account account false "Поддержка\|Support"
 look more more true "Кошелёк\|Wallet"
 look storage storage false "Договор аренды"
@@ -62,6 +65,8 @@ look code code false "Посмотреть\|View"
 look photo photo false "Готово\|Done"
 look call-in call-in false "Felmochka"
 look call-talk call-talk false "Felmochka"
+fi
+if part screens-2; then
 look media media false "эфир"
 look media-light media true "эфир"
 look question question false "Игривый"
@@ -107,6 +112,8 @@ look doc-excel budget.xlsx true "1250.5"
 look doc-slides deck.pptx false "Второй слайд"
 look doc-site site.zip false "Скрипт работает, сеть закрыта"
 look doc-pdf report.pdf true "1 / 3"
+fi
+if part touch; then
 # What another device did comes by itself: new words, a removed answer, a removed talk.
 look sync-before sync false "удалят в браузере"
 sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/sync-after.png
@@ -170,7 +177,9 @@ tap ai-add ai false "104 2010"
 tap ai-model ai false "640 2010"
 tap ai-more ai false "1005 170"
 tap ai-list ai false "85 170"
-bash scripts/native-bars-check.sh || bad=1
+fi
+if part way; then bash scripts/native-bars-check.sh || bad=1; fi
+if part tablet; then
 # The same app on a tablet: one menu at the left edge, chats beside the talk, nothing of the page doubled.
 adb shell wm size 1600x2560; adb shell wm density 320; sleep 4
 look tablet-room room false "Services\|Сервисы"
@@ -185,6 +194,7 @@ adb shell wm size 2560x1600; sleep 4
 look tablet-wide room false "Services\|Сервисы"
 look tablet-wide-feed feed false "Как пользоваться"
 adb shell wm size reset; adb shell wm density reset; sleep 3
+fi
 rm -f shots/w.xml
 adb logcat -d -b crash > shots/crash.txt 2>&1 || true
 if grep -q 'space.vvvion.app' shots/crash.txt; then head -c 3000 shots/crash.txt; exit 1; fi

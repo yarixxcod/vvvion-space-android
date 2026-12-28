@@ -94,7 +94,11 @@ jobs:
   screens:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [screens-1, screens-2, touch, way, tablet]
     permissions:
       contents: write
     steps:
@@ -117,7 +121,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash scripts/native-chats-screens.sh
+          script: PART=${{ matrix.part }} bash scripts/native-chats-screens.sh
       - name: Show crashes
         if: failure()
         run: head -c 5000 shots/crash.txt || true
@@ -126,6 +130,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd shots && git init -q . && git checkout -q -b ci/native-chats-screens && git add -- $(ls *.png *.txt *.mp4 2>/dev/null)
+          cd shots && git init -q . && git checkout -q -b ci/native-chats-${{ matrix.part }} && git add -- $(ls *.png *.txt *.mp4 2>/dev/null)
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens [skip ci]"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/native-chats-screens
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/native-chats-${{ matrix.part }}
