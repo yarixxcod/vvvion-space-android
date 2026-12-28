@@ -114,6 +114,8 @@ press() { # name, screen, light, what to hold, a word of the menu, a tap before
   # What is below the screen is brought into it first.
   adb exec-out cat /sdcard/w.xml | grep -qE "$4" || { adb shell input swipe 540 1700 540 700 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; }
   local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4")
+  # Under the menu of the app a hold would open the menu of a tab.
+  if [ -n "$at" ] && [ "$1" = hold-service ] && [ "${at#* }" -gt 1850 ]; then adb shell input swipe 540 1500 540 900 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4"); fi
   if [ -z "$at" ]; then echo "Nothing to hold on $1"; bad=1; return; fi
   adb shell input swipe $at $at 900; sleep 3
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true

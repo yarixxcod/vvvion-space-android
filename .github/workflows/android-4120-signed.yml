@@ -1,11 +1,11 @@
 # Triggered by a push to the release branch.
-name: VVVion Android 4.11.0 signed upgrade
+name: VVVion Android 4.12.0 signed upgrade
 
 on:
   push:
-    branches: [release/android-4.11.0]
+    branches: [release/android-4.12.0]
     paths:
-      - .github/workflows/android-4110-signed.yml
+      - .github/workflows/android-4120-signed.yml
       - android/**
       - scripts/check-android-bridge.cjs
       - scripts/android-emulator-smoke.sh
@@ -18,7 +18,7 @@ jobs:
   android:
     permissions:
       contents: write
-    if: github.ref == 'refs/heads/release/android-4.11.0'
+    if: github.ref == 'refs/heads/release/android-4.12.0'
     runs-on: ubuntu-latest
     timeout-minutes: 70
     env:
@@ -123,7 +123,7 @@ jobs:
       - name: Hand the debug APK to the device job
         run: |
           mkdir -p device-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk device-apk/vvvion-space-4.11.0-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk device-apk/vvvion-space-4.12.0-debug.apk
       - uses: actions/cache/save@v4
         with:
           path: device-apk
@@ -145,28 +145,28 @@ jobs:
             exit 1
           fi
           umask 077
-          keyfile=$(mktemp "$RUNNER_TEMP/vvvion-4110-signing.XXXXXX")
+          keyfile=$(mktemp "$RUNNER_TEMP/vvvion-4120-signing.XXXXXX")
           trap 'rm -f -- "$keyfile"' EXIT
           printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$keyfile"
           tools="$ANDROID_HOME/build-tools/$ANDROID_SDK_BUILD_TOOLS"
           source_apk="android/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk"
           test -s "$source_apk"
           mkdir -p artifacts
-          apk="artifacts/VVVion-Space-4.11.0-release-arm64-v8a.apk"
-          "$tools/zipalign" -f -P 16 4 "$source_apk" "$RUNNER_TEMP/vvvion-4110-aligned.apk"
+          apk="artifacts/VVVion-Space-4.12.0-release-arm64-v8a.apk"
+          "$tools/zipalign" -f -P 16 4 "$source_apk" "$RUNNER_TEMP/vvvion-4120-aligned.apk"
           "$tools/apksigner" sign --ks "$keyfile" --ks-key-alias "$VV_KEY_ALIAS" \
             --ks-pass env:VV_STORE_PASS --key-pass env:VV_KEY_PASS \
-            --out "$apk" "$RUNNER_TEMP/vvvion-4110-aligned.apk"
+            --out "$apk" "$RUNNER_TEMP/vvvion-4120-aligned.apk"
           certs=$("$tools/apksigner" verify --verbose --print-certs "$apk")
           mapfile -t digests < <(sed -n 's/^.*Signer[^:]*:\{0,1\} certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
           [[ "${#digests[@]}" == 1 && "${digests[0]}" == 60fcb8c366daec4394478d441e3efec5b00a2df5942bf37194674d5ea781b950 ]] ||
             { echo '::error::APK signer did not match the 4.0.2 certificate.'; exit 1; }
           printf '%s\n' "${digests[0]}" > artifacts/SIGNER-SHA256.txt
           "$tools/zipalign" -c -P 16 4 "$apk"
-          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/vvvion-4110-badging.txt"
-          sed -n '1p' "$RUNNER_TEMP/vvvion-4110-badging.txt" > artifacts/APK-PACKAGE.txt
-          grep -F "name='space.vvvion.app' versionCode='44' versionName='4.11.0'" artifacts/APK-PACKAGE.txt
-          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/vvvion-4110-badging.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/vvvion-4120-badging.txt"
+          sed -n '1p' "$RUNNER_TEMP/vvvion-4120-badging.txt" > artifacts/APK-PACKAGE.txt
+          grep -F "name='space.vvvion.app' versionCode='45' versionName='4.12.0'" artifacts/APK-PACKAGE.txt
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/vvvion-4120-badging.txt"
           rm -f -- "$apk.idsig"
           (cd artifacts && sha256sum -- *.apk > SHA256SUMS.txt)
       - name: Retain verified APK in an unpublished release draft
@@ -177,13 +177,13 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GH_REPO" == yarixxcod/vvvion-space-android ]]
-          tag="android-4.11.0-signed-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          tag="android-4.12.0-signed-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
-            --title "VVVion Android 4.11.0 signed ARM64" \
+            --title "VVVion Android 4.12.0 signed ARM64" \
             --notes "Verified upgrade from 4.0.2. CI run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           gh release view "$tag" --json isDraft,url,assets > "$RUNNER_TEMP/vvvion-draft.json"
           jq -e '.isDraft and (.assets | length == 4)' "$RUNNER_TEMP/vvvion-draft.json" > /dev/null
-          apk="VVVion-Space-4.11.0-release-arm64-v8a.apk"
+          apk="VVVion-Space-4.12.0-release-arm64-v8a.apk"
           expected="sha256:$(sha256sum "artifacts/$apk" | cut -d" " -f1)"
           digest="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .assets[] | select(.name == \"$apk\") | .digest")"
           [[ "$digest" == "$expected" ]]
@@ -194,7 +194,7 @@ jobs:
 
   device:
     needs: android
-    if: always() && github.ref == 'refs/heads/release/android-4.11.0'
+    if: always() && github.ref == 'refs/heads/release/android-4.12.0'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -238,7 +238,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd emulator-evidence
-          git init -q . && git checkout -q -b ci/android-4110-screens
+          git init -q . && git checkout -q -b ci/android-4120-screens
           git add -- *.png step.txt first-page.txt 2>/dev/null || git add -- *.png
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens [skip ci]"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/android-4110-screens
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/android-4120-screens

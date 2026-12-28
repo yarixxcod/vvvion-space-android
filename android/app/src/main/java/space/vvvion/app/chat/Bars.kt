@@ -291,6 +291,8 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
         // The page stands there already: only its first frame is waited for.
         val here = said?.let(test) == true
         ready = if (here) null else test
+        // It will not repeat what it has said: its own words come back instead of the expected ones.
+        if (here) { bars = said; place() }
         activity.ui.postDelayed({ if (mine == turn && ready != null) late = true }, 500)
         activity.ui.postDelayed({ if (mine == turn && veil.visibility == View.VISIBLE) { if (ready != null) { ready = null; said?.let { bars = it; place() } }; uncover() } }, if (here) 170L else limit)
     }
