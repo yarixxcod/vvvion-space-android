@@ -1,4 +1,4 @@
-# Signed build 2: Connect next to the everyday services, a city to choose in the strip of the day.
+# Signed build 3: Connect next to the everyday services, a city to choose in the strip of the day.
 # Triggered by a push to the release branch.
 name: VVVion Android 4.13.0 signed upgrade
 

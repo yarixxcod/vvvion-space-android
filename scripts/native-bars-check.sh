@@ -38,6 +38,7 @@ if [ -n "${TABLET:-}" ]; then
   exit $bad
 fi
 see "Search or #tag" native-feed
+if [ "${WALK:-sections}" = sections ]; then
 tap "Services"; see "Wallet" services
 tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch
@@ -87,6 +88,8 @@ tap "AI"; see "Write a message" ai-again
 # With a new server the search is a screen of the app, with an old one it is the panel of the page.
 tap "Search"; see "Panel search\|People, chats, files" search-over-ai
 if grep -q "Close the search" shots/w.xml; then tap "Close the search"; else shut; fi; see "Write a message" ai-after-search
+fi
+[ "${WALK:-player}" = player ] || exit $bad
 # From section to section, page to page: no frame may show the old section under the new header.
 adb shell settings put global animator_duration_scale 1
 adb shell screenrecord --time-limit 14 --bit-rate 8000000 --size 540x1200 /sdcard/moves.mp4 & film=$!

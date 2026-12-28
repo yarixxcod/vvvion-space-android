@@ -178,7 +178,14 @@ tap ai-model ai false "640 2010"
 tap ai-more ai false "1005 170"
 tap ai-list ai false "85 170"
 fi
-if part way; then bash scripts/native-bars-check.sh || bad=1; fi
+if part way; then WALK=sections bash scripts/native-bars-check.sh || bad=1; fi
+if part player; then
+# The song that the player of the app is found with: the samples leave it there.
+look seed-music music false "Северный ветер"
+look seed-queue music-queue false "Lavender"
+look seed-mini mini true "Северный ветер"
+WALK=player bash scripts/native-bars-check.sh || bad=1
+fi
 if part tablet; then
 # The same app on a tablet: one menu at the left edge, chats beside the talk, nothing of the page doubled.
 adb shell wm size 1600x2560; adb shell wm density 320; sleep 4
