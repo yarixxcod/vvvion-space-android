@@ -78,8 +78,9 @@ internal fun ServicesScreen(desk: ChatDesk, menus: Menus, low: Dp) {
                 items(pinned, key = { "pin:" + it.id }) { tile(it) }
             }
             item(key = "head-all", span = wide) { Head(tr("Разделы", "Sections", "Бөлімдер")) }
-            items(doors.drop(MAKERS), key = { it.id }) { tile(it) }
+            items(doors.drop(MAKERS).filter { it.id != "connect" }, key = { it.id }) { tile(it) }
             item(key = "head-day", span = wide) { Head(tr("На каждый день", "Everyday essentials", "Күн сайын")) }
+            items(doors.filter { it.id == "connect" }, key = { it.id }) { tile(it) }
             when {
                 sites.isNotEmpty() -> items(sites, key = { it.id }) { tile(it) }
                 store.trouble != null || store.missing -> item(key = "trouble", span = wide) { Hint(tr("Сервисы не загрузились", "The services did not load", "Қызметтер жүктелмеді"), store.trouble, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.load() } } }

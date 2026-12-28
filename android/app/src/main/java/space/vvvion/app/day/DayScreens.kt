@@ -53,7 +53,7 @@ internal fun TodayStrip(store: DayStore, onOpen: (String) -> Unit) {
         val dollar = remember(store.rates) { exchange(1.0, "USD", BASE, store.rates) }
         val next = store.events.firstOrNull()
         val wait = if (store.ready || store.problem != null) "—" else "…"
-        Part(if (sky != null) skyIcon(sky.code) else Lucide.Cloud, sky?.let { degrees(it.temp) } ?: wait, sky?.city?.ifEmpty { null } ?: tr("Погода", "Weather", "Ауа райы")) { onOpen("weather") }
+        Part(if (sky != null) skyIcon(sky.code) else Lucide.Cloud, sky?.let { degrees(it.temp) } ?: if (store.ready) tr("Город", "City", "Қала") else wait, if (sky == null && store.ready) tr("Выбрать", "Choose", "Таңдау") else sky?.city?.ifEmpty { null } ?: tr("Погода", "Weather", "Ауа райы")) { onOpen("weather") }
         Rule()
         Part(Lucide.Swap, dollar?.let { sumText(it) + " ₽" } ?: wait, tr("за доллар", "per dollar", "доллар үшін")) { onOpen("fx") }
         Rule()

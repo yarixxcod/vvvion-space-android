@@ -52,6 +52,7 @@ back; see "Page play" deep-closed
 tap "Open news"; see "Title news" service
 tap "Back"; see "Sites and documents" service-closed
 tap "Leisure"; tap "Open news"; see "Title news" service-again
+back; see "Sites and documents" button-from-service
 tap "Feed"; see "Search or #tag" away-from-service
 tap "Services"; see "Sites and documents" services-from-the-start
 # The loupe is the same everywhere.
