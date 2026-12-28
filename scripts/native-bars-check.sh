@@ -31,8 +31,8 @@ if [ -n "${TABLET:-}" ]; then
   tap "Services"; see "Wallet" tablet-services
   tap "Leisure"; see "Title play" tablet-leisure
   if [ "$(grep -o 'text="Feed"' shots/w.xml | wc -l)" -gt 1 ]; then echo "A phone menu on the tablet"; bad=1; fi
-  tap "Services"; tap "Wallet"; see "Title bank" tablet-bank
-  tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" tablet-projects
+  tap "Services"; tap "Wallet"; see "Top up\|wallet did not load" tablet-bank
+  tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Name or chat" tablet-projects
   back; see "Wallet" tablet-up; tap "Storage"; see "Megadisk" tablet-storage
   tap "Chats"; see "Choose a chat\|Chats, messages, people" tablet-people
   exit $bad
@@ -41,23 +41,47 @@ see "Search or #tag" native-feed
 tap "Services"; see "Wallet" services
 tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch
-# The arrow of the header goes one step up, as the button of the phone does.
-tap "Back"; see "Wallet" up-to-services
-tap "Wallet"; see "Title bank" bank
+# The site always answers "done" and goes to the talk with the AI. The app has to go one step up instead, by the arrow and by the button.
+tap "Back"; see "Sites and documents" up-to-services
+tap "Leisure"; see "Title play" leisure-again
+back; see "Sites and documents" button-to-services
+# A step inside the page stays with the page.
+tap "Leisure"; tap "Go deeper"; see "Deep play" deep
+back; see "Page play" deep-closed
+# One service, and out of it: the list is the one of the app, and a tab never brings the service back.
+tap "Open news"; see "Title news" service
+tap "Back"; see "Sites and documents" service-closed
+tap "Leisure"; tap "Open news"; see "Title news" service-again
+tap "Feed"; see "Search or #tag" away-from-service
+tap "Services"; see "Sites and documents" services-from-the-start
+# The loupe is the same everywhere.
+loupe() { tap "Search"; see "People, chats, files" "loupe-$1"; tap "Close the search"; see "$2" "loupe-$1-closed"; }
+loupe services "Sites and documents"
+tap "Leisure"; loupe page "Title play"
+tap "Feed"; loupe feed "Search or #tag"
+tap "Services"; tap "Storage"; loupe storage "Megadisk"
+tap "Chats"; loupe chats "Chats, messages, people"
+tap "Profile"; loupe profile "Sign in on a computer"
+tap "Services"; tap "Wallet"; see "Top up\|wallet did not load" wallet
+tap "Back"; see "Sites and documents" wallet-up
+tap "Leisure"; see "Title play" leisure-before-profile
 tap "Profile"; see "Sign in on a computer" profile
 tap "Settings"; see "Panel settings\|Appearance and language" settings
 shut; see "Sign in on a computer" settings-closed
 # Back: every tab once, as it was left, and the AI at the end.
-back; see "Title bank" back-to-bank
-back; see "Leisure" back-to-services
+back; see "Title play" back-to-leisure
+back; see "Sites and documents" back-to-services
+back; see "Chats, messages, people" back-to-people
 back; see "Search or #tag" back-to-feed
 back; see "Write a message" back-to-ai
+# From the first screen of the AI straight to the projects and back to the AI.
+tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Name or chat" projects-from-ai
+back; see "Write a message" projects-back-to-ai
 tap "Chats"; see "Chats, messages, people" people
-tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Find a project" projects
-tap "Back"; see "Wallet" projects-up
+tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Name or chat" projects
+tap "Back"; see "Sites and documents" projects-up
 tap "Storage"; see "Megadisk" native-storage
-tap "Chats"; tap "Services"; see "Megadisk" storage-as-left
-tap "Services"; see "Wallet" services-root
+tap "Chats"; tap "Services"; see "Sites and documents" services-root
 tap "AI"; see "Write a message" ai-again
 # With a new server the search is a screen of the app, with an old one it is the panel of the page.
 tap "Search"; see "Panel search\|People, chats, files" search-over-ai

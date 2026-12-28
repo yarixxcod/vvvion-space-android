@@ -61,7 +61,7 @@ private const val FORGE = "https://vvvion.space/forge"
 
 /** Everything the person has made with the models: projects of Forge and finished things from the chats. [low]: the place of the menu. */
 @Composable
-internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit) {
+internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit, onSearch: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val context = LocalContext.current
@@ -70,7 +70,6 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit) {
     val shown = LocalShown.current
     val list = rememberLazyGridState()
     var ask by remember { mutableStateOf<Ask?>(null) }
-    var finding by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(shown) { if (shown) store.watch() }
     DisposableEffect(store) { onDispose { store.shots.rest() } }
@@ -89,21 +88,12 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (finding) {
-                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-                    Glyph(Lucide.Find, 17.dp, p.faint)
-                    Field(store.query, { store.query = it.take(80) }, tr("Название или чат", "Name or chat", "Атауы немесе чат"), Modifier.weight(1f).focusRequester(focus), capital = false)
-                    RoundButton(Icons.Close, tr("Закрыть поиск", "Close the search", "Іздеуді жабу"), { store.query = ""; finding = false })
-                }
-            } else {
                 IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), onBack)
                 Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) { Text(tr("Проекты", "Projects", "Жобалар"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
-                IsleButton(Lucide.Find, tr("Найти проект", "Find a project", "Жоба іздеу"), { finding = true })
+                if (!LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch)
                 Row(Modifier.height(48.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) { host.open(FORGE) }.padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text("Forge", color = p.accentFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
-            }
         }
+        if (!store.works.isNullOrEmpty() || !store.builds.isNullOrEmpty()) SearchField(store.query, { store.query = it.take(80) }, tr("Название или чат", "Name or chat", "Атауы немесе чат"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         Refreshable({ store.load() }, Modifier.weight(1f).fillMaxWidth()) {
             val all = store.works
             val builds = store.builds
@@ -129,7 +119,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit) {
                             }
                         } }
                         items(works, key = { "w" + it.key }, contentType = { 1 }) { work -> Card(store, work, work.title, listOf(if (work.kind == "file") work.fileName.substringAfterLast('.').uppercase() else kindName(work.kind), if (work.forge != null) "Forge" else work.chat).filter { it.isNotEmpty() }.joinToString(", "), list, null, opening == work.key, { open(work) }) { ask = Ask.More(null, work) } }
-                        if (works.isEmpty() && (all.isNotEmpty() || mine.isEmpty())) item(key = "none", span = wide) { Hint(null, if (store.saved && all.none { it.saved }) tr("Сохранённых пока нет. Нажмите на три точки у страницы или документа и выберите «Оставить в сохранённых».", "Nothing saved yet. Tap the dots of a page or a document and choose “Keep in saved”.", "Әзірге сақталғаны жоқ. Беттің не құжаттың үш нүктесін басып, «Сақталғандарда қалдыру» таңдаңыз.") else tr("Ничего не нашлось.", "Nothing found.", "Ештеңе табылмады."), action = tr("Показать все", "Show all", "Барлығын көрсету")) { store.kind = "all"; store.saved = false; store.query = ""; finding = false } }
+                        if (works.isEmpty() && (all.isNotEmpty() || mine.isEmpty())) item(key = "none", span = wide) { Hint(null, if (store.saved && all.none { it.saved }) tr("Сохранённых пока нет. Нажмите на три точки у страницы или документа и выберите «Оставить в сохранённых».", "Nothing saved yet. Tap the dots of a page or a document and choose “Keep in saved”.", "Әзірге сақталғаны жоқ. Беттің не құжаттың үш нүктесін басып, «Сақталғандарда қалдыру» таңдаңыз.") else tr("Ничего не нашлось.", "Nothing found.", "Ештеңе табылмады."), action = tr("Показать все", "Show all", "Барлығын көрсету")) { store.kind = "all"; store.saved = false; store.query = "" } }
                     }
                 }
             }

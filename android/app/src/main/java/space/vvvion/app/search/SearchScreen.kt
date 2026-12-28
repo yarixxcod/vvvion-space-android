@@ -49,7 +49,7 @@ private fun kindIcon(kind: String) = when (kind) { "people" -> Lucide.Person; "c
 /** The names the site gives to the icons of its places (search-core.ts). An unknown one is a compass. */
 internal fun placeIcon(name: String): ImageVector = when (name) {
     "ai" -> Lucide.Robot; "chat" -> Lucide.Bubble; "feed" -> Lucide.Paper; "projects" -> Lucide.Projects; "forge" -> Lucide.CodeTag; "studio" -> Lucide.Clapper; "disk" -> Lucide.Drive; "play", "book" -> Lucide.Book; "film" -> Lucide.Clapper
-    "music" -> Lucide.Music; "game" -> Lucide.Cup; "bank" -> Lucide.Bank; "shop" -> Lucide.Bag; "apps" -> Lucide.Screens; "settings" -> Lucide.Cog; "support" -> Lucide.Headset; "updates" -> Lucide.Info; "legal" -> Icons.File; else -> Lucide.Compass
+    "music" -> Lucide.Music; "game" -> Lucide.Cup; "bank" -> Lucide.Bank; "shop" -> Lucide.Bag; "settings" -> Lucide.Cog; "support" -> Lucide.Headset; "updates" -> Lucide.Info; "legal" -> Icons.File; else -> Lucide.Compass
 }
 
 /** The loupe: one field for people, chats, files, music and everything else, and the places of VVVion before anything is typed. */
@@ -209,6 +209,9 @@ private fun Line(icon: ImageVector, title: String, note: String, words: List<Str
 internal class SearchLayer(private val activity: MainActivity, private val root: FrameLayout, private val look: () -> ChatDesk, private val doors: ChatHost, private val music: () -> MusicStore, private val visit: (String) -> Unit, private val moved: () -> Unit) {
     val view = ComposeView(activity)
     var opened by mutableStateOf(false); private set
+    /** It is fading away. Until the end of that it is still open, yet a new tap on the loupe has to bring it back. */
+    private var closing = false
+    private var round by mutableIntStateOf(0)
     private val desk get() = look()
 
     init {
@@ -217,16 +220,19 @@ internal class SearchLayer(private val activity: MainActivity, private val root:
             // What is opened from here takes the place of the search.
             val host = remember { ChatHost({ close(); doors.open(it) }, doors.pickFiles, doors.pickPhotos, doors.askMicrophone, doors.askCamera, doors.look, doors.settings, doors.account, doors.edit, doors.allowNotices, doors.call, doors.play, doors.download, doors.askAi, doors.talk) }
             CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice) { Box(Modifier.fillMaxSize().tapBuzz(activity)) {
-                SearchScreen(desk.search, desk.people, music(), { path -> close(); visit(path) }, { text -> close(); visit("/"); desk.ai.freshIfKept(); desk.ai.say(text) }, { folder -> close(); visit("/disk"); desk.storage.reveal(folder) }, ::close)
+                key(round) { SearchScreen(desk.search, desk.people, music(), { path -> close(); visit(path) }, { text -> close(); visit("/"); desk.ai.freshIfKept(); desk.ai.say(text) }, { folder -> close(); visit("/disk"); desk.storage.reveal(folder) }, ::close) }
             } }
         } }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
     }
-    fun open() {
-        if (opened) return
-        opened = true
-        desk.search.clear()
+    /** [kind]: what is looked for first; empty: everything. */
+    fun open(kind: String = "") {
+        if (opened && !closing) { view.bringToFront(); return }
         view.animate().cancel()
+        closing = false
+        desk.search.begin(kind)
+        round++
+        opened = true
         view.visibility = View.VISIBLE
         view.bringToFront()
         if (activity.animationsOn()) {
@@ -236,13 +242,14 @@ internal class SearchLayer(private val activity: MainActivity, private val root:
         moved()
     }
     fun close() {
-        if (!opened) return
+        if (!opened || closing) return
+        closing = true
         androidx.core.view.WindowCompat.getInsetsController(activity.window, view).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
-        fun end() { view.visibility = View.GONE; view.alpha = 1f; opened = false; moved() }
+        fun end() { closing = false; view.visibility = View.GONE; view.alpha = 1f; opened = false; moved() }
         if (activity.animationsOn()) view.animate().alpha(0f).setDuration(140).withEndAction(::end).start() else end()
     }
     fun back(): Boolean {
-        if (!opened) return false
+        if (!opened || closing) return false
         if (desk.search.query.isNotEmpty()) desk.search.clear() else close()
         return true
     }

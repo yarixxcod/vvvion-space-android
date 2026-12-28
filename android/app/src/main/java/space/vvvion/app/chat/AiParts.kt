@@ -304,62 +304,61 @@ private fun PickRow(icon: @Composable () -> Unit, name: String, note: String, on
     }
 }
 
-/** "Настройки чата": the same sheet as on the site. */
+/** Behind the plus: what goes with the question and what kind of an answer is wanted. The model is chosen by its own name. */
 @Composable
-internal fun ChatSettings(store: AiStore, onFile: () -> Unit, onPhoto: () -> Unit, onCall: () -> Unit, onShop: () -> Unit, onClose: () -> Unit) {
+internal fun AddSheet(store: AiStore, onFile: () -> Unit, onPhoto: () -> Unit, onCall: () -> Unit, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    val drawing = store.format == "image"
+    Sheet(tr("Добавить к вопросу", "Add to the question", "Сұраққа қосу"), onClose) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (!drawing) { Choice(Lucide.Photo, tr("Фото", "Photo", "Фото"), false) { onClose(); onPhoto() }; Choice(Lucide.Clip, tr("Файл", "File", "Файл"), false) { onClose(); onFile() } }
+            Choice(Lucide.Waves, tr("Звонок", "Call", "Қоңырау"), false) { onClose(); onCall() }
+        }
+        Caption(tr("Формат ответа", "Response format", "Жауап пішімі"))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(18.dp)).padding(3.dp), Arrangement.spacedBy(3.dp)) {
+            Choice(Lucide.Lines, tr("Текст", "Text", "Мәтін"), store.format.isEmpty(), Role.RadioButton, false) { store.format = "" }
+            Choice(Lucide.Photo, tr("Картинка", "Image", "Сурет"), drawing, Role.RadioButton, false) { store.format = "image"; store.agent = false }
+            Choice(Lucide.Clapper, tr("Сценарий", "Script", "Сценарий"), store.format == "scenario", Role.RadioButton, false) { store.format = "scenario"; store.agent = false }
+        }
+        Caption(tr("Как отвечать", "How to answer", "Қалай жауап беру"))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Choice(Lucide.Robot, tr("Агент", "Agent", "Агент"), store.agent, Role.Switch) { store.agent = !store.agent; if (store.agent) store.format = "" }
+            Choice(Lucide.Web, tr("Поиск", "Search", "Іздеу"), store.web, Role.Switch) { store.web = !store.web }
+            Choice(Lucide.AskCard, tr("Вопросы", "Questions", "Сұрақтар"), store.questions, Role.Switch) { store.askBack(!store.questions) }
+        }
+        Text(if (store.agent) tr("Агент составит план и сделает задание в фоне: найдёт, посчитает, соберёт файлы.", "The agent makes a plan and does the job in the background: finds, counts, builds files.", "Агент жоспар құрып, тапсырманы фонда орындайды: іздейді, есептейді, файл жасайды.")
+            else if (store.questions) tr("Модель может уточнить задачу карточкой с вариантами.", "The model may ask back with a card of options.", "Модель нұсқалары бар карточкамен нақтылай алады.") else tr("Модель отвечает без уточняющих вопросов.", "The model answers without asking back.", "Модель нақтыламай жауап береді."), Modifier.padding(start = 4.dp, top = 12.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+}
+
+/** Behind the name of the model: which one answers, how long it thinks and whom it plays. */
+@Composable
+internal fun ModelSheet(store: AiStore, onShop: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val wire = LocalWire.current
     val pictures = LocalPictures.current
-    var view by remember { mutableStateOf("") }
+    var roles by remember { mutableStateOf(false) }
     val drawing = store.format == "image"
-    Sheet(when (view) { "model" -> if (drawing) tr("Модель картинок", "Image model", "Сурет моделі") else tr("Модель", "Model", "Модель"); "role" -> tr("Роли и персонажи", "Roles and characters", "Рөлдер мен кейіпкерлер"); "level" -> tr("Рассуждение", "Reasoning", "Ойлау"); else -> tr("Настройки чата", "Chat settings", "Чат баптаулары") }, { if (view.isEmpty()) onClose() else view = "" }) {
-        when (view) {
-            "model" -> {
-                val list = if (drawing) store.images else store.models
-                if (list.isEmpty()) Hint(null, tr("Список моделей не загрузился", "The list of models did not load", "Модельдер тізімі жүктелмеді"), action = tr("Повторить", "Try again", "Қайталау")) { store.start() }
-                for (model in list) PickRow({ ModelIcon(model.icon, 26.dp) }, model.name, listOfNotNull(if (model.contextKb > 0) tr("контекст ${model.contextKb}K", "${model.contextKb}K context", "контекст ${model.contextKb}K") else null, if (model.reasoning.isNotEmpty()) tr("рассуждает", "reasons", "ойланады") else null, if (model.premium) "Premium" else null).joinToString(", "),
-                    model.id == if (drawing) store.imageModel else store.model) { if (drawing) store.chooseImage(model) else store.choose(model); view = "" }
+    Sheet(if (roles) tr("Роли и персонажи", "Roles and characters", "Рөлдер мен кейіпкерлер") else if (drawing) tr("Модель картинок", "Image model", "Сурет моделі") else tr("Модель", "Model", "Модель"), { if (roles) roles = false else onClose() }) {
+        if (roles) {
+            for (role in store.roles) PickRow({ if (pictures != null) AsyncImage(wire.picture(role.face), null, pictures, Modifier.size(42.dp).clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop) }, role.name, if (role.open) role.role else role.role + tr(" · ${role.price} вублей в магазине", " · ${role.price} vubles in the shop", " · дүкенде ${role.price} вубль"), role.id == store.role) {
+                if (role.open) { store.play(role); roles = false } else onShop()
             }
-            "role" -> for (role in store.roles) PickRow({ if (pictures != null) AsyncImage(wire.picture(role.face), null, pictures, Modifier.size(42.dp).clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop) }, role.name, if (role.open) role.role else role.role + tr(" · ${role.price} вублей в магазине", " · ${role.price} vubles in the shop", " · дүкенде ${role.price} вубль"), role.id == store.role) {
-                if (role.open) { store.play(role); view = "" } else onShop()
-            }
-            "level" -> for (level in store.levels) PickRow({ Glyph(Lucide.Brain, 20.dp, p.accentText) }, levelName(level), "", level == store.reasoning) { store.think(level); view = "" }
-            else -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (!drawing) { Choice(Lucide.Photo, tr("Фото", "Photo", "Фото"), false) { onClose(); onPhoto() }; Choice(Lucide.Clip, tr("Файл", "File", "Файл"), false) { onClose(); onFile() } }
-                    Choice(Lucide.Waves, tr("Звонок", "Call", "Қоңырау"), false) { onClose(); onCall() }
-                }
-                Caption(tr("Контекст", "Context", "Мәтінмән"))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(18.dp))) {
-                    @Composable fun line(icon: @Composable () -> Unit, label: String, value: String, badge: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-                        icon()
-                        Column(Modifier.weight(1f)) { Text(label, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp); Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        if (badge.isNotEmpty()) Text(badge, Modifier.clip(RoundedCornerShape(8.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp)
-                        Glyph(Lucide.Next, 16.dp, p.muted)
-                    }
-                    val image = store.images.firstOrNull { it.id == store.imageModel }
-                    line({ ModelIcon((if (drawing) image else store.models.firstOrNull { it.id == store.model })?.icon.orEmpty(), 24.dp) }, tr("Модель", "Model", "Модель"), if (drawing) image?.name ?: tr("Авто", "Auto", "Авто") else store.modelName, if (!drawing && store.levels.isNotEmpty()) levelName(store.reasoning) else "") { view = "model" }
-                    if (store.roles.isNotEmpty()) { Line(); line({ Glyph(Lucide.Person, 22.dp, p.muted) }, tr("Роль", "Role", "Рөл"), store.roleName.ifEmpty { tr("По умолчанию", "Default", "Әдепкі") }, "") { view = "role" } }
-                }
-                Caption(tr("Формат ответа", "Response format", "Жауап пішімі"))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(18.dp)).padding(3.dp), Arrangement.spacedBy(3.dp)) {
-                    Choice(Lucide.Lines, tr("Текст", "Text", "Мәтін"), store.format.isEmpty(), Role.RadioButton, false) { store.format = "" }
-                    Choice(Lucide.Photo, tr("Картинка", "Image", "Сурет"), drawing, Role.RadioButton, false) { store.format = "image"; store.agent = false }
-                    Choice(Lucide.Clapper, tr("Сценарий", "Script", "Сценарий"), store.format == "scenario", Role.RadioButton, false) { store.format = "scenario"; store.agent = false }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Choice(Lucide.Robot, tr("Агент", "Agent", "Агент"), store.agent, Role.Switch) { store.agent = !store.agent; if (store.agent) store.format = "" }
-                    Choice(Lucide.Web, tr("Поиск", "Search", "Іздеу"), store.web, Role.Switch) { store.web = !store.web }
-                }
-                Spacer(Modifier.height(7.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (store.levels.isNotEmpty()) Choice(Lucide.Brain, tr("Рассуждение", "Reasoning", "Ойлау") + ": " + levelName(store.reasoning).lowercase(), store.reasoning != "auto") { view = "level" }
-                    Choice(Lucide.AskCard, tr("Вопросы", "Questions", "Сұрақтар"), store.questions, Role.Switch) { store.askBack(!store.questions) }
-                }
-                Text(if (store.agent) tr("Агент составит план и сделает задание в фоне: найдёт, посчитает, соберёт файлы.", "The agent makes a plan and does the job in the background: finds, counts, builds files.", "Агент жоспар құрып, тапсырманы фонда орындайды: іздейді, есептейді, файл жасайды.")
-                    else if (store.questions) tr("Модель может уточнить задачу карточкой с вариантами.", "The model may ask back with a card of options.", "Модель нұсқалары бар карточкамен нақтылай алады.") else tr("Модель отвечает без уточняющих вопросов.", "The model answers without asking back.", "Модель нақтыламай жауап береді."), Modifier.padding(start = 4.dp, top = 12.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
-            }
+            return@Sheet
+        }
+        val list = if (drawing) store.images else store.models
+        if (list.isEmpty()) Hint(null, tr("Список моделей не загрузился", "The list of models did not load", "Модельдер тізімі жүктелмеді"), action = tr("Повторить", "Try again", "Қайталау")) { store.start() }
+        for (model in list) PickRow({ ModelIcon(model.icon, 26.dp) }, model.name, listOfNotNull(if (model.contextKb > 0) tr("контекст ${model.contextKb}K", "${model.contextKb}K context", "контекст ${model.contextKb}K") else null, if (model.reasoning.isNotEmpty()) tr("рассуждает", "reasons", "ойланады") else null, if (model.premium) "Premium" else null).joinToString(", "),
+            model.id == if (drawing) store.imageModel else store.model) { if (drawing) store.chooseImage(model) else store.choose(model); if (drawing || model.reasoning.isEmpty()) onClose() }
+        if (!drawing && store.levels.isNotEmpty()) {
+            Caption(tr("Рассуждение", "Reasoning", "Ойлау"))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) { for (level in store.levels) { val on = level == store.reasoning
+                Box(Modifier.height(48.dp).clip(CircleShape).background(if (on) p.accent else p.soft).clickable(role = Role.RadioButton) { store.think(level) }.semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) { Text(levelName(level), color = if (on) p.accentFg else p.fg, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium) }
+            } }
+        }
+        if (store.roles.isNotEmpty()) {
+            Caption(tr("Роль", "Role", "Рөл"))
+            PickRow({ Glyph(Lucide.Person, 22.dp, p.accentText) }, store.roleName.ifEmpty { tr("По умолчанию", "Default", "Әдепкі") }, tr("Выбрать персонажа", "Choose a character", "Кейіпкер таңдау"), false) { roles = true }
         }
     }
 }

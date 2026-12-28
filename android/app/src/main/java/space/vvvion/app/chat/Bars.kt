@@ -64,7 +64,7 @@ internal data class PageBars(
 /** Where the buttons of the header and the menus lead. */
 internal class Menus(
     /** A section of Circle ("feed"), a workspace ("forge") or a step back ("home", "service"). */ val go: (String) -> Unit,
-    /** A panel or an action of the page: search, account, settings, call… */ val page: (String) -> Unit,
+    /** A panel or an action of the page: search ("search:files" begins with the files), account, settings, call… */ val page: (String) -> Unit,
     val app: () -> Unit, val connect: () -> Unit,
     val account: () -> Unit,
     /** Something the page itself has to do: the theme, the language, signing out. */ val act: (String, String) -> Unit = { _, _ -> },
@@ -183,7 +183,7 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
             Deed(Icons.File, tr("Файлы из чатов", "Files of the chats", "Чаттардағы файлдар")) { desk.peopleTab = "files"; menus.go("chat") },
         ),
         "feed" to listOf(Deed(Icons.Edit, tr("Новая запись", "New post", "Жаңа жазба")) { menus.go("feed"); desk.feed.writing = true }),
-        "services" to listOf(Deed(Lucide.Projects, tr("Проекты", "Projects", "Жобалар")) { menus.go("projects") }, Deed(Lucide.Drive, tr("Хранилище", "Storage", "Қойма")) { menus.go("disk") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
+        "services" to listOf(Deed(Lucide.Projects, tr("Проекты", "Projects", "Жобалар")) { menus.go("projects") }, Deed(Lucide.Clapper, "Studio") { menus.go("studio") }, Deed(Lucide.Drive, tr("Хранилище", "Storage", "Қойма")) { menus.go("disk") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
         "ai" to listOf(Deed(Icons.Plus, tr("Новый диалог", "New chat", "Жаңа чат")) { desk.ai.fresh(); menus.go("ai") }, Deed(Lucide.Waves, tr("Поговорить голосом", "Talk by voice", "Дауыспен сөйлесу")) { menus.page("call") }, Deed(Lucide.Find, tr("Найти в диалогах", "Search the chats", "Чаттардан іздеу")) { menus.page("search") }),
         "profile" to listOf(Deed(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар")) { menus.go("profile"); desk.sheet = "settings" }, Deed(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), run = menus.computer), Deed(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), run = menus.support)),
     )
@@ -200,7 +200,6 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, ::close); return }
     if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
         for (door in serviceDoors(menus)) ActionRow(door.icon, door.title, onClick = then(door.run))
-        ActionRow(Lucide.Compass, tr("На каждый день", "Everyday essentials", "Күн сайын"), onClick = then { menus.go("day") })
     }
     if (desk.sheet == "rules") AiSettingsSheet(desk.ai, { close(); menus.page("chat-settings") }, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
@@ -336,6 +335,6 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
-    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "apps" -> tr("Приложения", "Apps", "Қолданбалар"); "admin" -> tr("Админ", "Admin", "Әкімші")
+    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
     "forge" -> "Forge"; "studio" -> "Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
 }

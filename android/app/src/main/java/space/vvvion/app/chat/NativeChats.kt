@@ -53,12 +53,14 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     var agent by mutableStateOf(false)
     val works = ProjectsStore(scope, wire, context)
     val search = SearchStore(scope, wire, context)
+    val day = DayStore(scope, wire, context)
+    val money = MoneyStore(wire)
     /** The next change of place is not animated: the whole native part comes over a page. */
     var calm by mutableStateOf(false)
     /** The way back between the tabs, the pages of the site included. */
     val order = TabOrder()
     private var spot by mutableStateOf("ai")
-    /** "ai", "people", "feed", "services", "profile", or inside the services "disk" and "projects". */
+    /** "ai", "people", "feed", "services", "profile", or inside the services "disk", "projects" and one of [INNER]. */
     var place: String
         get() = spot
         set(value) { spot = value; order.visit(value) }
@@ -94,7 +96,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
         return leave(place)
     }
     fun leave(section: String): Boolean {
-        val next = upOf(section) ?: order.back() ?: return false
+        val next = order.leave(section) ?: return false
         reach(next)
         return true
     }
@@ -121,6 +123,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                     desk.place == "disk" -> Stage("disk", 1, 3)
                     desk.place == "feed" -> if (thread != null) Stage("post:$thread", 1, 2) else Stage("feed", 0, 2)
                     desk.place == "services" -> Stage("services", 0, 3)
+                    desk.place in INNER -> Stage(desk.place, 1, 3)
                     desk.place == "profile" -> Stage("profile", 0, 4)
                     desk.agent -> Stage("agent", 1, 1)
                     room != null && !pair -> Stage("room:" + room.room.id, 1, 1, room)
@@ -133,8 +136,8 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                             SectionHeader(sectionTitle(if (now.key == "chats") "chat" else now.key), menus, up = upOf(now.key.replace("chats", "chat")) != null, find = false)
                             GuestPlace(now.key) { desk.sheet = "login" }
                         }
-                        now.key == "disk" -> Reading(!desk.rail) { StorageScreen(desk.storage, low, menus.back) }
-                        now.key == "projects" -> ProjectsScreen(desk.works, low, menus.back)
+                        now.key == "disk" -> Reading(!desk.rail) { StorageScreen(desk.storage, low, menus.back) { menus.page("search:files") } }
+                        now.key == "projects" -> ProjectsScreen(desk.works, low, menus.back) { menus.page("search:projects") }
                         now.key == "profile" -> Reading { SectionHeader(sectionTitle("profile"), menus, find = !guest); ProfileScreen(desk, menus, low) }
                         now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
                         now.key == "agent" -> Reading { AgentScreen(desk.agentTalk) { desk.back() } }
@@ -153,7 +156,16 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                         }
                         now.key == "services" -> Reading(false) {
                             SectionHeader(sectionTitle("services"), menus, find = !guest)
-                            ServicesScreen(desk.search, menus, low) { host.open(DesktopQrProtocol.ORIGIN + it.path) }
+                            ServicesScreen(desk, menus, low)
+                        }
+                        now.key in INNER -> Reading {
+                            SectionHeader(sectionTitle(now.key), menus, up = true, find = !guest)
+                            when (now.key) {
+                                "bank" -> WalletScreen(desk.money, menus, low)
+                                "shop" -> ShopScreen(desk.money, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null)
+                                "weather" -> WeatherScreen(desk.day, desk.account.account?.city.orEmpty(), low)
+                                else -> RatesScreen(desk.day, low)
+                            }
                         }
                         else -> Reading(now.key == "feed") {
                             val feed = now.key == "feed"
@@ -175,7 +187,9 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 }
 
 /** What needs an account: a guest sees what it is and the way in. */
-private val GATED = setOf("chats", "feed", "disk", "projects")
+private val GATED = setOf("chats", "feed", "disk", "projects", "bank")
+/** The sections inside "Сервисы" that the app draws itself, besides the storage and the projects. */
+internal val INNER = setOf("bank", "shop", "weather", "fx")
 /** Said once for the whole screen, so that nobody guesses why nothing changes. */
 @Composable
 private fun Offline() {
@@ -284,6 +298,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk = next
         dress()
         before.search.wipe()
+        before.day.wipe()
         before.close()
         place?.let(::attach)
         music.signed()
@@ -313,6 +328,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.lay("people"); travel("feed") } }
             LaunchedEffect(desk.works.missing) { if (desk.works.missing && desk.place == "projects" && active()) { desk.lay("services"); travel("projects") } }
+            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
             LaunchedEffect(desk.search.missing) { if (desk.search.missing && finder.opened) { finder.close(); page("search") } }
             LaunchedEffect(desk.menu, desk.keyboard) { free() }
             ChatRoot(desk, doors, menus)
@@ -395,10 +411,13 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         // Whatever led to this section of the site, Back knows it. What the page says on its way or under a panel is not a step.
         val here = bars?.section.orEmpty()
         if (!active() && peek == 0 && here.isNotEmpty() && here != "ai" && bars?.covered != true) desk.order.visit(here)
+        if (oldServices()) activity.ui.postDelayed({ if (oldServices()) show(ChatPlace.Services) }, 350)
         if (peek > 0) {
             if (now?.cover == true) { peek = 2; peekEnd?.let(activity.ui::removeCallbacks) } else if (peek == 2) endPeek(350)
         }
     }
+    /** The page shows its own list of services: the one of the app takes its place. A service on its way passes through it for a moment. */
+    private fun oldServices() = usable() && !active() && peek == 0 && bars?.covered != true && bars?.now?.let { it.tabs == "circle" && it.tab == "services" && it.back != "service" } == true && chatPlace(activity.web?.url) == ChatPlace.Services
     private fun free() {
         desk.shown = active()
         fitRail()
@@ -413,11 +432,11 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** Called when the loader, the offline screen or a full-screen video comes or goes. */
     fun refreshBars() = free()
 
-    /** A tab of the menu. Another one opens as it was left; the one that is open goes to its first screen, and from there to the top. */
+    /** A tab of the menu. Another one opens on its first screen, with the talk that was open in it; the one that is open goes to its first screen, and from there to the top. */
     private fun tab(id: String) {
         val here = if (active()) desk.place else bars?.section.orEmpty()
         when {
-            here.isEmpty() || tabOf(here) != id -> reach(desk.order.last(id))
+            here.isEmpty() || tabOf(here) != id -> reach(id)
             !active() -> if (bars?.now?.back == "service") go("service") else go(id)
             id == "feed" && desk.feed.thread == null -> desk.feed.toTop++
             id == "feed" -> desk.feed.close()
@@ -427,7 +446,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     }
     /** A section as it was left: an open chat or a folder is still open in it. */
     private fun reach(section: String) {
-        val native = when (section) { "people", "chat" -> "people"; "feed" -> "feed".takeIf { !desk.feed.missing }; "projects" -> "projects".takeIf { !desk.works.missing }; "disk", "services", "profile" -> section; else -> null }
+        val native = when (section) { "people", "chat" -> "people"; "feed" -> "feed".takeIf { !desk.feed.missing }; "projects" -> "projects".takeIf { !desk.works.missing }; "disk", "services", "profile" -> section; in INNER -> section.takeIf { inApp(it) }; else -> null }
         if (!usable() || native == null) { go(if (section == "people") "chat" else section); return }
         pageWanted = false; endPeekNow(); finder.close()
         if (!active()) stayCalm()
@@ -442,6 +461,9 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         val now = bars?.now ?: return false
         val here = bars?.section.orEmpty()
         if (here.isEmpty() || here == "ai") return false
+        // The page was opened from a screen of the app that shows the same: back to that screen.
+        val twin = placeOf(activity.web?.url)
+        if (twin is ChatPlace.Inner) { if (now.back == "service") act("back"); pageWanted = false; show(twin); return true }
         if (now.back == "service") { go("service"); return true }
         // Steps inside the section (an item of the shop, a book) belong to the page.
         val all = activity.web?.copyBackForwardList()
@@ -450,18 +472,23 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         return desk.leave(here)
     }
 
+    /** A section of the site is on the screen: only its inner steps and dialogs belong to the page, the rest of the way back is known here. */
+    fun overSection(): Boolean { val here = bars?.section.orEmpty(); return usable() && !active() && peek == 0 && here.isNotEmpty() && here != "ai" && here !in SiteBars.WORK }
+    /** Whether the server has what this section needs. */
+    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section in setOf("weather", "fx") && desk.day.missing)
+
     /** A door to a section. The chats open here, everything else is a section of the page. */
     private fun go(where: String) {
         // These pages belong to an account: the page would only send a guest away.
-        if (!backend.signedIn() && where in setOf("play", "bank", "shop", "apps", "admin")) { desk.sheet = "login"; return }
+        if (!backend.signedIn() && where in setOf("play", "admin")) { desk.sheet = "login"; return }
         when (where) {
             "ai", "home" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Ai()); followPage("/") } else if (where == "home") act("back") else section("/")
-            "service" -> { act("back"); if (usable() && !desk.search.missing && bars?.now?.tab == "services") show(ChatPlace.Services) }
+            "service" -> { act("back"); if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Services) } }
             "feed" -> if (usable() && !desk.feed.missing) { pageWanted = false; endPeekNow(); show(ChatPlace.Feed()) } else travel("feed")
             "disk" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Storage) } else travel("disk")
             "projects" -> if (usable() && !desk.works.missing) { pageWanted = false; endPeekNow(); show(ChatPlace.Projects()) } else travel("projects")
             "services" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Services) } else desk.sheet = "more"
-            "day" -> travel("services")
+            in INNER -> if (usable() && inApp(where)) { pageWanted = false; endPeekNow(); show(ChatPlace.Inner(where)) } else if (backend.signedIn()) travel(where) else desk.sheet = "login"
             "profile" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Profile) } else desk.sheet = "account"
             "chat", "people" -> if (usable()) { pageWanted = false; endPeekNow(); desk.people.close(); desk.agent = false; show(ChatPlace.People()) } else act("tab", "chat")
             else -> travel(where)
@@ -489,8 +516,10 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("window.dispatchEvent(new CustomEvent('vv-native-act',{detail:$detail}))", null)
     }
     /** A panel of the page: settings, the profile, the search, a call. Over the chats it opens for a while, then the chat comes back. */
-    private fun page(name: String) {
-        if (name == "search" && usable() && !desk.search.missing) { finder.open(); return }
+    private fun page(wanted: String) {
+        val name = wanted.substringBefore(':')
+        // The loupe is the same on every screen; from the files and the projects it begins with them.
+        if (name == "search" && usable() && !desk.search.missing) { finder.open(wanted.substringAfter(':', "")); return }
         if (!active()) { act(name); return }
         val url = Uri.parse(activity.web?.url ?: "")
         // The search, a call and the jobs belong to the page with the models; the account panels are everywhere.
@@ -579,6 +608,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             is ChatPlace.Storage -> desk.place = "disk"
             is ChatPlace.Projects -> { desk.place = "projects"; desk.works.wanted = place.item }
             is ChatPlace.Services -> desk.place = "services"
+            is ChatPlace.Inner -> desk.place = place.section
             is ChatPlace.Profile -> desk.place = "profile"
             is ChatPlace.Feed -> { desk.place = "feed"; if (place.postId != null) desk.feed.open(place.postId) else desk.feed.close() }
             is ChatPlace.People -> { desk.place = "people"; desk.agent = place.roomId == AGENT_ROOM; place.roomId?.takeIf { it != AGENT_ROOM }?.let { AppNotifier.cancel(activity, "msg:$it"); desk.people.show(it) } }
@@ -587,7 +617,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         wake()
     }
     /** An address the native part shows now. The feed needs a server that has it. */
-    private fun placeOf(address: String?) = chatPlace(address)?.takeIf { !(it is ChatPlace.Feed && desk.feed.missing || it is ChatPlace.Projects && desk.works.missing || it is ChatPlace.Services && desk.search.missing) }
+    private fun placeOf(address: String?) = chatPlace(address)?.takeIf { !(it is ChatPlace.Feed && desk.feed.missing || it is ChatPlace.Projects && desk.works.missing || it is ChatPlace.Inner && !inApp(it.section)) }
     private fun wake() {
         // Over a page of the site the native part does not jump in: it fades over it. The header and the menu of both stand in the same places,
         // so nothing slides, and the page stays under it until it is covered whole.

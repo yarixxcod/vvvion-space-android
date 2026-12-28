@@ -32,20 +32,22 @@ internal fun sectionOf(address: String?): String {
  */
 internal class TabOrder {
     private val way = LinkedHashMap<String, String>().apply { put("ai", "ai") }
-    private val left = HashMap<String, String>()
+    /** The section that was opened straight from another tab, past the first screen of its own one. */
+    private var aside = ""
     fun visit(section: String) {
         val tab = tabOf(section)
+        if (upOf(section) == null) aside = "" else if (tab != way.keys.last()) aside = section
         if (tab == "ai") way.clear()
         way.remove(tab)
         way[tab] = section
-        left[tab] = section
     }
     /** Leaves the tab on the screen. The section the previous one was left at, or null when there is only the AI. */
     fun back(): String? {
         if (way.size < 2) return null
+        aside = ""
         way.remove(way.keys.last())
         return way.values.last()
     }
-    /** Where the tab was left, if it has been open. */
-    fun last(tab: String) = left[tab] ?: tab
+    /** One step back from a section: to the tab it was opened from, else up inside its own tab, else to the previous tab. */
+    fun leave(section: String): String? = if (section == aside && way.size > 1) back() else upOf(section) ?: back()
 }

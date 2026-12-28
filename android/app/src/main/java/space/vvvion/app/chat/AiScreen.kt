@@ -66,7 +66,8 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     val host = LocalHost.current
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
-    var settings by remember { mutableStateOf(false) }
+    /** The sheet over the talk: "add" (files and the way to answer), "model" or none. */
+    var settings by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
     var calling by remember { mutableStateOf(false) }
     var jobs by remember { mutableStateOf(false) }
@@ -78,10 +79,10 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     LaunchedEffect(drawer.targetValue) { doors.listOpen = drawer.targetValue == DrawerValue.Open }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) store.refreshChats() }
     // The list of models may have changed on the site a minute ago.
-    LaunchedEffect(settings) { if (settings) store.refreshChoices(4_000) }
+    LaunchedEffect(settings) { if (settings.isNotEmpty()) store.refreshChoices(4_000) }
     val talk by remember { derivedStateOf { store.turns.isNotEmpty() } }
     fun ask() = menus.account()
-    ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
+    ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }, serviceDoors(menus).take(MAKERS)) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
         Column(Modifier.fillMaxSize().background(p.bg)) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(if (narrow) 6.dp else 8.dp), Alignment.CenterVertically) {
                 if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), { scope.launch { drawer.open() } }) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
@@ -91,7 +92,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
                 } }
                 if (opened) IsleButton(Icons.Edit, tr("Новый диалог", "New chat", "Жаңа чат"), { store.fresh() })
                 if (store.guest) Box(Modifier.height(44.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button, onClick = ::ask).padding(horizontal = 18.dp), Alignment.Center) { Text(tr("Войти", "Sign in", "Кіру"), color = p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-                if (!(opened && narrow) && !store.guest && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+                if (!store.guest && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
                 IsleButton(Lucide.Dots, tr("Ещё", "More", "Тағы"), { more = true })
             }
             Box(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
@@ -99,17 +100,18 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
                     talk -> Turns(store)
                     store.loading -> Box(Modifier.align(Alignment.Center)) { Spinner() }
                     store.problem != null && store.chatId != null -> Hint(tr("Диалог не загрузился", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { store.reload() }
-                    else -> Welcome(store)
+                    else -> Welcome(store, menus)
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
-            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { if (store.guest) ask() else host.askMicrophone { if (it) calling = true } }) { if (store.guest) ask() else settings = true } }
+            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { if (store.guest) ask() else host.askMicrophone { if (it) calling = true } }) { if (store.guest) ask() else settings = it } }
             dock()
         }
     }
-    if (settings && !store.guest) {
+    if (settings.isNotEmpty() && !store.guest) {
         fun add(uris: List<Uri>) { scope.launch { store.attach(context, uris) } }
-        ChatSettings(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = false; host.askMicrophone { if (it) calling = true } }, { settings = false; menus.go("shop") }) { settings = false }
+        if (settings == "model") ModelSheet(store, { settings = ""; menus.go("shop") }) { settings = "" }
+        else AddSheet(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = ""; host.askMicrophone { if (it) calling = true } }) { settings = "" }
     }
     if (jobs) JobsSheet(store) { jobs = false }
     if (rules) AiSettingsSheet(store, { rules = false; menus.page("chat-settings") }) { rules = false }
@@ -138,13 +140,14 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
 }
 
 @Composable
-private fun Welcome(store: AiStore) {
+private fun Welcome(store: AiStore, menus: Menus) {
     val p = LocalPalette.current
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     Refreshable({ store.renew() }, Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 22.dp), Arrangement.Center) {
         BrandFace(60.dp)
         Text(when (hour) { in 5..11 -> tr("Доброе утро", "Good morning", "Қайырлы таң"); in 12..17 -> tr("Добрый день", "Good afternoon", "Қайырлы күн"); in 18..22 -> tr("Добрый вечер", "Good evening", "Қайырлы кеш"); else -> tr("Доброй ночи", "Good night", "Қайырлы түн") }, Modifier.padding(top = 18.dp).semantics { heading() }, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
         Text(if (store.guest) tr("Спрашивайте без аккаунта. Со входом появятся файлы, картинки, история и друзья.", "Ask without an account. Sign in for files, pictures, history and friends.", "Аккаунтсыз сұраңыз. Кірсеңіз, файлдар, суреттер, тарих және достар ашылады.") else tr("Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.", "Ask, attach a photo or a file. The AI decides whether it needs to search.", "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді."), Modifier.padding(top = 6.dp, bottom = 20.dp), color = p.muted)
+        if (!store.guest) Box(Modifier.padding(bottom = 12.dp)) { Makers(serviceDoors(menus).take(MAKERS)) }
         for (idea in listOf(tr("Собери план на неделю из моих дел", "Make a week plan from my tasks", "Істерімнен апталық жоспар құр"), tr("Найди свежие новости по моей теме", "Find fresh news on my topic", "Тақырыбым бойынша жаңалық тап"), tr("Сделай таблицу расходов в Excel", "Make an Excel table of expenses", "Шығындар кестесін Excel-де жаса")))
             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(15.dp)).clickable(role = Role.Button) { store.draft = "$idea: " }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Glyph(Icons.Send, 17.dp, p.accentText); Text(idea, Modifier.weight(1f)) }
     } } }
@@ -391,7 +394,7 @@ private fun Waiting(turn: AiTurn, preparing: Float?) {
     }
 }
 @Composable
-private fun AiComposer(store: AiStore, onCall: () -> Unit, onSettings: () -> Unit) {
+private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add" or "model". */ onSheet: (String) -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
@@ -431,9 +434,9 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, onSettings: () -> Uni
             }
             Field(store.draft, { store.draft = it.take(200_000) }, if (listening) tr("Говорите…", "Speak…", "Сөйлеңіз…") else if (reading) tr("Разбираю речь…", "Listening back…", "Сөзді танудамын…") else if (store.agent) tr("Опишите задание", "Describe the job", "Тапсырманы сипаттаңыз") else if (store.format == "image") tr("Опишите картинку", "Describe the picture", "Суретті сипаттаңыз") else tr("Напишите сообщение", "Write a message", "Хабарлама жазыңыз"), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), lines = 8)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(p.soft).clickable(role = Role.Button, onClick = onSettings).semantics { contentDescription = tr("Настройки чата", "Chat settings", "Чат баптаулары") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.fg) }
+                Box(Modifier.size(48.dp).clip(CircleShape).background(p.soft).clickable(role = Role.Button) { onSheet("add") }.semantics { contentDescription = tr("Добавить", "Add", "Қосу") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.fg) }
                 RoundButton(Lucide.Face, tr("Стикеры", "Stickers", "Стикерлер"), { stickers = true })
-                Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onSettings).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = tr("Выбрать модель", "Choose a model", "Модельді таңдау")) { onSheet("model") }.padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
                     Text(if (store.format == "image") store.images.firstOrNull { it.id == store.imageModel }?.name ?: store.modelName else store.modelName, Modifier.weight(1f, false), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Glyph(Lucide.Chevron, 14.dp, p.muted)
                 }
@@ -458,7 +461,7 @@ private fun chatMenu(store: AiStore, row: AiChatRow, context: android.content.Co
 ))
 
 @Composable
-private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) {
+private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDoor>, onClose: () -> Unit) {
     val p = LocalPalette.current
     var query by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -468,6 +471,7 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, onClose: () -> Unit) 
     Column(Modifier.fillMaxHeight().padding(top = 12.dp)) {
         Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr("Диалоги", "Chats", "Чаттар"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold); RoundButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch) }
         Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(p.accent).clickable(role = Role.Button) { store.fresh(); onClose() }, Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Новый диалог", "New chat", "Жаңа чат"), color = p.accentFg, fontWeight = FontWeight.SemiBold) }
+        Row(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { for (door in doors) Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp)).background(p.soft).clickable(role = Role.Button) { onClose(); door.run() }.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(door.icon, 18.dp, door.hue.ink(p)); Text(door.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         SearchField(query, { query = it }, tr("Найти диалог", "Find a chat", "Чат табу"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         val rows = store.chats.orEmpty().filter { query.isBlank() || query.trim().lowercase() in (it.title + " " + it.preview).lowercase() }
         Refreshable({ store.renew() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {

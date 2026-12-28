@@ -37,7 +37,7 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
         Card { ActionRow(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), note = tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { then(menus.app) } }
         return
     }
-    LaunchedEffect(desk) { if (desk.account.account == null) desk.account.refresh() }
+    LaunchedEffect(desk) { if (desk.account.account == null) desk.account.refresh(); desk.money.loadPurse() }
     val me = desk.people.me
     val account = desk.account.account
     val name = account?.name ?: me?.name.orEmpty()
@@ -53,6 +53,10 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
     Card {
         ActionRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), note = tr("Уведомления, оформление, язык, ИИ, приложение", "Notifications, appearance, language, AI, app", "Хабарландыру, көрініс, тіл, ЖИ, қолданба")) { desk.sheet = "settings" }
         ActionRow(Lucide.Person, tr("Данные и безопасность", "Details and security", "Деректер және қауіпсіздік"), note = tr("Имя, фото, почта, пароль, входы", "Name, photo, email, password, sessions", "Аты, фото, пошта, құпиясөз, сеанстар")) { desk.sheet = "edit" }
+    }
+    Card {
+        ActionRow(Lucide.Bank, sectionTitle("bank"), note = desk.money.purse?.let { vubles(it.balance) } ?: tr("Баланс, операции, пополнение", "Balance, history, top-up", "Баланс, операциялар, толтыру")) { then { menus.go("bank") } }
+        ActionRow(Lucide.Bag, sectionTitle("shop"), note = tr("Подписки, место, персонажи", "Subscriptions, space, characters", "Жазылымдар, орын, кейіпкерлер")) { then { menus.go("shop") } }
     }
     Card {
         ActionRow(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), note = tr("Наведите камеру на код со страницы входа", "Point the camera at the code of the sign-in page", "Камераны кіру бетіндегі кодқа бағыттаңыз")) { then(menus.computer) }
@@ -77,5 +81,6 @@ internal fun GuestPlace(place: String, onSignIn: () -> Unit) = Box(Modifier.fill
     "feed" -> SignInFirst(Lucide.Paper, tr("Лента сообщества", "The community feed", "Қауымдастық таспасы"), tr("Войдите, чтобы читать записи, обсуждать их и публиковать свои.", "Sign in to read posts, discuss them and publish your own.", "Жазбаларды оқу, талқылау және өзіңіздікін жариялау үшін кіріңіз."), onSignIn = onSignIn)
     "disk" -> SignInFirst(Lucide.Drive, tr("Ваше хранилище", "Your storage", "Қоймаңыз"), tr("Войдите, чтобы файлы были под рукой на всех устройствах.", "Sign in to have your files at hand on every device.", "Файлдар барлық құрылғыда қолжетімді болуы үшін кіріңіз."), onSignIn = onSignIn)
     "projects" -> SignInFirst(Lucide.Projects, tr("Ваши проекты", "Your projects", "Жобаларыңыз"), tr("Войдите, чтобы создавать сайты и приложения и хранить готовое.", "Sign in to build sites and apps and keep what is finished.", "Сайттар мен қолданбалар жасап, дайынын сақтау үшін кіріңіз."), onSignIn = onSignIn)
+    "bank" -> SignInFirst(Lucide.Bank, tr("Ваш кошелёк", "Your wallet", "Әмияныңыз"), tr("Войдите, чтобы видеть баланс и операции.", "Sign in to see the balance and the history.", "Баланс пен операцияларды көру үшін кіріңіз."), onSignIn = onSignIn)
     else -> SignInFirst(Lucide.Bubble, tr("Чаты с друзьями", "Chats with friends", "Достармен чаттар"), tr("Войдите, чтобы переписываться, созваниваться и обмениваться файлами.", "Sign in to write, call and exchange files.", "Хат алмасу, қоңырау шалу және файл алмасу үшін кіріңіз."), onSignIn = onSignIn)
 } }

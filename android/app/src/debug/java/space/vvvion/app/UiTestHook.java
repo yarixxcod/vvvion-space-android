@@ -15,10 +15,13 @@ public final class UiTestHook extends Activity {
         + "function add(to,tag,text){var e=document.createElement(tag);e.textContent=text;to.appendChild(e);if(tag=='button')e.style.cssText='font-size:18px;padding:14px';return e}"
         + "var s=add(B,'h2',''),t=add(B,'button','Touch me');t.addEventListener('click',function(){t.textContent='Touched'});"
         + "var d=add(B,'div','');d.hidden=true;d.style.cssText='position:fixed;inset:0;background:#234;padding:90px 20px';var w=add(d,'p',''),x=add(d,'button','Close panel');x.addEventListener('click',function(){cover=false;d.hidden=true;tell()});"
-        + "function tell(){var p=new URLSearchParams(location.search).get('place'),work=location.pathname.slice(1);s.textContent='Page '+(p||work||'home');"
-        + "H.dataset.vvBars=JSON.stringify(p?{v:1,tabs:'circle',tab:p,title:'Title '+p,head:true,back:'home',unread:2,admin:true,over:true,low:12,cover:cover}:{v:1,tabs:'work',tab:work||'chat',title:'x',head:false,back:'',unread:0,low:12,cover:cover})}"
+        // The way back as the site has it: the lowest layer goes from any section to the talk with the AI and says "done".
+        + "window.__vvvionBackOwned=true;window.__vvvionHandleBack=function(){if(cover){cover=false;d.hidden=true;tell();return true}if((history.state||{}).vvNest){history.back();return true}if(new URLSearchParams(location.search).get('place')){history.pushState(null,'','/');tell();return true}return false};"
+        + "var n=add(B,'button','Open news'),q=add(B,'button','Go deeper');n.addEventListener('click',function(){history.pushState(null,'','/?place=services&svc=news');tell()});q.addEventListener('click',function(){history.pushState({vvNest:'n1',vvNestPath:location.pathname+location.search},'');tell()});"
+        + "function tell(){var u=new URLSearchParams(location.search),p=u.get('place'),v=u.get('svc'),work=location.pathname.slice(1);s.textContent=((history.state||{}).vvNest?'Deep ':'Page ')+(p||work||'home');"
+        + "H.dataset.vvBars=JSON.stringify(p?{v:1,tabs:v?'':'circle',tab:p,title:'Title '+(v||p),head:true,back:v?'service':'home',unread:2,admin:true,over:true,low:v?null:12,cover:cover}:{v:1,tabs:'work',tab:work||'chat',title:'x',head:false,back:'',unread:0,low:12,cover:cover})}"
         + "addEventListener('popstate',tell);addEventListener('vv-native-act',function(e){var n=e.detail.name;if(n=='tab'){history.pushState(null,'','/?place='+e.detail.value);tell()}"
-        + "else if(n=='back'){history.pushState(null,'','/');tell()}else{cover=true;w.textContent='Panel '+n;d.hidden=false;tell()}});history.replaceState(null,'','/?place=feed');tell()})()";
+        + "else if(n=='back'){if(new URLSearchParams(location.search).get('svc'))history.replaceState(null,'','/?place=services');else history.pushState(null,'','/');tell()}else{cover=true;w.textContent='Panel '+n;d.hidden=false;tell()}});history.replaceState(null,'','/?place=feed');tell()})()";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);

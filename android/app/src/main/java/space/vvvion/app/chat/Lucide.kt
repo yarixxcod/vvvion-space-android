@@ -104,6 +104,14 @@ internal object Lucide {
     val Days by lazy { of("Days", "M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01") }
     val Away by lazy { of("Away", "M7 7h10v10", "M7 17 17 7") }
     val Clock by lazy { of("Clock", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 6v6l4 2") }
+    val Cloud by lazy { of("Cloud", "M17.500 19H9a7 7 0 1 1 6.710-9h1.790a4.500 4.500 0 1 1 0 9Z") }
+    val CloudSun by lazy { of("CloudSun", "M12 2v2", "m4.930 4.930 1.410 1.410", "M20 12h2", "m19.070 4.930-1.410 1.410", "M15.947 12.650a4 4 0 0 0-5.925-4.128", "M13 22H7a5 5 0 1 1 4.900-6H13a3 3 0 0 1 0 6Z") }
+    val Rain by lazy { of("Rain", "M4 14.899A7 7 0 1 1 15.710 8h1.790a4.500 4.500 0 0 1 2.500 8.242", "M16 14v6", "M8 14v6", "M12 16v6") }
+    val Snow by lazy { of("Snow", "M4 14.899A7 7 0 1 1 15.710 8h1.790a4.500 4.500 0 0 1 2.500 8.242", "M8 15h.01", "M8 19h.01", "M12 17h.01", "M12 21h.01", "M16 15h.01", "M16 19h.01") }
+    val Storm by lazy { of("Storm", "M6 16.326A7 7 0 1 1 15.710 8h1.790a4.500 4.500 0 0 1 .500 8.973", "m13 12-3 5h4l-3 5") }
+    val Fog by lazy { of("Fog", "M4 14.899A7 7 0 1 1 15.710 8h1.790a4.500 4.500 0 0 1 2.500 8.242", "M16 17H7", "M17 21H9") }
+    val Swap by lazy { of("Swap", "M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4") }
+    val Gauge by lazy { of("Gauge", "m12 14 4-4", "M3.340 19a10 10 0 1 1 17.320 0") }
     val Plug by lazy { of("Plug", "M12 22v-5", "M9 8V2", "M15 8V2", "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z") }
     val Scan by lazy { of("Scan", "M3 7V5a2 2 0 0 1 2-2h2", "M17 3h2a2 2 0 0 1 2 2v2", "M21 17v2a2 2 0 0 1-2 2h-2", "M7 21H5a2 2 0 0 1-2-2v-2", "M8 8h3v3H8z", "M14 8h2v2", "M8 14v2h2", "M14 14h2v2h-2z") }
     val Ticket by lazy { of("Ticket", "M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z", "M13 5v2", "M13 17v2", "M13 11v2") }

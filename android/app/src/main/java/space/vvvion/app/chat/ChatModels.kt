@@ -138,6 +138,8 @@ internal sealed interface ChatPlace {
     data object Storage : ChatPlace
     data class Projects(/** One thing of them, from the search. */ val item: String? = null) : ChatPlace
     data object Services : ChatPlace
+    /** One of [INNER]: the wallet, the shop, the weather or the rates. */
+    data class Inner(val section: String) : ChatPlace
     data object Profile : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
@@ -155,7 +157,12 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
         path == "/disk" || path == "/c/disk" || path == "/" && query["place"] == "disk" -> if ((query - "place").isEmpty()) ChatPlace.Storage else null
         path == "/projects" || path == "/artifacts" -> if ((query - "item").isEmpty()) ChatPlace.Projects(query["item"]?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: IllegalArgumentException) { null } }?.take(300)) else null
+        path == "/" && query["place"] == "services" && query["svc"] in setOf("weather", "fx") -> if ((query - "place" - "svc").isEmpty()) ChatPlace.Inner(query.getValue("svc")) else null
         path == "/c/services" || path == "/" && query["place"] == "services" -> if ((query - "place").isEmpty()) ChatPlace.Services else null
+        path == "/c/bank" || path == "/" && query["place"] == "bank" -> if ((query - "place").isEmpty()) ChatPlace.Inner("bank") else null
+        path == "/c/shop" || path == "/" && query["place"] == "shop" -> if ((query - "place").isEmpty()) ChatPlace.Inner("shop") else null
+        // The page with the downloads of the apps lives only on the site.
+        path == "/c/apps" || path == "/" && query["place"] == "apps" -> ChatPlace.Services
         path != "/" -> null
         query["place"] == "chat" && (query - "place" - "room").isEmpty() -> ChatPlace.People(query["room"]?.takeIf(id::matches))
         (query - "app" - "chat").isEmpty() -> ChatPlace.Ai(query["chat"]?.takeIf(id::matches))

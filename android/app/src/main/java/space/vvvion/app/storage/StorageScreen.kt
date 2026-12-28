@@ -72,7 +72,7 @@ private sealed interface Over {
 
 /** The Disk and the Megadisk of the person. [low]: the place taken by the menu at the bottom. */
 @Composable
-internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit) {
+internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit, onSearch: () -> Unit) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val context = LocalContext.current
@@ -82,7 +82,6 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit) {
     var over by remember { mutableStateOf<Over?>(null) }
     var film by remember { mutableStateOf<Stored?>(null) }
     var shots by remember { mutableStateOf<Pair<List<Stored>, Int>?>(null) }
-    var finding by remember { mutableStateOf(false) }
     LaunchedEffect(shown) { if (shown) store.refresh() }
 
     fun download(item: Stored) = host.download(wire.picture(item.url.substringBefore('?') + "?dl=1"), item.name, item.file.mime)
@@ -98,26 +97,17 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(p.bg)) {
         // ---------- the header ----------
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (finding) {
-                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-                    Glyph(Lucide.Find, 17.dp, p.faint)
-                    Field(store.query, store::search, tr("Имя файла на обоих дисках", "File name on both disks", "Екі дискідегі файл атауы"), Modifier.weight(1f).focusRequester(focus), capital = false)
-                    RoundButton(Icons.Close, tr("Закрыть поиск", "Close the search", "Іздеуді жабу"), { store.search(""); finding = false })
-                }
-            } else {
                 IsleButton(Lucide.Left, if (store.trail.isEmpty()) tr("Назад", "Back", "Артқа") else tr("На уровень выше", "Up one level", "Бір деңгей жоғары"), onBack)
                 Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) {
                     Text(store.trail.lastOrNull()?.second?.ifEmpty { null } ?: tr("Хранилище", "Storage", "Қойма"), Modifier.animateContentSize().semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
-                IsleButton(Lucide.Find, tr("Поиск файлов", "Search files", "Файл іздеу"), { finding = true })
+                if (!LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch)
                 IsleButton(Lucide.Order, tr("Порядок и вид", "Order and view", "Рет және көрініс"), { over = Over.Look })
                 val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(Modifier.size(48.dp).springy(touch, .86f).clip(CircleShape).background(p.accent).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button) { over = Over.Add }.semantics { contentDescription = tr("Добавить", "Add", "Қосу") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.accentFg) }
-            }
         }
         if (store.found == null) Box(Modifier.padding(horizontal = 12.dp)) { SlidingTabs(listOf("disk" to tr("Диск", "Disk", "Диск"), "mega" to tr("Мегадиск", "Megadisk", "Мегадиск")), store.place, Modifier.fillMaxWidth()) { store.turn(it) } }
+        SearchField(store.query, store::search, tr("Имя файла на обоих дисках", "File name on both disks", "Екі дискідегі файл атауы"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         // ---------- the list ----------
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val found = store.found

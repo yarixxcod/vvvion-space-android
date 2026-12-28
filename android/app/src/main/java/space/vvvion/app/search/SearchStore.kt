@@ -24,7 +24,7 @@ internal data class Hit(
 internal data class HitGroup(val kind: String, val items: List<Hit>)
 
 internal fun readServices(all: JSONArray?) = all.each { Service(it.optString("id"), it.optString("title"), it.optString("text"), it.optString("cover"), it.optBoolean("fresh"), it.optString("path")) }.filter { it.id.isNotEmpty() && it.path.startsWith("/") && it.cover.startsWith("/") }
-internal fun readPlaces(all: JSONArray?) = all.each { Place(it.optString("id"), it.optString("title"), it.optString("text"), it.optString("icon"), it.optString("path"), it.optString("cover")) }.filter { it.title.isNotEmpty() && (it.path.startsWith("/") || it.path.startsWith("act:")) }
+internal fun readPlaces(all: JSONArray?) = all.each { Place(it.optString("id"), it.optString("title"), it.optString("text"), it.optString("icon"), it.optString("path"), it.optString("cover")) }.filter { it.title.isNotEmpty() && (it.path.startsWith("/") || it.path.startsWith("act:")) && it.id != "apps" }
 internal fun readHit(row: JSONObject): Hit {
     val song = row.optJSONObject("song")?.let { val src = it.optString("src"); if (src.startsWith("/")) Song(src, DesktopQrProtocol.ORIGIN + src, it.optString("title").ifEmpty { it.optString("file") }, it.optString("artist"), "") else null }
     val person = row.optJSONObject("person")?.let { Person(it.optString("id"), it.optString("name"), it.text("image")) }
@@ -110,5 +110,7 @@ internal class SearchStore(private val scope: CoroutineScope, private val wire: 
     fun forget(words: String) = save(recent - words)
     private fun save(next: List<String>) { recent = next; prefs.edit().putString("recent", JSONArray(next).toString()).apply() }
     fun clear() { looking?.cancel(); query = ""; kind = ""; groups = null; places = emptyList(); turned = ""; busy = false; problem = null }
+    /** A new search that looks among [first] before anything else. */
+    fun begin(first: String) { clear(); kind = first }
     fun wipe() { clear(); prefs.edit().clear().apply() }
 }

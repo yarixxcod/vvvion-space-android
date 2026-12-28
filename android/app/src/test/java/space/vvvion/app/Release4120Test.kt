@@ -14,7 +14,7 @@ class Release4120Test {
 
     @Test fun `every section has one place in the menu and one step up`() {
         assertEquals(listOf("ai", "chat", "feed", "services", "profile"), TABS)
-        for (section in listOf("projects", "forge", "studio", "disk", "play", "apps", "bank", "shop")) assertEquals(section, "services", tabOf(section))
+        for (section in listOf("projects", "forge", "studio", "disk", "play", "bank", "shop", "weather", "fx")) assertEquals(section, "services", tabOf(section))
         assertEquals("chat", tabOf("people")); assertEquals("profile", tabOf("admin"))
         for (tab in TABS + "people") assertNull(tab, upOf(tab))
         assertEquals("services", upOf("bank")); assertEquals("projects", upOf("forge")); assertEquals("profile", upOf("admin"))
@@ -26,11 +26,10 @@ class Release4120Test {
         // The chats were open twice and are met once; the services come back at the wallet, where they were left.
         assertEquals("feed", order.back()); assertEquals("bank", order.back()); assertEquals("ai", order.back()); assertNull(order.back())
     }
-    @Test fun `choosing the AI starts the way anew but the tabs remember themselves`() {
+    @Test fun `choosing the AI starts the way anew`() {
         val order = TabOrder()
         order.visit("disk"); order.visit("profile"); order.visit("ai")
         assertNull(order.back())
-        assertEquals("disk", order.last("services")); assertEquals("feed", order.last("feed"))
     }
     @Test fun `the section of an address of the site`() {
         assertEquals("shop", sectionOf("https://vvvion.space/?place=shop&item=4")); assertEquals("forge", sectionOf("https://vvvion.space/forge/abc?x=1"))
@@ -67,8 +66,5 @@ class Release4120Test {
         val files = listOf(ChatFile("local-1", "a.png", "image/png", 1, "/data/a.png"), ChatFile("0f8fad5b-d9cb-469f-a165-70867728950e", "b.pdf", "application/pdf", 1, "/data/b.pdf"),
             ChatFile("local-2", "gone.pdf", "application/pdf", 1, "/data/gone.pdf"), ChatFile("x", "site.pdf", "application/pdf", 1, "/api/files/1"))
         assertEquals(listOf("a.png"), filesToRepeat(files) { it != "/data/gone.pdf" }.map { it.name })
-    }
-    @Test fun `services are found by any of their words`() {
-        assertTrue(fits(plainWords("Ёлк нов"), "Новая ёлка")); assertFalse(fits(plainWords("погода завтра"), "Погода", "Прогноз"))
     }
 }

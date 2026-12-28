@@ -2,8 +2,6 @@ package space.vvvion.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -13,113 +11,116 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-/** A section of the app or of the site that lives in "Сервисы". */
-internal class ServiceDoor(val id: String, val group: String, val icon: ImageVector, val title: String, val run: () -> Unit)
-internal fun serviceDoors(menus: Menus): List<ServiceDoor> {
-    val make = tr("Создание", "Create", "Жасау"); val rest = tr("Отдых", "Leisure time", "Демалу"); val money = tr("Деньги", "Money", "Ақша"); val tools = tr("Инструменты", "Tools", "Құралдар")
-    fun door(id: String, group: String, icon: ImageVector) = ServiceDoor(id, group, icon, sectionTitle(id)) { menus.go(id) }
-    return listOf(door("projects", make, Lucide.Projects), door("studio", make, Lucide.Clapper), door("disk", make, Lucide.Drive), door("play", rest, Lucide.Book), door("apps", rest, Lucide.Screens),
-        door("bank", money, Lucide.Bank), door("shop", money, Lucide.Bag), ServiceDoor("connect", tools, Lucide.Shield, "Connect VPN", menus.connect))
+/** A section of the app or a service of the site: one icon in "Сервисы". */
+internal class ServiceDoor(val id: String, val icon: ImageVector, val title: String, val hue: Hue, val note: String = "", /** The address on the site, for a link and the home screen. */ val path: String = "", val cover: String = "", val fresh: Boolean = false, val run: () -> Unit)
+/** The colours that tell the kinds of services apart. */
+internal enum class Hue(private val dark: Long, private val light: Long) {
+    Violet(0xFFC4B5E8, 0xFF6548A8), Blue(0xFF9CC3F0, 0xFF24629F), Green(0xFF9DCCB6, 0xFF2B6F52), Rose(0xFFF0A8B8, 0xFFA83255), Amber(0xFFF0C987, 0xFF82560B);
+    fun ink(p: ChatPalette) = Color(if (p.light) light else dark)
 }
-/** Whether every word that was typed is in the name or in the description. */
-internal fun fits(words: List<String>, vararg texts: String): Boolean { val all = texts.joinToString(" ").lowercase().replace('ё', 'е'); return words.all { it in all } }
+/** The sections that live in "Сервисы". The first two make things and stand above the rest. */
+internal fun serviceDoors(menus: Menus): List<ServiceDoor> {
+    fun door(id: String, icon: ImageVector, hue: Hue, path: String, note: String = "") = ServiceDoor(id, icon, sectionTitle(id), hue, note, path) { menus.go(id) }
+    return listOf(
+        door("projects", Lucide.Projects, Hue.Violet, "/projects", tr("Сайты и документы", "Sites and documents", "Сайттар мен құжаттар")), door("studio", Lucide.Clapper, Hue.Rose, "/studio", tr("Видео и ролики", "Videos and clips", "Бейнелер мен роликтер")),
+        door("disk", Lucide.Drive, Hue.Blue, "/disk"), door("play", Lucide.Music, Hue.Rose, "/?place=play"), door("bank", Lucide.Bank, Hue.Green, "/?place=bank"), door("shop", Lucide.Bag, Hue.Amber, "/?place=shop"),
+        ServiceDoor("connect", Lucide.Shield, "Connect", Hue.Violet, run = menus.connect),
+    )
+}
+internal const val MAKERS = 2
+private fun look(id: String): Pair<ImageVector, Hue> = when (id) {
+    "voice" -> Icons.Mic to Hue.Rose; "calendar" -> Lucide.Days to Hue.Blue; "weather" -> Lucide.CloudSun to Hue.Amber; "news" -> Icons.News to Hue.Blue; "fx" -> Lucide.Swap to Hue.Green; "bench" -> Lucide.Robot to Hue.Violet
+    "vpn" -> Lucide.Key to Hue.Violet; "grab" -> Lucide.Fetch to Hue.Rose; "speed" -> Lucide.Gauge to Hue.Amber; "api" -> Lucide.Plug to Hue.Green; else -> Lucide.Compass to Hue.Violet
+}
+/** What the site sends becomes an icon too; one this app has not heard of gets a compass. */
+internal fun siteDoor(service: Service, open: (Service) -> Unit): ServiceDoor { val (icon, hue) = look(service.id); return ServiceDoor("svc:" + service.id, icon, service.title, hue, service.text, service.path, service.cover, service.fresh) { open(service) } }
 
-/** Everything that is not a talk, in one place: what the person pinned, then the groups, then the services of the site. */
+/** Everything that is not a talk, on one screen: what makes things, the day, then all the services as icons. */
 @Composable
-internal fun ServicesScreen(store: SearchStore, menus: Menus, low: Dp, onOpen: (Service) -> Unit) {
-    val p = LocalPalette.current
+internal fun ServicesScreen(desk: ChatDesk, menus: Menus, low: Dp) {
+    val store = desk.search
     val scope = rememberCoroutineScope()
     val shown = LocalShown.current
     val host = LocalHost.current
-    var query by rememberSaveable { mutableStateOf("") }
+    val home = desk.account.account?.city.orEmpty()
     LaunchedEffect(shown) { if (shown) store.load() }
+    LaunchedEffect(shown, home) { if (shown) desk.day.load(home) }
     val doors = serviceDoors(menus)
-    Refreshable({ store.load() }, Modifier.fillMaxSize()) {
-        val all = store.services
-        val words = plainWords(query)
+    val sites = store.services.orEmpty().map { siteDoor(it) { service -> host.open(SITE + service.path) } }
+    val pinned = store.pins.mapNotNull { id -> (doors + sites).firstOrNull { it.id == id } }
+    @Composable fun tile(door: ServiceDoor) = Tile(door, listOfNotNull(
+        Deed(Lucide.Tack, if (door.id in store.pins) tr("Открепить", "Unpin", "Босату") else tr("Закрепить наверху", "Pin to the top", "Жоғарыға бекіту")) { store.pin(door.id) },
+    ))
+    Refreshable({ store.load(); desk.day.load(home) }, Modifier.fillMaxSize()) {
         val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-        fun turn(id: String) = Deed(Lucide.Tack, if (id in store.pins) tr("Открепить", "Unpin", "Босату") else tr("Закрепить наверху", "Pin to the top", "Жоғарыға бекіту")) { store.pin(id) }
-        fun more(door: ServiceDoor) = listOfNotNull(turn(door.id), if (door.id == "projects") Deed(Icons.Plus, tr("Новый проект в Forge", "New project in Forge", "Forge жаңа жобасы")) { menus.go("forge") } else null)
-        LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().softTop(), rememberLazyGridState(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "find", span = wide) { SearchField(query, { query = it.take(80) }, tr("Найти сервис", "Find a service", "Қызмет іздеу")) }
-            if (words.isNotEmpty()) {
-                val here = doors.filter { fits(words, it.title, it.group) }
-                val there = all.orEmpty().filter { fits(words, it.title, it.text) }
-                items(here, key = { it.id }) { Door(it, more(it)) }
-                items(there, key = { "svc:" + it.id }) { service -> Tile(service, turn("svc:" + service.id)) { onOpen(service) } }
-                if (here.isEmpty() && there.isEmpty()) item(key = "none", span = wide) { Hint(tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады"), tr("Попробуйте другое слово.", "Try another word.", "Басқа сөзді байқаңыз.")) }
-                return@LazyVerticalGrid
-            }
-            val pinnedDoors = store.pins.mapNotNull { id -> doors.firstOrNull { it.id == id } }
-            val pinned = store.pins.mapNotNull { id -> all?.firstOrNull { "svc:" + it.id == id } }
-            if (pinnedDoors.isNotEmpty() || pinned.isNotEmpty()) {
+        LazyVerticalGrid(GridCells.Adaptive(78.dp), Modifier.fillMaxSize().softTop(), rememberLazyGridState(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "makers", span = wide) { Makers(doors.take(MAKERS)) { if (it.id == "projects") listOf(Deed(Icons.Plus, tr("Новый проект в Forge", "New project in Forge", "Forge жаңа жобасы")) { menus.go("forge") }) else emptyList() } }
+            if (!desk.day.missing) item(key = "today", span = wide) { TodayStrip(desk.day) { host.open("$SITE/?place=services&svc=$it") } }
+            if (pinned.isNotEmpty()) {
                 item(key = "head-pins", span = wide) { Head(tr("Закреплённые", "Pinned", "Бекітілген")) }
-                items(pinnedDoors, key = { "pin:" + it.id }) { Door(it, more(it)) }
-                items(pinned, key = { "pin:svc:" + it.id }) { service -> Tile(service, turn("svc:" + service.id)) { onOpen(service) } }
+                items(pinned, key = { "pin:" + it.id }) { tile(it) }
             }
-            for ((group, some) in doors.groupBy { it.group }) {
-                item(key = "head-$group", span = wide) { Head(group) }
-                items(some, key = { it.id }) { Door(it, more(it)) }
-            }
+            item(key = "head-all", span = wide) { Head(tr("Разделы", "Sections", "Бөлімдер")) }
+            items(doors.drop(MAKERS), key = { it.id }) { tile(it) }
             item(key = "head-day", span = wide) { Head(tr("На каждый день", "Everyday essentials", "Күн сайын")) }
             when {
-                store.missing -> item(key = "site", span = wide) { ActionRow(Lucide.Compass, tr("Открыть остальные сервисы", "Open the other services", "Басқа қызметтерді ашу"), note = tr("Они на странице сайта", "They are on the page of the site", "Олар сайт бетінде")) { host.open("$SITE/?place=services&web=1") } }
-                all != null -> items(all, key = { "svc:" + it.id }) { service -> Tile(service, turn("svc:" + service.id)) { onOpen(service) } }
-                store.trouble != null -> item(key = "trouble", span = wide) { Hint(tr("Сервисы не загрузились", "The services did not load", "Қызметтер жүктелмеді"), store.trouble, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.load() } } }
+                sites.isNotEmpty() -> items(sites, key = { it.id }) { tile(it) }
+                store.trouble != null || store.missing -> item(key = "trouble", span = wide) { Hint(tr("Сервисы не загрузились", "The services did not load", "Қызметтер жүктелмеді"), store.trouble, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.load() } } }
                 else -> item(key = "wait", span = wide) { Box(Modifier.fillMaxWidth().height(96.dp), Alignment.Center) { Spinner(30.dp) } }
             }
-            if (store.pins.isEmpty()) item(key = "tip", span = wide) { Text(tr("Удерживайте сервис, чтобы закрепить его наверху.", "Hold a service to pin it to the top.", "Қызметті жоғарыға бекіту үшін басып тұрыңыз."), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp) }
+            if (store.pins.isEmpty()) item(key = "tip", span = wide) { Text(tr("Удерживайте значок, чтобы закрепить его наверху.", "Hold an icon to pin it to the top.", "Белгішені жоғарыға бекіту үшін басып тұрыңыз."), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), color = LocalPalette.current.muted, fontSize = 13.sp, lineHeight = 18.sp) }
         }
     }
 }
 @Composable
-private fun Head(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-@Composable
-private fun Door(door: ServiceDoor, deeds: List<Deed>) {
-    val p = LocalPalette.current
-    val shape = RoundedCornerShape(20.dp)
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(p.elev).border(1.dp, p.hair, shape).holds({ HoldMenu(door.title, door.group, { Badge(door.icon, 48.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = deeds) }, sink = false, onClick = door.run).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.tint), Alignment.Center) { Glyph(door.icon, 20.dp, p.accentText) }
-        Text(door.title, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
+private fun Head(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
 
+private fun doorMenu(context: android.content.Context, wire: ChatWire, p: ChatPalette, door: ServiceDoor, deeds: List<Deed>) = HoldMenu(door.title, door.note, { Badge(door.icon, 48.dp, listOf(p.subtle, p.line), door.hue.ink(p)) }, deeds = listOf(Deed(Lucide.Next, tr("Открыть", "Open", "Ашу"), run = door.run)) + deeds +
+    if (door.path.isEmpty()) emptyList() else listOfNotNull(homeDeed(context, door.title, SITE + door.path, door.cover.ifEmpty { null }?.let(wire::picture)), shareDeed(context, SITE + door.path), copyDeed(context, SITE + door.path)))
+
+/** "Проекты" and "Studio" side by side: here and on the first screen of the AI. */
 @Composable
-private fun Tile(service: Service, pin: Deed, onClick: () -> Unit) {
+internal fun Makers(doors: List<ServiceDoor>, deeds: (ServiceDoor) -> List<Deed> = { emptyList() }) {
     val p = LocalPalette.current
-    val loader = LocalPictures.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val wire = LocalWire.current
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .42f), lerp(p.elev, p.accent, .12f)))).holds({ HoldMenu(service.title, service.text, { Badge(Lucide.Compass, 48.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = listOfNotNull(Deed(Lucide.Next, tr("Открыть", "Open", "Ашу"), run = onClick), pin, homeDeed(context, service.title, SITE + service.path, wire.picture(service.cover)), shareDeed(context, SITE + service.path), copyDeed(context, SITE + service.path))) }, sink = false, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = service.title }) {
-        if (loader != null) AsyncImage(LocalWire.current.picture(service.cover), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .78f))))
-        if (service.fresh) Text(tr("Новое", "New", "Жаңа"), Modifier.padding(11.dp).clip(CircleShape).background(Color(0xFFD6F4E9)).padding(horizontal = 9.dp, vertical = 3.dp), color = Color(0xFF153B2E), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
-        Column(Modifier.align(Alignment.BottomStart).padding(13.dp)) {
-            Text(service.title, color = Color.White, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(service.text, Modifier.padding(top = 2.dp), color = Color.White.copy(alpha = .78f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val shape = RoundedCornerShape(20.dp)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) { for (door in doors) {
+        val ink = door.hue.ink(p)
+        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 104.dp).clip(shape).background(p.elev).background(ink.copy(alpha = .1f)).border(1.dp, p.hair, shape).holds({ doorMenu(context, wire, p, door, deeds(door)) }, sink = false, onClick = door.run).padding(14.dp), Arrangement.SpaceBetween) {
+            Glyph(door.icon, 26.dp, ink)
+            Column(Modifier.padding(top = 12.dp)) { Text(door.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(door.note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
+    } }
+}
+@Composable
+private fun Tile(door: ServiceDoor, deeds: List<Deed>) {
+    val p = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val wire = LocalWire.current
+    val ink = door.hue.ink(p)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).holds({ doorMenu(context, wire, p, door, deeds) }, role = Role.Button, onClick = door.run).padding(horizontal = 2.dp, vertical = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
+        Box {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(ink.copy(alpha = .15f)), Alignment.Center) { Glyph(door.icon, 25.dp, ink) }
+            if (door.fresh) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(12.dp).clip(CircleShape).background(p.bg).padding(2.dp).clip(CircleShape).background(p.accent))
+        }
+        Text(door.title, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

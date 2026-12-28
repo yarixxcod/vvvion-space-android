@@ -977,6 +977,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // 2.9.1: the bridge dispatcher (site handler + Circle sub-screen fallback) when present, else the site handler alone
     static final String BACK_JS = "(function(){try{var f=window.__vvBackDispatch||window.__vvvionHandleBack;return !!f&&f()===true}catch(e){return false}})()";
 
+    /**
+     * Over a section the site keeps one more layer under everything, and it leads to the talk with the AI. So the site is asked only when it has
+     * a step of its own: a dialog, a menu or an inner screen. The step out of the section is made by the app.
+     */
+    static final String BACK_SECTION_JS = "(function(){try{var s=history.state||{},deep=!!s.vvNest&&(!s.vvNestPath||s.vvNestPath===location.pathname+location.search);"
+        + "if(!deep&&![].some.call(document.querySelectorAll(\"[aria-modal='true'],dialog[open],[data-vv-cover],[role$='dialog'][data-state='open'],[role='menu'],[role='listbox'][data-state='open']\"),"
+        + "function(e){return !e.matches('[data-circle]')&&!e.closest('[inert]')&&e.getClientRects().length>0}))return false;"
+        + "var f=window.__vvBackDispatch||window.__vvvionHandleBack;return !!f&&f()===true}catch(e){return false}})()";
+
     // AndroidX dispatches both legacy buttons and Android 16 predictive back to handleBack.
 
     void handleBack() {
@@ -994,7 +1003,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // 1) let the site close its top layer (sheet, sidebar, popover, lightbox, Circle sub-screen): it answers true when it consumed the press
             backPending = true;
             ui.removeCallbacks(backTimeout); ui.postDelayed(backTimeout, 700);
-            web.evaluateJavascript(BACK_JS, r -> {
+            web.evaluateJavascript(nativeChats != null && nativeChats.overSection() ? BACK_SECTION_JS : BACK_JS, r -> {
                 if (!backPending) return;   // already timed out
                 backPending = false; ui.removeCallbacks(backTimeout);
                 if (!"true".equals(r)) fallbackBack();
