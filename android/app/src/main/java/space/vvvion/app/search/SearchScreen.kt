@@ -62,6 +62,8 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
     val context = androidx.compose.ui.platform.LocalContext.current
     val focus = remember { FocusRequester() }
     val list = rememberLazyListState()
+    // What the search was opened for stands next to "Всё": the chosen one is never behind the edge of the screen.
+    val kinds = remember { (listOf("", store.kind) + KINDS).distinct() }
     var who by remember { mutableStateOf<Person?>(null) }
     var artist by remember { mutableStateOf<String?>(null) }
     var shot by remember { mutableStateOf<Stored?>(null) }
@@ -112,7 +114,7 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
             }
         }
         Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(7.dp)) {
-            for (kind in listOf("") + KINDS) {
+            for (kind in kinds) {
                 val on = store.kind == kind
                 Box(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (on) p.accent else p.soft).clickable(role = Role.Tab) { if (kind.isEmpty()) { if (!on) store.choose(store.kind) } else store.choose(kind) }.semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) {
                     Text(if (kind.isEmpty()) tr("Всё", "All", "Бәрі") else kindName(kind), color = if (on) p.accentFg else p.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -128,6 +130,7 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
                     item(key = "recent") { Head(tr("Недавнее", "Recent", "Соңғылары"), tr("Очистить", "Clear", "Тазалау")) { store.forget() } }
                     items(store.recent, key = { "r$it" }) { text -> Line(Lucide.Clock, text, "", emptyList(), menu = { HoldMenu(text, deeds = listOf(Deed(Lucide.Find, tr("Искать снова", "Search again", "Қайта іздеу")) { store.type(text) }, Deed(Lucide.Wand, tr("Спросить ИИ", "Ask the AI", "ЖИ-ден сұрау")) { onAsk(text) }, Deed(Icons.Close, tr("Убрать из недавнего", "Remove from recent", "Соңғылардан алып тастау")) { store.forget(text) })) }) { store.type(text) } }
                 }
+                if (store.start.isEmpty()) return@LazyColumn
                 item(key = "go") { Head(tr("Перейти", "Go to", "Өту")) }
                 item(key = "places") { Column { for (row in store.start.chunked(4)) Row(Modifier.fillMaxWidth()) {
                     for (place in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).holds({ placeMenu(context, place.title, place.text, place.path) { keys?.hide(); onVisit(place.path) } }) { keys?.hide(); onVisit(place.path) }.padding(horizontal = 2.dp, vertical = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
