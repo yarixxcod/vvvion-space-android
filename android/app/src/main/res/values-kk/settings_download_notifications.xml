@@ -47,4 +47,6 @@
         <item quantity="one">%1$d хабарландыру</item>
         <item quantity="other">%1$d хабарландыру</item>
     </plurals>
+    <string name="settings_sounds">Дыбыс және діріл</string>
+    <string name="settings_sounds_description">Әр хабарландыру түрінің әуені мен дірілі</string>
 </resources>

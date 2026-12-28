@@ -16,7 +16,9 @@ usage: bundle_live.py [--out DIR] [--compare-build PATH_TO_LOCAL_STATIC] [--dry]
 """
 import argparse, datetime, hashlib, json, os, re, shutil, sys, urllib.request, urllib.error
 
-BASE = "https://vvvion.space"
+ORIGIN = "https://vvvion.space"
+# CI builds the exact site release that goes to the server and reads it locally; by default the live site is read.
+BASE = os.environ.get("VV_BUNDLE_BASE", ORIGIN)
 UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"}
 SEED_PAGES = ["/", "/login", "/about", "/updates", "/c/messages", "/c/feed", "/c/play", "/c/services", "/c/disk", "/c/bank", "/c/shop", "/disk"]
 HASHED_EXT = ("js", "css", "woff2", "svg", "png", "webp", "jpg")
@@ -85,7 +87,7 @@ def main():
         if st == 200 and d and not (h.get("content-type") or "").lower().startswith("text/html"): static[p] = d
         else: rejected.append((p, st))
     # known folders on the site (names are not listed anywhere): the sound effects and persona art the repository ships; each is fetched from LIVE
-    for p in ["/sounds/message.mp3", "/sounds/notice.mp3", "/sounds/fail.mp3"] + ["/personas/%s.svg" % n for n in
+    for p in ["/sounds/message.mp3"] + ["/personas/%s.svg" % n for n in
               "archivist chef coach detective editor gardener historian jungkook lawyer navigator night poet psych socrates stoic translator tutor".split()]:
         if p in static: continue
         st, d, h = get(BASE + p)
@@ -121,6 +123,7 @@ def main():
     if a.dry: return
 
     # 5) write
+    offline = os.path.join(out, "offline.html"); keep = open(offline, "rb").read() if os.path.isfile(offline) else None
     shutil.rmtree(out, ignore_errors=True)
     entries, exts = [], []
     def put(rel, data):
@@ -137,8 +140,9 @@ def main():
     for u, d in sorted(gf.items()):
         n = sha(d)[:16] + ".woff2"; put("ext/" + n, d)
         exts.append({"url": u, "file": "www/ext/" + n, "size": len(d), "sha256": sha(d), "mime": "font/woff2", "kind": "ext"})
-    man = {"schema": 1, "origin": BASE, "generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-           "source": "live crawl of https://vvvion.space; each file fetched over HTTP 200", "files": entries, "external": exts}
+    man = {"schema": 1, "origin": ORIGIN, "generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "source": os.environ.get("VV_BUNDLE_SOURCE", "live crawl of https://vvvion.space; each file fetched over HTTP 200"), "files": entries, "external": exts}
+    if keep is not None: put("offline.html", keep)
     put("manifest.json", json.dumps(man, ensure_ascii=False, indent=1).encode())
     print("written to", out)
 

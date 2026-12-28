@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Pictures of the native chats with sample data: no account and no network. A crash or a missing word fails the check.
+set -euo pipefail
+mkdir -p shots
+bad=0
+trap 'adb logcat -d -b crash > shots/crash.txt 2>&1 || true' EXIT
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put system screen_off_timeout 1800000
+sleep 10
+adb install -r device-apk/app-debug.apk >/dev/null
+look() { # name, screen, light, word that must be on the screen
+  adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null
+  for n in {1..12}; do
+    sleep 1.5
+    adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
+    adb exec-out cat /sdcard/w.xml > shots/w.xml 2>/dev/null || true
+    if grep -q "isn't responding\|не отвечает" shots/w.xml; then adb shell input keyevent KEYCODE_ENTER; fi
+    if grep -q "$4" shots/w.xml; then break; fi
+  done
+  adb exec-out screencap -p > "shots/$1.png"
+  grep -q "$4" shots/w.xml || { echo "No \"$4\" on $1"; cp shots/w.xml "shots/$1.xml.txt"; bad=1; }
+}
+tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 4; adb shell input tap $4; sleep 4; adb exec-out screencap -p > "shots/$1.png"; }
+# Every part stands alone, so that CI gives each its own emulator at the same time. Without PART all of them go one after another.
+part() { [ -z "${PART:-}" ] || [ "$PART" = "$1" ]; }
+if part screens-1; then
+look list list false "Felmochka"
+look room room false "ssh-fix-commands.txt"
+look room-light room true "Felmochka"
+look digest digest false "hh.kz"
+look ai ai false "martinfowler"
+look ai-light ai true "martinfowler"
+look ask ask false "11:00"
+look welcome none true "VVVion"
+look account account false "Поддержка\|Support"
+look more more true "Кошелёк\|Wallet"
+look storage storage false "Договор аренды"
+look storage-light storage true "Договор аренды"
+look storage-tiles storage-tiles false "Обложка"
+look storage-mega storage-mega false "вублей\|vubles"
+look files files false "отпуск\|Felmochka"
+look ai-voice voice false "Аа"
+look card card false "Откликов"
+look card-light card true "Откликов"
+look cards cards false "Файлы готовы"
+look agent agent false "Обращение"
+look connect connect false "Франкфурт\|Амстердам"
+look connect-on connect-on true "Амстердам"
+look music music false "Северный ветер"
+look music-queue music-queue false "Lavender"
+look music-sound music-sound false "Басы\|Bass"
+look mini mini true "Северный ветер"
+look notice notice false "Макеты готовы"
+look sounds sounds false "ибрац\|ibration"
+look me me false "Алматы"
+look me-light me true "Алматы"
+look edit edit false "Имя, его\|Display name"
+look settings settings false "ИИ печатает\|AI writes"
+look settings-light settings true "ИИ печатает\|AI writes"
+look guest guest false "Sign in\|Войти"
+look guest-chats guest-chats true "Sign in or sign up\|Войти или создать"
+look login login false "Forgot\|Забыли"
+look login-light login true "Forgot\|Забыли"
+look code code false "Посмотреть\|View"
+look photo photo false "Готово\|Done"
+look call-in call-in false "Felmochka"
+look call-talk call-talk false "Felmochka"
+fi
+if part screens-2; then
+look media media false "эфир"
+look media-light media true "эфир"
+look question question false "Игривый"
+look task task true "Сравнить"
+look drawing drawing false "VVVion"
+look stories stories false "Aigerim\|Айгерим"
+look circle circle true "0:04"
+look feed feed false "Как пользоваться"
+look feed-light feed true "Айгерим"
+look post post false "сохранил"
+look projects projects false "Магазин пластинок"
+look projects-light projects true "Игра с птицей"
+look services services false "Projects\|Проекты"
+look services-light services true "Voice Studio"
+look wallet bank false "YARO26"
+look wallet-light bank true "Top up\|Пополнить"
+look shop shop false "Premium"
+look shop-light shop true "Premium"
+look weather weather false "Алматы"
+look weather-light weather true "Алматы"
+look rates fx false "USD"
+look rates-light fx true "KZT"
+look search search false "Слушальня"
+look search-found search-found false "Северина Ли"
+look search-found-light search-found true "Северный ветер"
+look artist artist false "Слушать\|Play"
+look artist-light artist true "Слушать\|Play"
+look doc-md notes.md false "Слайд 1"
+look doc-long long.txt true "строка 1:"
+adb shell input swipe 540 1900 540 400 120; adb shell input swipe 540 1900 540 400 120; sleep 1; adb exec-out screencap -p > shots/doc-long-scrolled.png
+# The answer in motion: the text grows from picture to picture and ends whole.
+# With animations on, as on a real phone: the film shows whether the text goes evenly.
+adb shell settings put global animator_duration_scale 1; adb shell am force-stop space.vvvion.app; sleep 1
+adb shell screenrecord --time-limit 12 --bit-rate 6000000 --size 540x1200 /sdcard/stream.mp4 & film=$!
+sleep 1; adb shell am start -W -n space.vvvion.app/.ChatPreviewActivity --es screen stream --ez light false >/dev/null
+wait $film || true; sleep 1; adb pull /sdcard/stream.mp4 shots/stream.mp4 >/dev/null 2>&1 || true
+adb shell dumpsys gfxinfo space.vvvion.app > shots/stream-frames.txt 2>&1 || true
+sleep 1; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/stream-end.png
+grep -q "Конец потока" shots/w.xml || { echo "The answer did not end"; bad=1; }
+adb shell settings put global animator_duration_scale 0
+look doc-word plan.docx false "План запуска"
+look doc-excel budget.xlsx true "1250.5"
+look doc-slides deck.pptx false "Второй слайд"
+look doc-site site.zip false "Скрипт работает, сеть закрыта"
+look doc-pdf report.pdf true "1 / 3"
+fi
+if part touch; then
+# What another device did comes by itself: new words, a removed answer, a removed talk.
+look sync-before sync false "удалят в браузере"
+sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/sync-after.png
+grep -q "Вопрос из браузера" shots/w.xml && grep -q "пришёл сам" shots/w.xml && ! grep -q "удалят в браузере" shots/w.xml || { echo "The talk did not follow the other device"; bad=1; }
+look gone-before gone false "удалят в браузере"
+sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/gone-after.png
+! grep -q "Сколько ехать" shots/w.xml || { echo "A deleted talk stays on the screen"; bad=1; }
+# A hold on a thing shows what can be done with it.
+press() { # name, screen, light, what to hold, a word of the menu, a tap before
+  adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 5
+  [ -z "${6:-}" ] || { adb shell input tap $6; sleep 3; }
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
+  # What is below the screen is brought into it first.
+  adb exec-out cat /sdcard/w.xml | grep -qE "$4" || { adb shell input swipe 540 1700 540 700 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; }
+  local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4")
+  # Under the menu of the app a hold would open the menu of a tab.
+  if [ -n "$at" ] && [ "$1" = hold-service ] && [ "${at#* }" -gt 1850 ]; then adb shell input swipe 540 1500 540 900 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4"); fi
+  if [ -z "$at" ]; then echo "Nothing to hold on $1"; bad=1; return; fi
+  adb shell input swipe $at $at 900; sleep 3
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > "shots/$1.png"
+  grep -q "$5" shots/w.xml || { echo "No \"$5\" on $1"; bad=1; }
+}
+press hold-chat list false "Наброски нового" "Без звука\|Mute"
+press hold-group list true "Разработка Core" "Покинуть группу\|Leave the group"
+press hold-ai ai false "Рецепт на вечер" "Удалить диалог\|Delete the chat" "85 170"
+press hold-service services false "Voice Studio" "Поделиться ссылкой\|Share the link"
+press hold-song music-queue false "Lavender" "Убрать из очереди\|Remove from the queue"
+press hold-mini mini true "Северный ветер" "Открыть очередь\|Open the queue"
+press hold-found search-found false "Северный ветер" "Открыть\|Open"
+press hold-story stories false "Felmochka" "Смотреть\|Watch"
+press hold-menu list false "Сервисы|Services" "Кошелёк\|Wallet"
+press hold-file files true "отпуск" "Показать в чате\|Show in the chat"
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen list --ez light false >/dev/null; sleep 5
+adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; row=$(adb exec-out cat /sdcard/w.xml | grep -o 'text="Разработка Core"[^>]*bounds="\[[0-9]*,[0-9]*' | grep -o '[0-9]*$' | head -1)
+if [ -n "$row" ]; then adb shell input motionevent DOWN 300 $((row + 20)); for x in 360 440 540 640; do adb shell input motionevent MOVE $x $((row + 20)); done; sleep 1; adb exec-out screencap -p > shots/slide-chat.png; adb shell input motionevent UP 640 $((row + 20)); fi
+tap story stories false "520 680"
+tap circle-loud circle false "300 700"
+tap editor editor true "1005 370"
+for permission in CAMERA RECORD_AUDIO; do adb shell pm grant space.vvvion.app android.permission.$permission || true; done
+hold() { # name, whether the mode is changed first, the end of the finger
+  adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen room --ez light false >/dev/null; sleep 4
+  if [ "$2" = switch ]; then adb shell input tap 1005 2198; sleep 1; fi
+  adb shell input motionevent DOWN 1005 2198; sleep ${4:-3}
+  adb exec-out screencap -p > "shots/$1.png"
+  if [ -n "$3" ]; then adb shell input motionevent MOVE $3; sleep 1; adb exec-out screencap -p > "shots/$1-locked.png"; adb shell input motionevent UP $3; [ -z "${5:-}" ] || adb shell input tap $5; else adb shell input motionevent UP 1005 2198; fi
+  sleep 3; adb exec-out screencap -p > "shots/$1-after.png"
+}
+hold voice keep ""
+hold voice-lock keep "1005 1950"
+adb logcat -c || true
+hold film switch "" 14
+hold film-lock keep "1005 1950" 9 "858 2190"
+hold film-cancel keep "700 2198" 9
+adb logcat -d | grep -iE "VVRound|CameraX|Recorder|VideoCapture|Camera2|CameraService" | tail -400 > shots/camera.txt || true
+look ai-call ai-call false "VVVion"
+tap room-about room false "1010 170"
+tap room-attach room true "74 2198"
+tap room-emoji room false "860 2198"
+tap ai-add ai false "104 2010"
+tap ai-model ai false "640 2010"
+tap ai-more ai false "1005 170"
+tap ai-list ai false "85 170"
+fi
+if part way; then WALK=sections bash scripts/native-bars-check.sh || bad=1; fi
+if part player; then
+# The song that the player of the app is found with: the samples leave it there.
+look seed-music music false "Северный ветер"
+look seed-queue music-queue false "Lavender"
+look seed-mini mini true "Северный ветер"
+WALK=player bash scripts/native-bars-check.sh || bad=1
+fi
+if part tablet; then
+# The same app on a tablet: one menu at the left edge, chats beside the talk, nothing of the page doubled.
+adb shell wm size 1600x2560; adb shell wm density 320; sleep 4
+look tablet-room room false "Services\|Сервисы"
+look tablet-chats list true "Choose a chat\|Выберите чат"
+look tablet-ai ai false "martinfowler"
+look tablet-feed feed true "Как пользоваться"
+look tablet-services services false "Wallet\|Кошелёк"
+look tablet-login login false "Forgot\|Забыли"
+look tablet-settings settings false "AI writes\|ИИ печатает"
+TABLET=1 bash scripts/native-bars-check.sh || bad=1
+adb shell wm size 2560x1600; sleep 4
+look tablet-wide room false "Services\|Сервисы"
+look tablet-wide-feed feed false "Как пользоваться"
+adb shell wm size reset; adb shell wm density reset; sleep 3
+fi
+rm -f shots/w.xml
+adb logcat -d -b crash > shots/crash.txt 2>&1 || true
+if grep -q 'space.vvvion.app' shots/crash.txt; then head -c 3000 shots/crash.txt; exit 1; fi
+[[ $bad == 0 ]]

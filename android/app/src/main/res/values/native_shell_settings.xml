@@ -6,4 +6,7 @@
     <string name="ns_setting_calendar_on">Enabled. Tap to switch to the website calendar.</string>
     <string name="ns_setting_calendar_off">Off. Tap to enable the native calendar.</string>
     <string name="ns_setting_calendar_open">Open your calendar</string>
+    <string name="ns_setting_chats">Native chats</string>
+    <string name="ns_setting_chats_on">On. Chats open instantly and are drawn by the app. Tap to use the web version.</string>
+    <string name="ns_setting_chats_off">Off. Chats open in the web version. Tap to switch on.</string>
 </resources>

@@ -17,9 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.text.Editable;
 import android.text.InputType;
-import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -31,8 +29,6 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,11 +36,7 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-
-import androidx.recyclerview.widget.DiffUtil;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.ListAdapter;
-import androidx.recyclerview.widget.RecyclerView;
+import androidx.compose.ui.platform.ComposeView;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -63,18 +55,12 @@ import space.vvvion.app.R;
 /**
  * Full-screen native VVVion Connect screen, drawn over the WebView inside MainActivity.
  *
- * Top to bottom: title, connection card with one large Connect/Disconnect button, notices,
- * server list, subscription (quota, expiry, last update, Update), and a collapsed "More"
- * section with routing, DNS, split tunneling, system VPN settings, diagnostics and licenses.
+ * ConnectPanel draws it with the same parts as the native chats; here are the subscription, the settings and the dialogs.
  *
- * Colours are the site tokens already used by VvDialog (--bg, --elev, --subtle, --line, --fg,
- * --muted, --faint, --accent, --accent-fg) plus --danger and --ok from the site stylesheet; the
- * light variant follows the theme the bridge saves ("app"/"themeLight"), like VvDialog.
  * State comes from VpnSession listeners on the main thread; nothing polls.
  */
 public final class VpnScreen {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
-    private static final int MAX_SKIPPED_ROWS = 8;
     /** VVVion Connect in the site's cabinet, the same page VVVion Desktop opens. */
     public static final String CABINET = "?place=services&svc=vpn";
 
@@ -96,7 +82,7 @@ public final class VpnScreen {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (overlay == null) return;
-            updateSubscriptionTimes();
+            render();
             main.postDelayed(this, 30_000);
         }
     };
@@ -105,7 +91,6 @@ public final class VpnScreen {
     private Palette colors;
     private JSONObject saved = new JSONObject();
     private VpnProfile profile = new VpnProfile(new ArrayList<>(), new VpnProfile.Quota(null, null, null, null));
-    private boolean moreOpen;
     private boolean busy;
     private boolean reconnectPending;
     private String notice;
@@ -114,17 +99,10 @@ public final class VpnScreen {
     private String accountChallenge;
     private long accountAskedAt = -60_000;
 
-    // Views refreshed in place.
-    private TextView statusText, statusDetail, actionButton, updatedText, refreshButton;
-    private View statusDot;
-    private ProgressBar statusSpinner;
-    private LinearLayout accountBox, noticeBox, subscriptionBox, moreBox;
-    private TextView serverValue, serverPickerButton, moreHeader;
-    private Dialog serverPicker;
-    private ServerAdapter serverAdapter;
-    private TextView serverNoMatches;
-    private String serverQuery = "";
-    private View serverCard;
+    private ConnectPanel panel;
+    private VpnWatch watch;
+    /** A setting changed while connected: it needs a new connection. */
+    private boolean reconnect;
 
     public VpnScreen(ComponentActivity activity) {
         this.activity = activity;
@@ -169,7 +147,7 @@ public final class VpnScreen {
 
     public void hide() {
         if (overlay == null) return;
-        closeServerPicker();
+        unwatch();
         VvVpnService.removeListener(stateListener);
         VpnSubscription.removeListener(subscriptionListener);
         main.removeCallbacks(tick);
@@ -178,23 +156,21 @@ public final class VpnScreen {
         if (parent != null) parent.removeView(overlay);
         overlay = null;
         notice = null;
+        bars();
     }
+    /** How the clock and the buttons of Android must look over this screen; null while it is closed. */
+    public Boolean light() { return overlay == null ? null : colors.light; }
+    private void bars() { if (activity instanceof space.vvvion.app.MainActivity home) home.barsChanged(); }
 
-    /** Rebuilds the screen after a theme, font scale or orientation change (MainActivity handles them itself). */
+    /** Rebuilds the screen after a theme change (MainActivity handles it itself); Compose follows size and font by itself. */
     public void onConfigurationChanged() {
-        if (overlay == null) return;
-        boolean reopenPicker = serverPicker != null;
-        String query = serverQuery;
-        if (reopenPicker) closeServerPicker();
-        int scroll = overlay.getChildCount() > 0 ? overlay.getChildAt(0).getScrollY() : 0;
+        if (overlay == null || Palette.of(activity).light == colors.light) return;
         ViewGroup parent = (ViewGroup) overlay.getParent();
         if (parent != null) parent.removeView(overlay);
         overlay = null;
         colors = Palette.of(activity);
         build();
         render();
-        if (reopenPicker) showServerPicker(query);
-        overlay.getChildAt(0).post(() -> { if (overlay != null) overlay.getChildAt(0).scrollTo(0, scroll); });
     }
 
     public void connect() {
@@ -249,7 +225,7 @@ public final class VpnScreen {
                 || SystemClock.elapsedRealtime() - accountAskedAt > 26_000) return;
         accountChallenge = null;
         account = VpnAccount.parse(response, System.currentTimeMillis());
-        renderAccount();
+        render();
     }
 
     private void askAccount() {
@@ -288,6 +264,7 @@ public final class VpnScreen {
 
     private void start() {
         notice = null;
+        reconnect = false;
         try { VvVpnService.connect(activity); }
         catch (RuntimeException unavailable) {
             notice = text(R.string.vpn_problem_engine);
@@ -300,7 +277,7 @@ public final class VpnScreen {
             reconnectPending = false;
             connect();
         }
-        renderStatus();
+        render();
     }
 
     private void onSubscription(VpnSubscription.Result result) {
@@ -330,28 +307,46 @@ public final class VpnScreen {
         return label == null ? text(R.string.vpn_auto) : label;
     }
 
-    // ---------------------------------------------------------------- layout
+    // ---------------------------------------------------------------- the screen (ConnectPanel draws it)
 
     private void build() {
         overlay = new FrameLayout(activity);
         overlay.setBackgroundColor(colors.bg);
+        main.post(this::bars);
         overlay.setClickable(true);
         overlay.setFocusable(false);
         overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        overlay.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-
-        FrameLayout center = new FrameLayout(activity);
-        scroll.addView(center, new FrameLayout.LayoutParams(-1, -2));
-        LinearLayout column = new MaxWidthColumn(activity, dp(640));
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(16), dp(8), dp(16), dp(24));
-        FrameLayout.LayoutParams columnParams = new FrameLayout.LayoutParams(-1, -2);
-        columnParams.gravity = Gravity.CENTER_HORIZONTAL;
-        center.addView(column, columnParams);
+        ComposeView content = new ComposeView(activity);
+        overlay.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        String tokens = activity.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getString("chatTokens", null);
+        panel = new ConnectPanel(content, tokens, colors.light, new ConnectPanel.Actions() {
+            @Override public void close() { hide(); }
+            @Override public void power() {
+                if (VpnSession.active(VvVpnService.state())) disconnect();
+                else if (!hasLink()) enterLink();
+                else VpnScreen.this.connect();
+            }
+            @Override public void refresh() { VpnSubscription.refresh(activity, true); render(); }
+            @Override public void enterLink() { VpnScreen.this.enterLink(); }
+            @Override public void pick(int index) { select(index, index < 0 || index >= profile.nodes.size() ? null : profile.nodes.get(index)); }
+            @Override public void mode(int value) { change(edit -> edit.put("mode", VpnConfig.Mode.values()[value].name()), VpnScreen.this::offerReconnect); }
+            @Override public void dns() { VpnScreen.this.dns(saved); }
+            @Override public void apps() { split(saved); }
+            @Override public void system() {
+                try { activity.startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)); }
+                catch (android.content.ActivityNotFoundException ignored) { }
+            }
+            @Override public void licenses() { showLicenses(); }
+            @Override public void cabinet() { openSite(CABINET); }
+            @Override public void sites(boolean direct, java.util.List<String> list) {
+                change(edit -> edit.put(direct ? VpnSites.DIRECT : VpnSites.PROXIED, new JSONArray(list)), VpnScreen.this::offerReconnect);
+            }
+            @Override public int ping(int index) {
+                java.util.List<VpnProfile.Node> nodes = profile.nodes;
+                return index < 0 || index >= nodes.size() ? VpnPing.NONE : VpnPing.measure(nodes.get(index).outbound());
+            }
+            @Override public void clearJournal() { IO.execute(() -> { VpnJournal.clear(activity.getApplicationContext()); readJournal(); }); }
+        });
 
         // Edge-to-edge: keep content out of system bars and the display cutout in any orientation.
         overlay.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -368,210 +363,115 @@ public final class VpnScreen {
                     right = Math.max(right, cut.getSafeInsetRight()); bottom = Math.max(bottom, cut.getSafeInsetBottom());
                 }
             }
-            scroll.setPadding(left, top, right, bottom);
+            overlay.setPadding(left, top, right, bottom);
             return insets;
         });
-
-        column.addView(topBar());
-        column.addView(statusCard(), blockParams(8));
-        accountBox = new LinearLayout(activity);
-        accountBox.setOrientation(LinearLayout.VERTICAL);
-        column.addView(accountBox, blockParams(0));
-        noticeBox = new LinearLayout(activity);
-        noticeBox.setOrientation(LinearLayout.VERTICAL);
-        column.addView(noticeBox, blockParams(0));
-        serverCard = serverCard();
-        column.addView(serverCard, blockParams(12));
-        subscriptionBox = card();
-        column.addView(subscriptionBox, blockParams(12));
-        column.addView(moreCard(), blockParams(12));
-
         ViewGroup root = activity.findViewById(android.R.id.content);
         root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
         overlay.requestApplyInsets();
         overlay.setAlpha(0f);
-        overlay.animate().alpha(1f).setDuration(animationsOff() ? 0 : 160).start();
-    }
-
-    private View topBar() {
-        LinearLayout bar = row();
-        bar.setMinimumHeight(dp(56));
-        TextView up = label("\u2190", 22, colors.fg, false);
-        up.setGravity(Gravity.CENTER);
-        up.setContentDescription(text(R.string.vpn_back));
-        up.setOnClickListener(v -> hide());
-        clickable(up, 24, true);
-        buttonRole(up);
-        bar.addView(up, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView title = label("VVVion Connect", 22, colors.fg, true);
-        heading(title);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
-        titleParams.leftMargin = dp(8);
-        bar.addView(title, titleParams);
-        return bar;
-    }
-
-    private View statusCard() {
-        LinearLayout card = card();
-        LinearLayout head = row();
-        FrameLayout indicator = new FrameLayout(activity);
-        statusDot = new View(activity);
-        FrameLayout.LayoutParams dotParams = new FrameLayout.LayoutParams(dp(12), dp(12));
-        dotParams.gravity = Gravity.CENTER;
-        indicator.addView(statusDot, dotParams);
-        statusSpinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
-        statusSpinner.setIndeterminateTintList(ColorStateList.valueOf(colors.acc));
-        indicator.addView(statusSpinner, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        head.addView(indicator, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        statusText = label("", 22, colors.fg, true);
-        statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(0, -2, 1);
-        statusParams.leftMargin = dp(10);
-        head.addView(statusText, statusParams);
-        card.addView(head);
-        statusDetail = label("", 15, colors.muted, false);
-        statusDetail.setLineSpacing(0, 1.15f);
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(6);
-        card.addView(statusDetail, detailParams);
-        actionButton = label("", 18, colors.accFg, true);
-        actionButton.setGravity(Gravity.CENTER);
-        actionButton.setMinHeight(dp(56));
-        buttonRole(actionButton);
-        actionButton.setPadding(dp(16), dp(14), dp(16), dp(14));
-        actionButton.setOnClickListener(v -> {
-            if (VpnSession.active(VvVpnService.state())) disconnect();
-            else if (!hasLink()) enterLink();
-            else connect();
-        });
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
-        actionParams.topMargin = dp(16);
-        card.addView(actionButton, actionParams);
-        return card;
-    }
-
-    private View serverCard() {
-        LinearLayout card = card();
-        LinearLayout head = row();
-        TextView title = label(text(R.string.vpn_server), 17, colors.fg, true);
-        heading(title);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(head);
-        serverValue = label("", 15, colors.muted, false);
-        card.addView(serverValue, blockParams(4));
-        serverPickerButton = outlinedButton(text(R.string.vpn_server_picker), () -> showServerPicker(""));
-        card.addView(serverPickerButton, blockParams(10));
-        return card;
-    }
-
-    private View moreCard() {
-        LinearLayout card = card();
-        card.setPadding(dp(4), dp(4), dp(4), dp(4));
-        moreHeader = label("", 17, colors.fg, true);
-        moreHeader.setMinHeight(dp(52));
-        moreHeader.setGravity(Gravity.CENTER_VERTICAL);
-        moreHeader.setPadding(dp(14), dp(8), dp(14), dp(8));
-        clickable(moreHeader, 16, false);
-        moreHeader.setOnClickListener(v -> {
-            moreOpen = !moreOpen;
-            renderMore();
-        });
-        card.addView(moreHeader, new LinearLayout.LayoutParams(-1, -2));
-        moreBox = new LinearLayout(activity);
-        moreBox.setOrientation(LinearLayout.VERTICAL);
-        card.addView(moreBox, new LinearLayout.LayoutParams(-1, -2));
-        return card;
+        overlay.setTranslationY(animationsOff() ? 0 : dp(22));
+        overlay.animate().alpha(1f).translationY(0).setDuration(animationsOff() ? 0 : 240)
+                .setInterpolator(new android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f)).start();
     }
 
     // ---------------------------------------------------------------- rendering
 
     private void render() {
         if (overlay == null) return;
+        ConnectView view = new ConnectView();
+        view.linked = hasLink();
+        view.serverName = selectedName();
+        int selected = saved.optInt("selected", -1);
+        view.selected = selected < -1 || selected >= profile.nodes.size() ? -1 : selected;
+        ArrayList<ConnectServer> servers = new ArrayList<>(), skipped = new ArrayList<>();
+        for (int i = 0; i < profile.nodes.size(); i++) servers.add(new ConnectServer(i, profile.nodes.get(i).label(), describe(profile.nodes.get(i).outbound())));
+        for (VpnProfile.Skipped item : profile.skipped) skipped.add(new ConnectServer(-2, item.label().isEmpty() ? item.detail().toUpperCase(Locale.ROOT) : item.label(), VpnText.reason(activity, item)));
+        view.servers = servers;
+        view.skipped = skipped;
+        view.notices = notices();
+        String problem = VpnText.problem(activity, VvVpnService.problem());
+        view.problem = problem == null ? text(R.string.vpn_problem_engine) : problem;
+        try { view.mode = VpnConfig.Mode.valueOf(saved.optString("mode", VpnConfig.Mode.ALL.name())).ordinal(); }
+        catch (IllegalArgumentException unknown) { view.mode = 0; }
+        view.direct = VpnSites.list(saved.optJSONArray(VpnSites.DIRECT));
+        view.proxied = VpnSites.list(saved.optJSONArray(VpnSites.PROXIED));
+        JSONArray packages = saved.optJSONArray("packages");
+        int count = packages == null ? 0 : packages.length();
+        view.apps = saved.optBoolean("allowList") ? activity.getString(R.string.vpn_split_only, count)
+                : count > 0 ? activity.getString(R.string.vpn_split_excluded, count) : text(R.string.vpn_split_off);
+        view.dns = saved.optString("doh", VpnConfig.DEFAULT_DOH);
+        view.quota = quotaText(profile.quota);
+        VpnProfile.Quota quota = profile.quota;
+        if (quota.total() != null && quota.total() > 0 && quota.upload() != null && quota.download() != null) {
+            view.spent = (float) Math.min(1d, ((double) quota.upload() + quota.download()) / quota.total());
+        }
+        Long expire = quota.expire();
+        if (expire != null && expire <= Long.MAX_VALUE / 1000) {
+            view.expired = expire * 1000 <= System.currentTimeMillis();
+            view.expires = activity.getString(view.expired ? R.string.vpn_expired_on : R.string.vpn_expires,
+                    java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(new java.util.Date(expire * 1000)));
+        }
+        view.updating = VpnSubscription.running();
+        view.updated = view.updating ? text(R.string.vpn_updating) : VpnText.updatedAgo(activity, saved.optLong("updated"), System.currentTimeMillis());
+        view.system = VvVpnService.lockdown() ? text(R.string.vpn_lockdown) : VvVpnService.alwaysOn() ? text(R.string.vpn_always_on) : text(R.string.vpn_system_detail);
+        panel.show(view);
         renderStatus();
-        renderAccount();
-        renderNotices();
-        renderServers();
-        renderSubscription();
-        renderMore();
     }
 
     private void renderStatus() {
         if (overlay == null) return;
         VpnSession.State state = VvVpnService.state();
+        panel.state(state);
         boolean active = VpnSession.active(state);
-        boolean waiting = state == VpnSession.State.STARTING || state == VpnSession.State.RECONNECTING;
-        statusText.setText(stateText(state));
-        int dot = switch (state) {
-            case ON -> colors.ok;
-            case ERROR -> colors.danger;
-            case STARTING, RECONNECTING -> colors.acc;
-            default -> colors.faint;
-        };
-        statusDot.setBackground(circle(dot));
-        statusDot.setVisibility(waiting ? View.GONE : View.VISIBLE);
-        statusSpinner.setVisibility(waiting ? View.VISIBLE : View.GONE);
-
-        String detail = switch (state) {
-            case ON -> activity.getString(R.string.vpn_connected_to, selectedName());
-            case STARTING -> activity.getString(R.string.vpn_connecting_to, selectedName());
-            case RECONNECTING -> text(R.string.vpn_reconnecting_detail);
-            case ERROR -> {
-                String problem = VpnText.problem(activity, VvVpnService.problem());
-                yield problem == null ? text(R.string.vpn_problem_engine) : problem;
-            }
-            default -> hasLink() ? text(R.string.vpn_direct) : text(R.string.vpn_empty_title);
-        };
-        if (VvVpnService.alwaysOn()) detail += "\n" + text(R.string.vpn_always_on);
-        if (VvVpnService.lockdown()) detail += "\n" + text(R.string.vpn_lockdown);
-        statusDetail.setText(detail);
-        statusDetail.setTextColor(state == VpnSession.State.ERROR ? colors.danger : colors.muted);
-
-        // Disconnect stays available while connecting and reconnecting.
-        String action = active ? text(R.string.vpn_disconnect)
-                : hasLink() ? text(R.string.vpn_connect) : text(R.string.vpn_import);
-        actionButton.setText(action);
-        actionButton.setContentDescription(action + ". "
-                + text(active ? R.string.vpn_disconnect_hint : R.string.vpn_connect_hint));
-        if (active) {
-            actionButton.setTextColor(colors.fg);
-            GradientDrawable outline = round(colors.subtle, 16);
-            outline.setStroke(dp(1), colors.lineStrong);
-            actionButton.setBackground(ripple(outline, 16, colors.fg));
-        } else {
-            actionButton.setTextColor(colors.accFg);
-            actionButton.setBackground(ripple(round(colors.acc, 16), 16, colors.accFg));
-        }
-        if (serverValue != null) serverValue.setText(selectedName());
+        // Only a running engine has something to tell.
+        if ((state == VpnSession.State.ON || state == VpnSession.State.RECONNECTING) && watch == null) watch = VpnWatch.start(view -> main.post(() -> { if (panel != null && overlay != null) panel.feed(view); }));
+        if (!active) unwatch();
+        IO.execute(this::readJournal);
     }
 
-    private void renderNotices() {
-        noticeBox.removeAllViews();
+    private void unwatch() {
+        if (watch != null) watch.stop();
+        watch = null;
+        if (panel != null) panel.feed(VpnWatch.EMPTY);
+    }
+
+    private void readJournal() {
+        var events = VpnJournal.read(activity.getApplicationContext());
+        main.post(() -> { if (panel != null && overlay != null) panel.feed(events); });
+    }
+
+    private java.util.List<ConnectNotice> notices() {
+        ArrayList<ConnectNotice> list = new ArrayList<>();
+        if (reconnect && VpnSession.active(VvVpnService.state())) list.add(new ConnectNotice(text(R.string.vpn_applies_next), false, text(R.string.vpn_reconnect), () -> {
+            reconnect = false;
+            reconnectPending = true;
+            VvVpnService.disconnect(activity);
+        }));
+        accountNotice(list);
         long now = System.currentTimeMillis();
         String reason = hasLink() ? VpnText.status(activity, profile, now) : null;
         String refresh = hasLink() ? VpnText.refreshError(activity, saved.optString("refreshError")) : null;
-        if (notice != null) noticeBox.addView(noticeView(notice, false, null, null), blockParams(12));
-        if (reason != null) noticeBox.addView(noticeView(reason, true, null, null), blockParams(12));
+        if (notice != null) list.add(new ConnectNotice(notice, false, null, null));
+        if (reason != null) list.add(new ConnectNotice(reason, true, null, null));
         if (refresh != null) {
             boolean revoked = VpnSubscription.REVOKED.equals(saved.optString("refreshError"));
-            noticeBox.addView(noticeView(refresh, revoked || reason == null && profile.nodes.isEmpty(),
-                    text(R.string.vpn_refresh_now), () -> VpnSubscription.refresh(activity, true)), blockParams(12));
+            list.add(new ConnectNotice(refresh, revoked || reason == null && profile.nodes.isEmpty(),
+                    text(R.string.vpn_refresh_now), () -> VpnSubscription.refresh(activity, true)));
         }
+        return list;
     }
 
     /** The account signed in on the site, like VVVion Desktop's account panel: one tap to use its subscription. */
-    private void renderAccount() {
-        if (accountBox == null) return;
-        accountBox.removeAllViews();
+    private void accountNotice(ArrayList<ConnectNotice> list) {
         if (account == null) return;
-        String savedUrl = saved.optString("url");
         String message;
         String action = text(R.string.vpn_open_cabinet);
         Runnable run = () -> openSite(CABINET);
         boolean danger = false;
         switch (account.state) {
             case READY -> {
-                if (account.url.equals(savedUrl)) return;
+                if (account.url.equals(saved.optString("url"))) return;
                 message = text(hasLink() ? R.string.vpn_account_new_link : R.string.vpn_account_ready);
                 action = text(hasLink() ? R.string.vpn_account_replace : R.string.vpn_account_use);
                 String url = account.url;
@@ -592,258 +492,8 @@ public final class VpnScreen {
             }
             default -> { return; }
         }
-        boolean siteAction = account.state != VpnAccount.State.READY;
-        if (host == null && siteAction) { action = null; run = null; }
-        accountBox.addView(noticeView(message, danger, action, run), blockParams(12));
-    }
-
-    private View noticeView(String message, boolean danger, String actionLabel, Runnable action) {
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = round(colors.subtle, 16);
-        bg.setStroke(dp(1), danger ? colors.danger : colors.line);
-        box.setBackground(bg);
-        box.setPadding(dp(16), dp(12), dp(16), dp(12));
-        TextView body = label(message, 15, danger ? colors.danger : colors.fg, false);
-        body.setLineSpacing(0, 1.15f);
-        body.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        box.addView(body);
-        if (actionLabel != null) {
-            TextView button = textButton(actionLabel, action);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-            params.topMargin = dp(4);
-            params.gravity = Gravity.START;
-            box.addView(button, params);
-        }
-        return box;
-    }
-
-    private void renderServers() {
-        serverValue.setText(selectedName());
-        serverCard.setVisibility(hasLink() ? View.VISIBLE : View.GONE);
-        if (!hasLink()) {
-            closeServerPicker();
-            return;
-        }
-        if (profile.nodes.isEmpty()) {
-            String reason = VpnText.status(activity, profile, System.currentTimeMillis());
-            serverValue.setText(reason == null ? text(R.string.vpn_status_empty) : reason);
-        }
-        serverPickerButton.setVisibility(!profile.nodes.isEmpty() || !profile.skipped.isEmpty() ? View.VISIBLE : View.GONE);
-        updateServerRows();
-    }
-
-    /** Servers scroll inside a bounded sheet, not an unbounded list inside the screen's ScrollView. */
-    private void showServerPicker(String query) {
-        if (!alive() || !hasLink() || serverPicker != null) return;
-        LinearLayout body = sheetContent(R.string.vpn_server_picker);
-        int height = overlay.getHeight();
-        if (height <= 0) height = activity.getResources().getDisplayMetrics().heightPixels;
-        int sheetHeight = Math.min(dp(620), height * 3 / 4);
-
-        EditText search = sheetInput();
-        search.setSingleLine(true);
-        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        search.setHint(R.string.vpn_server_search);
-        search.setText(query);
-        body.addView(search, blockParams(8));
-        serverQuery = query;
-
-        serverNoMatches = label(text(R.string.vpn_server_no_matches), 15, colors.muted, false);
-        serverNoMatches.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(serverNoMatches, blockParams(8));
-
-        RecyclerView list = new RecyclerView(activity);
-        list.setLayoutManager(new LinearLayoutManager(activity));
-        list.setItemAnimator(null);
-        serverAdapter = new ServerAdapter();
-        list.setAdapter(serverAdapter);
-        body.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView cancel = outlinedButton(text(android.R.string.cancel), this::closeServerPicker);
-        body.addView(cancel, blockParams(8));
-        Dialog picker = showSheet(body, sheetHeight);
-        serverPicker = picker;
-        picker.setOnDismissListener(ignored -> {
-            if (serverPicker == picker) {
-                serverPicker = null;
-                serverAdapter = null;
-                serverNoMatches = null;
-            }
-        });
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                if (serverPicker != picker) return;
-                serverQuery = value.toString();
-                updateServerRows();
-                list.scrollToPosition(0);
-            }
-            @Override public void afterTextChanged(Editable value) { }
-        });
-        updateServerRows();
-    }
-
-    private void closeServerPicker() {
-        Dialog picker = serverPicker;
-        serverPicker = null;
-        serverAdapter = null;
-        serverNoMatches = null;
-        if (picker != null) picker.dismiss();
-    }
-
-    private record ServerItem(String key, String title, String detail, int index, boolean selected,
-                              boolean heading, VpnProfile.Node node) {}
-    private static final int NO_SERVER_ACTION = -2;
-
-    private boolean serverMatches(String query, String title, String detail) {
-        return query.isEmpty() || (title + " " + detail).toLowerCase(Locale.ROOT).contains(query);
-    }
-
-    private void updateServerRows() {
-        if (serverAdapter == null) return;
-        String query = serverQuery.trim().toLowerCase(Locale.ROOT);
-        ArrayList<ServerItem> rows = new ArrayList<>();
-        int selected = saved.optInt("selected", -1);
-        if (selected < -1 || selected >= profile.nodes.size()) selected = -1;
-        String auto = text(R.string.vpn_auto);
-        String autoDetail = text(R.string.vpn_auto_detail);
-        if (!profile.nodes.isEmpty() && serverMatches(query, auto, autoDetail)) {
-            rows.add(new ServerItem("auto", auto, autoDetail, -1, selected < 0, false, null));
-        }
-        if (selected >= 0) {
-            VpnProfile.Node node = profile.nodes.get(selected);
-            String detail = describe(node.outbound());
-            if (serverMatches(query, node.label(), detail)) {
-                rows.add(new ServerItem("selected", node.label(), detail, selected, true, false, node));
-            }
-        }
-        ArrayList<ServerItem> remaining = new ArrayList<>();
-        for (int i = 0; i < profile.nodes.size(); i++) {
-            if (i == selected) continue;
-            VpnProfile.Node node = profile.nodes.get(i);
-            String detail = describe(node.outbound());
-            if (serverMatches(query, node.label(), detail)) {
-                remaining.add(new ServerItem("node-" + i, node.label(), detail, i, false, false, node));
-            }
-        }
-        if (!remaining.isEmpty()) {
-            rows.add(new ServerItem("nodes", text(R.string.vpn_server_other), "", NO_SERVER_ACTION, false, true, null));
-            rows.addAll(remaining);
-        }
-        int matchedSkipped = 0;
-        for (VpnProfile.Skipped item : profile.skipped) {
-            String name = item.label().isEmpty() ? item.detail().toUpperCase(Locale.ROOT) : item.label();
-            String detail = text(R.string.vpn_unsupported) + " · " + VpnText.reason(activity, item);
-            if (!serverMatches(query, name, detail)) continue;
-            if (matchedSkipped == 0) {
-                rows.add(new ServerItem("unsupported", text(R.string.vpn_unsupported), "", NO_SERVER_ACTION, false, true, null));
-            }
-            if (matchedSkipped < MAX_SKIPPED_ROWS) {
-                rows.add(new ServerItem("skipped-" + matchedSkipped, name, detail, NO_SERVER_ACTION, false, false, null));
-            }
-            matchedSkipped++;
-        }
-        if (matchedSkipped > MAX_SKIPPED_ROWS) {
-            rows.add(new ServerItem("skipped-more", activity.getString(R.string.vpn_more_skipped,
-                    matchedSkipped - MAX_SKIPPED_ROWS), "", NO_SERVER_ACTION, false, true, null));
-        }
-        serverNoMatches.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
-        serverAdapter.submitList(rows);
-    }
-
-    private final class ServerAdapter extends ListAdapter<ServerItem, ServerHolder> {
-        ServerAdapter() {
-            super(new DiffUtil.ItemCallback<ServerItem>() {
-                @Override public boolean areItemsTheSame(ServerItem a, ServerItem b) { return a.key().equals(b.key()); }
-                @Override public boolean areContentsTheSame(ServerItem a, ServerItem b) {
-                    return a.title().equals(b.title()) && a.detail().equals(b.detail()) && a.index() == b.index()
-                            && a.selected() == b.selected() && a.heading() == b.heading()
-                            && (java.util.Objects.equals(a.node(), b.node()) || a.node() != null && b.node() != null && sameNode(a.node(), b.node()));
-                }
-            });
-        }
-        @Override public ServerHolder onCreateViewHolder(ViewGroup parent, int viewType) { return new ServerHolder(); }
-        @Override public void onBindViewHolder(ServerHolder holder, int position) {
-            ServerItem item = getItem(position);
-            holder.bind(item.title(), item.detail(), item.selected(), item.heading(), item.index() < -1 ? null : () -> {
-                // The selection transaction resolves this exact displayed node against the latest profile.
-                closeServerPicker();
-                select(item.index(), item.node());
-            });
-        }
-    }
-
-    private final class ServerHolder extends RecyclerView.ViewHolder {
-        private final LinearLayout row;
-        private final View mark;
-        private final TextView name;
-        private final TextView sub;
-        private boolean chosen;
-        private boolean interactive;
-
-        ServerHolder() {
-            super(VpnScreen.this.row());
-            row = (LinearLayout) itemView;
-            row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            row.setPadding(dp(12), dp(8), dp(12), dp(8));
-            mark = new View(activity);
-            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(20), dp(20));
-            markParams.setMarginEnd(dp(14));
-            row.addView(mark, markParams);
-            LinearLayout texts = new LinearLayout(activity);
-            texts.setOrientation(LinearLayout.VERTICAL);
-            name = label("", 16, colors.fg, false);
-            texts.addView(name);
-            sub = label("", 13, colors.muted, false);
-            LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-2, -2);
-            subParams.topMargin = dp(2);
-            texts.addView(sub, subParams);
-            row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    if (!interactive) return;
-                    info.setClassName("android.widget.RadioButton");
-                    info.setCheckable(true);
-                    info.setChecked(chosen);
-                }
-            });
-        }
-
-        void bind(String title, String detail, boolean selected, boolean section, Runnable action) {
-            chosen = selected;
-            interactive = action != null;
-            row.setMinimumHeight(dp(section ? 40 : 56));
-            if (Build.VERSION.SDK_INT >= 28) row.setAccessibilityHeading(section);
-            name.setText(title);
-            name.setTextColor(section || !interactive ? colors.muted : colors.fg);
-            name.setTypeface(selected || section ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.SANS_SERIF);
-            sub.setText(detail);
-            sub.setTextColor(interactive ? colors.muted : colors.faint);
-            sub.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
-            mark.setVisibility(section ? View.GONE : View.VISIBLE);
-            mark.setAlpha(interactive ? 1f : 0.5f);
-            GradientDrawable ring = circle(selected ? colors.accFg : Color.TRANSPARENT);
-            ring.setStroke(dp(selected ? 6 : 2), selected ? colors.acc : colors.lineStrong);
-            mark.setBackground(ring);
-            row.setContentDescription(detail.isEmpty() ? title : title + ", " + detail);
-            name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            sub.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            row.setOnClickListener(interactive ? ignored -> action.run() : null);
-            row.setClickable(interactive);
-            row.setFocusable(interactive);
-            row.setBackground(null);
-            if (interactive) {
-                clickable(row, 14, false);
-                if (selected) {
-                    GradientDrawable bg = round(colors.subtle, 14);
-                    bg.setStroke(dp(1), colors.acc);
-                    row.setBackground(ripple(bg, 14, colors.fg));
-                }
-            }
-        }
+        if (host == null && account.state != VpnAccount.State.READY) { action = null; run = null; }
+        list.add(new ConnectNotice(message, danger, action, run));
     }
 
     private static String describe(JSONObject outbound) {
@@ -856,111 +506,10 @@ public final class VpnScreen {
         return "VLESS" + security + carrier;
     }
 
-    private void renderSubscription() {
-        subscriptionBox.removeAllViews();
-        TextView title = label(text(R.string.vpn_subscription), 17, colors.fg, true);
-        heading(title);
-        subscriptionBox.addView(title);
-        if (!hasLink()) {
-            TextView empty = label(text(R.string.vpn_empty_body), 15, colors.muted, false);
-            empty.setLineSpacing(0, 1.15f);
-            subscriptionBox.addView(empty, blockParams(6));
-            subscriptionBox.addView(outlinedButton(text(R.string.vpn_paste_link), this::enterLink), blockParams(14));
-            if (host != null) subscriptionBox.addView(textButton(text(R.string.vpn_open_cabinet), () -> openSite(CABINET)), blockParams(4));
-            return;
-        }
-        long now = System.currentTimeMillis();
-        TextView quota = label(quotaText(profile.quota), 15, colors.fg, false);
-        subscriptionBox.addView(quota, blockParams(8));
-        Long expire = profile.quota.expire();
-        if (expire != null && expire <= Long.MAX_VALUE / 1000) {
-            String date = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG)
-                    .format(new java.util.Date(expire * 1000));
-            boolean over = expire * 1000 <= now;
-            subscriptionBox.addView(label(activity.getString(over ? R.string.vpn_expired_on : R.string.vpn_expires, date),
-                    15, over ? colors.danger : colors.fg, false), blockParams(4));
-        }
-        if (!profile.nodes.isEmpty()) {
-            subscriptionBox.addView(label(activity.getString(R.string.vpn_server_count, profile.nodes.size())
-                    + (profile.skipped.isEmpty() ? "" : " · " + activity.getString(R.string.vpn_skipped_count, profile.skipped.size())),
-                    14, colors.muted, false), blockParams(4));
-        }
-        updatedText = label("", 14, colors.muted, false);
-        updatedText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        subscriptionBox.addView(updatedText, blockParams(4));
-        LinearLayout actions = row();
-        actions.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        refreshButton = outlinedButton(text(R.string.vpn_refresh_now), () -> VpnSubscription.refresh(activity, true));
-        actions.addView(refreshButton, new LinearLayout.LayoutParams(-2, -2));
-        TextView replace = textButton(text(R.string.vpn_replace_link), this::enterLink);
-        LinearLayout.LayoutParams replaceParams = new LinearLayout.LayoutParams(-2, -2);
-        replaceParams.leftMargin = dp(8);
-        actions.addView(replace, replaceParams);
-        subscriptionBox.addView(actions, blockParams(12));
-        updateSubscriptionTimes();
-    }
-
-    private void updateSubscriptionTimes() {
-        if (updatedText == null || refreshButton == null) return;
-        boolean running = VpnSubscription.running();
-        updatedText.setText(running ? text(R.string.vpn_updating)
-                : VpnText.updatedAgo(activity, saved.optLong("updated"), System.currentTimeMillis()));
-        refreshButton.setEnabled(!running);
-        refreshButton.setAlpha(running ? 0.5f : 1f);
-    }
-
-    private void renderMore() {
-        boolean open = moreOpen;
-        moreHeader.setText(text(R.string.vpn_more) + (open ? "  \u25B4" : "  \u25BE"));
-        moreHeader.setContentDescription(text(R.string.vpn_more));
-        if (Build.VERSION.SDK_INT >= 30) {
-            moreHeader.setStateDescription(text(open ? R.string.vpn_expanded : R.string.vpn_collapsed));
-        }
-        moreHeader.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName("android.widget.Button");
-                info.addAction(open ? AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE
-                        : AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND);
-            }
-        });
-        moreBox.removeAllViews();
-        if (!open) return;
-        VpnConfig.Mode mode;
-        try { mode = VpnConfig.Mode.valueOf(saved.optString("mode", VpnConfig.Mode.ALL.name())); }
-        catch (IllegalArgumentException unknown) { mode = VpnConfig.Mode.ALL; }
-        CharSequence[] modes = {text(R.string.vpn_all), text(R.string.vpn_regional), text(R.string.vpn_blocked)};
-        moreBox.addView(setting(text(R.string.vpn_routing), modes[mode.ordinal()].toString(), () -> routes(saved)));
-        moreBox.addView(setting(text(R.string.vpn_dns), saved.optString("doh", VpnConfig.DEFAULT_DOH), () -> dns(saved)));
-        JSONArray packages = saved.optJSONArray("packages");
-        int count = packages == null ? 0 : packages.length();
-        String split = saved.optBoolean("allowList") ? activity.getString(R.string.vpn_split_only, count)
-                : count > 0 ? activity.getString(R.string.vpn_split_excluded, count) : text(R.string.vpn_split_off);
-        moreBox.addView(setting(text(R.string.vpn_split), split, () -> split(saved)));
-        moreBox.addView(setting(text(R.string.vpn_system), text(R.string.vpn_system_detail), () -> {
-            try { activity.startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)); }
-            catch (android.content.ActivityNotFoundException ignored) { }
-        }));
-        moreBox.addView(setting(text(R.string.vpn_diagnostics), text(R.string.vpn_diagnostics_detail), this::diagnostics));
-        moreBox.addView(setting(text(R.string.vpn_licenses), text(R.string.vpn_licenses_detail), this::showLicenses));
-    }
-
-    private View setting(String title, String value, Runnable action) {
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setMinimumHeight(dp(56));
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(14), dp(10), dp(14), dp(10));
-        box.addView(label(title, 16, colors.fg, false));
-        TextView sub = label(value, 13, colors.muted, false);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-        params.topMargin = dp(2);
-        box.addView(sub, params);
-        clickable(box, 14, false);
-        box.setContentDescription(title + ", " + value);
-        buttonRole(box);
-        box.setOnClickListener(v -> action.run());
-        return box;
+    private void offerReconnect() {
+        if (!VpnSession.active(VvVpnService.state())) return;
+        reconnect = true;
+        render();
     }
 
     // ---------------------------------------------------------------- actions
@@ -993,11 +542,12 @@ public final class VpnScreen {
                 message(R.string.vpn_server_changed);
                 return;
             }
-            if (changed.get() && overlay != null && VpnSession.active(VvVpnService.state())) {
-                noticeBox.addView(noticeView(text(R.string.vpn_server_next), false, text(R.string.vpn_reconnect), () -> {
-                    reconnectPending = true;
-                    VvVpnService.disconnect(activity);
-                }), 0, blockParams(12));
+            // The engine moves to another server by itself when it knows it; otherwise the next connection does.
+            if (changed.get() && VpnSession.active(VvVpnService.state())) {
+                int now = saved.optInt("selected", -1);
+                VpnWatch.choose(VvVpnService.tagOf(now, now < 0 ? null : profile.nodes.get(now).label()), done -> main.post(() -> {
+                    if (done) VvVpnService.moved(VpnCache.selectedLabel(saved)); else offerReconnect();
+                }));
             }
         });
     }
@@ -1087,15 +637,6 @@ public final class VpnScreen {
         return VpnCache.profile(VpnCache.migrate(saved));
     }
 
-    private void routes(JSONObject current) {
-        VpnConfig.Mode[] modes = VpnConfig.Mode.values();
-        CharSequence[] choices = {text(R.string.vpn_all), text(R.string.vpn_regional), text(R.string.vpn_blocked)};
-        int selected;
-        try { selected = VpnConfig.Mode.valueOf(current.optString("mode", modes[0].name())).ordinal(); }
-        catch (IllegalArgumentException unknown) { selected = 0; }
-        choose(R.string.vpn_routing, choices, selected, value -> change(edit -> edit.put("mode", modes[value].name()), this::appliesNext));
-    }
-
     private void dns(JSONObject current) {
         EditText input = sheetInput();
         input.setSingleLine(true);
@@ -1106,7 +647,7 @@ public final class VpnScreen {
             String value = input.getText().toString().trim();
             try {
                 VpnConfig.dohUri(value);
-                change(edit -> edit.put("doh", value), this::appliesNext);
+                change(edit -> edit.put("doh", value), this::offerReconnect);
             } catch (IllegalArgumentException invalid) { message(R.string.vpn_bad_dns); }
         });
     }
@@ -1159,32 +700,7 @@ public final class VpnScreen {
     }
 
     private void saveSplit(int mode, JSONArray packages) {
-        change(edit -> edit.put("allowList", mode == 2).put("packages", packages), this::appliesNext);
-    }
-
-    private void diagnostics() {
-        VpnSession.State state = VvVpnService.state();
-        StringBuilder message = new StringBuilder(text(stateText(state)));
-        String problem = VpnText.problem(activity, VvVpnService.problem());
-        if (state == VpnSession.State.ERROR && problem != null) message.append('\n').append(problem);
-        message.append('\n').append(hasLink() ? text(R.string.vpn_profile_present) : text(R.string.vpn_bad_link));
-        if (hasLink()) {
-            message.append('\n').append(activity.getString(R.string.vpn_server_count, profile.nodes.size()));
-            if (!profile.skipped.isEmpty()) {
-                message.append('\n').append(activity.getString(R.string.vpn_skipped_count, profile.skipped.size()));
-            }
-            message.append('\n').append(VpnText.updatedAgo(activity, saved.optLong("updated"), System.currentTimeMillis()));
-            String refresh = VpnText.refreshError(activity, saved.optString("refreshError"));
-            if (refresh != null) message.append('\n').append(refresh);
-        }
-        if (VvVpnService.alwaysOn()) message.append('\n').append(text(R.string.vpn_always_on));
-        if (VvVpnService.lockdown()) message.append('\n').append(text(R.string.vpn_lockdown));
-        dialog().setTitle(R.string.vpn_diagnostics).setMessage(message.toString())
-                .setPositiveButton(android.R.string.ok, null).show();
-    }
-
-    private void appliesNext() {
-        if (VpnSession.active(VvVpnService.state())) message(R.string.vpn_applies_next);
+        change(edit -> edit.put("allowList", mode == 2).put("packages", packages), this::offerReconnect);
     }
 
     private void choose(int title, CharSequence[] options, int selected, Consumer<Integer> callback) {
@@ -1268,12 +784,6 @@ public final class VpnScreen {
         return card;
     }
 
-    private LinearLayout row() {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
-    }
 
     private LinearLayout.LayoutParams blockParams(int top) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -1479,20 +989,6 @@ public final class VpnScreen {
             else light = (activity.getResources().getConfiguration().uiMode
                     & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_NO;
             return new Palette(light);
-        }
-    }
-
-    /** Column that stays readable on tablets and in landscape. */
-    private static final class MaxWidthColumn extends LinearLayout {
-        private final int max;
-        MaxWidthColumn(android.content.Context context, int max) {
-            super(context);
-            this.max = max;
-        }
-        @Override protected void onMeasure(int width, int height) {
-            int size = MeasureSpec.getSize(width);
-            if (size > max) width = MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY);
-            super.onMeasure(width, height);
         }
     }
 }

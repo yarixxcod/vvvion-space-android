@@ -25,9 +25,9 @@ public class NativeRouteTest {
         assertFalse(NativeRoute.sameDestination("/", "/?place=chat"));
         assertFalse(NativeRoute.sameDestination("/?place=play#games", "/?place=play"));
     }
-    @Test public void siteV1MarkerIsIdempotentAndOptIn() {
-        assertEquals("Android VVVionAndroid/3.0.8 VVVionShell/1", NativeRoute.shellUserAgent("Android VVVionAndroid/3.0.8", true));
-        assertEquals("Android VVVionShell/1", NativeRoute.shellUserAgent("Android VVVionShell/1", true));
+    @Test public void siteMarkerIsIdempotentAndOptIn() {
+        assertEquals("Android VVVionAndroid/3.0.8 VVVionShell/2", NativeRoute.shellUserAgent("Android VVVionAndroid/3.0.8", true));
+        assertEquals("Android VVVionShell/2", NativeRoute.shellUserAgent("Android VVVionShell/1", true));
         assertEquals("Android", NativeRoute.shellUserAgent("Android VVVionShell/1", false));
         assertEquals("/?place=feed#today", NativeRoute.shellReportedRoute("/?place=feed#today"));
         assertNull(NativeRoute.shellReportedRoute("https://rus.vvvion.space/?place=feed"));

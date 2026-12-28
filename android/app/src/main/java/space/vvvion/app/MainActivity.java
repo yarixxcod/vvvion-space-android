@@ -47,7 +47,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         + "function has(){var b=document.body;return !!b&&(b.innerText||'').trim().length>0&&b.getBoundingClientRect().height>0}"
         + "function go(){requestAnimationFrame(function(){requestAnimationFrame(function(){try{VVLoad.ready()}catch(e){}})})}"
         + "(function w(){if(document.readyState!=='loading'&&(has()||Date.now()-t0>4000)){var d=0;function f(){if(!d){d=1;go()}}"
-        + "if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);setTimeout(f,1200)}else setTimeout(w,60)})()})()";
+        + "if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);setTimeout(f,500)}else setTimeout(w,60)})()})()";
     static volatile MainActivity inst;
     /** True while the top-level page is https://vvvion.space (or a subdomain). The JS bridge ignores calls otherwise. */
     static volatile boolean trustedPage = false;
@@ -68,28 +68,31 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     String wvVersion = "", wvPackage = ""; int wvMajor = 0;
     final Runnable backTimeout = () -> { if (backPending) { backPending = false; fallbackBack(); } };
     final Runnable kbR = this::sendKeyboard;
-    long lastAutoRetry = 0, lastHaptic = 0;
+    long lastAutoRetry = 0;
     ConnectivityManager.NetworkCallback netCb;
     final Runnable splashTimeout = this::onSplashTimeout, showBarR = this::showBar;
     int launches = 0;
     boolean coldLoaderDone = false;
     volatile String bridgeJs, typingHapticsJs;
     private static final String PREF_ASSISTANT_HAPTICS = "assistantResponseHaptics";
-    private boolean assistantHaptics = true;
-    private long lastTypingHaptic = -200;
     private boolean bridgeLoadStarted, bundleIndexStarted, bridgeDocumentReady;
     private String submittedBridgeCapability;
     space.vvvion.app.vpn.VpnScreen vpnScreen;
+    AttachSheet attach;
+    private Incoming incoming;
     final BridgeCapability bridgeCapability = new BridgeCapability();
     WebView web;
     WebChromeClient chrome;
     FrameLayout root;
     NativeShellController nativeShell;
+    /** 4.1.0: the chats of people and of the models, drawn natively over the page. */
+    NativeChats nativeChats;
     private NativeCalendarScreen nativeCalendar;
     private boolean contentReported;
     private long navigateSequence;
     View customView;
     WebChromeClient.CustomViewCallback customCb;
+    private volatile String userAgent = "";
     ValueCallback<Uri[]> fileCb;
     WebChromeClient.FileChooserParams pendingCameraCapture;
     PermissionRequest pendingPerm;
@@ -107,10 +110,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         super.onCreate(state);
         vpnScreen = new space.vvvion.app.vpn.VpnScreen(this);
         inst = this;
-        // DNS and private bridge asset I/O are not needed for the first frame.
-        new Thread(() -> { try { java.net.InetAddress.getAllByName("vvvion.space"); } catch (Exception ignored) {} }, "vv-dns").start();
+        // The request for the first page goes out before Android starts building the WebView.
+        if (state == null && isOnline()) HtmlPrefetch.start(this, startUrl(null));
         SharedPreferences ap = getSharedPreferences("app", Context.MODE_PRIVATE);
-        assistantHaptics = ap.getBoolean(PREF_ASSISTANT_HAPTICS, true);
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
         AppNotifier.ensureChannels(this);
         themeColor = ap.getInt("themeColor", BG); themeLight = ap.getBoolean("themeLight", false);   // last site theme, applied once the launch loader is gone (no flash)
@@ -134,6 +136,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         offline = new OfflineScreen(this, () -> { autoRetries = 0; retryLoad(); });
         root.addView(offline, new FrameLayout.LayoutParams(-1, -1));   // above everything
         updater = new Updater(this);
+        nativeChats = new NativeChats(this, root);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { handleBack(); }
         });
@@ -178,6 +181,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setBackgroundColor(BG);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         nativeShell.content().addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+        if (nativeChats != null) nativeChats.attach(nativeShell.content());
         nativeCalendar = new NativeCalendarScreen(this, nativeShell::openWebCalendar);
         nativeShell.register(nativeCalendar);
         ptr = new PullToRefresh(nativeShell.content(), web);
@@ -203,6 +207,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         s.setUserAgentString(NativeRoute.shellUserAgent(s.getUserAgentString() + " vvvionApp/3.0 VVVionAndroid/" + appVersion() + (isTablet() ? " VvvionTablet" : ""), nativeShell.enabled()));   // 3.0.8: exact version, like VVVionDesktop/<ver>
+        userAgent = s.getUserAgentString();
         if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(!lowEnd());   // pre-raster costs RAM: not on 4 GB-class devices
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         if (Build.VERSION.SDK_INT >= 26) web.setDefaultFocusHighlightEnabled(false);
@@ -218,6 +223,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         new VpnBridge().install(this, web);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (r.isForMainFrame() && isTrusted(r.getUrl().toString())) {
+                    HtmlPrefetch.remember(MainActivity.this, r.getRequestHeaders(), userAgent);
+                    WebResourceResponse first = HtmlPrefetch.take(r);
+                    if (first != null) return first;
+                }
                 return SiteIntercept.handle(MainActivity.this, cache, r);   // bundled file -> disk cache -> network (see SiteIntercept)
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -240,12 +250,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 submittedBridgeCapability = null;
                 trustedPage = isTrusted(url);
                 if (nativeShell != null) nativeShell.pageStarted();
+                if (nativeChats != null) nativeChats.pageStarted();
                 navStart();
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
                 trustedPage = isTrusted(url);
                 rememberSection(url);
                 if (nativeShell != null) nativeShell.webRouteChanged(url);
+                if (nativeChats != null) nativeChats.route(url);
             }
             @Override public void onPageCommitVisible(WebView v, String url) {
                 bridgeDocumentReady = v == web && isTrusted(url);
@@ -267,6 +279,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 inject(v);   // fallback for documents that did not report onPageCommitVisible
                 kbSent = -1; sendKeyboard();   // new document: CSS var --vv-kb / class vv-kb-open start from the real state
                 if (nativeShell != null) nativeShell.webRouteChanged(url);
+                if (nativeChats != null) nativeChats.route(url);
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
                 // Android can kill the Chromium renderer under memory pressure (or it crashes). A WebView whose renderer is gone cannot be
@@ -335,6 +348,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (pendingCameraCapture != null) { cb.onReceiveValue(null); return true; }
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
+                if (attach != null) { attach.dismissNow(); attach = null; }
+                boolean[] visual = Chooser.visual(p.getAcceptTypes());
+                if (MainActivity.isTrusted(v.getUrl()) && (visual[0] || visual[1])) {
+                    if (!p.isCaptureEnabled()) { showAttach(p, visual); return true; }
+                    if (visual[0] && !visual[1]) { takePhoto(Chooser.REQ_SHOT); return true; }
+                }
                 if (MainActivity.isTrusted(v.getUrl()) && Chooser.captureRequestsCamera(MainActivity.this, p)) {
                     pendingCameraCapture = p;
                     try { requestPermissions(new String[]{Manifest.permission.CAMERA}, Chooser.REQ_CAMERA); }
@@ -368,7 +387,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 if (customView == null) return;
                 customView.setKeepScreenOn(false);
                 root.removeView(customView);
-                customView = null; web.setVisibility(View.VISIBLE);
+                customView = null; web.setVisibility(View.VISIBLE); settleWeb();
                 if (customCb != null) { try { customCb.onCustomViewHidden(); } catch (Exception ignored) {} customCb = null; }
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 reapplyPadding(); applyBarColors(); applySystemBars();
@@ -379,10 +398,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setOnLongClickListener(v -> onWebLongPress());
 
         if (state == null || web.restoreState(state) == null) {
-            Uri data = getIntent().getData();
-            String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
-            if (isVpnLink(data)) data = null;   // handled by handleSettingsIntent below
-            String start = data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
+            String start = startUrl(state);
+            nativeChats.atStart(start);
             if (isOnline()) web.loadUrl(start);
             else showOfflineScreen(start);
         }
@@ -401,6 +418,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder()
                     .detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build());
         }
+    }
+
+    private String startUrl(Bundle state) {
+        Intent intent = getIntent();
+        if (Incoming.handles(intent.getAction()) || ACTION_CAMERA.equals(intent.getAction())) return HOME + "?new=1";
+        Uri data = intent.getData();
+        String back = state == null ? null : state.getString("vv_url");   // renderer was killed: come back to the page the user was on
+        if (isVpnLink(data)) data = null;   // handled by handleSettingsIntent below
+        return data != null ? safeUrl(data).toString() : (back != null && isTrusted(back) ? back : lastSection());
     }
 
     void reportContentWhenDrawn(View view) {
@@ -430,19 +456,40 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         lastPad[0] = l; lastPad[1] = t; lastPad[2] = r; lastPad[3] = b;
         if (customView != null) { l = t = r = b = 0; }   // fullscreen video: edge to edge, no status-bar strip, no keyboard padding
         root.setPadding(l, t, r, b);
+        if (nativeChats != null) nativeChats.insets(l, t, r, b);
         topScrim.setBounds(0, 0, Math.max(root.getWidth(), getResources().getDisplayMetrics().widthPixels), t);
         root.invalidate();
     }
 
     void reapplyPadding() { setRootPadding(lastPad[0], lastPad[1], lastPad[2], lastPad[3]); }
 
+    private boolean chatsOnTop() { return nativeChats != null && nativeChats.active() && !splashHeld && customView == null; }
+    /** The page under the native chats neither draws nor speaks, but keeps running: music, the account and notifications live there. */
+    void chatsShown(boolean on) {
+        if (nativeShell != null) {
+            nativeShell.view.setVisibility(on && !loaderVisible && nativeChats != null && nativeChats.covers() ? View.INVISIBLE : View.VISIBLE);
+            nativeShell.view.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }
+        applyBarColors(); applySystemBars();
+        settleWeb();
+    }
+    /** A page nobody sees must not be drawn: under the native screens it took a part of every frame. Its scripts go on. */
+    void settleWeb() {
+        if (web == null || customView != null) return;
+        int want = chatsOnTop() && nativeChats.covers() && !loaderVisible && !offlineVisible ? View.INVISIBLE : View.VISIBLE;
+        if (web.getVisibility() != want) web.setVisibility(want);
+    }
+
     /** Match the active overlay; the offline screen and fullscreen video still use a dark background. */
     int barColor() {
+        if (chatsOnTop()) return nativeChats.barColor();
         if (splashHeld || offlineVisible || customView != null) return BG;
         if (loaderVisible) return themeLight ? VvDialog.L_CARD : BG;
         return themeColor;
     }
-    boolean barLight() { return !(splashHeld || offlineVisible || customView != null) && themeLight; }
+    /** For VVVion Connect, which is drawn over everything in its own colours. */
+    public void barsChanged() { applyBarColors(); if (Build.VERSION.SDK_INT < 30) applySystemBars(); }
+    boolean barLight() { if (vpnScreen != null && vpnScreen.light() != null) return vpnScreen.light(); return (nativeChats == null || !nativeChats.playerOpen()) && (chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight); }
 
     /** Site theme from the injected script (meta[name=theme-color] / html.light). Untrusted pages are filtered in Bridge. */
     void setTheme(String color, boolean light) {
@@ -454,6 +501,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (loader != null) loader.setLight(light);
         getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("themeColor", c).putBoolean("themeLight", light).apply();
         if (nativeShell != null) nativeShell.refreshChrome();
+        if (nativeChats != null) nativeChats.syncTheme();
         applyBarColors();
         if (Build.VERSION.SDK_INT < 30) applySystemBars();   // re-sets the legacy system-UI flags including the light-icon bits
     }
@@ -463,6 +511,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Re-asserts every colour the window could show behind/around the page. Cheap and idempotent, so it is safe in the insets listener. */
     void applyBarColors() {
         Window w = getWindow();
+        if (nativeChats != null) nativeChats.refreshBars();
         final int bc = barColor(); final boolean lt = barLight();
         if (appliedBar != bc) {
             appliedBar = bc;
@@ -471,9 +520,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if (web != null) web.setBackgroundColor(bc);
             w.getDecorView().setBackgroundColor(bc);
         }
-        if (w.getStatusBarColor() != bc) w.setStatusBarColor(bc);
-        if (w.getNavigationBarColor() != bc) w.setNavigationBarColor(bc);
-        if (Build.VERSION.SDK_INT >= 28 && w.getNavigationBarDividerColor() != bc) w.setNavigationBarDividerColor(bc);
+        // The player goes from edge to edge: its own colours stand behind the clock and the buttons.
+        final int edge = nativeChats != null && nativeChats.playerOpen() ? 0 : bc;
+        if (w.getStatusBarColor() != edge) w.setStatusBarColor(edge);
+        if (w.getNavigationBarColor() != edge) w.setNavigationBarColor(edge);
+        if (Build.VERSION.SDK_INT >= 28 && w.getNavigationBarDividerColor() != edge) w.setNavigationBarDividerColor(edge);
         w.setBackgroundDrawable(winBg);   // same instance -> PhoneWindow ignores repeats
         View d = w.getDecorView();
         android.graphics.drawable.Drawable bg = d.getBackground();
@@ -518,6 +569,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // Fit the native view once. React's viewport is already the remaining usable area.
             setRootPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime));
             imeBottom = ime;
+            if (nativeShell != null) nativeShell.view.setKeyboardVisible(ime > safe.bottom);
+            if (nativeChats != null) nativeChats.keyboard(ime > safe.bottom);
             postKeyboard(ime);
             applyBarColors();
             return androidx.core.view.WindowInsetsCompat.CONSUMED;
@@ -581,6 +634,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         loader = new NativeLoader(this, themeLight, this::animationsOn, this::retryLoad);
         root.addView(loader, new FrameLayout.LayoutParams(-1, -1));
         loaderVisible = true;
+        settleWeb();
         loaderShownAt = SystemClock.uptimeMillis();
         ui.postDelayed(loaderTimeout, NativeLoaderTiming.TIMEOUT_MS);
     }
@@ -589,6 +643,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (loader == null) { if (root == null || isFinishing() || isDestroyed()) return; setupLoader(); }
         if (!error || !loaderVisible) loaderShownAt = SystemClock.uptimeMillis();
         loaderVisible = true;
+        settleWeb();
         loader.setLight(themeLight);
         if (error) loader.showError(message); else loader.showLoading();
         applyBarColors();
@@ -604,10 +659,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ui.removeCallbacks(readyAfterLoaderMinimum);
         if (wait > 0) { ui.postDelayed(readyAfterLoaderMinimum, wait); return; }
         coldLoaderDone = true;
+        riseWeb();
         hideLoader();
         if (nativeShell != null && web != null) nativeShell.webRouteChanged(web.getUrl());
         reportContentWhenDrawn(web);
-        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // dormant until the site publishes /app/assets.json
+        ui.postDelayed(() -> AssetPrefetch.maybeRun(this, cache), 10_000);   // new site files, on unmetered networks only
         if (launches >= 2) ui.postDelayed(() -> askNotifications(false), 3000);   // from the 2nd launch on, once
     }
 
@@ -617,6 +673,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         ui.removeCallbacks(readyAfterLoaderMinimum);
         ui.removeCallbacks(loaderTimeout);
         if (loader != null) loader.fadeOut();
+        if (nativeChats != null && nativeChats.active()) chatsShown(true);
     }
 
     void onLoaderTimeout() {
@@ -736,6 +793,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             vpnLink(link);
             return true;
         }
+        if (Incoming.handles(act)) {
+            Incoming next = Incoming.from(this, intent);
+            intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not attach again
+            openIncoming(next);
+            return true;
+        }
+        if (ACTION_CAMERA.equals(act)) {
+            intent.setAction(Intent.ACTION_MAIN);
+            takePhoto(Chooser.REQ_SHORTCUT);
+            return true;
+        }
+        if (ACTION_QR.equals(act)) {
+            intent.setAction(Intent.ACTION_MAIN);
+            startActivity(new Intent(this, DesktopQrActivity.class));
+            return true;
+        }
         if (ACTION_SETTINGS.equals(act) || Intent.ACTION_APPLICATION_PREFERENCES.equals(act)) {
             intent.setAction(Intent.ACTION_MAIN);   // a recreate() must not show the sheet again
             ui.postDelayed(() -> AppSettings.show(this), 350);
@@ -769,8 +842,87 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (intent.getData() != null) navigateTo(safeUrl(intent.getData()));
     }
 
-    private void launchFileChooser(WebChromeClient.FileChooserParams params) {
-        try { startActivityForResult(Chooser.build(this, params), Chooser.REQ); }
+    // ---------- 4.0.5: attachment panel, camera, sharing from other apps ----------
+    private void showAttach(WebChromeClient.FileChooserParams params, boolean[] visual) {
+        boolean multiple = params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+        View focused = web == null ? null : web.findFocus();
+        if (focused != null) androidx.core.view.WindowCompat.getInsetsController(getWindow(), focused).hide(androidx.core.view.WindowInsetsCompat.Type.ime());
+        attach = new AttachSheet(this, multiple, visual[0], visual[1], new AttachSheet.Host() {
+            @Override public void picked(Uri[] uris) { attach = null; answerFiles(uris); }
+            @Override public void cancelled() { attach = null; answerFiles(null); }
+            @Override public void camera() { attach = null; takePhoto(Chooser.REQ_SHOT); }
+            @Override public void files() { attach = null; launchFileChooser(params, false); }
+            @Override public void gallery() {
+                attach = null;
+                androidx.activity.result.PickVisualMediaRequest request = new androidx.activity.result.PickVisualMediaRequest.Builder()
+                    .setMediaType(visual[0] && visual[1] ? androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo.INSTANCE
+                        : visual[0] ? androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE
+                        : androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly.INSTANCE).build();
+                try {
+                    startActivityForResult(multiple
+                        ? new androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(AttachSheet.MAX).createIntent(MainActivity.this, request)
+                        : new androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia().createIntent(MainActivity.this, request), Chooser.REQ_PICK);
+                } catch (RuntimeException e) { launchFileChooser(params, false); }
+            }
+            @Override public void allowMedia() {
+                String[] wanted = AttachSheet.mediaPermissions(visual[0], visual[1]);
+                SharedPreferences sp = getSharedPreferences("app", Context.MODE_PRIVATE);
+                boolean canAsk = !sp.getBoolean("mediaAsked", false) || shouldShowRequestPermissionRationale(wanted[0])
+                    || (Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED);
+                sp.edit().putBoolean("mediaAsked", true).apply();
+                if (canAsk) requestPermissions(wanted, REQ_MEDIA);
+                else try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (RuntimeException ignored) {}
+            }
+        });
+        try { attach.show(); }
+        catch (RuntimeException e) { AttachSheet broken = attach; attach = null; if (broken != null) broken.dismissNow(); launchFileChooser(params, true); }
+    }
+
+    private static final int REQ_MEDIA = 104;
+    static final String ACTION_CAMERA = "space.vvvion.app.action.CAMERA", ACTION_QR = "space.vvvion.app.action.DESKTOP_QR";
+
+    private void answerFiles(Uri[] uris) {
+        ValueCallback<Uri[]> callback = fileCb;
+        fileCb = null;
+        if (callback != null) callback.onReceiveValue(uris);
+    }
+
+    private void takePhoto(int request) {
+        try {
+            startActivityForResult(new Intent(this, CameraActivity.class), request);
+            overridePendingTransition(android.R.anim.fade_in, 0);
+        } catch (RuntimeException e) { if (request == Chooser.REQ_SHOT) answerFiles(null); }
+    }
+
+    /** Opens a new chat and puts the shared text and files into its composer. The person reads the draft and sends it. */
+    private void openIncoming(Incoming next) {
+        if (next == null) return;
+        if (next.skipped) android.widget.Toast.makeText(this, R.string.share_too_big, android.widget.Toast.LENGTH_LONG).show();
+        if (next.text.isEmpty() && next.items.isEmpty()) return;
+        if (nativeChats != null) {
+            java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+            for (Incoming.Item item : next.items) uris.add(item.uri);
+            if (nativeChats.receive(next.text, uris)) return;
+        }
+        incoming = next;
+        if (web == null) return;
+        String url = web.getUrl();
+        // A cold start is already loading the new chat; inject() delivers there.
+        if (url != null && isTrusted(url) && !loaderVisible) { navigateTo(Uri.parse(HOME + "?new=1")); ui.postDelayed(this::deliverIncoming, 250); }
+        else if (submittedBridgeCapability != null) ui.postDelayed(this::deliverIncoming, 250);
+    }
+
+    private void deliverIncoming() {
+        if (incoming == null || web == null || !trustedPage || !bridgeDocumentReady) return;
+        String payload = incoming.publish();
+        incoming = null;
+        web.evaluateJavascript("window.__vvIncoming&&window.__vvIncoming(" + payload + ")", null);
+    }
+
+    private void launchFileChooser(WebChromeClient.FileChooserParams params) { launchFileChooser(params, true); }
+
+    private void launchFileChooser(WebChromeClient.FileChooserParams params, boolean cameras) {
+        try { startActivityForResult(Chooser.build(this, params, cameras), Chooser.REQ); }
         catch (Exception ex) {
             ValueCallback<Uri[]> callback = fileCb;
             fileCb = null;
@@ -783,6 +935,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (req == Chooser.REQ) {
             Uri[] r = Chooser.result(this, res, data);
             if (fileCb != null) { fileCb.onReceiveValue(r); fileCb = null; }
+        } else if (req == Chooser.REQ_SHOT || req == Chooser.REQ_PICK) answerFiles(multi(res, data));
+        else if (req == Chooser.REQ_SHORTCUT) {
+            Uri photo = res == RESULT_OK && data != null ? data.getData() : null;
+            if (photo != null) openIncoming(Incoming.photo(this, photo));
         }
     }
 
@@ -799,6 +955,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (code == 3) { emitNotificationState(); if (r.length > 0 && r[0] != PackageManager.PERMISSION_GRANTED) android.widget.Toast.makeText(this, R.string.activity_notification_denied, android.widget.Toast.LENGTH_LONG).show(); return; }
+        if (code == REQ_MEDIA) { if (attach != null) attach.refresh(); return; }
         if (code == Chooser.REQ_CAMERA) {
             WebChromeClient.FileChooserParams params = pendingCameraCapture;
             pendingCameraCapture = null;
@@ -820,9 +977,19 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // 2.9.1: the bridge dispatcher (site handler + Circle sub-screen fallback) when present, else the site handler alone
     static final String BACK_JS = "(function(){try{var f=window.__vvBackDispatch||window.__vvvionHandleBack;return !!f&&f()===true}catch(e){return false}})()";
 
+    /**
+     * Over a section the site keeps one more layer under everything, and it leads to the talk with the AI. So the site is asked only when it has
+     * a step of its own: a dialog, a menu or an inner screen. The step out of the section is made by the app.
+     */
+    static final String BACK_SECTION_JS = "(function(){try{var s=history.state||{},deep=!!s.vvNest&&(!s.vvNestPath||s.vvNestPath===location.pathname+location.search);"
+        + "if(!deep&&![].some.call(document.querySelectorAll(\"[aria-modal='true'],dialog[open],[data-vv-cover],[role$='dialog'][data-state='open'],[role='menu'],[role='listbox'][data-state='open']\"),"
+        + "function(e){return !e.matches('[data-circle]')&&!e.closest('[inert]')&&e.getClientRects().length>0}))return false;"
+        + "var f=window.__vvBackDispatch||window.__vvvionHandleBack;return !!f&&f()===true}catch(e){return false}})()";
+
     // AndroidX dispatches both legacy buttons and Android 16 predictive back to handleBack.
 
     void handleBack() {
+        if (customView == null && nativeChats != null && nativeChats.back()) return;
         if (web == null) { moveTaskToBack(true); return; }   // renderer is being replaced
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (nativeShell != null && nativeShell.back()) return;
@@ -836,7 +1003,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             // 1) let the site close its top layer (sheet, sidebar, popover, lightbox, Circle sub-screen): it answers true when it consumed the press
             backPending = true;
             ui.removeCallbacks(backTimeout); ui.postDelayed(backTimeout, 700);
-            web.evaluateJavascript(BACK_JS, r -> {
+            web.evaluateJavascript(nativeChats != null && nativeChats.overSection() ? BACK_SECTION_JS : BACK_JS, r -> {
                 if (!backPending) return;   // already timed out
                 backPending = false; ui.removeCallbacks(backTimeout);
                 if (!"true".equals(r)) fallbackBack();
@@ -849,9 +1016,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Called by the bridge when a back press it consumed changed nothing (400 ms): run the default so the user is never trapped. */
     void backDefault() { ui.post(() -> { backPending = false; if (!offlineVisible) fallbackBack(); }); }
 
-    /** 2) WebView history  3) minimise while music plays  4) system default (leave / move task to back). */
+    /** 2) the way back between the tabs, then WebView history  3) minimise while music plays  4) system default (leave / move task to back). */
     void fallbackBack() {
         if (web == null) { moveTaskToBack(true); return; }
+        if (nativeChats != null && nativeChats.pageBack()) return;   // one step up in the section, then the previous tab
         if (web.canGoBack()) web.goBack();
         else if (MediaPlaybackService.active() && MediaPlaybackService.state.playing) moveTaskToBack(true);   // keep the music going
         else moveTaskToBack(true);
@@ -866,7 +1034,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     String recoveryUrl;
     @Override protected void onPause() {
-        super.onPause(); resumed = false;
+        super.onPause(); resumed = false; leftFront = android.os.SystemClock.elapsedRealtime();
+        if (nativeChats != null) nativeChats.resumed(false);
         // While either player needs the page (Howler keepalive, or native play/retry), the WebView must keep running.
         updateWebPause();
         if (nativeShell != null) nativeShell.observe();
@@ -875,6 +1044,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (nativeChats != null) nativeChats.resumed(true);
         updateWebPause();
         if (nativeShell != null) nativeShell.observe();
         applyBarColors(); applySystemBars(); if (updater != null) updater.onResume();
@@ -888,6 +1058,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onDestroy() {
         VvDialog.dismissActive();
+        if (attach != null) { attach.dismissNow(); attach = null; }
+        HtmlPrefetch.drop();
+        if (nativeChats != null) { nativeChats.close(); nativeChats = null; }
         if (nativeShell != null) nativeShell.close();
         if (nativeCalendar != null) nativeCalendar.shutdown();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
@@ -1067,6 +1240,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     // ---------- bridge helpers ----------
+    static void ui(Runnable work) { MainActivity a = inst; if (a != null) a.ui.post(work); }
+    private static volatile long leftFront = -1;
+    /** Milliseconds since the app was on the screen; -1: not since it was started. */
+    static long sinceFront() { long at = leftFront; return isForeground() ? 0 : at < 0 ? -1 : android.os.SystemClock.elapsedRealtime() - at; }
     static boolean isForeground() { MainActivity a = inst; return a != null && a.resumed; }
     static boolean hasWeb() { MainActivity a = inst; return a != null && a.web != null; }
 
@@ -1118,6 +1295,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             } else {
                 kbSent = -1; sendKeyboard();
                 if (nativeShell != null) nativeShell.schedulePageObservation();
+                deliverIncoming();
                 if (trustedPage && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     // Non-sensitive emulator evidence: prove authenticated and forged bridge calls reach native code.
                     v.evaluateJavascript("(function(){try{return JSON.stringify({version:window.VvvionApp.info().version,forgedRejected:window.VvvionNative.info('')==='{}'})}catch(e){return 'bridge-not-ready'}})()",
@@ -1130,6 +1308,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Opens a link (notification tap, VIEW intent) without reloading the SPA, so music/streams keep running. */
     void navigateTo(Uri target) {
         if (web == null || target == null || !isTrusted(target.toString())) return;
+        if (nativeChats != null && nativeChats.open(target)) return;
         if (nativeShell != null) nativeShell.beforeWebNavigation();
         final WebView current = web;
         final long sequence = ++navigateSequence;
@@ -1144,6 +1323,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         current.evaluateJavascript(js, r -> {
             if (web != current || sequence != navigateSequence) return;
             if (!"\"ok\"".equals(r)) { current.loadUrl(url); return; }
+            // The site removes ?new=1 as soon as the chat is open. Taking that for a failure reloaded the page and lost the draft.
+            if (url.equals(HOME + "?new=1")) return;
             ui.postDelayed(() -> {
                 if (web != current || sequence != navigateSequence) return;
                 current.evaluateJavascript("(location.pathname+location.search+location.hash)", raw -> {
@@ -1234,6 +1415,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void releaseSplash(boolean pageReady) {
         if (!splashHeld) return;
         splashHeld = false;
+        settleWeb();
         ui.removeCallbacks(splashTimeout);
         if (pageReady) {
             hideLoaderNow();
@@ -1291,11 +1473,22 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.animate().alpha(1f).setDuration(ms).setInterpolator(new DecelerateInterpolator()).withEndAction(() -> web.setAlpha(1f)).start();
     }
 
+    /** The page comes forward a little while the loader fades: one movement instead of a cut. */
+    private void riseWeb() {
+        if (web == null || !animationsOn() || lowEnd()) return;
+        web.animate().cancel();
+        web.setAlpha(1f);
+        web.setScaleX(.985f); web.setScaleY(.985f);
+        web.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new DecelerateInterpolator(1.8f))
+            .withEndAction(() -> { if (web != null) { web.setScaleX(1f); web.setScaleY(1f); } }).start();
+    }
+
     void hideLoaderNow() {
         loaderVisible = false; applyBarColors();
         ui.removeCallbacks(loaderTimeout);
         ui.removeCallbacks(readyAfterLoaderMinimum);
         if (loader != null) loader.hideImmediately();
+        if (nativeChats != null && nativeChats.active()) chatsShown(true);
     }
 
     // ---------- thin top progress bar (only for navigations slower than 300 ms) ----------
@@ -1494,52 +1687,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     // ---------- haptics (VvvionApp.haptic) ----------
-    boolean assistantHapticsEnabled() { return assistantHaptics; }
+    boolean assistantHapticsEnabled() { return Buzz.typingOn(this); }
 
     void setAssistantHapticsEnabled(boolean enabled) {
-        assistantHaptics = enabled;
         getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean(PREF_ASSISTANT_HAPTICS, enabled).apply();
     }
 
     void assistantTypingHaptic(String capability) {
         ui.post(() -> {
-            if (!assistantHaptics || !resumed || webPaused || !trustedPage || loaderVisible || offlineVisible
+            if (!resumed || webPaused || !trustedPage || loaderVisible || offlineVisible
                     || web == null || !web.isShown() || !hasWindowFocus() || VvDialog.showing()
                     || (nativeShell != null && nativeShell.active()) || !bridgeCapability.accepts(capability)) return;
-            int sdk = Build.VERSION.SDK_INT;
-            if (sdk < 27) return; // No aggressive legacy vibration fallback.
-            long now = SystemClock.uptimeMillis();
-            if (now - lastTypingHaptic < 180) return;
-            lastTypingHaptic = now;
-            web.performHapticFeedback(sdk >= 34
-                    ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+            Buzz.typing(this);
         });
     }
 
-    void haptic(String type) {
-        long now = SystemClock.uptimeMillis();
-        if (now - lastHaptic < 40) return;
-        lastHaptic = now;
-        final String t = type == null ? "light" : type;
-        ui.post(() -> {
-            if (web == null) return;
-            int sdk = Build.VERSION.SDK_INT;
-            switch (t) {
-                case "medium": web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); break;
-                case "heavy": web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); break;
-                case "success": web.performHapticFeedback(sdk >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY); break;
-                case "error":
-                    if (sdk >= 30) web.performHapticFeedback(HapticFeedbackConstants.REJECT);
-                    else { web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); ui.postDelayed(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }, 110); }
-                    break;
-                case "warning":
-                    web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                    ui.postDelayed(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }, 90);
-                    break;
-                case "selection": web.performHapticFeedback(sdk >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.CLOCK_TICK); break;
-                default: web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);   // light
-            }
-        });
-    }
+    void haptic(String type) { Buzz.named(this, type); }
 }
-

@@ -48,6 +48,7 @@ final class NativeShellView extends LinearLayout {
     private final NavButton more;
     private boolean nativeContent;
     private boolean showTabs;
+    private boolean keyboardVisible;
     private boolean titleFallback;
     private boolean light;
     private String selected = "";
@@ -152,11 +153,18 @@ final class NativeShellView extends LinearLayout {
         updateTabs(animateSelection);
     }
 
+    void setKeyboardVisible(boolean visible) {
+        if (keyboardVisible == visible) return;
+        keyboardVisible = visible;
+        updateVisibility();
+    }
+
     private void updateVisibility() {
         header.setVisibility((nativeContent || showTabs) ? VISIBLE : GONE);
         headerDivider.setVisibility((nativeContent || showTabs) ? VISIBLE : GONE);
-        bottom.setVisibility(showTabs ? VISIBLE : GONE);
-        bottomDivider.setVisibility(showTabs ? VISIBLE : GONE);
+        int tabVisibility = showTabs && !keyboardVisible ? VISIBLE : GONE;
+        bottom.setVisibility(tabVisibility);
+        bottomDivider.setVisibility(tabVisibility);
     }
 
     private void updateTabs(boolean animateSelection) {
@@ -206,7 +214,17 @@ final class NativeShellView extends LinearLayout {
                 if (!current) navigate.accept(id);
             }, current));
         }
+        list.row(new VvDialog.Row(getResources().getString(R.string.native_cal_title),
+                null, () -> openShortcut("app:calendar")));
+        list.row(new VvDialog.Row(getResources().getString(R.string.settings_title),
+                null, () -> openShortcut("app:settings")));
         list.primary(getResources().getString(R.string.ns_nav_close), null).show();
+    }
+
+    private void openShortcut(String id) {
+        VvDialog.dismissActive();
+        // Post so the current dialog finishes dismissing before a shortcut opens another.
+        post(() -> navigate.accept(id));
     }
 
     private ImageView icon(int drawable) {

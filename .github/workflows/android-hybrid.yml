@@ -176,23 +176,24 @@ jobs:
       - name: Upload APKs and checksums
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: vvvion-space-android-${{ github.run_number }}
           path: artifacts/*
           if-no-files-found: error
-          retention-days: 30
       - name: Upload signed ARM64 APK separately
         if: steps.config.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: vvvion-space-android-arm64-signed-${{ github.run_number }}
           path: artifacts/*-release-arm64-v8a.apk
           compression-level: 0
           if-no-files-found: error
-          retention-days: 30
       - name: Upload Android reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: android-reports-${{ github.run_number }}
           path: android/app/build/reports/
           if-no-files-found: ignore
@@ -231,6 +232,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: android-emulator-${{ github.run_number }}
           path: emulator-evidence/
           if-no-files-found: ignore

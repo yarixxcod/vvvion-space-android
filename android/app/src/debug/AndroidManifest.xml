@@ -10,8 +10,17 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
+        <activity
+            android:name=".UiTestHook"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
         <!-- Shell/CI can start this inert visual fixture; it is absent from release builds. -->
         <activity android:name=".NativeShellPreviewActivity" android:exported="true"
             android:permission="android.permission.DUMP" android:excludeFromRecents="true"/>
+        <activity android:name=".ChatPreviewActivity" android:exported="true"
+            android:permission="android.permission.DUMP" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"/>
     </application>
 </manifest>

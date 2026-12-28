@@ -47,4 +47,6 @@
         <item quantity="one">%1$d notification</item>
         <item quantity="other">%1$d notifications</item>
     </plurals>
+    <string name="settings_sounds">Sounds and vibration</string>
+    <string name="settings_sounds_description">Melodies and vibration of every kind of notification</string>
 </resources>

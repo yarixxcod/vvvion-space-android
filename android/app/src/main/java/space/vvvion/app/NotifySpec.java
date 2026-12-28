@@ -27,6 +27,10 @@ final class NotifySpec {
     String id = "", channel = "messages", title = "", body = "", url = "", preview = "", chat = "", model = "", icon = "", group = "", kind = "info";
     long whenMs = 0;
     boolean onlyWhenBackground = true;
+    /** Quiet hours of the person: no sound, no pop-up. */
+    boolean hush = false;
+    /** 4.0.5: the server accepts an answer to this notification. */
+    boolean reply = false;
     final List<String[]> actions = new ArrayList<>();   // {title, url}
 
     static NotifySpec fromJson(JSONObject o) {
@@ -36,6 +40,7 @@ final class NotifySpec {
         s.preview = o.optString("preview", ""); s.chat = o.optString("chat", ""); s.model = o.optString("model", "");
         s.icon = o.optString("icon", ""); s.group = o.optString("group", ""); s.kind = o.optString("kind", "");
         s.whenMs = o.optLong("ts", 0);
+        s.reply = "1".equals(o.optString("reply")) || o.optBoolean("reply", false);
         s.onlyWhenBackground = o.optBoolean("onlyWhenBackground", true);
         JSONArray a = o.optJSONArray("actions");
         if (a != null) for (int i = 0; i < a.length() && s.actions.size() < 2; i++) {
@@ -43,6 +48,17 @@ final class NotifySpec {
             if (x != null) s.addAction(x.optString("title", ""), x.optString("url", ""));
         }
         return s.normalize();
+    }
+
+    /** Kept inside the app's own reply intent, to redraw the notification after sending. */
+    String toJson() {
+        try {
+            JSONArray links = new JSONArray();
+            for (String[] a : actions) links.put(new JSONObject().put("title", a[0]).put("url", a[1]));
+            return new JSONObject().put("id", id).put("channel", channel).put("title", title).put("body", body).put("url", url)
+                .put("preview", preview).put("chat", chat).put("model", model).put("icon", icon).put("group", group).put("kind", kind)
+                .put("ts", whenMs).put("reply", reply).put("actions", links).toString();
+        } catch (org.json.JSONException e) { return "{}"; }
     }
 
     /** FCM data messages are flat string maps; "actions" is a JSON array string. */
@@ -148,6 +164,12 @@ final class NotifySpec {
         s = s.replace("\r", "").replaceAll("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]", "").replaceAll("\\n{3,}", "\n\n").trim();
         return clip(s, n);
     }
+
+    /**
+     * 4.0.6: messages and AI answers have the sounds of VVVion. Android never changes the sound of an existing channel, so these two got new
+     * names in the system; the rest of the app and the server go on saying "messages" and "ai".
+     */
+    static String wire(String channel) { return AppNotifier.CH_MESSAGES.equals(channel) ? "messages_2" : AppNotifier.CH_AI.equals(channel) ? "ai_2" : channel; }
 
     static String normalizeChannel(String ch) {
         if (AppNotifier.CH_AI.equals(ch) || AppNotifier.CH_SUBS.equals(ch) || AppNotifier.CH_PLAYER.equals(ch) || AppNotifier.CH_MONEY.equals(ch)
