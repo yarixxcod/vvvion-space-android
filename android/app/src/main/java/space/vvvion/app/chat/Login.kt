@@ -83,6 +83,10 @@ internal fun loginProblem(status: Int, code: String, message: String): String = 
     else -> tr("Не удалось войти. Попробуйте ещё раз.", "Could not sign in. Try again.", "Кіру мүмкін болмады. Қайталап көріңіз.")
 }
 
+/** The password was right, now a code is needed. [ways]: "app", "mail" and "spare", the ones this account has. */
+internal class Held(val ticket: String, val ways: List<String>)
+internal fun readHeld(row: JSONObject): Held? = if (!row.optBoolean("secondStep") || row.optString("ticket").isEmpty()) null else Held(row.optString("ticket"), textList(row.optJSONArray("ways")).filter { it in setOf("app", "mail", "spare") }.ifEmpty { listOf("app") })
+
 /** The way in and out of the account. The session is the one of the page: the cookies go to the same store, so the page is signed in too. */
 internal class Door(private val wire: ChatWire) {
     private val json = "application/json; charset=utf-8".toMediaType()
@@ -105,12 +109,23 @@ internal class Door(private val wire: ChatWire) {
             }
         } catch (error: WireError) { throw error } catch (_: IOException) { throw WireError(0, tr("Нет связи", "No connection", "Байланыс жоқ")) }
     }
+    /** The mark of a phone that is not asked for the second step; nothing else of the page goes with a sign-in. */
+    private fun trust() = CookieManager.getInstance().getCookie(SITE).orEmpty().split(';').map { it.trim() }.firstOrNull { it.startsWith("__Host-vvvion.trust=") }.orEmpty()
     private fun auth(path: String, body: JSONObject) = Request.Builder().url("$SITE/api/auth/$path").header("Origin", SITE).header("Accept", "application/json").post(body.toString().toRequestBody(json))
 
-    suspend fun enter(email: String, password: String) {
-        ask(auth("sign-in/email", body("email" to email, "password" to password)).header("x-captcha", proof()).build(), true)
-        if (!wire.signedIn()) throw WireError(500, loginProblem(500, "", ""))
+    /** Null: signed in. */
+    private suspend fun through(request: Request.Builder): Held? {
+        trust().let { if (it.isNotEmpty()) request.header("Cookie", it) }
+        val held = readHeld(ask(request.build(), true))
+        if (held == null && !wire.signedIn()) throw WireError(500, loginProblem(500, "", ""))
+        return held
     }
+    suspend fun enter(email: String, password: String) = through(auth("sign-in/email", body("email" to email, "password" to password)).header("x-captcha", proof()))
+    /** Signing in without a password: a letter, then the code of it. */
+    suspend fun letter(email: String) { ask(auth("mail-in/start", body("email" to email)).header("x-captcha", proof()).build()) }
+    suspend fun byLetter(email: String, code: String) = through(auth("mail-in/finish", body("email" to email, "code" to code)))
+    suspend fun secondLetter(held: Held) { ask(auth("second-step/mail", body("ticket" to held.ticket)).build()) }
+    suspend fun second(held: Held, way: String, code: String, trust: Boolean) { if (through(auth("second-step/pass", body("ticket" to held.ticket, "way" to way, "code" to code, "trust" to trust))) != null) throw WireError(500, loginProblem(500, "", "")) }
     suspend fun create(name: String, email: String, password: String) {
         val request = auth("sign-up/email", body("name" to name, "email" to email, "password" to password)).header("x-captcha", proof())
         papers?.let { request.header("x-vvvion-legal-version", it.id) }
@@ -131,20 +146,27 @@ internal class Door(private val wire: ChatWire) {
     private companion object { const val SITE = DesktopQrProtocol.ORIGIN }
 }
 
-private enum class Way { IN, UP, CODE, FORGOT, RESET }
+private enum class Way { IN, UP, CODE, FORGOT, RESET, LETTER, LETTER_CODE, SECOND }
+private val TYPES_CODE = setOf(Way.CODE, Way.RESET, Way.LETTER_CODE, Way.SECOND)
+private val NO_PASSWORD = setOf(Way.CODE, Way.FORGOT, Way.LETTER, Way.LETTER_CODE, Way.SECOND)
 
 /** Signing in, a new account and a forgotten password. */
 @Composable
-internal fun LoginScreen(desk: ChatDesk, menus: Menus, onClose: () -> Unit) {
+internal fun LoginScreen(desk: ChatDesk, menus: Menus, /** Already waits for the second step. */ first: Held? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val door = desk.door
-    var way by remember { mutableStateOf(Way.IN) }
+    var way by remember { mutableStateOf(if (first == null) Way.IN else Way.SECOND) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var held by remember { mutableStateOf(first) }
+    var by by remember { mutableStateOf("app") }
+    var trusted by remember { mutableStateOf(false) }
+    /** A code goes to the mail only once, unless the person asks for another. */
+    var lettered by remember { mutableStateOf(false) }
     var agreed by remember { mutableStateOf(false) }
     var papers by remember { mutableStateOf(door.papers) }
     var known by remember { mutableStateOf(door.papers != null) }
@@ -153,7 +175,7 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, onClose: () -> Unit) {
     fun go(next: Way) { way = next; problem = null; code = ""; if (next != Way.IN) password = "" }
     /** The account is ready; the rest of the app starts anew with it. */
     fun done() { onClose(); menus.act("signed-in", "") }
-    fun back() { when (way) { Way.IN -> onClose(); Way.CODE -> done(); Way.RESET -> go(Way.FORGOT); else -> go(Way.IN) } }
+    fun back() { when (way) { Way.IN -> onClose(); Way.CODE -> done(); Way.RESET -> go(Way.FORGOT); Way.LETTER_CODE -> go(Way.LETTER); else -> go(Way.IN) } }
     var looking by remember { mutableStateOf(false) }
     var tries by remember { mutableIntStateOf(0) }
     // Without the documents there is nothing to accept: they are asked for again by a tap and as soon as the network is back.
@@ -169,23 +191,33 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, onClose: () -> Unit) {
         Way.IN -> mailFine && password.length >= 8
         Way.UP -> mailFine && password.length >= 8 && name.isNotBlank() && known && (papers == null || agreed)
         Way.CODE -> code.length == 6
-        Way.FORGOT -> mailFine
+        Way.FORGOT, Way.LETTER -> mailFine
+        Way.LETTER_CODE -> code.length == 6
+        Way.SECOND -> codeReady(code, by)
         Way.RESET -> code.length == 6 && password.length >= 8
     }
     /** Why the button does not work yet. It is said when the person taps it, next to the button. */
     fun lack(): String? = when {
         ready -> null
         way == Way.UP && name.isBlank() -> tr("Напишите имя", "Enter your name", "Атыңызды жазыңыз")
-        way != Way.CODE && way != Way.RESET && !mailFine -> if (address.isEmpty()) tr("Напишите почту", "Enter your email", "Поштаңызды жазыңыз") else tr("Проверьте почту: нужен вид name@mail.com", "Check the email: it looks like name@mail.com", "Поштаны тексеріңіз: name@mail.com түрінде болуы керек")
-        (way == Way.CODE || way == Way.RESET) && code.length < 6 -> tr("Введите шесть цифр кода", "Enter the six digits of the code", "Кодтың алты цифрын енгізіңіз")
-        way != Way.CODE && way != Way.FORGOT && password.length < 8 -> tr("В пароле не меньше 8 символов", "The password has at least 8 characters", "Құпиясөзде кемінде 8 таңба болады")
+        way !in TYPES_CODE && !mailFine -> if (address.isEmpty()) tr("Напишите почту", "Enter your email", "Поштаңызды жазыңыз") else tr("Проверьте почту: нужен вид name@mail.com", "Check the email: it looks like name@mail.com", "Поштаны тексеріңіз: name@mail.com түрінде болуы керек")
+        way == Way.SECOND && by == "spare" -> tr("Введите резервный код целиком", "Enter the whole spare code", "Қосалқы кодты толық енгізіңіз")
+        way in TYPES_CODE && code.length < 6 -> tr("Введите шесть цифр кода", "Enter the six digits of the code", "Кодтың алты цифрын енгізіңіз")
+        way !in NO_PASSWORD && password.length < 8 -> tr("В пароле не меньше 8 символов", "The password has at least 8 characters", "Құпиясөзде кемінде 8 таңба болады")
         way == Way.UP && !known -> tr("Сначала загрузите правила", "Load the terms first", "Алдымен ережелерді жүктеңіз")
         else -> tr("Примите правила, чтобы создать аккаунт", "Accept the terms to create the account", "Аккаунт ашу үшін ережелерді қабылдаңыз")
     }
     LaunchedEffect(ready) { if (ready) problem = null }
     val autofill = androidx.compose.ui.platform.LocalAutofillManager.current
+    fun entered(next: Held?) {
+        autofill?.commit()
+        if (next == null) { context.toast(tr("Вы вошли", "Signed in", "Кірдіңіз")); done() } else { held = next; by = next.ways.first(); trusted = false; lettered = false; go(Way.SECOND) }
+    }
     fun submit() = run { when (way) {
-        Way.IN -> { door.enter(address, password); autofill?.commit(); context.toast(tr("Вы вошли", "Signed in", "Кірдіңіз")); done() }
+        Way.IN -> entered(door.enter(address, password))
+        Way.LETTER -> { door.letter(address); go(Way.LETTER_CODE) }
+        Way.LETTER_CODE -> entered(door.byLetter(address, code))
+        Way.SECOND -> { door.second(held!!, by, code, trusted); context.toast(tr("Вы вошли", "Signed in", "Кірдіңіз")); done() }
         Way.UP -> { door.create(name.trim(), address, password); autofill?.commit(); go(Way.CODE); door.code() }
         Way.CODE -> { door.confirm(code); context.toast(tr("Почта подтверждена", "Email verified", "Пошта расталды")); done() }
         Way.FORGOT -> { door.forgot(address); go(Way.RESET) }
@@ -202,12 +234,15 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, onClose: () -> Unit) {
             }
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), Arrangement.spacedBy(14.dp)) {
                 androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_stat_logo), null, Modifier.padding(top = 10.dp).size(46.dp), p.accentText)
-                Text(when (way) { Way.IN -> tr("Вход в VVVion", "Sign in to VVVion", "VVVion-ға кіру"); Way.UP -> tr("Новый аккаунт", "New account", "Жаңа аккаунт"); Way.CODE -> tr("Проверьте почту", "Check your email", "Поштаны тексеріңіз"); else -> tr("Новый пароль", "New password", "Жаңа құпиясөз") },
+                Text(when (way) { Way.IN -> tr("Вход в VVVion", "Sign in to VVVion", "VVVion-ға кіру"); Way.UP -> tr("Новый аккаунт", "New account", "Жаңа аккаунт"); Way.CODE, Way.LETTER_CODE -> tr("Проверьте почту", "Check your email", "Поштаны тексеріңіз"); Way.LETTER -> tr("Вход по коду", "Sign in with a code", "Кодпен кіру"); Way.SECOND -> tr("Второй шаг", "Second step", "Екінші кезең"); else -> tr("Новый пароль", "New password", "Жаңа құпиясөз") },
                     Modifier.semantics { heading() }, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                 Text(when (way) {
                     Way.IN -> tr("Чаты, друзья, файлы и диалоги с ИИ на всех устройствах.", "Chats, friends, files and AI talks on every device.", "Чаттар, достар, файлдар және ЖИ диалогтары барлық құрылғыда.")
                     Way.UP -> tr("Понадобится почта: на неё придёт код.", "You need an email: a code will come to it.", "Пошта керек: оған код келеді.")
                     Way.CODE -> tr("Код из шести цифр отправлен на ", "A six-digit code was sent to ", "Алты санды код жіберілді: ") + address
+                    Way.LETTER -> tr("Пришлём код на почту аккаунта, пароль не нужен.", "We will email a code, no password needed.", "Поштаға код жібереміз, құпиясөз керек емес.")
+                    Way.LETTER_CODE -> tr("Если такой аккаунт есть, код уже в письме. Он действует 15 минут.", "If the account exists, the code is in the email. It lasts 15 minutes.", "Аккаунт бар болса, код хатта. Ол 15 минут жарамды.")
+                    Way.SECOND -> when (by) { "app" -> tr("Введите шесть цифр из приложения с кодами.", "Enter the six digits from your authenticator.", "Код қолданбасындағы алты санды енгізіңіз."); "mail" -> tr("Код придёт на почту аккаунта.", "The code comes to the account email.", "Код аккаунт поштасына келеді."); else -> tr("Введите один из сохранённых резервных кодов.", "Enter one of your spare codes.", "Сақталған қосалқы кодты енгізіңіз.") }
                     Way.FORGOT -> tr("Напишите почту аккаунта, пришлём код.", "Enter the email of the account to get a code.", "Аккаунт поштасын жазыңыз, код жібереміз.")
                     Way.RESET -> tr("Код действует 15 минут. Если письма нет, проверьте «Спам».", "The code lasts 15 minutes. Check Spam if there is no email.", "Код 15 минут жарамды. Хат болмаса, «Спамды» қараңыз.")
                 }, color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
@@ -215,11 +250,15 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, onClose: () -> Unit) {
                     val on = way == next
                     Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(20.dp)).background(if (on) p.accent else Color.Transparent).clickable(role = Role.Tab) { if (!on) go(next) }.semantics { selected = on }, Alignment.Center) { Text(title, color = if (on) p.accentFg else p.muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 } }
+                val waiting = held
+                fun secondLetter() { if (waiting != null) run { door.secondLetter(waiting); lettered = true; context.toast(tr("Код отправлен на почту", "The code is in your email", "Код поштаға жіберілді")) } }
+                if (way == Way.SECOND && waiting != null) { WayPick(waiting.ways, by) { by = it; code = ""; problem = null; if (it == "mail" && !lettered) secondLetter() }; LaunchedEffect(waiting) { if (by == "mail" && !lettered) secondLetter() } }
                 Card {
                     if (way == Way.UP) Line(tr("Имя, его увидят другие", "Name, others will see it", "Атыңыз, оны басқалар көреді"), name, fill = ContentType.PersonFullName) { name = it.take(40) }
-                    if (way != Way.CODE && way != Way.RESET) Line(tr("Почта", "Email", "Пошта"), email, "name@mail.com", KeyboardType.Email, fill = if (way == Way.UP) ContentType.NewUsername + ContentType.EmailAddress else ContentType.Username + ContentType.EmailAddress, onDone = if (way == Way.FORGOT) ::press else null) { email = it.trim().take(200) }
-                    if (way == Way.CODE || way == Way.RESET) Line(tr("Код из письма", "Code from the email", "Хаттағы код"), code, "000000", KeyboardType.Number, fill = ContentType.SmsOtpCode, onDone = if (way == Way.CODE) ::press else null) { code = it.filter(Char::isDigit).take(6) }
-                    if (way != Way.CODE && way != Way.FORGOT) Line(if (way == Way.IN) tr("Пароль", "Password", "Құпиясөз") else tr("Пароль, от 8 символов", "Password, 8 characters or more", "Құпиясөз, 8 таңбадан"), password, kind = KeyboardType.Password, secret = true, fill = if (way == Way.IN) ContentType.Password else ContentType.NewPassword, onDone = ::press) { password = it.take(128) }
+                    if (way !in TYPES_CODE) Line(tr("Почта", "Email", "Пошта"), email, "name@mail.com", KeyboardType.Email, fill = if (way == Way.UP) ContentType.NewUsername + ContentType.EmailAddress else ContentType.Username + ContentType.EmailAddress, onDone = if (way == Way.FORGOT || way == Way.LETTER) ::press else null) { email = it.trim().take(200) }
+                    if (way in TYPES_CODE) { val spare = way == Way.SECOND && by == "spare"; Line(if (spare) wayName("spare") else if (way == Way.SECOND && by == "app") tr("Код из приложения", "Code from the app", "Қолданбадағы код") else tr("Код из письма", "Code from the email", "Хаттағы код"), code, if (spare) "xxxxx-xxxxx" else "000000", if (spare) KeyboardType.Ascii else KeyboardType.Number, fill = ContentType.SmsOtpCode, onDone = if (way != Way.RESET) ::press else null) { code = codeTyped(it, if (spare) "spare" else "app") } }
+                    if (way == Way.SECOND) Box(Modifier.padding(horizontal = 10.dp)) { Tick(tr("Не спрашивать на этом телефоне 30 дней", "Do not ask on this phone for 30 days", "Бұл телефонда 30 күн сұрамау"), trusted) { trusted = it } }
+                    if (way !in NO_PASSWORD) Line(if (way == Way.IN) tr("Пароль", "Password", "Құпиясөз") else tr("Пароль, от 8 символов", "Password, 8 characters or more", "Құпиясөз, 8 таңбадан"), password, kind = KeyboardType.Password, secret = true, fill = if (way == Way.IN) ContentType.Password else ContentType.NewPassword, onDone = ::press) { password = it.take(128) }
                     val copy = papers
                     if (way == Way.UP && copy != null) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).toggleable(agreed, role = Role.Checkbox) { agreed = it; problem = null }.padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -232,17 +271,19 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, onClose: () -> Unit) {
                     if (way == Way.UP && !known) { if (looking) Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Spinner(24.dp) } else MainButton(tr("Загрузить правила ещё раз", "Load the terms again", "Ережелерді қайта жүктеу"), Modifier.fillMaxWidth().padding(8.dp), quiet = true) { problem = null; tries++ } }
                     AnimatedVisibility(problem != null) { Text(problem.orEmpty(), Modifier.padding(horizontal = 14.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive }, color = p.danger, fontSize = 14.sp, lineHeight = 19.sp) }
                     Box(Modifier.fillMaxWidth().padding(8.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(17.dp)).background(p.accent.copy(alpha = if (ready || busy) 1f else .6f)).clickable(!busy, role = Role.Button) { press() }, Alignment.Center) {
-                        if (busy) Spinner(24.dp, p.accentFg) else Text(when (way) { Way.IN -> tr("Войти", "Sign in", "Кіру"); Way.UP -> tr("Создать аккаунт", "Create the account", "Аккаунт ашу"); Way.CODE -> tr("Подтвердить", "Verify", "Растау"); Way.FORGOT -> tr("Прислать код", "Send the code", "Код жіберу"); Way.RESET -> tr("Сохранить пароль", "Save the password", "Құпиясөзді сақтау") }, color = p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        if (busy) Spinner(24.dp, p.accentFg) else Text(when (way) { Way.IN -> tr("Войти", "Sign in", "Кіру"); Way.UP -> tr("Создать аккаунт", "Create the account", "Аккаунт ашу"); Way.CODE -> tr("Подтвердить", "Verify", "Растау"); Way.FORGOT, Way.LETTER -> tr("Прислать код", "Send the code", "Код жіберу"); Way.LETTER_CODE, Way.SECOND -> tr("Войти", "Sign in", "Кіру"); Way.RESET -> tr("Сохранить пароль", "Save the password", "Құпиясөзді сақтау") }, color = p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     }
                 }
                 @Composable fun Quiet(text: String, onClick: () -> Unit) = Text(text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(!busy, role = Role.Button, onClick = onClick).padding(13.dp), color = p.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
                 when (way) {
-                    Way.IN -> Quiet(tr("Забыли пароль?", "Forgot the password?", "Құпиясөзді ұмыттыңыз ба?")) { go(Way.FORGOT) }
+                    Way.IN -> { Quiet(tr("Войти по коду из письма", "Sign in with an email code", "Хаттағы кодпен кіру")) { go(Way.LETTER) }; Quiet(tr("Забыли пароль?", "Forgot the password?", "Құпиясөзді ұмыттыңыз ба?")) { go(Way.FORGOT) } }
+                    Way.LETTER_CODE -> Quiet(tr("Прислать код ещё раз", "Send the code again", "Кодты қайта жіберу")) { run { door.letter(address) } }
+                    Way.SECOND -> if (by == "mail") Quiet(tr("Прислать код ещё раз", "Send the code again", "Кодты қайта жіберу")) { secondLetter() }
                     Way.CODE -> { Quiet(tr("Прислать код ещё раз", "Send the code again", "Кодты қайта жіберу")) { run { door.code() } }; Quiet(tr("Подтвердить позже", "Verify later", "Кейін растау")) { done() } }
                     Way.RESET -> Quiet(tr("Прислать код ещё раз", "Send the code again", "Кодты қайта жіберу")) { run { door.forgot(address) } }
                     else -> { }
                 }
-                if (way == Way.IN || way == Way.UP) Quiet(tr("Другие способы входа", "Other ways to sign in", "Басқа кіру тәсілдері")) { onClose(); menus.act("web-login", "") }
+                if (way == Way.IN || way == Way.UP) Quiet(tr("Войти через Google", "Sign in with Google", "Google арқылы кіру")) { onClose(); menus.act("web-login", "") }
             }
         }
     }

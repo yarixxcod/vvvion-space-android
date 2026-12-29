@@ -54,6 +54,8 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val works = ProjectsStore(scope, wire, context)
     val search = SearchStore(scope, wire, context)
     val day = DayStore(scope, wire, context)
+    val news = NewsStore(scope, wire, context)
+    val meter = SpeedStore(scope, context)
     val money = MoneyStore(wire, scope, context)
     val studio = StudioStore(scope, wire, context)
     val voices = VoiceStore(scope, wire, context)
@@ -167,6 +169,8 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                                 "voice" -> VoiceScreen(desk.voices, low)
                                 "bank" -> WalletScreen(desk.money, menus, low)
                                 "shop" -> ShopScreen(desk.money, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
+                                "speed" -> SpeedScreen(desk.meter, low)
+                                "news" -> NewsScreen(desk.news, low, guest)
                                 "weather" -> WeatherScreen(desk.day, desk.account.account?.city.orEmpty(), low, guest)
                                 else -> RatesScreen(desk.day, low)
                             }
@@ -192,7 +196,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 /** What needs an account: a guest sees what it is and the way in. */
 private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice")
 /** The sections inside "Сервисы" that the app draws itself, besides the storage and the projects. */
-internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice")
+internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice", "speed", "news")
 /** Said once for the whole screen, so that nobody guesses why nothing changes. */
 @Composable
 private fun Offline() {
@@ -479,7 +483,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** A section of the site is on the screen: only its inner steps and dialogs belong to the page, the rest of the way back is known here. */
     fun overSection(): Boolean { val here = bars?.section.orEmpty(); return usable() && !active() && peek == 0 && here.isNotEmpty() && here != "ai" && here !in SiteBars.WORK }
     /** Whether the server has what this section needs. */
-    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section == "studio" && desk.studio.missing || section == "voice" && desk.voices.missing || section in setOf("weather", "fx") && desk.day.missing)
+    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section == "studio" && desk.studio.missing || section == "voice" && desk.voices.missing || section == "news" && desk.news.missing || section in setOf("weather", "fx") && desk.day.missing)
 
     /** A door to a section. The chats open here, everything else is a section of the page. */
     private fun go(where: String) {
@@ -506,7 +510,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk.order.visit(where)
         bars?.expect(where, sectionTitle(where))
         bars?.cover(active()) { it.tab == where && it.back != "service" }
-        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where == "voice") "/?place=services&svc=voice" else "/?place=$where")
+        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where in setOf("voice", "speed", "news")) "/?place=services&svc=$where" else "/?place=$where")
     }
     /** The page under the chats goes back to its own chat, so that its panels can open there. */
     private fun followPage(path: String) {

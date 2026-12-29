@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,7 +88,11 @@ internal fun WeatherScreen(store: DayStore, home: String, low: Dp, guest: Boolea
             when {
                 sky != null -> {
                     val tone = when (skyKind(sky.code)) { "sun", "part" -> Hue.Amber.ink(p); "rain", "snow", "storm" -> Hue.Blue.ink(p); else -> p.accent }
-                    Column(Modifier.fillMaxWidth().plate(p, tone, 30.dp).padding(16.dp), Arrangement.spacedBy(14.dp)) {
+                    LaunchedEffect(sky.city, shown) { if (shown) store.draw(sky.city) }
+                    val map = store.outline?.takeIf { it.first == sky.city.lowercase() }?.second
+                    Box(Modifier.fillMaxWidth().plate(p, tone, 30.dp)) {
+                    if (map != null) { CityOutline(map, Modifier.matchParentSize()); Text("© OpenStreetMap", Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 6.dp), color = p.faint, fontSize = 10.sp, lineHeight = 13.sp) }
+                    Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { choosing = true }.semantics(true) { contentDescription = tr("Сменить город", "Change the city", "Қаланы ауыстыру") }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                                 Glyph(Lucide.Pin, 18.dp, tone); Text(sky.city, Modifier.weight(1f, false), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Glyph(Lucide.Chevron, 16.dp, p.muted)
@@ -98,7 +103,7 @@ internal fun WeatherScreen(store: DayStore, home: String, low: Dp, guest: Boolea
                             Column { Text(degrees(sky.temp), fontSize = 64.sp, lineHeight = 70.sp, fontWeight = FontWeight.Bold); Text(skyWord(sky.code), fontSize = 17.sp, lineHeight = 23.sp); Text(tr("Ощущается ", "Feels like ", "Сезіледі ") + degrees(sky.feels) + (sky.days.firstOrNull()?.let { " · ${degrees(it.min)}…${degrees(it.max)}" } ?: ""), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp) }
                             Glyph(skyIcon(sky.code), 84.dp, tone)
                         }
-                    }
+                    } }
                     val hours = remember(sky) { hoursAhead(sky.days, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
                     if (hours.isNotEmpty()) { PartHead(tr("По часам", "By the hour", "Сағат бойынша")); Hours(hours) }
                     if (sky.advice.isNotEmpty() && chatLang() == "ru") Row(Modifier.fillMaxWidth().plate(p, round = 22.dp).padding(14.dp), Arrangement.spacedBy(12.dp)) { Mark(Icons.Spark, p.accentText, 40.dp); Column(Modifier.weight(1f)) { Text("Что надеть", fontWeight = FontWeight.SemiBold); Text(sky.advice, color = p.muted, fontSize = 15.sp, lineHeight = 21.sp) } }
@@ -129,6 +134,24 @@ internal fun WeatherScreen(store: DayStore, home: String, low: Dp, guest: Boolea
         Line(tr("Название", "Name", "Атауы"), city, store.sky?.city.orEmpty(), onDone = { store.choose(city) { choosing = false } }) { city = it.take(60) }
         for (known in (store.cities + home).filter { it.isNotEmpty() }.distinctBy { it.lowercase() }) ActionRow(Lucide.Pin, known) { store.choose(known) { choosing = false } }
         MainButton(if (store.busy) tr("Ищу…", "Looking…", "Іздеуде…") else tr("Показать погоду", "Show the weather", "Ауа райын көрсету"), Modifier.padding(top = 16.dp).fillMaxWidth(), enabled = !store.busy && city.trim().length >= 2) { store.choose(city) { choosing = false } }
+    }
+}
+/** The streets and the water of the city, dim, behind the words. They come up softly and fade out towards the foot of the card. */
+@Composable
+private fun CityOutline(map: CityDraw, modifier: Modifier) {
+    val p = LocalPalette.current
+    val seen = remember(map) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(map) { seen.animateTo(1f, androidx.compose.animation.core.tween(700)) }
+    val ink = p.fg; val water = Hue.Blue.ink(p); val back = p.elev
+    androidx.compose.foundation.Canvas(modifier.semantics { }) {
+        val k = maxOf(size.width / 1_000f, size.height / 620f)
+        withTransform({ translate((size.width - 1_000f * k) / 2, (size.height - 620f * k) / 2); scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) {
+            val round = androidx.compose.ui.graphics.StrokeCap.Round; val join = androidx.compose.ui.graphics.StrokeJoin.Round
+            drawPath(map.water, water, seen.value * .22f, androidx.compose.ui.graphics.drawscope.Stroke(9f, cap = round, join = join))
+            drawPath(map.streets, ink, seen.value * .09f, androidx.compose.ui.graphics.drawscope.Stroke(1.8f, cap = round, join = join))
+            drawPath(map.roads, ink, seen.value * .17f, androidx.compose.ui.graphics.drawscope.Stroke(3.6f, cap = round, join = join))
+        }
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(back.copy(alpha = 0f), back.copy(alpha = .75f)), size.height * .45f, size.height))
     }
 }
 /** The hours as columns: the higher the mark, the warmer. */

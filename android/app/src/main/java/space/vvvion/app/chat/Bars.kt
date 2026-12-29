@@ -336,6 +336,6 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
-    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
+    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "speed" -> tr("Скорость интернета", "Internet speed", "Интернет жылдамдығы"); "news" -> tr("Новости", "News", "Жаңалықтар"); "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
     "forge" -> "Forge"; "studio" -> "Video Studio"; "voice" -> "Voice Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
 }

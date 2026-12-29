@@ -8,8 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +41,8 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
     val account = desk.account.account
     val name = account?.name ?: me?.name.orEmpty()
     val counts = account?.counts
+    var roles by remember { mutableStateOf(false) }
+    if (roles) MyRoles(desk.ai, { roles = false; then { desk.ai.fresh(); menus.go("ai") } }, { roles = false; then { menus.go("shop") } }) { roles = false }
     Column(Modifier.fillMaxWidth().plate(p, p.accent, 30.dp).clickable(role = Role.Button) { desk.sheet = "me" }.padding(18.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Box(Modifier.size(92.dp).border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent, p.accent.copy(alpha = .35f))), androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Face(name.ifEmpty { "V" }, account?.image ?: me?.image, 80.dp, online = Net.on, id = me?.id, ring = false) }
@@ -58,7 +59,7 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
                 Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 6.dp).background(p.hair))
                 Count(counts.friends, tr(ofMany(counts.friends, "друг", "друга", "друзей"), if (counts.friends == 1) "friend" else "friends", "дос")) { then { menus.go("chat") } }
                 Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 6.dp).background(p.hair))
-                Count(counts.roles, tr(ofMany(counts.roles, "персонаж", "персонажа", "персонажей"), if (counts.roles == 1) "character" else "characters", "кейіпкер")) { then { menus.go("shop") } }
+                Count(counts.roles, tr(ofMany(counts.roles, "персонаж", "персонажа", "персонажей"), if (counts.roles == 1) "character" else "characters", "кейіпкер")) { roles = true }
             }
         }
     }

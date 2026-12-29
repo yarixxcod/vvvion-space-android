@@ -91,7 +91,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                         IsleButton(if (path.size > 1) Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
                         Text(when (stage.key) {
                             "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "mail" -> tr("Почта", "Email", "Пошта")
-                            "password" -> tr("Пароль", "Password", "Құпиясөз"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
+                            "password" -> tr("Пароль", "Password", "Құпиясөз"); "second" -> tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
                         }, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (stage.key == "me") IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { go("settings") })
                     }
@@ -108,6 +108,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                             "look" -> Look(desk, menus)
                             "mail" -> Mail(store, now!!)
                             "password" -> Password(store, now!!) { go("mail") }
+                            "second" -> now!!.second?.let { SecondStepScreen(store, it) }
                             "devices" -> Devices(store, now!!)
                             "awards" -> Awards(now!!)
                             "gifts" -> Gifts(store, now!!)
@@ -145,6 +146,8 @@ private fun Toggle(on: Boolean) {
     val at by animateDpAsState(if (on) 22.dp else 3.dp, Motion.lively(), label = "knob")
     Box(Modifier.size(50.dp, 31.dp).clip(CircleShape).background(if (on) p.accent else p.line)) { Box(Modifier.offset(x = at, y = 3.dp).size(25.dp).clip(CircleShape).background(if (on) p.accentFg else p.fg)) }
 }
+@Composable
+internal fun SwitchRow(icon: ImageVector, title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = SwitchEntry(icon, title, note, on, onChange)
 @Composable
 private fun SwitchEntry(icon: ImageVector, title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Box(Modifier.semantics(true) { stateDescription = if (on) tr("Включено", "On", "Қосулы") else tr("Выключено", "Off", "Өшірулі") }) { Entry(icon, title, note, trailing = { Toggle(on) }, role = Role.Switch) { onChange(!on) } }
 @Composable
@@ -274,6 +277,7 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, go: (String)
     Card {
         Entry(Lucide.Mail, tr("Почта", "Email", "Пошта"), account.mail + if (account.verified == false) ", " + tr("не подтверждена", "not verified", "расталмаған") else "", danger = account.verified == false) { go("mail") }
         Entry(Lucide.Key, tr("Пароль", "Password", "Құпиясөз"), tr("После смены все устройства выйдут", "A change signs out every device", "Өзгерткеннен кейін барлық құрылғы шығады")) { go("password") }
+        account.second?.let { second -> Entry(Lucide.Shield, tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"), if (second.on) tr("Включена", "On", "Қосулы") else tr("Выключена. Код вместе с паролем", "Off. A code along with the password", "Өшірулі. Құпиясөзбен бірге код"), tint = if (second.on) LocalPalette.current.ok else null) { go("second") } }
         Entry(Lucide.Plane, "Telegram", if (account.telegram == null) tr("Не привязан", "Not linked", "Байланыстырылмаған") else account.telegram.ifEmpty { tr("Привязан", "Linked", "Байланыстырылған") }.let { if (it.startsWith("@") || it.contains(' ') || account.telegram.isEmpty()) it else "@$it" }) { go("telegram") }
         Entry(Lucide.Device, tr("Входы", "Sessions", "Сеанстар"), account.devices?.let { "${it.size}" }.orEmpty()) { go("devices") }
         Entry(Icons.Trash, tr("Удалить аккаунт", "Delete the account", "Аккаунтты жою"), danger = true) { go("farewell") }

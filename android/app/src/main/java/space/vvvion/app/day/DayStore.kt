@@ -47,6 +47,13 @@ internal fun skyKind(code: Int): String = when (code) {
     else -> "cloud"
 }
 
+/** The lines of a city on a sheet of 1000 by 620, as the server drew them. */
+internal class CityDraw(val roads: androidx.compose.ui.graphics.Path, val streets: androidx.compose.ui.graphics.Path, val water: androidx.compose.ui.graphics.Path)
+internal fun readOutline(row: JSONObject): CityDraw? = try {
+    fun path(name: String) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(row.optString(name)).toPath()
+    if (row.optString("roads").isEmpty() && row.optString("streets").isEmpty()) null else CityDraw(path("roads"), path("streets"), path("water"))
+} catch (_: IllegalArgumentException) { null }
+
 /** What the day brings: the weather, the rates and the nearest events. The city is the one chosen here, else the one kept on the site. */
 internal class DayStore(private val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
     private val prefs = context.getSharedPreferences("day", Context.MODE_PRIVATE)
@@ -107,6 +114,21 @@ internal class DayStore(private val scope: CoroutineScope, private val wire: Cha
         scope.launch {
             try { val all = wire.post("/services", body("action" to if (on) "city-add" else "city-drop", "city" to city)).optJSONArray("cities"); cities = if (all == null) cities else (0 until all.length()).map { all.optString(it) }; Buzz.done(context) }
             catch (error: WireError) { Buzz.fail(context); context.toast(if (error.status == 404 && on.not()) tr("Сервер ещё не обновлён", "The server is not updated yet", "Сервер әлі жаңармаған") else error.message.orEmpty()) } finally { busy = false }
+        }
+    }
+    /** The outline of the city of the weather, by its name in small letters. */
+    var outline by mutableStateOf<Pair<String, CityDraw>?>(null); private set
+    /** The map of a new city takes the server a while: it is asked for a few times, and the screen does well without it. */
+    suspend fun draw(city: String) {
+        val key = city.lowercase()
+        if (key.isEmpty() || outline?.first == key) return
+        outline = null
+        repeat(7) {
+            val row = try { wire.get("/services?map=" + escape(city)) } catch (_: WireError) { return }
+            val map = row.optJSONObject("map")
+            if (map != null) { outline = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { readOutline(map) }?.let { key to it }; return }
+            if (!row.optBoolean("late")) return
+            kotlinx.coroutines.delay(4_000)
         }
     }
     fun wipe() { prefs.edit().clear().apply() }

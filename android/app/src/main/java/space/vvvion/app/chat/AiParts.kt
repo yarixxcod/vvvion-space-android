@@ -333,6 +333,15 @@ internal fun AddSheet(store: AiStore, onFile: () -> Unit, onPhoto: () -> Unit, o
     }
 }
 
+/** The characters a person already has. A tap begins a talk with one. */
+@Composable
+internal fun MyRoles(store: AiStore, onTalk: () -> Unit, onShop: () -> Unit, onClose: () -> Unit) = Sheet(tr("Мои персонажи", "My characters", "Кейіпкерлерім"), onClose, scroll = false) {
+    LaunchedEffect(Unit) { store.renew() }
+    val mine = store.roles.filter { it.open }
+    if (mine.isEmpty()) { if (store.roles.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Spinner() } else Hint(tr("Пока никого", "Nobody yet", "Әзірге ешкім жоқ"), tr("Персонажи есть в магазине, часть из них бесплатные.", "Characters are in the shop, some are free.", "Кейіпкерлер дүкенде бар, кейбірі тегін.")) }
+    else LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) { items(mine, key = { it.id }) { role -> PickRow({ RoleFace(role, 46.dp) }, role.name, role.role, role.id == store.role) { store.play(role); onTalk() } } }
+    MainButton(tr("Все персонажи в магазине", "All characters in the shop", "Дүкендегі барлық кейіпкерлер"), Modifier.padding(top = 12.dp).fillMaxWidth(), quiet = true, onClick = onShop)
+}
 @Composable
 private fun RoleFace(role: AiRole?, size: Dp) {
     val p = LocalPalette.current
