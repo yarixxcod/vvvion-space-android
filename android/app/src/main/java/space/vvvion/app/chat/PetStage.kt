@@ -82,7 +82,9 @@ private class Meal(val id: String, val from: Offset) { val way = Animatable(0f);
 internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pet = store.now
+    // While a piece is being eaten the numbers wait: joy grows when the meal is over.
+    var before by remember { mutableStateOf<Pet?>(null) }
+    val pet = before ?: store.now
     val clock = rememberClock(true)
     var mood by remember { mutableStateOf<FaceMood?>(null) }
     var wants by remember { mutableStateOf(false) }
@@ -111,7 +113,7 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
         if (now.full) { context.toast(tr("Он сыт и доволен. Приходите попозже", "It is full and happy. Come back later", "Ол тоқ әрі риза. Кейінірек келіңіз")); scope.launch { glad(1_200) }; return }
         scope.launch {
             val one = Meal(id, from)
-            meal = one; wants = true
+            meal = one; wants = true; before = now.copy(foods = now.foods.map { if (it.id == id) it.copy(count = it.count - 1) else it })
             // The answer of the server and the meal go side by side: nobody waits for the network to see the bite.
             val next = coroutineScope {
                 val answer = async { store.act(false, "action" to "feed", "food" to id) }
@@ -120,7 +122,7 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
                 for (bite in 1..3) { Buzz.tap(context); one.eaten.animateTo(bite.toFloat(), tween(140)); if (!still()) delay(130) }
                 answer.await()
             }
-            meal = null; chews = false; wants = false
+            meal = null; chews = false; wants = false; before = null
             if (next != null) taken(next, 1_500)
         }
     }
