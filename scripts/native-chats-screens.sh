@@ -114,7 +114,6 @@ look pet pet false "Радость\|Joy"
 hit "Яблоко, 12|Apple, 12"
 adb exec-out screencap -p > shots/pet-fed.png
 look pet-again pet false "Радость\|Joy"; hit "День 6|Day 6"; adb exec-out screencap -p > shots/pet-way.png
-look pet-more pet-gift false "Рыжик"; adb shell input swipe 900 1800 200 1800 200; sleep 1; hit "Пицца, |Pizza, "; adb exec-out screencap -p > shots/pet-buy.png
 # With animations on, as on a real phone: the piece flies, is bitten and the pet is glad.
 adb shell settings put global animator_duration_scale 1; look pet-live pet-gift false "Рыжик"
 at=$(python3 -c 'import re; m=re.search(r"content-desc=\"(?:Яблоко|Apple), 12\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", open("shots/w.xml").read()); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2)') || { echo "No apple to give"; bad=1; }
@@ -122,6 +121,7 @@ adb shell screenrecord --time-limit 7 --bit-rate 6000000 --size 540x1200 /sdcard
 sleep 2; adb shell input tap $at; wait $film || true; sleep 1; adb pull /sdcard/pet.mp4 shots/pet.mp4 >/dev/null 2>&1 || true
 adb exec-out screencap -p > shots/pet-gift.png
 adb shell settings put global animator_duration_scale 0
+look pet-more pet-gift false "Рыжик"; adb shell input swipe 1000 1800 100 1800 200; sleep 1; adb shell input swipe 1000 1800 100 1800 200; sleep 1; hit "Пицца, |Pizza, "; adb exec-out screencap -p > shots/pet-buy.png
 look face-stage face-stage false "Искра\|Spark"
 look face-joy face-joy false "Визор\|Visor"
 look news-light news true "Tengrinews"
