@@ -38,13 +38,14 @@ final class VpnConfig {
         if (profile.nodes.isEmpty()) throw new JSONException("No compatible nodes");
         JSONArray choices = array("auto");
         JSONArray tested = new JSONArray();
-        JSONArray nodes = new JSONArray();
+        JSONArray nodes = new JSONArray(), endpoints = new JSONArray();
         String defaultNode = "auto";
         for (int index = 0; index < profile.nodes.size(); index++) {
             JSONObject node = new JSONObject(profile.nodes.get(index).outbound().toString());
             String tag = "node-" + index;
             node.put("tag", tag);
-            nodes.put(node);
+            // WireGuard and AmneziaWG are not outbounds for the engine but ends of a tunnel; a group takes both.
+            if ("wireguard".equals(node.optString("type"))) endpoints.put(node); else nodes.put(node);
             choices.put(tag);
             tested.put(tag);
             if (selected == index) defaultNode = tag;
@@ -91,23 +92,45 @@ final class VpnConfig {
             for (int i = 3; i < SETS.length; i++) sets.put(ruleSet(directory, SETS[i]));
             finalRoute = "direct";
         }
-        URI endpoint = dohUri(doh);
-        String host = endpoint.getHost().replace("[", "").replace("]", "");
-        String path = endpoint.getRawPath();
-        JSONObject proxyDns = json("type", "https", "tag", "dns-vpn", "server", host,
-                "server_port", endpoint.getPort() < 0 ? 443 : endpoint.getPort(),
-                "path", path == null || path.isEmpty() || path.equals("/") ? "/dns-query" : path,
-                "detour", "proxy", "domain_resolver", "dns-direct");
-        JSONObject directDns = json("type", "https", "tag", "dns-direct", "server", "1.1.1.1",
-                "path", "/dns-query", "tls", json("enabled", true, "server_name", "cloudflare-dns.com"));
+        JSONArray servers = new JSONArray();
+        // Straight names (addresses of the servers too): the DNS of the phone first of all, public ones when it is silent.
+        // One public address was the only way before, and with a provider that blocks it nothing worked at all.
+        servers.put(json("type", "local", "tag", "dns-phone"));
+        servers.put(https("dns-cloudflare", "1.1.1.1", "cloudflare-dns.com", null));
+        servers.put(https("dns-google", "8.8.8.8", "dns.google", null));
+        servers.put(https("dns-yandex", "77.88.8.8", "common.dot.dns.yandex.net", null));
+        servers.put(json("type", "group", "tag", "dns-direct", "mode", "fastest",
+                "servers", array("dns-phone", "dns-cloudflare", "dns-google", "dns-yandex")));
+        if (DEFAULT_DOH.equals(doh)) {
+            servers.put(https("vpn-cloudflare", "1.1.1.1", "cloudflare-dns.com", "proxy"));
+            servers.put(https("vpn-google", "8.8.8.8", "dns.google", "proxy"));
+            servers.put(https("vpn-quad9", "9.9.9.9", "dns.quad9.net", "proxy"));
+            servers.put(json("type", "tcp", "tag", "vpn-plain", "server", "1.1.1.1", "detour", "proxy"));
+            servers.put(json("type", "group", "tag", "dns-vpn", "mode", "stable",
+                    "servers", array("vpn-cloudflare", "vpn-google", "vpn-quad9", "vpn-plain")));
+        } else {
+            URI endpoint = dohUri(doh);
+            String path = endpoint.getRawPath();
+            servers.put(json("type", "https", "tag", "dns-vpn", "server", endpoint.getHost().replace("[", "").replace("]", ""),
+                    "server_port", endpoint.getPort() < 0 ? 443 : endpoint.getPort(),
+                    "path", path == null || path.isEmpty() || path.equals("/") ? "/dns-query" : path,
+                    "detour", "proxy", "domain_resolver", "dns-direct"));
+        }
         JSONObject route = json("rules", rules, "rule_set", sets, "final", finalRoute,
                 "default_domain_resolver", "dns-direct", "auto_detect_interface", true);
         JSONObject tun = json("type", "tun", "tag", "tun-in", "address",
                 array("172.19.0.1/30", "fdfe:dcba:9876::1/126"), "mtu", 1500, "auto_route", true,
                 "strict_route", true, "stack", "mixed", "dns_mode", "hijack");
-        return json("log", json("disabled", true), "inbounds", array(tun), "outbounds", outbounds,
-                "route", route, "dns", json("servers", array(directDns, proxyDns), "rules", dnsRules,
+        // Errors only, kept in memory while connected: they explain a silent tunnel (VpnReason). Nothing is written to disk.
+        return json("log", json("level", "warn", "timestamp", false), "inbounds", array(tun), "outbounds", outbounds,
+                "endpoints", endpoints, "route", route, "dns", json("servers", servers, "rules", dnsRules,
                         "final", "dns-vpn", "strategy", "ipv4_only"));
+    }
+
+    private static JSONObject https(String tag, String address, String name, String detour) throws JSONException {
+        JSONObject server = json("type", "https", "tag", tag, "server", address, "path", "/dns-query",
+                "tls", json("enabled", true, "server_name", name));
+        return detour == null ? server : server.put("detour", detour);
     }
 
     private static JSONObject ruleSet(File directory, String tag) throws JSONException {

@@ -162,6 +162,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
                     if (now.linked) IsleButton(Icons.Again, tr("Обновить подписку", "Update the subscription", "Жазылымды жаңарту"), actions::refresh)
                 }
                 Hero(now, active)
+                WhySilent()
                 for (notice in now.notices) Notice(notice)
                 if (account != null) CabinetCard(account, now.link, { sheet = it }, actions::use)
                 if (now.linked) {
@@ -240,6 +241,31 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             }
         }
     }
+    /** The tunnel stands, the traffic does not go: say what the engine complains about instead of a turning circle. */
+    @Composable
+    private fun WhySilent() {
+        var why by remember { mutableStateOf(VpnReason.NONE to "") }
+        val silent = state == VpnSession.State.RECONNECTING
+        LaunchedEffect(silent) { while (silent) { why = VvVpnService.reason() to VvVpnService.complaint(); delay(1_000) }; why = VpnReason.NONE to "" }
+        val (reason, line) = why
+        AnimatedVisibility(silent && reason != VpnReason.NONE) {
+            val p = LocalPalette.current
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.danger.copy(alpha = .1f)).border(1.dp, p.danger.copy(alpha = .32f), RoundedCornerShape(20.dp)).padding(15.dp), Arrangement.spacedBy(8.dp)) {
+                Text(when (reason) {
+                    VpnReason.NAME -> tr("Не удаётся узнать адрес сервера. Провайдер мешает DNS, пробую другие.", "The address of the server cannot be found. The provider interferes with DNS, trying others.", "Сервер мекенжайы табылмады. Провайдер DNS-ке кедергі жасап тұр, басқаларын байқап көремін.")
+                    VpnReason.SILENT -> tr("Сервер не отвечает. Скорее всего, эту сеть режет провайдер или сервер выключен. Попробуйте другой сервер.", "The server is silent. Most likely the provider blocks it or it is switched off. Try another server.", "Сервер жауап бермейді. Провайдер бұғаттаған немесе сервер өшірулі болуы мүмкін. Басқа серверді байқап көріңіз.")
+                    VpnReason.REFUSED -> tr("Сервер отказал в соединении: на этом порту ничего не работает.", "The server refused the connection: nothing works on this port.", "Сервер қосылудан бас тартты: бұл портта ештеңе жұмыс істемейді.")
+                    VpnReason.RESET -> tr("Соединение обрывают по дороге. Попробуйте сервер с другим протоколом.", "The connection is cut on the way. Try a server with another protocol.", "Байланыс жолда үзіледі. Басқа хаттамалы серверді байқап көріңіз.")
+                    VpnReason.PASSWORD -> tr("Сервер не принял ключ. Обновите подписку.", "The server did not accept the key. Update the subscription.", "Сервер кілтті қабылдамады. Жазылымды жаңартыңыз.")
+                    VpnReason.CERTIFICATE -> tr("Сертификат сервера не совпал с подпиской. Обновите её, а если не поможет, отпечаток на сервере устарел.", "The certificate of the server does not match the subscription. Update it; if that does not help, the fingerprint on the server is out of date.", "Сервер сертификаты жазылымға сәйкес емес. Оны жаңартыңыз; көмектеспесе, сервердегі таңба ескірген.")
+                    VpnReason.REALITY -> tr("Сервер не узнал ключ Reality. Обновите подписку.", "The server did not recognise the Reality key. Update the subscription.", "Сервер Reality кілтін танымады. Жазылымды жаңартыңыз.")
+                    else -> tr("Сервер ответил не так, как ждёт приложение. Проверьте его настройки.", "The server answered in an unexpected way. Check its settings.", "Сервер күтпеген жауап берді. Оның баптауларын тексеріңіз.")
+                }, fontSize = 15.sp, lineHeight = 21.sp)
+                if (line.isNotEmpty()) Text(line, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+        }
+    }
+
     @Composable
     private fun Fact(icon: ImageVector, value: String, name: String) = Column(Modifier.widthIn(min = 84.dp).clearAndSetSemantics { contentDescription = "$name: $value" }, horizontalAlignment = Alignment.CenterHorizontally) {
         val p = LocalPalette.current

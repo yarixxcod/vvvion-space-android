@@ -32,12 +32,13 @@ tag="$(jq -er .tag "$lock")"
 revision="$(jq -er .commit "$lock")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-git clone -q --depth 1 --branch "$tag" https://github.com/SagerNet/sing-box.git "$work/sing-box"
+git clone -q --depth 1 --branch "$tag" "$(jq -er .source "$lock")" "$work/sing-box"
 test "$(git -C "$work/sing-box" rev-parse HEAD)" = "$revision"
+git -C "$work/sing-box" submodule update -q --init --depth 1 submodules/gvisor submodules/sing-quic submodules/sing-tun submodules/utls submodules/wireguard-go
 python3 "$root/scripts/sing-box-certificate-sha256.py" "$work/sing-box"
 (
     cd "$work/sing-box"
-    CGO_ENABLED=0 go build -trimpath -tags with_quic,with_utls,with_gvisor -o "$work/sing-box-bin" ./cmd/sing-box
+    CGO_ENABLED=0 go build -trimpath -tags with_quic,with_utls,with_gvisor,with_wireguard,with_xhttp,with_awg,with_trusttunnel,badlinkname,tfogo_checklinkname0 -ldflags "-checklinkname=0" -o "$work/sing-box-bin" ./cmd/sing-box
 )
 for config in "$profiles/"*.json; do
     "$work/sing-box-bin" check -c "$config"

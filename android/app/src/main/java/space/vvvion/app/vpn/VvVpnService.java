@@ -112,6 +112,31 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private volatile long upSince, lostSince, networkSince;
     private volatile VpnJournal.Cause ending = VpnJournal.Cause.SYSTEM;
     private volatile java.util.concurrent.ScheduledFuture<?> nextProbe;
+    private VpnWatch complaints;
+    private static volatile VpnReason reason = VpnReason.NONE;
+    private static volatile String complaint = "";
+
+    /** Why nothing goes through while the state is RECONNECTING. */
+    static VpnReason reason() { return reason; }
+    static String complaint() { return complaint; }
+    private static void forget() { reason = VpnReason.NONE; complaint = ""; }
+    /** Only complaints about the way to the server: a site that is down says nothing about it. */
+    private static void hear(String line) {
+        if (session.state() == State.ON || line == null || !line.contains("outbound/") && !line.contains("endpoint/") && !line.contains("dns")) return;
+        VpnReason found = VpnReason.of(line);
+        if (found == VpnReason.NONE) return;
+        // The answer "wrong password" says more than the silence that comes after it.
+        if (reason != VpnReason.NONE && found == VpnReason.SILENT) return;
+        reason = found;
+        complaint = VpnReason.shown(line);
+    }
+    private synchronized void listen(boolean on) {
+        VpnWatch old = complaints;
+        complaints = null;
+        if (old != null) old.stop();
+        forget();
+        if (on) complaints = VpnWatch.errors(VvVpnService::hear);
+    }
 
     private String net() {
         Network current = upstream;
@@ -220,6 +245,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private void teardown() {
         if (session.stop()) android.util.Log.i(TAG, "teardown");
         VpnMeter.end();
+        listen(false);
         noteEnd(VpnJournal.Kind.OFF, ending);
         session.stop();
         cancelCalls();
@@ -375,6 +401,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                 return;
             }
             attempts = 0;
+            listen(true);
             VpnMeter.begin(this, url);
             probeTunnel(task);
         } catch (Exception | LinkageError failure) {
@@ -422,6 +449,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             String config = configOf(saved, profile, installRules(new File(getNoBackupFilesDir(), "libbox")));
             Libbox.checkConfig(config);
             upSince = lostSince = 0;
+            forget();
             // Connections made through the old server answer from it for a while: they are not proof that the new one works.
             PROBE.connectionPool().evictAll();
             engine.startOrReloadService(config, new OverrideOptions());
@@ -476,6 +504,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             if (upSince == 0) { upSince = now; note(VpnJournal.Kind.ON, VpnJournal.Cause.NONE, 0); }
             else if (lostSince != 0) note(VpnJournal.Kind.BACK, VpnJournal.Cause.NONE, now - lostSince);
             lostSince = 0;
+            forget();
         } else if (upSince != 0 && lostSince == 0) {
             VpnJournal.Cause cause = why();
             if (!session.current(task)) return;
@@ -526,6 +555,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     /** Closes the engine and TUN opened by this task only, on the calling thread. */
     private void releaseTask(int task) {
         VpnMeter.end();
+        listen(false);
         ParcelFileDescriptor descriptor;
         CommandServer engine;
         synchronized (resources) {
@@ -543,6 +573,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
 
     private void releaseAll() {
         VpnMeter.end();
+        listen(false);
         ParcelFileDescriptor descriptor;
         CommandServer engine;
         synchronized (resources) {
@@ -720,7 +751,9 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         };
     }
 
-    @Override public LocalDNSTransport localDNSTransport() { return null; }
+    private final VpnDns names = new VpnDns(() -> upstream);
+    @Override public LocalDNSTransport localDNSTransport() { return names; }
+    @Override public boolean underAppStore() { return false; }
     @Override public boolean underNetworkExtension() { return false; }
     @Override public boolean includeAllNetworks() { return false; }
     @Override public WIFIState readWIFIState() { return null; }

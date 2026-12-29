@@ -4,6 +4,7 @@ import io.nekohasekai.libbox.CommandClient;
 import io.nekohasekai.libbox.CommandClientHandler;
 import io.nekohasekai.libbox.CommandClientOptions;
 import io.nekohasekai.libbox.ConnectionEvents;
+import io.nekohasekai.libbox.DnsQuery;
 import io.nekohasekai.libbox.Libbox;
 import io.nekohasekai.libbox.LogIterator;
 import io.nekohasekai.libbox.OutboundGroup;
@@ -31,18 +32,24 @@ final class VpnWatch implements CommandClientHandler {
     private volatile boolean open = true;
     private volatile View view = EMPTY;
 
-    private VpnWatch(Consumer<View> tell) { this.tell = tell; }
+    private final Consumer<String> errors;
 
-    static VpnWatch start(Consumer<View> tell) {
-        VpnWatch watch = new VpnWatch(tell);
+    private VpnWatch(Consumer<View> tell, Consumer<String> errors) { this.tell = tell; this.errors = errors; }
+
+    static VpnWatch start(Consumer<View> tell) { return new VpnWatch(tell, null).open(); }
+    /** What the engine complains about, line by line. */
+    static VpnWatch errors(Consumer<String> errors) { return new VpnWatch(view -> { }, errors).open(); }
+
+    private VpnWatch open() {
+        VpnWatch watch = this;
         WORK.execute(() -> {
             if (!watch.open) return;
             try {
                 // The library itself first: its parts loaded from two threads at once wait for each other for ever.
                 Libbox.touch();
                 CommandClientOptions options = new CommandClientOptions();
-                options.addCommand(Libbox.CommandStatus);
-                options.addCommand(Libbox.CommandGroup);
+                if (watch.errors != null) options.addCommand(Libbox.CommandLog);
+                else { options.addCommand(Libbox.CommandStatus); options.addCommand(Libbox.CommandGroup); }
                 options.setStatusInterval(1_000_000_000L);
                 CommandClient client = Libbox.newCommandClient(watch, options);
                 watch.client = client;
@@ -90,7 +97,8 @@ final class VpnWatch implements CommandClientHandler {
     @Override public void disconnected(String message) { }
     @Override public void setDefaultLogLevel(int level) { }
     @Override public void clearLogs() { }
-    @Override public void writeLogs(LogIterator messages) { }
+    @Override public void writeLogs(LogIterator messages) { while (messages.hasNext()) { String line = messages.next().getMessage(); if (open && errors != null) errors.accept(line); } }
+    @Override public void writeDNSQuery(DnsQuery query) { }
     @Override public void writeOutbounds(OutboundGroupItemIterator items) { }
     @Override public void initializeClashMode(StringIterator modes, String current) { }
     @Override public void updateClashMode(String mode) { }

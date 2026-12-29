@@ -1,12 +1,14 @@
 {
-  "tag": "v1.14.5",
-  "commit": "a6844a780ba173e189a018d0ac62df67cd50b8e9",
-  "go": "1.27.4",
+  "tag": "v1.14.12-lx.64",
+  "commit": "5f3ad2a72f78a33d03c2513f875dd63af6bd1c26",
+  "go": "1.27.5",
   "ndk": "28.0.13004108",
   "gomobile": "v0.1.13",
   "platforms": "android/arm64,android/arm,android/amd64",
-  "linux_amd64_sha256": "ca57e405be6b7dc79a0efa91823a0cc4d81138cbe4a9aacbfd749c65e6fca3b2",
   "patches": [
     "scripts/sing-box-certificate-sha256.py: tls.certificate_sha256 backported from sing-box 1.15 (Hysteria2 pinSHA256)"
-  ]
+  ],
+  "source": "https://github.com/Leadaxe/sing-box-lx.git",
+  "upstream": "SagerNet/sing-box v1.14.12",
+  "without": "with_tailscale,with_openvpn,with_openconnect,with_lx_impair,with_lx_chain"
 }

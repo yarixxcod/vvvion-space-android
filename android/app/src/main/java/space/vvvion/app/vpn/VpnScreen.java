@@ -345,7 +345,7 @@ public final class VpnScreen {
             }
             @Override public int ping(int index) {
                 java.util.List<VpnProfile.Node> nodes = profile.nodes;
-                return index < 0 || index >= nodes.size() ? VpnPing.NONE : VpnPing.measure(nodes.get(index).outbound());
+                return index < 0 || index >= nodes.size() ? VpnPing.NONE : VpnPing.measure(nodes.get(index).outbound(), VpnPing.path(activity.getSystemService(android.net.ConnectivityManager.class)));
             }
             @Override public void clearJournal() { IO.execute(() -> { VpnJournal.clear(activity.getApplicationContext()); readJournal(); }); }
         });
@@ -497,12 +497,24 @@ public final class VpnScreen {
 
     private static String describe(JSONObject outbound) {
         String type = outbound.optString("type");
-        if ("hysteria2".equals(type)) return "Hysteria2";
+        JSONObject obfs = outbound.optJSONObject("obfs");
+        switch (type) {
+            case "hysteria2": return "Hysteria2" + (obfs == null ? "" : " · " + ("gecko".equals(obfs.optString("type")) ? "Gecko" : "Salamander"));
+            case "wireguard": return outbound.has("jc") || outbound.has("s1") || outbound.has("h1") || outbound.has("i1") ? "AmneziaWG" : "WireGuard";
+            case "tuic": return "TUIC";
+            case "anytls": return "AnyTLS";
+            case "trusttunnel": return "TrustTunnel";
+            case "naive": return "NaiveProxy";
+            case "shadowsocks": return "Shadowsocks";
+            default: break;
+        }
         JSONObject tls = outbound.optJSONObject("tls");
         String security = tls == null ? "" : tls.optJSONObject("reality") != null ? " · Reality" : " · TLS";
         JSONObject transport = outbound.optJSONObject("transport");
-        String carrier = transport == null ? "" : " · " + transport.optString("type").toUpperCase(java.util.Locale.ROOT);
-        return "VLESS" + security + carrier;
+        String carrier = transport == null ? "" : " · " + switch (transport.optString("type")) { case "ws" -> "WebSocket"; case "grpc" -> "gRPC"; case "httpupgrade" -> "HTTPUpgrade"; default -> transport.optString("type").toUpperCase(java.util.Locale.ROOT); };
+        String name = switch (type) { case "vmess" -> "VMess"; case "trojan" -> "Trojan"; default -> "VLESS"; };
+        if (!outbound.optString("encryption").isEmpty()) security += " · ML-KEM";
+        return name + security + carrier;
     }
 
     private void restartNow() {

@@ -37,8 +37,8 @@ public final class VpnTestHook extends Activity {
                             "vless://00000000-0000-0000-0000-000000000002@192.0.2.2:443?security=reality&pbk="
                                     + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=01&flow=xtls-rprx-vision#Франкфурт",
                             "hy2://sample-password@192.0.2.3:8443/?sni=example.org#Хельсинки",
-                            "vmess://eyJhZGQiOiJ4In0=#Старый VMess",
-                            "trojan://secret@192.0.2.4:443#Trojan");
+                            "hysteria://192.0.2.5:443#Старая Hysteria",
+                            "mieru://192.0.2.4:443#Mieru");
                     long expire = System.currentTimeMillis() / 1000 + 12 * 86_400L;
                     VpnProfile profile = VpnProfile.parse(body,
                             "upload=1073741824; download=4294967296; total=53687091200; expire=" + expire);

@@ -6,6 +6,7 @@ VVVion Space Android uses GPL-3.0-or-later. The website and server are separate 
 
 Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>. GPL-3.0-or-later.
 The pinned source and build inputs are in `android/libbox.lock.json` and `scripts/build-android-libbox.sh`.
+The build uses [sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a fork of sing-box under the same licence, which adds XHTTP, VLESS encryption, AmneziaWG 3 and TrustTunnel. Its submodules (sing-tun, gvisor, utls, wireguard-go, sing-quic) keep their own licences: GPL-3.0-or-later, Apache-2.0, BSD-3-Clause and MIT.
 The Android build removes the default configuration-snapshot and stderr-to-report behavior.
 
 Full additional term from the pinned upstream LICENSE:

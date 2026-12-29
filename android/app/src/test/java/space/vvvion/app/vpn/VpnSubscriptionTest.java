@@ -26,8 +26,8 @@ public class VpnSubscriptionTest {
 
     @Test public void supportedAndUnsupportedNodesAreSeparated() throws Exception {
         String body = String.join("\n", A,
-                "vmess://eyJhZGQiOiJ4In0=#Old%20VMess",
-                "trojan://secret@t.example.org:443#Trojan",
+                "hysteria://t.example.org:443#Old%20Hysteria",
+                "mieru://secret@t.example.org:443#Trojan",
                 "ss://YWVzLTEyOC1nY206cGFzcw@s.example.org:8388#Shadow",
                 HY,
                 "hy2://sample-password@192.0.2.2:443/?pinSHA256=AB:CD#Pinned",
@@ -35,22 +35,22 @@ public class VpnSubscriptionTest {
                 "https://vvvion.space/help",
                 "# comment");
         VpnProfile profile = parse(Base64.getEncoder().encodeToString(body.getBytes(StandardCharsets.UTF_8)), null);
-        assertEquals(2, profile.nodes.size());
+        assertEquals(4, profile.nodes.size());
         assertEquals("Almaty", profile.nodes.get(0).label());
-        assertEquals("Helsinki", profile.nodes.get(1).label());
-        assertEquals(5, profile.skipped.size());
-        assertEquals(new VpnProfile.Skipped("Old VMess", VpnProfile.Reason.PROTOCOL, "vmess"), profile.skipped.get(0));
+        assertEquals("Shadow", profile.nodes.get(1).label());
+        assertEquals("Helsinki", profile.nodes.get(2).label());
+        assertEquals("XHTTP", profile.nodes.get(3).label());
+        assertEquals(3, profile.skipped.size());
+        assertEquals(new VpnProfile.Skipped("Old Hysteria", VpnProfile.Reason.PROTOCOL, "hysteria"), profile.skipped.get(0));
         assertEquals(VpnProfile.Reason.PROTOCOL, profile.skipped.get(1).reason());
-        assertEquals("ss", profile.skipped.get(2).detail());
-        assertEquals(new VpnProfile.Skipped("Pinned", VpnProfile.Reason.PINNED_CERT, "hysteria2"), profile.skipped.get(3));
-        assertEquals(VpnProfile.Reason.TRANSPORT, profile.skipped.get(4).reason());
+        assertEquals(new VpnProfile.Skipped("Pinned", VpnProfile.Reason.PINNED_CERT, "hysteria2"), profile.skipped.get(2));
         assertEquals(VpnProfile.Status.OK, profile.status(NOW));
     }
 
     @Test public void jsonOutboundsReportProxiesButIgnoreServiceOutbounds() throws Exception {
-        String body = "{\"outbounds\":[{\"type\":\"vmess\",\"tag\":\"VM\"},{\"type\":\"direct\",\"tag\":\"direct\"},"
+        String body = "{\"outbounds\":[{\"type\":\"hysteria\",\"tag\":\"VM\"},{\"type\":\"direct\",\"tag\":\"direct\"},"
                 + "{\"type\":\"selector\",\"tag\":\"proxy\"},{\"type\":\"dns\",\"tag\":\"dns-out\"},"
-                + "{\"type\":\"trojan\",\"tag\":\"TJ\"}]}";
+                + "{\"type\":\"mieru\",\"tag\":\"TJ\"}]}";
         VpnProfile profile = parse(body, null);
         assertTrue(profile.nodes.isEmpty());
         assertEquals(2, profile.skipped.size());
@@ -63,7 +63,7 @@ public class VpnSubscriptionTest {
         assertTrue(profile.nodes.isEmpty());
         assertEquals(VpnProfile.Status.EXPIRED, profile.status(NOW));
         // Expiry in the past wins over the unsupported reason: renewing is what helps.
-        VpnProfile mixed = parse("trojan://x@t.example.org:443#T", "expire=" + past);
+        VpnProfile mixed = parse("mieru://x@t.example.org:443#T", "expire=" + past);
         assertEquals(VpnProfile.Status.EXPIRED, mixed.status(NOW));
     }
 
@@ -119,11 +119,11 @@ public class VpnSubscriptionTest {
 
     @Test public void skippedEntriesSurviveTheEncryptedCopy() throws Exception {
         JSONObject saved = new JSONObject();
-        VpnCache.apply(saved, URL, parse(A + "\ntrojan://x@t.example.org:443#T", null), true, NOW);
+        VpnCache.apply(saved, URL, parse(A + "\nmieru://x@t.example.org:443#T", null), true, NOW);
         JSONObject reread = new JSONObject(saved.toString());
         VpnProfile profile = VpnCache.profile(reread);
         assertEquals(1, profile.nodes.size());
-        assertEquals(new VpnProfile.Skipped("T", VpnProfile.Reason.PROTOCOL, "trojan"), profile.skipped.get(0));
+        assertEquals(new VpnProfile.Skipped("T", VpnProfile.Reason.PROTOCOL, "mieru"), profile.skipped.get(0));
     }
 
     @Test public void copyOlderThanSixtySecondsIsStale() throws Exception {
