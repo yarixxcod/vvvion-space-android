@@ -10,6 +10,7 @@ import io.nekohasekai.libbox.Connection;
 import io.nekohasekai.libbox.ConnectionEvent;
 import io.nekohasekai.libbox.ConnectionEventIterator;
 import io.nekohasekai.libbox.ConnectionEvents;
+import io.nekohasekai.libbox.DnsQuery;
 import io.nekohasekai.libbox.Libbox;
 import io.nekohasekai.libbox.LogIterator;
 import io.nekohasekai.libbox.OutboundGroupIterator;
@@ -153,6 +154,7 @@ final class VpnMeter implements CommandClientHandler {
     @Override public void clearLogs() { }
     @Override public void writeLogs(LogIterator messages) { }
     @Override public void writeOutbounds(OutboundGroupItemIterator items) { }
+    @Override public void writeDNSQuery(DnsQuery query) { }
     @Override public void initializeClashMode(StringIterator modes, String current) { }
     @Override public void updateClashMode(String mode) { }
 }
