@@ -1,7 +1,7 @@
 package space.vvvion.app
 
 import androidx.compose.runtime.getValue
-import mutableStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
