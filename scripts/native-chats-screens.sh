@@ -32,7 +32,7 @@ look ai ai false "martinfowler"
 look ai-light ai true "martinfowler"
 look ask ask false "11:00"
 look welcome none true "VVVion"
-look account account false "Поддержка\|Support"
+look account account false "Хранилище\|Storage"
 look more more true "Кошелёк\|Wallet"
 look storage storage false "Договор аренды"
 look storage-light storage true "Договор аренды"
@@ -45,7 +45,7 @@ look card-light card true "Откликов"
 look cards cards false "Файлы готовы"
 look agent agent false "Обращение"
 look connect connect false "Франкфурт\|Амстердам"
-look connect-on connect-on true "Амстердам"
+look connect-on connect-on true "Амстердам\|осталось\|left"
 look music music false "Северный ветер"
 look music-queue music-queue false "Lavender"
 look music-sound music-sound false "Басы\|Bass"
@@ -128,6 +128,12 @@ grep -q "Вопрос из браузера" shots/w.xml && grep -q "пришё�
 look gone-before gone false "удалят в браузере"
 sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/gone-after.png
 ! grep -q "Сколько ехать" shots/w.xml || { echo "A deleted talk stays on the screen"; bad=1; }
+# The model and the roles: a face for each role, a way back to none, and a list that scrolls.
+hit() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else ""' "$1"); [ -n "$at" ] || { echo "Nothing to tap: $1"; bad=1; return; }; adb shell input tap $at; sleep 3; }
+look model-before ai false "martinfowler"
+hit "GPT-5"; adb exec-out screencap -p > shots/model.png
+hit "Спокойный|Calm"; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/roles.png
+grep -q "Без роли\|No role" shots/w.xml || { echo "No way back to no role"; bad=1; }
 # A hold on a thing shows what can be done with it.
 press() { # name, screen, light, what to hold, a word of the menu, a tap before
   adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 5
@@ -137,7 +143,7 @@ press() { # name, screen, light, what to hold, a word of the menu, a tap before
   adb exec-out cat /sdcard/w.xml | grep -qE "$4" || { adb shell input swipe 540 1700 540 700 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; }
   local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4")
   # Under the menu of the app a hold would open the menu of a tab.
-  if [ -n "$at" ] && [ "$1" = hold-service ] && [ "${at#* }" -gt 1850 ]; then adb shell input swipe 540 1500 540 900 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4"); fi
+  if [ -n "$at" ] && [ "$1" != hold-menu ] && [ "$1" != hold-mini ] && [ "${at#* }" -gt 1850 ]; then adb shell input swipe 540 1500 540 900 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else None' "$4"); fi
   if [ -z "$at" ]; then echo "Nothing to hold on $1"; bad=1; return; fi
   adb shell input swipe $at $at 900; sleep 3
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true

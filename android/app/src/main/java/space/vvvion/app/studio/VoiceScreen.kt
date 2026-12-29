@@ -98,7 +98,7 @@ internal class VoiceStore(val scope: CoroutineScope, private val wire: ChatWire,
 }
 /** The kind of a sound by its first bytes. */
 internal fun soundKind(head: ByteArray): String = when { head.size < 4 -> "mp3"; head[0] == 'O'.code.toByte() && head[1] == 'g'.code.toByte() -> "ogg"; head[0] == 'R'.code.toByte() && head[1] == 'I'.code.toByte() -> "wav"; else -> "mp3" }
-private fun engineName(id: String) = when (id) { "elevenlabs" -> "ElevenLabs"; "qwen-cloud" -> "Qwen Cloud"; "fish" -> "Fish Audio"; "qwen" -> "Qwen3-TTS"; "openai" -> "OpenAI"; else -> "VVVion" }
+private fun engineName(id: String) = when (id) { "elevenlabs" -> "ElevenLabs"; "qwen-cloud" -> "Qwen Cloud"; "fish" -> "Fish Audio"; "qwen" -> "Qwen3-TTS"; "openai" -> "OpenAI"; else -> tr("голос ответов ИИ", "the voice of AI answers", "ЖИ жауаптарының дауысы") }
 
 @Composable
 internal fun VoiceScreen(store: VoiceStore, low: Dp) {

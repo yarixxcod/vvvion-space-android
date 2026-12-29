@@ -163,12 +163,12 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
                 }
                 Hero(now, active)
                 for (notice in now.notices) Notice(notice)
+                if (account != null) CabinetCard(account, now.link, { sheet = it }, actions::use)
                 if (now.linked) {
                     ServerCard(now, active, { sheet = "servers" }) { sheet = "check" }
                     RouteCard(now, { sheet = it })
                     JournalCard { sheet = "journal" }
                 }
-                if (account != null) CabinetCard(account, now.link, { sheet = it }, actions::use)
                 if (account == null || now.linked && !account.owns(now.link)) SubscriptionCard(now) else if (now.linked) Card { Setting(Icons.Again, tr("Список серверов", "The list of servers", "Серверлер тізімі"), now.updated) { actions.refresh() }; Setting(Lucide.Link, tr("Другая подписка", "Another subscription", "Басқа жазылым"), tr("Вставить ссылку", "Paste a link", "Сілтемені қою"), actions::enterLink) } else Card { Setting(Lucide.Link, tr("Своя подписка", "Your own subscription", "Өз жазылымыңыз"), tr("Вставить ссылку любого сервиса", "Paste a link of any service", "Кез келген қызметтің сілтемесін қою"), actions::enterLink) }
                 Card { 
                     Setting(Lucide.Web, "DNS", now.dns, actions::dns)

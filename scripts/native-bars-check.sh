@@ -62,7 +62,7 @@ loupe services "Sites and documents"
 tap "Leisure"; loupe page "Title play"
 tap "Feed"; loupe feed "Search or #tag"
 tap "Services"; tap "Storage"; loupe storage "Megadisk"
-tap "Chats"; loupe chats "Chats, messages, people"
+tap "Chats"; see "Chats, messages, people" chats-own-search
 tap "Profile"; loupe profile "Sign in on a computer"
 tap "Services"; tap "Wallet"; see "Top up\|wallet did not load" wallet
 tap "Back"; see "Sites and documents" wallet-up
