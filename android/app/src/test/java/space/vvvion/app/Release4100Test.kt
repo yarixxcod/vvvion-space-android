@@ -11,7 +11,7 @@ class Release4100Test {
     @Test fun servicesArePlaceOfTheAppAndOneServiceIsAPage() {
         assertEquals(ChatPlace.Services, chatPlace("https://vvvion.space/?place=services"))
         assertEquals(ChatPlace.Services, chatPlace("https://vvvion.space/c/services?lang=en"))
-        assertNull(chatPlace("https://vvvion.space/?place=services&svc=news"))
+        assertNull(chatPlace("https://vvvion.space/?place=services&svc=calendar"))
         assertEquals(ChatPlace.Projects("c1:html:Кафе"), chatPlace("https://vvvion.space/projects?item=c1%3Ahtml%3A%D0%9A%D0%B0%D1%84%D0%B5"))
     }
     @Test fun servicesComeAsTheSiteSendsThem() {
