@@ -161,7 +161,8 @@ press hold-story stories false "Felmochka" "Смотреть\|Watch"
 press hold-menu list false "Сервисы|Services" "Кошелёк\|Wallet"
 press hold-file files true "отпуск" "Показать в чате\|Show in the chat"
 adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen list --ez light false >/dev/null; sleep 5
-adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; row=$(adb exec-out cat /sdcard/w.xml | grep -o 'text="Разработка Core"[^>]*bounds="\[[0-9]*,[0-9]*' | grep -o '[0-9]*$' | head -1)
+adb shell input swipe 540 1500 540 900 500; sleep 2; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; row=$(adb exec-out cat /sdcard/w.xml | grep -o 'text="Разработка Core"[^>]*bounds="\[[0-9]*,[0-9]*' | grep -o '[0-9]*$' | head -1 || true)
+[ -n "$row" ] || { echo "No talk to slide"; bad=1; }
 if [ -n "$row" ]; then adb shell input motionevent DOWN 300 $((row + 20)); for x in 360 440 540 640; do adb shell input motionevent MOVE $x $((row + 20)); done; sleep 1; adb exec-out screencap -p > shots/slide-chat.png; adb shell input motionevent UP 640 $((row + 20)); fi
 tap story stories false "520 680"
 tap circle-loud circle false "300 700"
