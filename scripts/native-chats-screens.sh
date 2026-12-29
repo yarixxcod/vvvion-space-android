@@ -113,6 +113,8 @@ look ai-settings-light ai-settings true "Искорка"
 look pet pet false "Радость\|Joy"
 hit "Яблоко, 12|Apple, 12"
 adb exec-out screencap -p > shots/pet-fed.png
+look pet-again pet false "Радость\|Joy"; hit "День 6|Day 6"; adb exec-out screencap -p > shots/pet-way.png
+look pet-more pet-gift false "Рыжик"; adb shell input swipe 900 1800 200 1800 200; sleep 1; hit "Пицца, |Pizza, "; adb exec-out screencap -p > shots/pet-buy.png
 # With animations on, as on a real phone: the piece flies, is bitten and the pet is glad.
 adb shell settings put global animator_duration_scale 1; look pet-live pet-gift false "Рыжик"
 at=$(python3 -c 'import re; m=re.search(r"content-desc=\"(?:Яблоко|Apple), 12\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", open("shots/w.xml").read()); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2)') || { echo "No apple to give"; bad=1; }
