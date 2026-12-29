@@ -1,5 +1,5 @@
 # Signed build of 4.18.0: a VPN with a new core and honest ping, and all of "Досуг" native.
-# Triggered by a push to the release branch.
+# Triggered by a push to the release branch; the first push only makes it.
 name: VVVion Android 4.18.0 signed upgrade
 
 on:
