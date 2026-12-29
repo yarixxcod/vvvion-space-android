@@ -212,7 +212,7 @@ internal class GardenRun(seed: Long) : Run("garden", 4, TURNS, seed) {
 
 internal class Block(val kind: Int, val shape: List<List<Int>>, val x: Int, val y: Int) { fun at(x: Int, y: Int, shape: List<List<Int>> = this.shape) = Block(kind, shape, x, y) }
 internal class BlocksRun(seed: Long) : Run("blocks", 1, 40_000, seed) {
-    var field = List(ROWS) { List(COLS) { 0 } }; private set
+    var heap = List(ROWS) { List(COLS) { 0 } }; private set
     private var bag = emptyList<Int>()
     var piece = draw(); private set
     override var score = 0; private set
@@ -227,32 +227,32 @@ internal class BlocksRun(seed: Long) : Run("blocks", 1, 40_000, seed) {
     }
     private fun fits(on: List<List<Int>>, it: Block) = it.shape.indices.all { y -> it.shape[y].indices.all { x -> it.shape[y][x] == 0 || it.x + x in 0 until COLS && it.y + y in 0 until ROWS && on[it.y + y][it.x + x] == 0 } }
     private fun painted(on: List<List<Int>>, it: Block) = on.map { line -> line.toMutableList() }.also { next -> it.shape.forEachIndexed { y, line -> line.forEachIndexed { x, on -> if (on != 0) next[it.y + y][it.x + x] = it.kind + 1 } } }
-    /** The field with the falling piece on it. */
-    val view get() = if (full) field else painted(field, piece)
+    /** The heap with the falling piece on it. */
+    val view get() = if (full) heap else painted(heap, piece)
     /** Where the piece would land. */
-    val ghost: Set<Int> get() { if (full) return emptySet(); var low = piece; while (fits(field, low.at(low.x, low.y + 1))) low = low.at(low.x, low.y + 1); return low.shape.flatMapIndexed { y, line -> line.mapIndexedNotNull { x, on -> if (on != 0) (low.y + y) * COLS + low.x + x else null } }.toSet() }
+    val ghost: Set<Int> get() { if (full) return emptySet(); var low = piece; while (fits(heap, low.at(low.x, low.y + 1))) low = low.at(low.x, low.y + 1); return low.shape.flatMapIndexed { y, line -> line.mapIndexedNotNull { x, on -> if (on != 0) (low.y + y) * COLS + low.x + x else null } }.toSet() }
     /** Null: the bag is not drawn yet. */
     val next get() = bag.firstOrNull()?.let { it to SHAPES[it] }
     override fun make(move: String): Boolean {
         when (move) {
-            "l", "r" -> { val to = piece.at(piece.x + if (move == "l") -1 else 1, piece.y); if (!fits(field, to)) return false; piece = to; return true }
+            "l", "r" -> { val to = piece.at(piece.x + if (move == "l") -1 else 1, piece.y); if (!fits(heap, to)) return false; piece = to; return true }
             "t" -> {
                 val turned = piece.shape[0].indices.map { x -> piece.shape.map { it[x] }.reversed() }
-                for ((dx, dy) in KICKS) { val to = piece.at(piece.x + dx, piece.y + dy, turned); if (fits(field, to)) { piece = to; return true } }
+                for ((dx, dy) in KICKS) { val to = piece.at(piece.x + dx, piece.y + dy, turned); if (fits(heap, to)) { piece = to; return true } }
                 return false
             }
             "d", "p" -> { }
             else -> return false
         }
         var low = piece
-        while (fits(field, low.at(low.x, low.y + 1))) { low = low.at(low.x, low.y + 1); if (move == "d") { piece = low; return true } }
-        val left = painted(field, low).filter { line -> line.any { it == 0 } }
+        while (fits(heap, low.at(low.x, low.y + 1))) { low = low.at(low.x, low.y + 1); if (move == "d") { piece = low; return true } }
+        val left = painted(heap, low).filter { line -> line.any { it == 0 } }
         val cleared = ROWS - left.size
-        field = List(cleared) { List(COLS) { 0 } } + left
+        heap = List(cleared) { List(COLS) { 0 } } + left
         piece = draw()
         score += PAY.getOrElse(cleared) { 800 }
         lines += cleared
-        full = !fits(field, piece)
+        full = !fits(heap, piece)
         return true
     }
     companion object {

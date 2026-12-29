@@ -19,7 +19,7 @@ class Release4180Test {
         is MineRun -> run.cells.map { (if (it.mine) 100 else 0) + (if (it.open) 50 else 0) + (if (it.flag) 20 else 0) + it.near }
         is TilesRun -> run.board
         is GardenRun -> run.board + run.turns
-        is BlocksRun -> run.field.flatten() + listOf(run.piece.kind, run.piece.x, run.piece.y, run.lines, if (run.full) 1 else 0)
+        is BlocksRun -> run.heap.flatten() + listOf(run.piece.kind, run.piece.x, run.piece.y, run.lines, if (run.full) 1 else 0)
         is SlideRun -> run.board + run.steps
         else -> emptyList()
     }.joinToString(",")
