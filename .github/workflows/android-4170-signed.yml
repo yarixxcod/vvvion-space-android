@@ -1,4 +1,4 @@
-# Signed build of 4.17.0: the pet with its food, Connect that starts again with another server.
+# Signed build of 4.17.0: the pet with its food, Connect that starts again with another server. The food shop too.
 # Triggered by a push to the release branch.
 name: VVVion Android 4.17.0 signed upgrade
 
