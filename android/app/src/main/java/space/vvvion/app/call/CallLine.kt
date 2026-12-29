@@ -85,6 +85,7 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
     private var written = false
     private var caring: Job? = null
     private var thin = false
+    private val proof = CallProof { signs -> CallCenter.patch { copy(signs = signs) } }
     private val net = app.getSystemService(ConnectivityManager::class.java)
     private var way: Network? = null
     /** From Wi-Fi to mobile and back: the old way is dead long before the connection notices it. */
@@ -233,7 +234,7 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
         }
         val letter = write { peer.createOffer(it, MediaConstraints().apply { if (again) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) }
         set { peer.setLocalDescription(it, letter) }
-        say("offer", JSONObject().put("type", "offer").put("sdp", letter.description))
+        say("offer", JSONObject().put("type", "offer").put("sdp", letter.description).also { row -> proof.write(true, letter.description)?.let { row.put(it.first, it.second) } })
         written = true
         if (!again) tell()
     }
@@ -246,19 +247,21 @@ internal class CallLine(private val app: Context, private val wire: ChatWire, pr
                 val peer = build()
                 if (peer.remoteDescription != null) peer.addIceCandidate(candidate) else early += candidate
             }
+            "proof" -> proof.open(payload.optString("nonce"))
             "offer", "answer" -> {
                 val peer = build()
                 set { peer.setRemoteDescription(it, SessionDescription(if (kind == "offer") SessionDescription.Type.OFFER else SessionDescription.Type.ANSWER, payload.optString("sdp"))) }
                 for (candidate in early) peer.addIceCandidate(candidate)
                 early.clear()
-                if (kind == "answer") return
+                val word = proof.read(kind == "offer", payload.optString("sdp"), payload.optString(if (kind == "offer") "commit" else "nonce"))
+                if (kind == "answer") { if (word != null) say("proof", JSONObject().put("nonce", word)); return }
                 for (part in peer.transceivers) {
                     part.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
                     part.sender.setTrack(if (part.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO) voice else here, false)
                 }
                 val letter = write { peer.createAnswer(it, MediaConstraints()) }
                 set { peer.setLocalDescription(it, letter) }
-                say("answer", JSONObject().put("type", "answer").put("sdp", letter.description))
+                say("answer", JSONObject().put("type", "answer").put("sdp", letter.description).also { row -> proof.write(false, letter.description)?.let { row.put(it.first, it.second) } })
                 tell()
             }
         }

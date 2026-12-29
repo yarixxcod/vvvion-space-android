@@ -74,6 +74,8 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     var calling by remember { mutableStateOf(false) }
     var jobs by remember { mutableStateOf(false) }
     var rules by remember { mutableStateOf(false) }
+    var face by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { store.setup.wake() }
     val context = LocalContext.current
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
     val opened by remember { derivedStateOf { store.turns.isNotEmpty() || store.chatId != null } }
@@ -99,10 +101,10 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
             }
             Box(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
                 when {
-                    talk -> Turns(store)
+                    talk -> Turns(store) { face = true }
                     store.loading -> Box(Modifier.align(Alignment.Center)) { Spinner() }
                     store.problem != null && store.chatId != null -> Hint(tr("Диалог не загрузился", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { store.reload() }
-                    else -> Welcome(store, menus)
+                    else -> Welcome(store, menus) { face = true }
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
@@ -116,7 +118,8 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         else AddSheet(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = ""; host.askMicrophone { if (it) calling = true } }) { settings = "" }
     }
     if (jobs) JobsSheet(store) { jobs = false }
-    if (rules) AiSettingsSheet(store, { rules = false; menus.page("chat-settings") }) { rules = false }
+    if (rules) AiSettingsScreen(store) { rules = false }
+    if (face) FaceStage(store.setup.face, store.setup.face, if (store.guest) null else ({ store.setup.wear(it) })) { face = false }
     if (calling) AiCallScreen(store) { calling = false }
     if (store.asking) Sheet(tr("Начать новый диалог?", "Start a new chat?", "Жаңа диалог бастау керек пе?"), { store.asking = false }) {
         Text(tr("Без аккаунта диалог хранится только в этом телефоне. Новый сотрёт текущий, вернуть его не получится.", "Without an account the chat is kept only in this phone. A new one erases it for good.", "Аккаунтсыз диалог тек осы телефонда сақталады. Жаңасы ағымдағысын біржола өшіреді."), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
@@ -142,11 +145,11 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
 }
 
 @Composable
-private fun Welcome(store: AiStore, menus: Menus) {
+private fun Welcome(store: AiStore, menus: Menus, onFace: () -> Unit) {
     val p = LocalPalette.current
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     Refreshable({ store.renew() }, Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 22.dp), Arrangement.Center) {
-        BrandFace(60.dp)
+        AiFace(store.setup.face, FaceMood.CALM, 84.dp, Modifier.clip(RoundedCornerShape(30.dp)).clickable(role = Role.Button, onClick = onFace).semantics { contentDescription = tr("Ассистент: ", "Assistant: ", "Көмекші: ") + store.setup.face.title }, alive = true)
         Text(when (hour) { in 5..11 -> tr("Доброе утро", "Good morning", "Қайырлы таң"); in 12..17 -> tr("Добрый день", "Good afternoon", "Қайырлы күн"); in 18..22 -> tr("Добрый вечер", "Good evening", "Қайырлы кеш"); else -> tr("Доброй ночи", "Good night", "Қайырлы түн") }, Modifier.padding(top = 18.dp).semantics { heading() }, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
         Text(if (store.guest) tr("Спрашивайте без аккаунта. Со входом появятся файлы, картинки, история и друзья.", "Ask without an account. Sign in for files, pictures, history and friends.", "Аккаунтсыз сұраңыз. Кірсеңіз, файлдар, суреттер, тарих және достар ашылады.") else tr("Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.", "Ask, attach a photo or a file. The AI decides whether it needs to search.", "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді."), Modifier.padding(top = 6.dp, bottom = 20.dp), color = p.muted)
         if (!store.guest) Box(Modifier.padding(bottom = 12.dp)) { Makers(serviceDoors(menus).take(MAKERS)) }
@@ -167,7 +170,7 @@ private fun Modifier.above(extra: androidx.compose.ui.unit.Dp) = layout { part, 
     layout(placed.width, placed.height - more) { placed.place(0, -more) }
 }
 @Composable
-private fun Turns(store: AiStore) {
+private fun Turns(store: AiStore, onFace: () -> Unit) {
     val p = LocalPalette.current
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -194,7 +197,7 @@ private fun Turns(store: AiStore) {
         if (list.canScrollForward || list.canScrollBackward) { if (moves[0] || list.firstVisibleItemScrollOffset >= 6) lift.floatValue = (lift.floatValue + by).coerceAtMost(most) }
     } } }
     Refreshable({ store.renew() }, Modifier.fillMaxSize().clipToBounds()) { LazyColumn(Modifier.fillMaxSize().above(LIFT.dp).graphicsLayer { translationY = lift.floatValue }, list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = LIFT.dp + 16.dp, bottom = 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0, grew) } }
+        itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0, grew, onFace) } }
     } }
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 900 } }
     if (far) Box(Modifier.fillMaxSize().padding(14.dp), Alignment.BottomEnd) { Box(Modifier.size(46.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(0) } }.semantics { contentDescription = tr("К последним", "To the latest", "Соңғыларға") }, Alignment.Center) { Glyph(Icons.Down, 20.dp, p.accentText) } }
@@ -258,7 +261,7 @@ internal fun decodeData(address: String): ByteArray = try { android.util.Base64.
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun Answered(store: AiStore, turn: AiTurn, last: Boolean, onGrow: (Int) -> Unit) {
+private fun Answered(store: AiStore, turn: AiTurn, last: Boolean, onGrow: (Int) -> Unit, onFace: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var smile by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -274,10 +277,14 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean, onGrow: (Int) 
     val writing = turn.live || reveal.writing
     var wrote by remember { mutableStateOf(false) }
     val tall = remember { intArrayOf(0) }
-    LaunchedEffect(writing) { if (writing) wrote = true else if (wrote) { wrote = false; if (turn.error == null) Buzz.done(context) else Buzz.fail(context) } }
+    // It is glad for a moment when the answer is ready.
+    var glad by remember { mutableStateOf(false) }
+    LaunchedEffect(glad) { if (glad) { kotlinx.coroutines.delay(2_600); glad = false } }
+    LaunchedEffect(writing) { if (writing) wrote = true else if (wrote) { wrote = false; if (turn.error == null) { Buzz.done(context); glad = true } else Buzz.fail(context) } }
     Column(Modifier.fillMaxWidth().onSizeChanged { val by = it.height - tall[0]; if (last && tall[0] > 0 && by > 0) onGrow(by); tall[0] = it.height }.then(if (writing) Modifier else Modifier.combinedClickable(null, null, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = { })), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Glyph(Icons.Spark, 17.dp, p.accentText)
+            val mood = if (turn.error != null) FaceMood.OOPS else if (writing) (if (turn.text.isEmpty()) FaceMood.THINK else FaceMood.TALK) else if (glad) FaceMood.JOY else FaceMood.CALM
+            AiFace(store.setup.face, mood, 34.dp, Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onFace).semantics { contentDescription = store.setup.face.title + ", " + mood.title }, alive = writing || glad)
             Text(turn.model.ifEmpty { "VVVion AI" }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (turn.steps.isNotEmpty() && turn.taskId == null) StepTrace(turn)

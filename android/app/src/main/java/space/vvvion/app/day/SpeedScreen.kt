@@ -2,6 +2,11 @@ package space.vvvion.app
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -58,8 +63,18 @@ internal fun SpeedScreen(store: SpeedStore, low: Dp) {
                     Text(if (store.phase == "ping") ms else mbit, color = p.muted, fontSize = 15.sp)
                 }
             }
-            Text(when (store.phase) { "ping" -> tr("Измеряем задержку", "Measuring the latency", "Кідірісті өлшеу"); "down" -> tr("Измеряем загрузку", "Measuring the download", "Жүктеуді өлшеу"); "up" -> tr("Измеряем отдачу", "Measuring the upload", "Жіберуді өлшеу"); "done" -> tr("Готово", "Done", "Дайын") + if (speed.place.isEmpty()) "" else tr(", сервер: ", ", server: ", ", сервер: ") + speed.place; else -> tr("Проверьте своё соединение", "Check your connection", "Байланысты тексеріңіз") },
+            Text(when (store.phase) { "ping" -> tr("Измеряем задержку", "Measuring the latency", "Кідірісті өлшеу"); "down" -> tr("Шаг 1 из 2: измеряем скачивание", "Measuring the download", "Жүктеуді өлшеу"); "up" -> tr("Шаг 2 из 2: измеряем отправку", "Measuring the upload", "Жіберуді өлшеу"); "done" -> tr("Готово", "Done", "Дайын") + if (speed.place.isEmpty()) "" else tr(", сервер: ", ", server: ", ", сервер: ") + speed.place; else -> tr("Проверьте своё соединение", "Check your connection", "Байланысты тексеріңіз") },
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+            // Both ways side by side, during the test and after it.
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for ((id, icon, name) in listOf(Triple("down", Icons.ArrowDown, tr("Скачивание", "Download", "Жүктеу")), Triple("up", Icons.Up, tr("Отправка", "Upload", "Жіберу")))) {
+                val hue = if (id == "up") Hue.Green.ink(p) else p.accent
+                val now = store.phase == id
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(hue.copy(alpha = if (now) .18f else .08f)).border(1.5.dp, if (now) hue else Color.Transparent, RoundedCornerShape(22.dp)).padding(14.dp).semantics(true) { }, Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, 17.dp, hue); Text(name, color = p.muted, fontSize = 14.sp, maxLines = 1) }
+                    Text(figure(if (now) store.live else if (id == "up") speed.up else speed.down), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                    Text(mbit, color = p.muted, fontSize = 13.sp)
+                }
+            } }
             if (store.line.size > 1) Trace(store.line)
             store.problem?.let { Text(it, color = p.danger, fontSize = 14.sp, lineHeight = 19.sp, textAlign = TextAlign.Center) }
             if (!store.busy) SlidingTabs(listOf("quick" to tr("Быстрый", "Quick", "Жылдам"), "precise" to tr("Точный", "Precise", "Дәл")), if (store.precise) "precise" else "quick", Modifier.fillMaxWidth()) { store.precise = it == "precise" }
@@ -67,7 +82,6 @@ internal fun SpeedScreen(store: SpeedStore, low: Dp) {
             Text((if (store.precise) tr("Точнее на быстрых линиях, до 370 МБ трафика.", "More precise on fast lines, up to 370 MB of data.", "Жылдам желіде дәлірек, 370 МБ дейін трафик.") else tr("До 25 МБ трафика.", "Up to 25 MB of data.", "25 МБ дейін трафик.")) + if (store.precise && store.metered) tr(" Сейчас вы не в Wi‑Fi.", " You are not on Wi‑Fi now.", " Қазір Wi‑Fi емес.") else "", color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
         }
         for (pair in listOf(
-            Fourth(Icons.ArrowDown, tr("Загрузка", "Download", "Жүктеу"), figure(speed.down), mbit), Fourth(Icons.Up, tr("Отдача", "Upload", "Жіберу"), figure(speed.up), mbit),
             Fourth(Lucide.Clock, tr("Задержка", "Latency", "Кідіріс"), figure(speed.ping, true), ms), Fourth(Lucide.Gauge, tr("Под нагрузкой", "Under load", "Жүктемеде"), figure(speed.loaded, true), ms),
             Fourth(Lucide.Waves, tr("Разброс", "Jitter", "Ауытқу"), figure(speed.jitter), ms), Fourth(Lucide.Fetch, tr("Потрачено", "Used", "Жұмсалды"), if (speed.spent > 0) figure(speed.spent / 1e6, true) else "—", tr("МБ", "MB", "МБ")),
         ).chunked(2)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (one in pair) Column(Modifier.weight(1f).plate(p, round = 20.dp).padding(13.dp).semantics(true) { }, Arrangement.spacedBy(4.dp)) {

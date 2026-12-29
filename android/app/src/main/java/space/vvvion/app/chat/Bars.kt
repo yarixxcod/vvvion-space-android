@@ -202,7 +202,7 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
         for (door in serviceDoors(menus)) ActionRow(door.icon, door.title, onClick = then(door.run))
     }
-    if (desk.sheet == "rules") AiSettingsSheet(desk.ai, { close(); menus.page("chat-settings") }, ::close)
+    if (desk.sheet == "rules") AiSettingsScreen(desk.ai, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
     if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
     if (desk.sheet == "account") Sheet(null, ::close) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { run -> close(); run() } } }
@@ -336,6 +336,6 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
-    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "speed" -> tr("Скорость интернета", "Internet speed", "Интернет жылдамдығы"); "news" -> tr("Новости", "News", "Жаңалықтар"); "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
+    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "speed" -> tr("Скорость интернета", "Internet speed", "Интернет жылдамдығы"); "news" -> tr("Новости", "News", "Жаңалықтар"); "grab" -> tr("Загрузчик", "Downloader", "Жүктеуіш"); "api" -> "API"; "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
     "forge" -> "Forge"; "studio" -> "Video Studio"; "voice" -> "Voice Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
 }

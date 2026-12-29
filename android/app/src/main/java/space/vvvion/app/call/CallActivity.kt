@@ -159,10 +159,13 @@ internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Uni
                 if (look.phase != CallPhase.INCOMING && look.phase != CallPhase.OVER) Knob(Icons.ArrowDown, tr("Свернуть", "Minimise", "Жию"), Color.White.copy(alpha = .14f), 46, null, onClick = onShrink) else Spacer(Modifier.size(46.dp))
                 if (film != null) Column(Modifier.weight(1f)) { Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(words(look, now), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 17.sp) }
             } }
+            // Over a video the pictures stand under the name and go away with the buttons.
+            if (film != null) AnimatedVisibility(tools && talking, Modifier.align(Alignment.CenterHorizontally), enter = fadeIn(), exit = fadeOut()) { Signs(look) }
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp), Arrangement.spacedBy(16.dp, if (mirror) Alignment.Top else Alignment.CenterVertically), Alignment.CenterHorizontally) { if (film == null) {
                 if (!mirror) Waves(look.phase == CallPhase.INCOMING || look.phase == CallPhase.DIALING) { Face(name, face, 136.dp, id = look.call.peer.id) }
                 Text(name, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(words(look, now), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White.copy(alpha = .78f), fontSize = 17.sp)
+                if (talking) Signs(look)
                 if (talking && !look.peerMicrophone) Text(tr("Собеседник выключил микрофон", "The other side is muted", "Әңгімелесушінің микрофоны өшірулі"), color = Color.White.copy(alpha = .6f), fontSize = 14.sp)
             } }
             AnimatedVisibility(tools, enter = fadeIn(), exit = fadeOut()) { Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)) {
@@ -213,6 +216,19 @@ private fun Knob(icon: ImageVector, label: String, color: Color, size: Int, unde
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(size.dp).springy(touch).clip(CircleShape).background(color).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Glyph(icon, (size * .38f).dp, Color.White, Modifier.graphicsLayer { rotationZ = turn }) }
         if (under != null) Text(under, color = Color.White.copy(alpha = .85f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
+    }
+}
+/** Four pictures that both sides see alike when nobody stands between them. A touch tells what to do with them. */
+@Composable
+private fun Signs(look: CallLook) {
+    val signs = look.signs ?: return
+    var told by remember { mutableStateOf(false) }
+    Column(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = .34f)).clickable(role = Role.Button) { told = !told }.semantics(true) { }.padding(horizontal = 18.dp, vertical = 11.dp).widthIn(max = 300.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { for (one in signs) Text(one.sign, Modifier.semantics { contentDescription = one.name }, fontSize = 27.sp, lineHeight = 34.sp) }
+        if (told) {
+            Text(signs.joinToString(", ") { it.name }, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+            Text(tr("Назовите их друг другу. Если совпали, вас никто не подслушивает. Если разные, положите трубку.", "Say them to each other. If they match, nobody listens in. If they differ, hang up.", "Оларды бір-біріңізге айтыңыз. Сәйкес болса, ешкім тыңдамайды. Әртүрлі болса, тұтқаны қойыңыз."), color = Color.White.copy(alpha = .8f), fontSize = 14.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+        }
     }
 }
 /** White while it works, dim glass while it does not. */

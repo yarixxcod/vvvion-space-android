@@ -63,7 +63,11 @@ class ChatPreviewActivity : ComponentActivity() {
             "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "projects" -> desk.place = "projects"
             "services" -> desk.place = "services"
-            "bank", "shop", "weather", "fx", "studio", "news", "speed" -> desk.place = screen
+            "bank", "shop", "weather", "fx", "studio", "news", "speed", "grab", "api" -> desk.place = screen
+            "grab-found", "grab-done" -> { desk.place = "grab"; desk.grab.lay(readFound(org.json.JSONObject(FOUND)), if (screen == "grab-found") GrabTask("t", "load", 42, 22_400_000, 53_000_000, 3_100_000, "", "", emptyList()) else GrabTask("t", "done", 100, 0, 0, 0, "", "", listOf(GrabFile("Как устроен маяк.mp4", 53_000_000, "video/mp4", "video", "/api/grab?file=t&n=0")))) }
+            "article" -> { desk.place = "news"; desk.news.reading = NewsRow("n1", "В Алматы открыли новую линию метро до аэропорта", "https://news.example/1", "Tengrinews", "KZ", System.currentTimeMillis() - 3_600_000, "", "") }
+            "ai-settings" -> { desk.place = "ai"; desk.sheet = "rules" }
+            "face-stage", "face-joy" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { FaceStage(if (screen == "face-joy") AiFaceKind.Visor else AiFaceKind.Spark, AiFaceKind.Pebble, { }) { } } } })
             "speed-done" -> { desk.place = "speed"; desk.meter.lay(Speed(184.3, 47.9, 23.0, 3.4, 61.0, 41_000_000, "Almaty, ALA"), List(26) { "down" to 120 + 70 * kotlin.math.sin(it / 4.0) } + List(22) { "up" to 40 + 9 * kotlin.math.cos(it / 3.0) }) }
             "voice-clone", "voice-talk", "voice-sound" -> { desk.place = "voice"; desk.voices.deed = screen.removePrefix("voice-") }
             "login-second" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { LoginScreen(desk, menus, Held("t", listOf("app", "mail", "spare"))) { } } } })
@@ -87,7 +91,7 @@ class ChatPreviewActivity : ComponentActivity() {
             "code" -> start("chat-code")
             "photo", "face" -> { val file = File(cacheDir, "edit.jpg"); file.outputStream().use { out -> scene().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out) }; startActivity(PhotoContract().createIntent(this, PhotoTask(file, screen == "face"))) }
             "call-in", "call-talk" -> {
-                CallCenter.pretend(SampleWire(this), CallLook(CallInfo("c", "room-felmochka", false, "active", null, screen == "call-talk", CallPeer("u", "Felmochka", null)), if (screen == "call-in") CallPhase.INCOMING else CallPhase.TALKING, since = android.os.SystemClock.elapsedRealtime() - 83_000))
+                CallCenter.pretend(SampleWire(this), CallLook(CallInfo("c", "room-felmochka", false, "active", null, screen == "call-talk", CallPeer("u", "Felmochka", null)), if (screen == "call-in") CallPhase.INCOMING else CallPhase.TALKING, signs = if (screen == "call-in") null else signsOf("sha-256 aa01", "sha-256 bb02", "1".repeat(64), "2".repeat(64)), since = android.os.SystemClock.elapsedRealtime() - 83_000))
                 startActivity(android.content.Intent(this, CallActivity::class.java))
             }
             "ai-call" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, SampleWire(this@ChatPreviewActivity)) { AiCallScreen(desk.ai) { } } } })
@@ -126,6 +130,8 @@ class ChatPreviewActivity : ComponentActivity() {
     private fun granted(what: String) = checkSelfPermission(what) == android.content.pm.PackageManager.PERMISSION_GRANTED
     override fun onDestroy() { desk.close(); super.onDestroy() }
 }
+
+private const val FOUND = """{"look":"l","siteName":"Rutube","title":"Как устроен маяк: подъём на самую высокую башню побережья","author":"Морской архив","seconds":754,"cover":"","count":1,"options":[{"id":"1080","kind":"video","label":"1080p","hint":"Full HD","bytes":184000000},{"id":"720","kind":"video","label":"720p","hint":"HD","bytes":96000000},{"id":"360","kind":"video","label":"360p","hint":"","bytes":31000000},{"id":"mp3","kind":"audio","label":"MP3","hint":"играет везде","bytes":18000000},{"id":"m4a","kind":"audio","label":"M4A","hint":"без пережатия","bytes":12000000}]}"""
 
 /** A picture with sky, sun and hills: colours and light are visible in every filter. */
 private fun scene(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1200, 1500, android.graphics.Bitmap.Config.ARGB_8888).also { picture ->
@@ -251,6 +257,13 @@ internal class SampleWire(private val context: android.content.Context, private 
             .put(JSONObject().put("id", "a1").put("role", "user").put("text", "Сравни два способа выкатки и дай команду").put("at", 1))
             .put(JSONObject().put("id", "a2").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "## Коротко\nБерите **синий и зелёный** вариант: откат занимает секунды.\n\n| Способ | Откат | Память |\n|---|---|---|\n| Замена | минуты | меньше |\n| Два сервера | секунды | больше |\n\n```bash\n# проверка\nsystemctl status caddy\n```\n\n1. Проверьте место на диске\n2. Запустите новую версию")
                 .put("steps", JSONArray().put(JSONObject().put("id", "s").put("label", "Ищу в интернете").put("detail", "blue green deploy").put("status", "done"))).put("sources", JSONArray().put(JSONObject().put("title", "Blue-green deployment").put("url", "https://martinfowler.com/bliki/BlueGreenDeployment.html")))))
+        path == "/apikeys" -> JSONObject("""{"enabled":true,"premium":true,"maxKeys":5,"usage":{"requests":412,"tokens":186400,"images":3},"limits":{"requests":2000,"tokens":1000000,"images":0,"perMinute":60},"openaiBase":"https://api.vvvion.space/v1","anthropicBase":"https://api.vvvion.space",
+            "keys":[{"id":"k1","name":"Cursor","mask":"vvvion-sk-a7Qz…9fKd","at":1798000000000,"usedAt":1798540000000,"requests":388},{"id":"k2","name":"Сервер отчётов","mask":"vvvion-sk-Zt31…x0Pw","at":1797000000000,"usedAt":0,"requests":0}],
+            "models":[{"id":"gpt-5","name":"GPT-5","type":"chat"},{"id":"claude-opus","name":"Claude Opus","type":"chat"},{"id":"flux","name":"Flux","type":"image"}]}""")
+        path == "/ai/settings" -> JSONObject("""{"name":"Искорка","usualName":"VVVion","face":"spark","prompt":"Отвечай коротко и с примером.","voice":true,"voiceReady":true,"memory":{"ok":true,"on":true,"rows":[{"id":"f1","text":"город: Алматы","at":"2026-12-20T10:00:00Z"},{"id":"f2","text":"проект: VVVion Space","at":"2026-12-19T10:00:00Z"}]},
+            "mcp":{"max":8,"rows":[{"id":"m1","name":"DeepWiki","endpoint":"https://mcp.deepwiki.com/mcp","about":"Вопросы по любому открытому репозиторию GitHub","on":true,"always":false,"ok":true,"secret":false,"revision":1,"tools":[{"name":"ask_question","on":true,"reads":true}],"blocked":0}],"cards":[{"id":"exa","name":"Exa","endpoint":"https://mcp.exa.ai/mcp","about":"Поиск в интернете"}]},
+            "interests":{"topics":["code","music"],"tone":"short","allTopics":[{"id":"code","label":"Код"},{"id":"science","label":"Наука"},{"id":"music","label":"Музыка"},{"id":"cinema","label":"Кино"}],"allTones":[{"id":"short","label":"Коротко"},{"id":"clear","label":"По делу"}]}}""")
+        path.startsWith("/article?") -> JSONObject("""{"url":"https://news.example/1","article":{"title":"В Алматы открыли новую линию метро до аэропорта","author":"Айжан Серикова","image":"","site":"news.example","url":"https://news.example/1","blocks":[{"kind":"p","text":"Первый поезд отправился со станции «Жибек Жолы» в шесть утра. Дорога до терминала занимает двадцать семь минут, поезда идут каждые восемь минут."},{"kind":"h","text":"Сколько стоит проезд"},{"kind":"p","text":"Билет стоит столько же, сколько в городе. Пересадка на автобус в течение часа бесплатная."},{"kind":"q","text":"«Мы ждали этого дня одиннадцать лет», сказал главный инженер проекта."},{"kind":"li","text":"Пять новых станций"},{"kind":"li","text":"Лифты на каждой платформе"}]}}""")
         else -> JSONObject()
     }
     override suspend fun post(path: String, body: JSONObject, key: String): JSONObject { delay(150); return if (path == "/circle/ask") JSONObject().put("model", "GPT-5").put("text", "- Обсудили вакансию на **hh.kz**.\n- Передан файл **ssh-fix-commands.txt**.\n- Созвон **завтра в 11:00**, ответа ещё нет.") else JSONObject().put("id", "x-${System.nanoTime()}") }

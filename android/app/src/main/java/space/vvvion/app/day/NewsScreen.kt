@@ -55,6 +55,8 @@ internal class NewsStore(private val scope: CoroutineScope, private val wire: Ch
     var kept by mutableStateOf(try { readNews(JSONArray(prefs.getString("kept", "[]"))) } catch (_: org.json.JSONException) { emptyList() }); private set
     var problem by mutableStateOf<String?>(null); private set
     var missing by mutableStateOf(false); private set
+    /** The story that is open over the list. */
+    var reading by mutableStateOf<NewsRow?>(null)
     private val read = HashMap<String, List<NewsRow>>()
     private var job: Job? = null
     private var loadedAt = 0L
@@ -104,6 +106,7 @@ internal fun NewsScreen(store: NewsStore, low: Dp, guest: Boolean) {
             }
         }
     }
+    store.reading?.let { row -> ArticleScreen(store, row) { store.reading = null } }
     if (lands) Sheet(tr("Страны", "Countries", "Елдер"), { lands = false }) { for (id in NEWS_LANDS) Tick(landName(id), id in store.lands) { store.land(id) } }
 }
 @Composable
@@ -123,11 +126,11 @@ private fun Modifier.story(store: NewsStore, row: NewsRow): Modifier {
     val host = LocalHost.current
     val context = androidx.compose.ui.platform.LocalContext.current
     return holds({ HoldMenu(row.title, row.source, { Mark(Icons.News, LocalPalette.current.accentText, 48.dp) }, deeds = listOf(
-        Deed(Lucide.Next, tr("Читать", "Read", "Оқу")) { host.open(row.url) },
+        Deed(Lucide.Next, tr("Читать", "Read", "Оқу")) { store.reading = row },
         Deed(Lucide.Robot, tr("Спросить ИИ", "Ask the AI", "ЖИ-дан сұрау")) { host.talk("", tr("Расскажи подробнее и проверь по источникам: ", "Tell me more and check the sources: ", "Толығырақ айтып, дереккөздерді тексер: ") + row.title + "\n" + row.url, emptyList()) },
         Deed(Icons.Bookmark, if (store.kept.any { it.id == row.id }) tr("Убрать из сохранённого", "Remove from saved", "Сақталғаннан алып тастау") else tr("Сохранить", "Save", "Сақтау")) { store.save(row) },
         shareDeed(context, row.url), copyDeed(context, row.url),
-    )) }, role = Role.Button, sink = false, onClick = { host.open(row.url) })
+    )) }, role = Role.Button, sink = false, onClick = { store.reading = row })
 }
 @Composable
 private fun Shot(address: String, modifier: Modifier) { val pictures = LocalPictures.current; Box(modifier.background(LocalPalette.current.soft)) { if (pictures != null) AsyncImage(address, null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }

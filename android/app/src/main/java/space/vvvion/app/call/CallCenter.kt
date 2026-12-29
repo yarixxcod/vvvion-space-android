@@ -36,6 +36,7 @@ internal enum class CallPhase { INCOMING, DIALING, CONNECTING, TALKING, WEAK, OV
 internal data class CallLook(
     val call: CallInfo, val phase: CallPhase, val microphone: Boolean = true, val camera: Boolean = false, val peerMicrophone: Boolean = true, val peerCamera: Boolean = false,
     /** When the talk began, by the clock that never jumps. */ val since: Long = 0, val loud: Boolean = false, val front: Boolean = true,
+    /** What both sides compare aloud. */ val signs: List<ProofSign>? = null,
 )
 
 /** One call at a time for the whole app. It lives longer than any screen: the talk goes on while the person walks around the app. */

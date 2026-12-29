@@ -114,6 +114,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     private val prefs = context.getSharedPreferences("nativeChats", Context.MODE_PRIVATE)
     /** No account: one conversation that lives in this phone, without files, pictures and agent jobs. */
     val guest = !wire.signedIn()
+    /** The face, the name, the memory and the connections of the assistant. */
+    val setup = SetupStore(scope, wire, context)
     private val kept = File(context.filesDir, "guest-chat.json")
     var chats by mutableStateOf<List<AiChatRow>?>(null); private set
     var models by mutableStateOf<List<AiModel>>(emptyList()); private set

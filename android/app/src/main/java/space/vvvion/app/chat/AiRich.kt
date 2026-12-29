@@ -287,27 +287,4 @@ internal data class AiJob(val id: String, val chatId: String, val title: String,
 
 // ---------- the settings of the AI chat ----------
 
-/** Everything the page of the site keeps in "Настройки ИИ-чата" that the phone sends with a question. */
-@Composable
-internal fun AiSettingsSheet(store: AiStore, onMore: () -> Unit, onClose: () -> Unit) = Sheet(tr("Настройки ИИ", "AI settings", "ЖИ баптаулары"), onClose) {
-    val p = LocalPalette.current
-    @Composable fun head(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp), color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    @Composable fun switch(icon: ImageVector, title: String, note: String, on: Boolean, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).toggleable(on, role = Role.Switch, onValueChange = change).padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
-        Glyph(icon, 20.dp, p.accentText)
-        Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium, lineHeight = 21.sp); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp) }
-        val knob by androidx.compose.animation.core.animateDpAsState(if (on) 21.dp else 3.dp, Motion.firm(), label = "knob")
-        Box(Modifier.size(46.dp, 28.dp).clip(CircleShape).background(if (on) p.accent else p.line)) { Box(Modifier.offset(x = knob, y = 3.dp).size(22.dp).clip(CircleShape).background(if (on) p.accentFg else p.muted)) }
-    }
-    val now = store.rules
-    head(tr("Поиск", "Search", "Іздеу"))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, name) in ENGINES) Pill(name, now.engine == id, Modifier.weight(1f)) { store.rule(now.copy(engine = id)) } }
-    head(tr("Агент", "Agent", "Агент"))
-    switch(Lucide.Web, tr("Искать в интернете сам", "Search the web on its own", "Интернеттен өзі іздеу"), tr("Модель решает, нужны ли свежие данные", "The model decides whether it needs fresh facts", "Жаңа дерек керек пе, модель шешеді"), now.web) { store.rule(now.copy(web = it)) }
-    switch(Lucide.Photo, tr("Рисовать картинки", "Draw pictures", "Сурет салу"), tr("По просьбе в обычном чате", "When asked in a usual chat", "Кәдімгі чатта сұрағанда"), now.image) { store.rule(now.copy(image = it)) }
-    switch(Lucide.Drive, tr("Доступ к Диску", "Access to the Disk", "Дискіге қолжетім"), tr("Находит, читает и сохраняет ваши файлы", "Finds, reads and saves your files", "Файлдарыңызды табады, оқиды, сақтайды"), now.files) { store.rule(now.copy(files = it)) }
-    switch(Lucide.Shuffle, tr("Запасная модель", "Backup model", "Қосалқы модель"), tr("Если выбранная занята, ответит другая", "If the chosen one is busy, another answers", "Таңдалғаны бос болмаса, басқасы жауап береді"), now.fallback) { store.rule(now.copy(fallback = it)) }
-    switch(Lucide.Shield, tr("Действовать без вопросов", "Act without asking", "Сұрамай әрекет ету"), tr("Иначе агент спросит перед записью и изменениями", "Otherwise the agent asks before saving and changing", "Әйтпесе агент жазар алдында сұрайды"), now.auto) { store.rule(now.copy(auto = it)) }
-    Spacer(Modifier.height(8.dp))
-    ActionRow(Lucide.Plug, tr("Память, стиль и подключённые сервисы", "Memory, style and connected services", "Жад, стиль және қосылған қызметтер"), note = tr("Откроется на странице сайта", "Opens on the page of the site", "Сайт бетінде ашылады"), onClick = onMore)
-}
 internal data class AiRules(val engine: String = "duck", val web: Boolean = true, val image: Boolean = true, val files: Boolean = true, val fallback: Boolean = true, val auto: Boolean = true)
