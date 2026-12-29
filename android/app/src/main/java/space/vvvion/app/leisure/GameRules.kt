@@ -20,8 +20,8 @@ private typealias Dice = () -> Double
 private fun Dice.upTo(count: Int) = (this() * count).toInt()
 internal fun <T> mixed(items: MutableList<T>, dice: Dice): MutableList<T> { for (i in items.size - 1 downTo 1) { val j = dice.upTo(i + 1); val one = items[i]; items[i] = items[j]; items[j] = one }; return items }
 
-internal enum class Way(val mark: String, val dx: Int, val dy: Int) { Up("u", 0, -1), Down("d", 0, 1), Left("l", -1, 0), Right("r", 1, 0);
-    fun against(other: Way) = dx + other.dx == 0 && dy + other.dy == 0
+internal enum class Heading(val mark: String, val dx: Int, val dy: Int) { Up("u", 0, -1), Down("d", 0, 1), Left("l", -1, 0), Right("r", 1, 0);
+    fun against(other: Heading) = dx + other.dx == 0 && dy + other.dy == 0
     companion object { fun of(mark: String) = entries.firstOrNull { it.mark == mark } }
 }
 
@@ -54,7 +54,7 @@ internal fun pair(n: Int) = n.toString().padStart(2, '0')
 
 internal class SnakeRun(seed: Long) : Run("snake", 1, 20_000, seed) {
     var body = listOf(4 to 6, 3 to 6, 2 to 6); private set
-    var way = Way.Right; private set
+    var way = Heading.Right; private set
     var apples = 0; private set
     var dead = false; private set
     var apple = place(); private set
@@ -67,7 +67,7 @@ internal class SnakeRun(seed: Long) : Run("snake", 1, 20_000, seed) {
         return if (free.isEmpty()) body[0] else free[dice.upTo(free.size)]
     }
     override fun make(move: String): Boolean {
-        val asked = Way.of(move) ?: return false
+        val asked = Heading.of(move) ?: return false
         if (!way.against(asked)) way = asked
         val head = body[0].first + way.dx to body[0].second + way.dy
         if (head.first !in 0 until SIDE || head.second !in 0 until SIDE) { dead = true; return true }
@@ -127,7 +127,7 @@ internal class TilesRun(seed: Long) : Run("tiles", 1, 6_000, seed) {
     var board = spawn(spawn(List(16) { 0 })); private set
     override var score = 0; private set
     override val won get() = board.any { it >= 2048 }
-    override val ended get() = 0 !in board && Way.entries.all { shift(board, it).first == board }
+    override val ended get() = 0 !in board && Heading.entries.all { shift(board, it).first == board }
     private fun spawn(from: List<Int>): List<Int> {
         val empty = from.indices.filter { from[it] == 0 }
         if (empty.isEmpty()) return from
@@ -135,11 +135,11 @@ internal class TilesRun(seed: Long) : Run("tiles", 1, 6_000, seed) {
         val value = if (dice() < .9) 2 else 4
         return from.toMutableList().also { it[at] = value }
     }
-    private fun shift(from: List<Int>, way: Way): Pair<List<Int>, Int> {
+    private fun shift(from: List<Int>, way: Heading): Pair<List<Int>, Int> {
         val next = from.toMutableList()
         var got = 0
         for (line in 0..3) {
-            val places = (0..3).map { step -> when (way) { Way.Left -> line * 4 + step; Way.Right -> line * 4 + 3 - step; Way.Up -> step * 4 + line; Way.Down -> (3 - step) * 4 + line } }
+            val places = (0..3).map { step -> when (way) { Heading.Left -> line * 4 + step; Heading.Right -> line * 4 + 3 - step; Heading.Up -> step * 4 + line; Heading.Down -> (3 - step) * 4 + line } }
             val values = places.map { from[it] }.filter { it != 0 }
             val merged = ArrayList<Int>()
             var i = 0
@@ -149,7 +149,7 @@ internal class TilesRun(seed: Long) : Run("tiles", 1, 6_000, seed) {
         return next to got
     }
     override fun make(move: String): Boolean {
-        val (next, got) = shift(board, Way.of(move) ?: return false)
+        val (next, got) = shift(board, Heading.of(move) ?: return false)
         if (next == board) return false
         board = spawn(next)
         score += got

@@ -39,17 +39,17 @@ import org.json.JSONObject
 
 // ---------- the stall ----------
 
-internal data class Ware(val chain: String, val level: Int)
-internal data class StallOrder(val id: String, val ticket: String, val ware: Ware, val count: Int, val pay: Int)
+internal data class StallWare(val chain: String, val level: Int)
+internal data class StallOrder(val id: String, val ticket: String, val ware: StallWare, val count: Int, val pay: Int)
 internal val WARES = mapOf("bake" to listOf("🌾", "🍞", "🥐", "🍩", "🍰"), "garden" to listOf("🌱", "🌼", "🌷", "💐", "🌹"), "craft" to listOf("🗿", "🔩", "🏺", "🔨", "🏆"))
 private val CHAINS = listOf("bake", "garden", "craft")
-private fun wareName(ware: Ware) = when (ware.chain) {
+private fun wareName(ware: StallWare) = when (ware.chain) {
     "bake" -> listOf(tr("Колос", "Wheat", "Масақ"), tr("Хлеб", "Bread", "Нан"), tr("Круассан", "Croissant", "Круассан"), tr("Пончик", "Doughnut", "Тәтті тоқаш"), tr("Торт", "Cake", "Торт"))
     "garden" -> listOf(tr("Росток", "Sprout", "Өскін"), tr("Цветок", "Flower", "Гүл"), tr("Тюльпан", "Tulip", "Қызғалдақ"), tr("Букет", "Bouquet", "Гүл шоғы"), tr("Роза", "Rose", "Раушан"))
     else -> listOf(tr("Камень", "Stone", "Тас"), tr("Болт", "Bolt", "Бұранда"), tr("Амфора", "Amphora", "Амфора"), tr("Молот", "Hammer", "Балға"), tr("Кубок", "Cup", "Кубок"))
 }[ware.level - 1]
 /** The table lives on the phone; the sums, the pause and the daily limit are checked by the server. */
-internal data class StallTable(val cells: List<Ware?>, val energy: Int, val energyAt: Long, val orders: List<StallOrder>, val next: Int) {
+internal data class StallTable(val cells: List<StallWare?>, val energy: Int, val energyAt: Long, val orders: List<StallOrder>, val next: Int) {
     fun rested(now: Long): StallTable {
         if (energy >= ENERGY) return copy(energy = ENERGY, energyAt = now)
         val gain = ((now - energyAt) / REST).toInt()
@@ -73,12 +73,12 @@ internal data class StallTable(val cells: List<Ware?>, val energy: Int, val ener
     companion object {
         const val CELLS = 30; const val ENERGY = 24; const val REST = 180_000L
         private val PATTERNS = listOf(Triple(2, 1, 4), Triple(2, 2, 6), Triple(3, 1, 8), Triple(3, 2, 10), Triple(4, 1, 12))
-        fun order(n: Int): StallOrder { val (level, count, pay) = PATTERNS[n % PATTERNS.size]; val random = java.security.SecureRandom(); return StallOrder("o$n", (1..12).map { "abcdefghijklmnopqrstuvwxyz0123456789"[random.nextInt(36)] }.joinToString(""), Ware(CHAINS[n % 3], level), count, pay) }
-        fun fresh(now: Long) = StallTable(listOf(null) + listOf(Ware("bake", 1), Ware("bake", 1), Ware("garden", 1), Ware("garden", 1), Ware("craft", 1), Ware("craft", 1), Ware("bake", 2)) + List(CELLS - 8) { null }, ENERGY, now, listOf(order(1), order(2), order(3)), 4)
+        fun order(n: Int): StallOrder { val (level, count, pay) = PATTERNS[n % PATTERNS.size]; val random = java.security.SecureRandom(); return StallOrder("o$n", (1..12).map { "abcdefghijklmnopqrstuvwxyz0123456789"[random.nextInt(36)] }.joinToString(""), StallWare(CHAINS[n % 3], level), count, pay) }
+        fun fresh(now: Long) = StallTable(listOf(null) + listOf(StallWare("bake", 1), StallWare("bake", 1), StallWare("garden", 1), StallWare("garden", 1), StallWare("craft", 1), StallWare("craft", 1), StallWare("bake", 2)) + List(CELLS - 8) { null }, ENERGY, now, listOf(order(1), order(2), order(3)), 4)
         fun read(text: String?, now: Long): StallTable {
             val row = try { JSONObject(text ?: return fresh(now)) } catch (_: JSONException) { return fresh(now) }
             val cells = row.optJSONArray("cells")?.takeIf { it.length() == CELLS } ?: return fresh(now)
-            fun ware(one: JSONObject?) = one?.let { Ware(it.optString("k"), it.optInt("lv")) }?.takeIf { it.chain in CHAINS && it.level in 1..5 }
+            fun ware(one: JSONObject?) = one?.let { StallWare(it.optString("k"), it.optInt("lv")) }?.takeIf { it.chain in CHAINS && it.level in 1..5 }
             val orders = row.optJSONArray("orders").each { one -> ware(one)?.let { StallOrder(one.optString("id"), one.optString("ticket"), it, one.optInt("n"), one.optInt("pay")) }?.takeIf { it.ticket.matches(Regex("[a-z0-9]{8,16}")) && Triple(it.ware.level, it.count, it.pay) in PATTERNS } }
             return StallTable((0 until CELLS).map { if (it == 0) null else ware(cells.optJSONObject(it)) }, row.optInt("energy").coerceIn(0, ENERGY), row.optLong("energyAt").coerceIn(0, now), if (orders.size == 3) orders else listOf(order(1), order(2), order(3)), maxOf(4, row.optInt("next"))).rested(now)
         }
@@ -108,7 +108,7 @@ internal fun StallGame(games: GamesStore) {
         if (hole == null) { context.toast(tr("На столе нет места", "No room on the table", "Үстелде орын жоқ")); return }
         // Seven times of ten the bag gives what somebody is waiting for.
         val chain = if (rested.orders.isNotEmpty() && Math.random() < .7) rested.orders.random().ware.chain else CHAINS.random()
-        set(rested.copy(cells = rested.cells.toMutableList().also { it[hole] = Ware(chain, 1) }, energy = rested.energy - 1, energyAt = if (rested.energy >= StallTable.ENERGY) now() else rested.energyAt))
+        set(rested.copy(cells = rested.cells.toMutableList().also { it[hole] = StallWare(chain, 1) }, energy = rested.energy - 1, energyAt = if (rested.energy >= StallTable.ENERGY) now() else rested.energyAt))
         popped = hole; Buzz.tick(context); scope.launch { pop.snapTo(.5f); pop.animateTo(1f, Motion.lively()) }
     }
     fun tap(at: Int) { val from = picked; if (at == 0) { picked = null; take() } else if (from == null) { if (table.cells[at] != null) picked = at } else { picked = null; if (from != at) place(from, at) } }
@@ -159,7 +159,7 @@ internal fun StallGame(games: GamesStore) {
             }
         } } }
         val shown = picked?.let { table.cells[it] }
-        if (shown != null) Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().plate(p, round = 20.dp).padding(10.dp), Arrangement.SpaceBetween) { WARES.getValue(shown.chain).forEachIndexed { at, sign -> Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (at + 1 == shown.level) p.tint else Color.Transparent).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(sign, fontSize = 24.sp, lineHeight = 31.sp); Text(wareName(Ware(shown.chain, at + 1)), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1) } } }
+        if (shown != null) Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().plate(p, round = 20.dp).padding(10.dp), Arrangement.SpaceBetween) { WARES.getValue(shown.chain).forEachIndexed { at, sign -> Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (at + 1 == shown.level) p.tint else Color.Transparent).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(sign, fontSize = 24.sp, lineHeight = 31.sp); Text(wareName(StallWare(shown.chain, at + 1)), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1) } } }
         Text(tr("Нажмите мешок, чтобы достать вещь. Две одинаковые дают следующую: нажмите их по очереди или перетащите одну на другую.", "Tap the bag to take a thing. Two of the same make the next one: tap them in turn or drag one onto another.", "Зат алу үшін қапты басыңыз. Бірдей екеуі келесісін береді: кезекпен басыңыз не бірін екіншісіне апарыңыз."), Modifier.widthIn(max = 460.dp), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
         var sure by remember { mutableStateOf(false) }
         MainButton(if (sure) tr("Точно? Вещи со стола исчезнут", "Sure? The things will go", "Шынымен бе? Заттар жоғалады") else tr("Собрать стол заново", "Lay the table anew", "Үстелді жаңадан жинау"), quiet = true) { if (sure) { set(StallTable.fresh(now()).copy(energy = table.energy, energyAt = table.energyAt, orders = table.orders, next = table.next)); sure = false } else sure = true }

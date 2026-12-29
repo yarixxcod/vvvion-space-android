@@ -46,7 +46,7 @@ class Release4180Test {
         val table = StallTable.fresh(now)
         assertEquals(StallTable.CELLS, table.cells.size); assertNull(table.cells[0])
         val merged = table.moved(1, 2)
-        assertNull(merged.cells[1]); assertEquals(Ware("bake", 2), merged.cells[2])
+        assertNull(merged.cells[1]); assertEquals(StallWare("bake", 2), merged.cells[2])
         assertEquals("the bag is not a place for things", table, table.moved(1, 0))
         assertEquals(StallTable.CELLS, StallTable.read(merged.json(), now).cells.size); assertEquals(merged, StallTable.read(merged.json(), now))
         val tired = table.copy(energy = 3, energyAt = now)
