@@ -105,7 +105,7 @@ internal fun CabinetCard(store: CabinetStore, link: String, onSheet: (String) ->
                     Text(if (now.blocked) tr("Подписка остановлена", "The subscription is paused", "Жазылым тоқтатылған") else tr("До ", "Until ", "Мерзімі: ") + day(now.until) + ", " + now.daysLeft + " " + tr(ofMany(now.daysLeft, "день", "дня", "дней"), if (now.daysLeft == 1) "day" else "days", "күн"), color = if (now.blocked || now.daysLeft <= 3) p.danger else p.muted, fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
-            if (now.days.any { it.second > 0 }) Days(now.days.takeLast(14))
+            if (now.days.any { it.second > 0 }) Days(twoWeeks(now.days))
             if (link.isNotEmpty() && !store.owns(link) || link.isEmpty()) now.link?.let { own -> MainButton(tr("Использовать на этом телефоне", "Use on this phone", "Осы телефонда қолдану"), Modifier.fillMaxWidth()) { onUse(own) } }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { IconButton(Icons.Again, tr("Продлить", "Renew", "Ұзарту"), Modifier.weight(1f)) { onSheet("plans") }; IconButton(Lucide.Screens, tr("Устройства", "Devices", "Құрылғылар"), Modifier.weight(1f), quiet = true) { onSheet("gadgets") } }
             if (now.plan != "trial") Tick(tr("Продлевать автоматически", "Renew automatically", "Автоматты ұзарту"), now.renews) { store.act(scope, "renew", "on" to it) }
@@ -116,12 +116,20 @@ internal fun CabinetCard(store: CabinetStore, link: String, onSheet: (String) ->
         }
     }
 }
+/** The last fourteen days up to the last known one; a day without traffic is an empty one, not a missing one. */
+internal fun twoWeeks(days: List<Pair<String, Long>>): List<Pair<String, Long>> {
+    val style = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC"); isLenient = false }
+    val known = days.associate { it.first.take(10) to it.second }
+    val last = known.keys.maxOrNull()?.let { try { style.parse(it) } catch (_: java.text.ParseException) { null } } ?: return days.takeLast(14)
+    return (13 downTo 0).map { back -> style.format(java.util.Date(last.time - back * 86_400_000L)).let { it to (known[it] ?: 0L) } }
+}
 /** Two weeks of traffic, a column for each day. */
 @Composable
 private fun Days(days: List<Pair<String, Long>>) {
     val p = LocalPalette.current
     val top = days.maxOf { it.second }.coerceAtLeast(1)
     Column(Modifier.semantics(true) { contentDescription = tr("Трафик по дням, больше всего ", "Traffic by day, at most ", "Күндер бойынша трафик, ең көбі ") + sizeText(top) }, Arrangement.spacedBy(6.dp)) {
+        Text(tr("Трафик по дням", "Traffic by day", "Күндер бойынша трафик"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
         Row(Modifier.fillMaxWidth().height(46.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) { for ((_, bytes) in days) Box(Modifier.weight(1f).height((3 + 43 * bytes / top).toInt().dp).clip(RoundedCornerShape(4.dp)).background(if (bytes > 0) p.accent else p.soft)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { for (edge in listOf(days.first(), days.last())) Text(edge.first.split('-').drop(1).reversed().joinToString("."), color = p.faint, fontSize = 12.sp, lineHeight = 15.sp); }
     }

@@ -110,7 +110,7 @@ internal fun FaceStage(first: AiFaceKind, chosen: AiFaceKind, onChoose: ((AiFace
     val edge by animateColorAsState(lerp(kind.shade, Color(0xFF0C0D12), .72f), tween(420), label = "edge")
     Column(Modifier.fillMaxSize().drawWithContent { drawRect(Brush.radialGradient(0f to glow, .55f to edge, 1f to Color(0xFF0B0C10), center = Offset(size.width / 2, size.height * .34f), radius = size.maxDimension * .72f)); drawContent() }.tapBuzz(context).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text(tr("Потяните, чтобы повернуть. Коснитесь, чтобы обрадовать.", "Drag to turn. Tap to cheer up.", "Бұру үшін сүйреңіз. Қуанту үшін түртіңіз."), Modifier.weight(1f), color = Color.White.copy(alpha = .72f), fontSize = 14.sp, lineHeight = 19.sp)
+            Spacer(Modifier.weight(1f))
             Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = .13f)).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = tr("Закрыть", "Close", "Жабу") }, Alignment.Center) { Glyph(Icons.Close, 20.dp, Color.White) }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
@@ -147,7 +147,7 @@ internal fun FaceStage(first: AiFaceKind, chosen: AiFaceKind, onChoose: ((AiFace
 }
 /** Small pieces that fly up and to the sides at every jump. */
 @Composable
-private fun Sparks(kind: AiFaceKind, clock: State<Float>) = Canvas(Modifier.fillMaxSize()) {
+internal fun Sparks(kind: AiFaceKind, clock: State<Float>) = Canvas(Modifier.fillMaxSize()) {
     val inks = listOf(Color.White, kind.light, Color(0xFFFFE08A))
     for (at in 0 until 16) {
         val part = ((clock.value / 1.05f + at * .083f) % 1f)

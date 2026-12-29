@@ -4,6 +4,7 @@
     <string name="vpn_source_description">Лицензии приложения и сторонних компонентов</string>
     <string name="vpn_licenses">Лицензии и исходный код</string>
     <string name="vpn_connect">Подключить</string>
+    <string name="vpn_next_server">Другой сервер</string>
     <string name="vpn_disconnect">Отключить</string>
     <string name="vpn_off">Отключено</string>
     <string name="vpn_starting">Подключение…</string>
@@ -33,7 +34,6 @@
     <string name="vpn_bad_dns">Укажите корректный HTTPS-адрес DNS</string>
     <string name="vpn_split_exclude">Исключить выбранные приложения</string>
     <string name="vpn_split_include">Только выбранные приложения и VVVion Space</string>
-    <string name="vpn_applies_next">Изменения вступят в силу после переподключения</string>
     <string name="vpn_expires">Действует до %1$s</string>
     <string name="vpn_diagnostics">Диагностика</string>
     <string name="vpn_profile_present">Подписка сохранена</string>
@@ -82,8 +82,6 @@
     <string name="vpn_open_cabinet">Открыть VVVion Connect на сайте</string>
     <string name="vpn_empty_title">Подписка не добавлена</string>
     <string name="vpn_empty_body">Подключите VVVion Connect из аккаунта на vvvion.space или вставьте ссылку подписки.</string>
-    <string name="vpn_reconnect">Переподключить</string>
-    <string name="vpn_server_next">Новый сервер применится после переподключения</string>
     <string name="vpn_more_skipped">Ещё не поддерживается: %1$d</string>
     <string name="vpn_split_off">Выключено</string>
     <string name="vpn_split_excluded">Исключено приложений: %1$d</string>

@@ -61,6 +61,8 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     public static final String OPEN = "space.vvvion.app.action.VPN";
     private static final String CONNECT = "space.vvvion.app.action.VPN_CONNECT";
     private static final String STOP = "space.vvvion.app.action.VPN_STOP";
+    private static final String RESTART = "space.vvvion.app.action.VPN_RESTART";
+    private static final String NEXT = "space.vvvion.app.action.VPN_NEXT";
     private static final String CHANNEL = "vpn";
     private static final int NOTICE = 5321;
     private static final String TAG = "VVVpn";
@@ -107,17 +109,9 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     private int attempts;
     // The journal: what the connection is doing now and since when.
     private static volatile String server = "";
-    static void moved(String label) { server = label == null ? "" : label; }
     private volatile long upSince, lostSince, networkSince;
     private volatile VpnJournal.Cause ending = VpnJournal.Cause.SYSTEM;
     private volatile java.util.concurrent.ScheduledFuture<?> nextProbe;
-
-    /** The names of the servers the running engine was started with, by their numbers. */
-    private static volatile List<String> running = List.of();
-    static String tagOf(int index, String label) {
-        if (index < 0) return "auto";
-        return index < running.size() && running.get(index).equals(label) ? "node-" + index : null;
-    }
 
     private String net() {
         Network current = upstream;
@@ -161,6 +155,11 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         else context.startService(request);
     }
 
+    /** Another server or another rule was chosen: the running connection starts again with it. */
+    public static void restart(Context context) {
+        context.startService(new Intent(context, VvVpnService.class).setAction(RESTART));
+    }
+
     /**
      * Disconnect goes through the running service so the TUN descriptor is closed by its owner.
      * stopService() alone is not enough: Android keeps an established VpnService bound, so
@@ -184,6 +183,14 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             ending = VpnJournal.Cause.USER;
             teardown();
             return START_NOT_STICKY;
+        }
+        if (RESTART.equals(action) || NEXT.equals(action)) {
+            if (VpnSession.active(session.state())) {
+                Call checking = probe;
+                if (checking != null) checking.cancel();
+                WORK.execute(() -> restartTunnel(NEXT.equals(action)));
+                return START_STICKY;
+            }
         }
         int task = session.start();
         if (task < 0) return START_STICKY;
@@ -275,13 +282,20 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         var stop = new Intent(this, VvVpnService.class).setAction(STOP);
         PendingIntent settings = PendingIntent.getActivity(this, NOTICE, open, PendingIntent.FLAG_IMMUTABLE);
         PendingIntent disconnect = PendingIntent.getService(this, NOTICE, stop, PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent another = PendingIntent.getService(this, NOTICE + 1, new Intent(this, VvVpnService.class).setAction(NEXT), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        String place = server;
+        // Buttons without a picture are drawn empty by some phones.
         return builder.setSmallIcon(space.vvvion.app.R.drawable.ic_vpn)
-                .setContentTitle("VVVion Connect").setContentText(getString(VpnScreen.stateText(value)))
-                .setContentIntent(settings).setOngoing(true).setOnlyAlertOnce(true)
-                .addAction(new Notification.Action.Builder(null, getString(space.vvvion.app.R.string.vpn_disconnect),
-                        disconnect).build()).build();
+                .setContentTitle("VVVion Connect").setContentText(getString(VpnScreen.stateText(value)) + (place.isEmpty() ? "" : " · " + place))
+                .setContentIntent(settings).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+                .addAction(action(space.vvvion.app.R.drawable.ic_power, space.vvvion.app.R.string.vpn_disconnect, disconnect))
+                .addAction(action(space.vvvion.app.R.drawable.ic_swap, space.vvvion.app.R.string.vpn_next_server, another)).build();
+    }
+
+    private Notification.Action action(int icon, int title, PendingIntent run) {
+        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, icon), getString(title), run).build();
     }
 
     private void publish(int task, VpnSession.State value) {
@@ -329,9 +343,6 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             if (!session.current(task)) return;
             String chosen = VpnCache.selectedLabel(saved);
             server = chosen == null ? "" : chosen;
-            java.util.ArrayList<String> labels = new java.util.ArrayList<>();
-            for (VpnProfile.Node node : profile.nodes) labels.add(node.label());
-            running = labels;
             packages = saved.optJSONArray("packages");
             allowList = saved.optBoolean("allowList");
             File base = new File(getNoBackupFilesDir(), "libbox");
@@ -345,10 +356,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             setup.setTempPath(getCacheDir().getAbsolutePath());
             setup.setFixAndroidStack(true);
             Libbox.setup(setup);
-            String config = VpnConfig.create(profile,
-                    VpnConfig.Mode.valueOf(saved.optString("mode", VpnConfig.Mode.ALL.name())),
-                    saved.optInt("selected", -1), saved.optString("doh", VpnConfig.DEFAULT_DOH), rules,
-                    VpnSites.list(saved.optJSONArray(VpnSites.DIRECT)), VpnSites.list(saved.optJSONArray(VpnSites.PROXIED))).toString();
+            String config = configOf(saved, profile, rules);
             Libbox.checkConfig(config);
             CommandServer engine = Libbox.newCommandServer(this, this);
             synchronized (resources) {
@@ -374,6 +382,56 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
             android.util.Log.w(TAG, "start failed: " + failure.getClass().getSimpleName() + " " + reason);
             releaseTask(task);
             finishFailed(task, reason);
+        }
+    }
+
+    private static String configOf(JSONObject saved, VpnProfile profile, File rules) throws Exception {
+        return VpnConfig.create(profile,
+                VpnConfig.Mode.valueOf(saved.optString("mode", VpnConfig.Mode.ALL.name())),
+                saved.optInt("selected", -1), saved.optString("doh", VpnConfig.DEFAULT_DOH), rules,
+                VpnSites.list(saved.optJSONArray(VpnSites.DIRECT)), VpnSites.list(saved.optJSONArray(VpnSites.PROXIED))).toString();
+    }
+
+    /**
+     * The same connection with what is saved now: another server, other rules, other apps. The engine starts anew,
+     * its new TUN replaces the old one, so nothing goes around the VPN in between. If the running engine refuses,
+     * everything is closed and started from the beginning, as after Disconnect and Connect.
+     */
+    private void restartTunnel(boolean next) {
+        int task;
+        CommandServer engine;
+        synchronized (resources) { task = owner; engine = core; }
+        if (task < 0 || engine == null || !session.current(task)) return;
+        java.util.concurrent.ScheduledFuture<?> waiting = nextProbe;
+        if (waiting != null) waiting.cancel(false);
+        try {
+            VpnStore storage = new VpnStore(this);
+            if (next) storage.edit(edit -> {
+                int count = VpnCache.profile(VpnCache.migrate(edit)).nodes.size();
+                if (count > 0) edit.put("selected", (edit.optInt("selected", -1) + 1) % count);
+            });
+            JSONObject saved = VpnCache.migrate(storage.read());
+            VpnProfile profile = VpnCache.profile(saved);
+            if (profile.nodes.isEmpty()) return;
+            publish(task, State.STARTING);
+            String chosen = VpnCache.selectedLabel(saved);
+            server = chosen == null ? "" : chosen;
+            packages = saved.optJSONArray("packages");
+            allowList = saved.optBoolean("allowList");
+            getSystemService(NotificationManager.class).notify(NOTICE, notification(State.STARTING));
+            String config = configOf(saved, profile, installRules(new File(getNoBackupFilesDir(), "libbox")));
+            Libbox.checkConfig(config);
+            upSince = lostSince = 0;
+            // Connections made through the old server answer from it for a while: they are not proof that the new one works.
+            PROBE.connectionPool().evictAll();
+            engine.startOrReloadService(config, new OverrideOptions());
+            if (!session.current(task)) { releaseTask(task); return; }
+            attempts = 0;
+            probeTunnel(task);
+        } catch (Exception | LinkageError failure) {
+            android.util.Log.w(TAG, "restart failed: " + failure.getClass().getSimpleName());
+            releaseTask(task);
+            if (session.current(task)) startTunnel(task);
         }
     }
 

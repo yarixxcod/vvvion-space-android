@@ -53,6 +53,9 @@ public final class VpnTile extends TileService {
         Tile tile = getQsTile();
         if (tile == null) return;
         var state = VvVpnService.state();
+        // Set every time: a tile restored by the system after an update may have lost its picture and its name.
+        tile.setIcon(android.graphics.drawable.Icon.createWithResource(this, space.vvvion.app.R.drawable.ic_vpn));
+        tile.setLabel("VVVion Connect");
         tile.setState(VpnScreen.isActive(state) ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(getString(VpnScreen.stateText(state)));
         tile.updateTile();

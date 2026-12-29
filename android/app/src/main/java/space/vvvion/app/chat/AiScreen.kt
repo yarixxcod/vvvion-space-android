@@ -101,10 +101,10 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
             }
             Box(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
                 when {
-                    talk -> Turns(store) { face = true }
+                    talk -> Turns(store) { if (store.guest) face = true else menus.go("pet") }
                     store.loading -> Box(Modifier.align(Alignment.Center)) { Spinner() }
                     store.problem != null && store.chatId != null -> Hint(tr("Диалог не загрузился", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { store.reload() }
-                    else -> Welcome(store, menus) { face = true }
+                    else -> Welcome(store, menus) { if (store.guest) face = true else menus.go("pet") }
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
@@ -118,7 +118,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         else AddSheet(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = ""; host.askMicrophone { if (it) calling = true } }) { settings = "" }
     }
     if (jobs) JobsSheet(store) { jobs = false }
-    if (rules) AiSettingsScreen(store) { rules = false }
+    if (rules) AiSettingsScreen(store, { rules = false; menus.go("pet") }) { rules = false }
     if (face) FaceStage(store.setup.face, store.setup.face, if (store.guest) null else ({ store.setup.wear(it) })) { face = false }
     if (calling) AiCallScreen(store) { calling = false }
     if (store.asking) Sheet(tr("Начать новый диалог?", "Start a new chat?", "Жаңа диалог бастау керек пе?"), { store.asking = false }) {

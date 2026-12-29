@@ -4,6 +4,7 @@
     <string name="vpn_source_description">Қолданба және бөгде компоненттер лицензиялары</string>
     <string name="vpn_licenses">Лицензиялар және бастапқы код</string>
     <string name="vpn_connect">Қосу</string>
+    <string name="vpn_next_server">Басқа сервер</string>
     <string name="vpn_disconnect">Ажырату</string>
     <string name="vpn_off">Ажыратылды</string>
     <string name="vpn_starting">Қосылуда…</string>
@@ -33,7 +34,6 @@
     <string name="vpn_bad_dns">Дұрыс HTTPS DNS мекенжайын енгізіңіз</string>
     <string name="vpn_split_exclude">Таңдалған қолданбаларды шығару</string>
     <string name="vpn_split_include">Тек таңдалған қолданбалар және VVVion Space</string>
-    <string name="vpn_applies_next">Өзгерістер қайта қосылғаннан кейін күшіне енеді</string>
     <string name="vpn_expires">Жарамдылық мерзімі %1$s</string>
     <string name="vpn_diagnostics">Диагностика</string>
     <string name="vpn_profile_present">Жазылым сақталды</string>
@@ -82,8 +82,6 @@
     <string name="vpn_open_cabinet">Сайтта VVVion Connect ашу</string>
     <string name="vpn_empty_title">Жазылым қосылмаған</string>
     <string name="vpn_empty_body">VVVion Connect-ті vvvion.space аккаунтынан қосыңыз немесе жазылым сілтемесін қойыңыз.</string>
-    <string name="vpn_reconnect">Қайта қосу</string>
-    <string name="vpn_server_next">Жаңа сервер қайта қосылғаннан кейін қолданылады</string>
     <string name="vpn_more_skipped">Тағы %1$d қолдау көрсетілмейді</string>
     <string name="vpn_split_off">Өшірулі</string>
     <string name="vpn_split_excluded">Шығарылған қолданбалар: %1$d</string>

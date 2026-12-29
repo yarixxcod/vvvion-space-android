@@ -59,6 +59,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val grab = GrabStore(scope, wire, context)
     val api = ApiStore(scope, wire, context)
     val money = MoneyStore(wire, scope, context)
+    val pet = PetStore(scope, wire, context)
     val studio = StudioStore(scope, wire, context)
     val voices = VoiceStore(scope, wire, context)
     /** The next change of place is not animated: the whole native part comes over a page. */
@@ -170,7 +171,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                                 "studio" -> StudioScreen(desk.studio, low)
                                 "voice" -> VoiceScreen(desk.voices, low)
                                 "bank" -> WalletScreen(desk.money, menus, low)
-                                "shop" -> ShopScreen(desk.money, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
+                                "shop" -> ShopScreen(desk.money, desk.pet, desk.ai.setup.face, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
                                 "speed" -> SpeedScreen(desk.meter, low)
                                 "grab" -> GrabScreen(desk.grab, low)
                                 "api" -> ApiScreen(desk.api, low) { menus.go("shop") }
@@ -495,6 +496,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!backend.signedIn() && where in setOf("play", "admin")) { desk.sheet = "login"; return }
         when (where) {
             "ai", "home" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Ai()); followPage("/") } else if (where == "home") act("back") else section("/")
+            "pet" -> desk.sheet = "pet"
             "service" -> { act("back"); if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Services) } }
             "feed" -> if (usable() && !desk.feed.missing) { pageWanted = false; endPeekNow(); show(ChatPlace.Feed()) } else travel("feed")
             "disk" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Storage) } else travel("disk")
@@ -568,7 +570,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         return when (val at = chatPlace(DesktopQrProtocol.ORIGIN + url)) { is ChatPlace.People -> if (at.roomId == AGENT_ROOM) desk.agent && desk.place == "people" else desk.place == "people" && !desk.agent && at.roomId != null && desk.people.open?.room?.id == at.roomId; is ChatPlace.Ai -> desk.place == "ai" && at.chatId != null && desk.ai.chatId == at.chatId; else -> false }
     }
     /** A notice was tapped. */
-    fun follow(url: String) { music.fold(); open(DesktopQrProtocol.ORIGIN + url.ifEmpty { "/" }) }
+    fun follow(url: String) { music.fold(); if (url.endsWith("place=shop&s=food") && usable() && !desk.pet.missing) { go("shop"); go("pet"); return }; open(DesktopQrProtocol.ORIGIN + url.ifEmpty { "/" }) }
 
     /** From the loupe: a section, a panel or any other address. */
     private fun visit(path: String) {

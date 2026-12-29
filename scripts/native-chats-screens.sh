@@ -21,6 +21,7 @@ look() { # name, screen, light, word that must be on the screen
   grep -q "$4" shots/w.xml || { echo "No \"$4\" on $1"; cp shots/w.xml "shots/$1.xml.txt"; bad=1; }
 }
 tap() { adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen "$2" --ez light "$3" >/dev/null; sleep 4; adb shell input tap $4; sleep 4; adb exec-out screencap -p > "shots/$1.png"; }
+hit() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else ""' "$1"); [ -n "$at" ] || { echo "Nothing to tap: $1"; bad=1; return; }; adb shell input tap $at; sleep 3; }
 # Every part stands alone, so that CI gives each its own emulator at the same time. Without PART all of them go one after another.
 part() { [ -z "${PART:-}" ] || [ "$PART" = "$1" ]; }
 if part screens-1; then
@@ -87,6 +88,7 @@ look wallet bank false "YARO26"
 look wallet-light bank true "Top up\|Пополнить"
 look shop shop false "Premium"
 look shop-light shop true "Premium"
+adb shell input swipe 540 1700 540 900 200; sleep 1; adb exec-out screencap -p > shots/shop-food.png
 look topup topup false "CryptoBot"
 look studio studio false "Video Studio"
 look studio-light studio true "Video Studio"
@@ -108,6 +110,16 @@ look api api false "Cursor"
 look api-light api true "Cursor"
 look ai-settings ai-settings false "Искорка"
 look ai-settings-light ai-settings true "Искорка"
+look pet pet false "Радость\|Joy"
+hit "Яблоко, 12|Apple, 12"
+adb exec-out screencap -p > shots/pet-fed.png
+# With animations on, as on a real phone: the piece flies, is bitten and the pet is glad.
+adb shell settings put global animator_duration_scale 1; look pet-live pet-gift false "Рыжик"
+at=$(python3 -c 'import re; m=re.search(r"content-desc=\"(?:Яблоко|Apple), 12\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", open("shots/w.xml").read()); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2)') || { echo "No apple to give"; bad=1; }
+adb shell screenrecord --time-limit 7 --bit-rate 6000000 --size 540x1200 /sdcard/pet.mp4 & film=$!
+sleep 2; adb shell input tap $at; wait $film || true; sleep 1; adb pull /sdcard/pet.mp4 shots/pet.mp4 >/dev/null 2>&1 || true
+adb exec-out screencap -p > shots/pet-gift.png
+adb shell settings put global animator_duration_scale 0
 look face-stage face-stage false "Искра\|Spark"
 look face-joy face-joy false "Визор\|Visor"
 look news-light news true "Tengrinews"
@@ -151,7 +163,6 @@ look gone-before gone false "удалят в браузере"
 sleep 14; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/gone-after.png
 ! grep -q "Сколько ехать" shots/w.xml || { echo "A deleted talk stays on the screen"; bad=1; }
 # The model and the roles: a face for each role, a way back to none, and a list that scrolls.
-hit() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; local at; at=$(adb exec-out cat /sdcard/w.xml | python3 -c 'import re,sys; t=sys.stdin.read(); m=re.search(r"<node[^>]*(?:text|content-desc)=\"[^\"]*(?:"+sys.argv[1]+r")[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", t); print((int(m[1])+int(m[3]))//2, (int(m[2])+int(m[4]))//2) if m else ""' "$1"); [ -n "$at" ] || { echo "Nothing to tap: $1"; bad=1; return; }; adb shell input tap $at; sleep 3; }
 look model-before ai false "martinfowler"
 hit "GPT-5"; adb exec-out screencap -p > shots/model.png
 hit "Спокойный|Calm"; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/roles.png

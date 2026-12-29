@@ -63,16 +63,6 @@ final class VpnWatch implements CommandClientHandler {
         WORK.execute(() -> { try { Libbox.newStandaloneCommandClient().urlTest("auto"); } catch (Exception | LinkageError notRunning) { /* nothing to measure with */ } });
     }
 
-    /** Moves the running engine to another server without breaking the tunnel. {@code tag} is null when the engine does not know it. */
-    static void choose(String tag, Consumer<Boolean> done) {
-        WORK.execute(() -> {
-            boolean moved = false;
-            if (tag != null) try { Libbox.newStandaloneCommandClient().selectOutbound("proxy", tag); moved = true; }
-            catch (Exception | LinkageError notRunning) { /* the caller offers a new connection */ }
-            done.accept(moved);
-        });
-    }
-
     private void put(View next) { view = next; if (open) tell.accept(next); }
     private static int number(String tag) {
         if (tag == null || !tag.startsWith("node-")) return -1;

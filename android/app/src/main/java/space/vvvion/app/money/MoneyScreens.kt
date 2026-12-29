@@ -262,7 +262,7 @@ private fun wareName(ware: Ware) = when (ware.sku) { "mega" -> tr("Мегади�
 internal fun wareNote(note: String): String = if (chatLang() == "ru") note else listOf("запросов и" to tr("", "requests and", "сұрау және"), "тыс. токенов на 24 часа" to tr("", "K tokens for 24 hours", "мың токен, 24 сағатқа"), "дней" to tr("", "days", "күн"), "ГБ" to tr("", "GB", "ГБ"), "МБ" to tr("", "MB", "МБ")).fold(note) { text, (from, to) -> text.replace(from, to) }
 private fun wareIcon(ware: Ware) = when (ware.sku) { "premium" -> Icons.Spark; "vpn" -> Lucide.Shield; "mega", "disk" -> Lucide.Drive; "boost" -> Lucide.Brain; else -> if (ware.persona != null) Lucide.Person else Lucide.Bag }
 private fun wareHue(ware: Ware) = when (ware.sku) { "premium" -> Hue.Violet; "vpn" -> Hue.Green; "mega" -> Hue.Blue; "disk" -> Hue.Amber; "boost" -> Hue.Rose; else -> Hue.Violet }
-private fun shelfName(shelf: String) = when (shelf) { "subs" -> tr("Подписки", "Subscriptions", "Жазылымдар"); "storage" -> tr("Место для файлов", "Space for files", "Файлдарға орын"); "ai" -> tr("Для ИИ", "For the AI", "ЖИ үшін"); "look" -> tr("Персонажи ИИ", "AI characters", "ЖИ кейіпкерлері"); else -> tr("Другое", "Other", "Басқа") }
+private fun shelfName(shelf: String) = when (shelf) { "subs" -> tr("Подписки", "Subscriptions", "Жазылымдар"); "storage" -> tr("Место для файлов", "Space for files", "Файлдарға орын"); "ai" -> tr("Для ИИ", "For the AI", "ЖИ үшін"); "food" -> tr("Еда для виона", "Food for the vion", "Вионға тағам"); "look" -> tr("Персонажи ИИ", "AI characters", "ЖИ кейіпкерлері"); else -> tr("Другое", "Other", "Басқа") }
 /** What the thing gives, for the sheet of the purchase. */
 private fun gives(ware: Ware): List<String> = when (ware.sku) {
     "premium" -> listOf(tr("Все модели ИИ, включая самые сильные", "Every AI model, the strongest included", "Ең күштілерін қоса, барлық ЖИ модельдері"), tr("Больше запросов в сутки", "More requests a day", "Тәулігіне көбірек сұрау"), tr("Доступ к API для своих программ", "The API for your own programs", "Өз бағдарламаларыңызға API"))
@@ -274,13 +274,14 @@ private fun gives(ware: Ware): List<String> = when (ware.sku) {
 }
 
 @Composable
-internal fun ShopScreen(store: MoneyStore, roles: List<AiRole>, menus: Menus, low: Dp, /** Null: signed in. */ onSignIn: (() -> Unit)?, /** Something was bought. */ onBought: (Ware) -> Unit = { }) {
+internal fun ShopScreen(store: MoneyStore, pet: PetStore, petFace: AiFaceKind, roles: List<AiRole>, menus: Menus, low: Dp, /** Null: signed in. */ onSignIn: (() -> Unit)?, /** Something was bought. */ onBought: (Ware) -> Unit = { }) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     val shown = LocalShown.current
     var open by remember { mutableStateOf<Ware?>(null) }
     var done by remember { mutableStateOf<Ware?>(null) }
-    LaunchedEffect(shown) { if (shown) store.loadShop() }
+    LaunchedEffect(shown) { if (shown) { store.loadShop(); if (onSignIn == null) pet.load() } }
+    var eat by remember { mutableStateOf<Ware?>(null) }
     fun owned(ware: Ware) = ware.price == 0L || ware.persona != null && roles.any { it.id == ware.persona && it.open }
     fun until(ware: Ware) = store.mine[ware.sku]
     @Composable fun face(ware: Ware, size: Dp) {
@@ -295,7 +296,7 @@ internal fun ShopScreen(store: MoneyStore, roles: List<AiRole>, menus: Menus, lo
             else Box(Modifier.align(Alignment.Center)) { Spinner(30.dp) }
             return@Refreshable
         }
-        val shelves = remember(wares) { wares.groupBy { it.shelf }.toList().sortedBy { (shelf, _) -> listOf("subs", "storage", "ai", "look").indexOf(shelf).let { if (it < 0) 9 else it } } }
+        val shelves = remember(wares) { wares.groupBy { it.shelf }.toList().sortedBy { (shelf, _) -> listOf("subs", "food", "storage", "ai", "look").indexOf(shelf).let { if (it < 0) 9 else it } } }
         LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             store.balance?.let { sum -> item(key = "sum") { Row(Modifier.fillMaxWidth().plate(p, p.accent, 24.dp).clickable(role = Role.Button) { menus.go("bank") }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Mark(Lucide.Bank, p.accentText)
@@ -309,6 +310,13 @@ internal fun ShopScreen(store: MoneyStore, roles: List<AiRole>, menus: Menus, lo
                     for (ware in pair) WareCard(ware, until(ware), { face(ware, 44.dp) }, Modifier.weight(1f)) { open = ware }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 } }
+                else if (shelf == "food") {
+                    if (pet.now != null) item(key = "pet") { PetCard(pet, petFace) { menus.go("pet") } }
+                    items(some.chunked(3), key = { it.first().sku }) { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                        for (ware in row) FoodCard(ware, pet.now?.foods?.firstOrNull { "food:${it.id}" == ware.sku }?.count ?: 0, Modifier.weight(1f)) { if (onSignIn != null) onSignIn() else eat = ware }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    } }
+                }
                 else if (shelf == "ai") items(some, key = { it.sku }) { ware -> Column(Modifier.fillMaxWidth().plate(p, wareHue(ware).ink(p), 24.dp).clickable(role = Role.Button) { open = ware }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { face(ware, 44.dp); Text(wareName(ware), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Price(ware.price) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (part in boostParts(ware.note)) Tag(part, p.muted) }
@@ -345,7 +353,24 @@ internal fun ShopScreen(store: MoneyStore, roles: List<AiRole>, menus: Menus, lo
         MainButton(when (ware.sku) { "vpn" -> tr("Открыть Connect", "Open Connect", "Connect ашу"); "mega", "disk" -> tr("Открыть Хранилище", "Open the storage", "Қойманы ашу"); else -> tr("Открыть ИИ-чат", "Open the AI chat", "ЖИ чатын ашу") }, Modifier.padding(top = 10.dp).fillMaxWidth()) { done = null; when (ware.sku) { "vpn" -> menus.connect(); "mega", "disk" -> menus.go("disk"); else -> menus.go("ai") } }
         MainButton(tr("Остаться в магазине", "Stay in the shop", "Дүкенде қалу"), Modifier.fillMaxWidth(), quiet = true) { done = null }
     } } }
+    eat?.let { ware ->
+        val id = ware.sku.removePrefix("food:"); val own = pet.now?.foods?.firstOrNull { it.id == id }
+        FoodSheet(store, Food(id, ware.price, own?.joy ?: Regex("\\d+").find(ware.note)?.value?.toIntOrNull() ?: 0, own?.count ?: 0), pet.now?.favorite == id, store.balance ?: 0, { eat = null; store.sheet = "topup" }, { pet.refresh() }) { eat = null }
+    }
     MoneySheets(store, menus)
+}
+@Composable
+private fun FoodCard(ware: Ware, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val id = ware.sku.removePrefix("food:")
+    Box(modifier.plate(p, round = 24.dp).clickable(role = Role.Button, onClick = onClick)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+            FoodPicture(id, 74.dp)
+            Text(foodTitle(id), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Price(ware.price)
+        }
+        if (count > 0) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Tag("$count", p.accentText) }
+    }
 }
 /** "+100 запросов и +400 тыс. токенов на 24 часа" as two chips. */
 internal fun boostParts(note: String): List<String> = wareNote(note).split(" и +", " and +", " және +").mapIndexed { index, part -> if (index == 0) part else "+$part" }.filter { it.isNotBlank() }

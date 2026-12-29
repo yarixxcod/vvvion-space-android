@@ -198,11 +198,12 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     fun close() { desk.sheet = "" }
     fun then(run: () -> Unit): () -> Unit = { close(); run() }
     // Without an account there is nothing to set up yet: the way in opens.
-    if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, onClose = ::close); return }
+    if (desk.sheet in setOf("login", "me", "edit", "settings", "account", "pet") && desk.ai.guest) { LoginScreen(desk, menus, onClose = ::close); return }
     if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
         for (door in serviceDoors(menus)) ActionRow(door.icon, door.title, onClick = then(door.run))
     }
-    if (desk.sheet == "rules") AiSettingsScreen(desk.ai, ::close)
+    if (desk.sheet == "rules") AiSettingsScreen(desk.ai, { menus.go("pet") }, ::close)
+    if (desk.sheet == "pet") PetHome(desk.pet, desk.money, desk.ai.setup.face, { desk.ai.setup.wear(it) }, then { menus.go("shop") }, then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
     if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
     if (desk.sheet == "account") Sheet(null, ::close) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { run -> close(); run() } } }

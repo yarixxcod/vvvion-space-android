@@ -101,8 +101,7 @@ public final class VpnScreen {
 
     private ConnectPanel panel;
     private VpnWatch watch;
-    /** A setting changed while connected: it needs a new connection. */
-    private boolean reconnect;
+    private final Runnable restart = this::restartNow;
 
     public VpnScreen(ComponentActivity activity) {
         this.activity = activity;
@@ -264,7 +263,7 @@ public final class VpnScreen {
 
     private void start() {
         notice = null;
-        reconnect = false;
+        main.removeCallbacks(restart);
         try { VvVpnService.connect(activity); }
         catch (RuntimeException unavailable) {
             notice = text(R.string.vpn_problem_engine);
@@ -277,7 +276,8 @@ public final class VpnScreen {
             reconnectPending = false;
             connect();
         }
-        render();
+        // The next server may have been asked for by the button of the notification.
+        if (overlay != null && VvVpnService.state() == VpnSession.State.STARTING) reload(); else render();
     }
 
     private void onSubscription(VpnSubscription.Result result) {
@@ -429,7 +429,8 @@ public final class VpnScreen {
         boolean active = VpnSession.active(state);
         // Only a running engine has something to tell.
         if ((state == VpnSession.State.ON || state == VpnSession.State.RECONNECTING) && watch == null) watch = VpnWatch.start(view -> main.post(() -> { if (panel != null && overlay != null) panel.feed(view); }));
-        if (!active) unwatch();
+        // A new start is a new engine: the old one has nothing more to say.
+        if (!active || state == VpnSession.State.STARTING) unwatch();
         IO.execute(this::readJournal);
     }
 
@@ -446,11 +447,6 @@ public final class VpnScreen {
 
     private java.util.List<ConnectNotice> notices() {
         ArrayList<ConnectNotice> list = new ArrayList<>();
-        if (reconnect && VpnSession.active(VvVpnService.state())) list.add(new ConnectNotice(text(R.string.vpn_applies_next), false, text(R.string.vpn_reconnect), () -> {
-            reconnect = false;
-            reconnectPending = true;
-            VvVpnService.disconnect(activity);
-        }));
         if (panel == null || !panel.knowsAccount()) accountNotice(list);
         long now = System.currentTimeMillis();
         String reason = hasLink() ? VpnText.status(activity, profile, now) : null;
@@ -509,9 +505,15 @@ public final class VpnScreen {
         return "VLESS" + security + carrier;
     }
 
-    private void offerReconnect() {
+    private void restartNow() {
         if (!VpnSession.active(VvVpnService.state())) return;
-        reconnect = true;
+        try { VvVpnService.restart(activity); } catch (RuntimeException gone) { connect(); }
+    }
+
+    /** The change works at once: the connection starts again by itself. A few changes in a row make one start. */
+    private void offerReconnect() {
+        main.removeCallbacks(restart);
+        if (VpnSession.active(VvVpnService.state())) main.postDelayed(restart, 900);
         render();
     }
 
@@ -545,13 +547,11 @@ public final class VpnScreen {
                 message(R.string.vpn_server_changed);
                 return;
             }
-            // The engine moves to another server by itself when it knows it; otherwise the next connection does.
-            if (changed.get() && VpnSession.active(VvVpnService.state())) {
-                int now = saved.optInt("selected", -1);
-                VpnWatch.choose(VvVpnService.tagOf(now, now < 0 ? null : profile.nodes.get(now).label()), done -> main.post(() -> {
-                    if (done) VvVpnService.moved(VpnCache.selectedLabel(saved)); else offerReconnect();
-                }));
-            }
+            if (!changed.get()) return;
+            main.removeCallbacks(restart);
+            if (VpnSession.active(VvVpnService.state())) restart.run();
+            // The last server did not work out: the new choice is an attempt to connect.
+            else if (VvVpnService.state() == VpnSession.State.ERROR) VpnScreen.this.connect();
         });
     }
 

@@ -117,7 +117,7 @@ internal fun Lines(value: String, hint: String, most: Int, modifier: Modifier = 
 }
 
 @Composable
-internal fun AiSettingsScreen(store: AiStore, onClose: () -> Unit) {
+internal fun AiSettingsScreen(store: AiStore, onPet: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val setup = store.setup
     var stage by remember { mutableStateOf(false) }
@@ -131,6 +131,7 @@ internal fun AiSettingsScreen(store: AiStore, onClose: () -> Unit) {
         val now = setup.now
         Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 32.dp), Arrangement.spacedBy(12.dp)) {
             Portrait(setup) { stage = true }
+            Column(Modifier.fillMaxWidth().plate(p, round = 24.dp).padding(6.dp)) { ActionRow(Lucide.Heart, tr("Покормить", "Feed it", "Тамақтандыру"), note = tr("Это ваш вион: за заботу он приносит награды", "It is your vion: care for it and it brings rewards", "Бұл сіздің вионыңыз: қамқорлық үшін сыйлық әкеледі"), onClick = onPet) }
             if (now == null) {
                 if (setup.missing || setup.problem != null) Hint(tr("Остальное не загрузилось", "The rest did not load", "Қалғаны жүктелмеді"), if (setup.missing) tr("Сервер ещё не обновлён.", "The server is not updated yet.", "Сервер әлі жаңартылмаған.") else setup.problem, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { setup.load() } }
                 else Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Spinner(34.dp) }

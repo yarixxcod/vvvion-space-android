@@ -4,6 +4,7 @@
     <string name="vpn_source_description">App and third-party licenses</string>
     <string name="vpn_licenses">Licenses and source code</string>
     <string name="vpn_connect">Connect</string>
+    <string name="vpn_next_server">Next server</string>
     <string name="vpn_disconnect">Disconnect</string>
     <string name="vpn_off">Disconnected</string>
     <string name="vpn_starting">Connecting…</string>
@@ -33,7 +34,6 @@
     <string name="vpn_bad_dns">Enter a valid HTTPS DNS URL</string>
     <string name="vpn_split_exclude">Exclude selected apps</string>
     <string name="vpn_split_include">Selected apps and VVVion Space only</string>
-    <string name="vpn_applies_next">Changes apply after reconnecting</string>
     <string name="vpn_expires">Expires %1$s</string>
     <string name="vpn_diagnostics">Diagnostics</string>
     <string name="vpn_profile_present">Subscription saved</string>
@@ -82,8 +82,6 @@
     <string name="vpn_open_cabinet">Open VVVion Connect on the site</string>
     <string name="vpn_empty_title">No subscription yet</string>
     <string name="vpn_empty_body">Connect VVVion Connect from your vvvion.space account or paste a subscription link.</string>
-    <string name="vpn_reconnect">Reconnect</string>
-    <string name="vpn_server_next">The new server applies after reconnecting</string>
     <string name="vpn_more_skipped">%1$d more not supported</string>
     <string name="vpn_split_off">Off</string>
     <string name="vpn_split_excluded">Excluded apps: %1$d</string>

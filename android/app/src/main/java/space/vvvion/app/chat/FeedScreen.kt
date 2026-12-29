@@ -384,7 +384,7 @@ internal fun PersonSheet(people: PeopleStore, author: Author, onClose: () -> Uni
             AuthorFace(author, 88.dp)
             Text(author.who.name, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
             card?.text("handle")?.let { Text("@$it", color = p.accentText, fontSize = 15.sp) }
-            val about = listOfNotNull(if (author.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (author.premium) "Premium" else null, card?.text("city"), card?.text("country"))
+            val about = listOfNotNull(if (author.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (author.premium) "Premium" else null, card?.optInt("care")?.let(::careTitle), card?.text("city"), card?.text("country"))
             if (about.isNotEmpty()) Text(about.joinToString(" · "), color = p.muted, fontSize = 14.sp)
             card?.optString("joinedAt")?.let(::serverTime)?.takeIf { it > 0 }?.let { Text(tr("В VVVion с", "On VVVion since", "VVVion-да") + " " + SimpleDateFormat("LLLL yyyy", Locale(chatLang())).format(Date(it)), color = p.muted, fontSize = 13.sp) }
         }

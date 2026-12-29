@@ -209,7 +209,7 @@ private fun ColumnScope.Me(account: Account, go: (String) -> Unit) {
         Portrait(account, 128.dp)
         Text(account.name, Modifier.padding(top = 12.dp), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (account.handle.isNotEmpty()) Text("@" + account.handle, color = p.muted, fontSize = 16.sp)
-        if (account.admin || account.premium) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { for (mark in listOfNotNull(if (account.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (account.premium) "Premium" else null)) Text(mark, Modifier.clip(CircleShape).background(p.tint).padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 14.sp, lineHeight = 18.sp) }
+        if (account.admin || account.premium || account.care >= 7) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { for (mark in listOfNotNull(if (account.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (account.premium) "Premium" else null, careTitle(account.care))) Text(mark, Modifier.clip(CircleShape).background(p.tint).padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 14.sp, lineHeight = 18.sp) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         MainButton(tr("Редактировать", "Edit", "Өңдеу"), Modifier.weight(1f)) { go("edit") }

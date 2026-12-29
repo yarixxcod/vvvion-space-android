@@ -99,16 +99,19 @@ internal class MoneyStore(private val wire: ChatWire, private val scope: Corouti
     }
     /** The same purchase asked again after a lost answer is not paid twice: the number of the order stays until it is known what happened. */
     private val orders = HashMap<String, String>()
-    fun buy(ware: Ware, done: () -> Unit) {
-        val order = orders.getOrPut(ware.sku) { UUID.randomUUID().toString() }
+    fun buy(ware: Ware, done: () -> Unit) = buy(ware.sku, null, done)
+    fun buyFood(id: String, count: Int, done: () -> Unit) = buy("food:$id", count, done)
+    private fun buy(sku: String, count: Int?, done: () -> Unit) {
+        val name = "$sku*${count ?: 1}"
+        val order = orders.getOrPut(name) { UUID.randomUUID().toString() }
         if (busy) return
         busy = true
         scope.launch {
             try {
-                wire.post("/shop", body("action" to "buy", "sku" to ware.sku, "order" to order), order)
-                orders.remove(ware.sku)
+                wire.post("/shop", body("action" to "buy", "sku" to sku, "count" to count, "order" to order), order)
+                orders.remove(name)
                 Buzz.done(context); loadShop(); loadPurse(); done()
-            } catch (error: WireError) { if (!error.offline) orders.remove(ware.sku); Buzz.fail(context); context.toast(error.message.orEmpty()); if (!error.offline) loadShop() } finally { busy = false }
+            } catch (error: WireError) { if (!error.offline) orders.remove(name); Buzz.fail(context); context.toast(error.message.orEmpty()); if (!error.offline) loadShop() } finally { busy = false }
         }
     }
     private var order = ""
