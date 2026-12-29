@@ -108,6 +108,8 @@
         <!-- 4.3.0: documents, pages and folders with a site. Opens only files the app has copied for it. -->
         <activity android:name=".ViewerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
+        <activity android:name=".LinkActivity" android:exported="false" android:theme="@style/LinkTheme" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="space.vvvion.app.call" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale"/>
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>

@@ -43,6 +43,8 @@ internal interface ChatWire {
     suspend fun transcribe(file: File, mime: String): String
     /** Speech for a short piece of text. */
     suspend fun speak(text: String, into: File) { throw WireError(0, "") }
+    /** A sound made by request: the answer is the file itself, whatever it takes to make it. */
+    suspend fun make(path: String, body: JSONObject, into: File) { throw WireError(0, "") }
     /** One file as the whole body of a request. */
     suspend fun send(path: String, bytes: ByteArray, mime: String): JSONObject = throw WireError(0, "")
     /** The same for a big file: it is read while it goes. */
@@ -89,6 +91,7 @@ internal class BackendWire(context: Context) : ChatWire {
         }.build()
     private val live = http.newBuilder().readTimeout(35, TimeUnit.SECONDS).build()
     private val slow = http.newBuilder().readTimeout(100, TimeUnit.SECONDS).build()
+    private val patient = http.newBuilder().readTimeout(150, TimeUnit.SECONDS).build()
 
     /** Pictures of people live on the site itself and need its cookie. */
     val pictures: OkHttpClient = http.newBuilder().followRedirects(true).addNetworkInterceptor { chain -> // for every hop, so a redirect to another host gets no cookie
@@ -127,7 +130,7 @@ internal class BackendWire(context: Context) : ChatWire {
     override suspend fun get(path: String) = call(http, request(path).build())
 
     override suspend fun post(path: String, body: JSONObject, key: String) = call(
-        if (path == "/circle/ask") slow else http,
+        if (path == "/circle/ask" || path == "/studio") patient else http,
         request(path).header("Idempotency-Key", key).post(body.toString().toRequestBody(json)).build(),
     )
 
@@ -199,10 +202,11 @@ internal class BackendWire(context: Context) : ChatWire {
         return said.optString("text").trim()
     }
 
-    override suspend fun speak(text: String, into: File) = withContext(Dispatchers.IO) {
-        val asked = Request.Builder().url(DesktopQrProtocol.ORIGIN + "/api/tts").header("Origin", DesktopQrProtocol.ORIGIN).post(JSONObject().put("text", text).toString().toRequestBody(json)).build()
+    override suspend fun speak(text: String, into: File) = sound(Request.Builder().url(DesktopQrProtocol.ORIGIN + "/api/tts").header("Origin", DesktopQrProtocol.ORIGIN).post(JSONObject().put("text", text).toString().toRequestBody(json)).build(), slow, into)
+    override suspend fun make(path: String, body: JSONObject, into: File) = sound(request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(body.toString().toRequestBody(json)).build(), patient, into)
+    private suspend fun sound(asked: Request, by: OkHttpClient, into: File) = withContext(Dispatchers.IO) {
         try {
-            runInterruptible { slow.newCall(asked).execute().use { response ->
+            runInterruptible { by.newCall(asked).execute().use { response ->
                 if (!response.isSuccessful) answer(response)
                 into.parentFile?.mkdirs()
                 into.outputStream().use { out -> (response.body ?: throw IOException("empty")).byteStream().copyTo(out) }

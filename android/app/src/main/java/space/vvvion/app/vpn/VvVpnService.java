@@ -212,6 +212,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
      */
     private void teardown() {
         if (session.stop()) android.util.Log.i(TAG, "teardown");
+        VpnMeter.end();
         noteEnd(VpnJournal.Kind.OFF, ending);
         session.stop();
         cancelCalls();
@@ -366,6 +367,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
                 return;
             }
             attempts = 0;
+            VpnMeter.begin(this, url);
             probeTunnel(task);
         } catch (Exception | LinkageError failure) {
             // Class name and reason only: messages may contain server addresses.
@@ -465,6 +467,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
 
     /** Closes the engine and TUN opened by this task only, on the calling thread. */
     private void releaseTask(int task) {
+        VpnMeter.end();
         ParcelFileDescriptor descriptor;
         CommandServer engine;
         synchronized (resources) {
@@ -481,6 +484,7 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     }
 
     private void releaseAll() {
+        VpnMeter.end();
         ParcelFileDescriptor descriptor;
         CommandServer engine;
         synchronized (resources) {

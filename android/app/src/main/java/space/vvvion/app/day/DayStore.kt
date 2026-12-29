@@ -10,12 +10,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-internal data class SkyDay(val date: String, val min: Int, val max: Int, val code: Int)
-internal data class Sky(val city: String, val temp: Int, val feels: Int, /** Kilometres an hour. */ val wind: Int, val humidity: Int, val code: Int, val days: List<SkyDay>)
+internal data class SkyHour(val label: String, val temp: Int, val code: Int, val rain: Int, val wind: Int)
+internal data class SkyDay(val date: String, val min: Int, val max: Int, val code: Int, val sunrise: String = "", val sunset: String = "", val uv: Int? = null, val hours: List<SkyHour> = emptyList()) { val rain get() = hours.maxOfOrNull { it.rain } ?: 0 }
+/** Beside the temperature; a part the source did not give is null. */
+internal data class SkyMore(val pressure: Int?, val visibility: Int?, val uv: Int?, val cloud: Int?, val from: Int?, val gust: Int?)
+internal data class Sky(val city: String, val temp: Int, val feels: Int, /** Kilometres an hour. */ val wind: Int, val humidity: Int, val code: Int, val days: List<SkyDay>, val place: String = "", val more: SkyMore? = null, val advice: String = "")
 internal data class DayEvent(val id: String, val title: String, val at: Long, val minutes: Int)
 
+private fun JSONObject.whole(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null
 internal fun readSky(row: JSONObject?): Sky? = row?.takeIf { it.has("temp") }?.let { Sky(it.optString("city"), it.optInt("temp"), it.optInt("feels"), it.optInt("wind"), it.optInt("humidity"), it.optInt("code"),
-    it.optJSONArray("days").each { day -> SkyDay(day.optString("date"), day.optInt("min"), day.optInt("max"), day.optInt("code")) }) }
+    it.optJSONArray("days").each { day -> SkyDay(day.optString("date"), day.optInt("min"), day.optInt("max"), day.optInt("code"), day.optString("sunrise"), day.optString("sunset"), day.whole("uv"),
+        day.optJSONArray("hours").each { hour -> SkyHour(hour.optString("label"), hour.optInt("temp"), hour.optInt("code"), hour.optInt("rain"), hour.optInt("wind")) }) },
+    it.optString("place"), it.optJSONObject("more")?.let { more -> SkyMore(more.whole("pressure"), more.whole("visibility"), more.whole("uv"), more.whole("cloud"), more.whole("windFrom"), more.whole("gust")) }, it.optString("advice")) }
+/** The hours that are still ahead: the rest of today and then of tomorrow. [now]: the hour of the day. */
+internal fun hoursAhead(days: List<SkyDay>, now: Int): List<SkyHour> { fun at(hour: SkyHour) = hour.label.substringBefore(':').toIntOrNull() ?: 0; return days.firstOrNull()?.hours.orEmpty().filter { at(it) + 3 > now } + days.getOrNull(1)?.hours.orEmpty() }
 /** How much of every currency one rouble is worth. */
 internal fun readRates(all: JSONArray?): Map<String, Double> = all.each { row -> row.optDouble("value").takeIf { it.isFinite() && it > 0 }?.let { row.optString("code") to it } }.filter { it.first.length == 3 }.toMap()
 internal fun exchange(amount: Double, from: String, to: String, rates: Map<String, Double>): Double? {
@@ -48,9 +56,21 @@ internal class DayStore(private val scope: CoroutineScope, private val wire: Cha
     /** A server without these answers: the page of the site shows them. */
     var missing by mutableStateOf(false); private set
 
-    private suspend fun ask(city: String) = wire.get("/services?base=$BASE" + if (city.isEmpty()) "" else "&city=" + escape(city))
+    /** The cities this account follows, on the site too. */
+    var cities by mutableStateOf<List<String>>(emptyList()); private set
+    /** The weather of the cities that were already looked at. */
+    var seen by mutableStateOf<Map<String, Sky>>(emptyMap()); private set
+    private suspend fun ask(city: String): JSONObject {
+        val path = "/services?base=$BASE" + if (city.isEmpty()) "" else "&city=" + escape(city)
+        var row = wire.get(path)
+        // The source of the weather may need a few seconds for a new city.
+        repeat(5) { if (!row.optBoolean("weatherLate")) return row; if (sky == null || !sky?.city.equals(city, true)) take(row); kotlinx.coroutines.delay(1_600); row = wire.get(path) }
+        return row
+    }
     private fun take(row: JSONObject) {
-        sky = readSky(row.optJSONObject("weather"))
+        sky = readSky(row.optJSONObject("weather")) ?: sky?.takeIf { row.isNull("weather") && it.city.equals(prefs.getString("city", it.city), true) }
+        sky?.let { seen = seen + (it.city.lowercase() to it) }
+        row.optJSONArray("cities")?.let { all -> cities = (0 until all.length()).map { all.optString(it) }.filter { it.isNotEmpty() } }
         // The source of the rates may be silent for a minute: the last ones are better than none.
         rates = readRates(row.optJSONArray("rates")).ifEmpty { rates }
         events = row.optJSONArray("calendar").each { DayEvent(it.optString("id"), it.optString("title"), serverTime(it.optString("at")), it.optInt("durationMin")) }
@@ -74,6 +94,16 @@ internal class DayStore(private val scope: CoroutineScope, private val wire: Cha
                 if (row.isNull("weather")) context.toast(tr("Погода для этого города не нашлась", "No weather for this city", "Бұл қаланың ауа райы табылмады"))
                 else { prefs.edit().putString("city", next).apply(); take(row); done() }
             } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { busy = false }
+        }
+    }
+    /** Reads the weather of the followed cities one after another: the source does not like many questions at once. */
+    fun look() = scope.launch { for (city in cities) if (city.lowercase() !in seen) try { readSky(ask(city).optJSONObject("weather"))?.let { seen = seen + (city.lowercase() to it) } } catch (_: WireError) { return@launch } }
+    fun follow(city: String, on: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { val all = wire.post("/services", body("action" to if (on) "city-add" else "city-drop", "city" to city)).optJSONArray("cities"); cities = if (all == null) cities else (0 until all.length()).map { all.optString(it) }; Buzz.done(context) }
+            catch (error: WireError) { Buzz.fail(context); context.toast(if (error.status == 404 && on.not()) tr("Сервер ещё не обновлён", "The server is not updated yet", "Сервер әлі жаңармаған") else error.message.orEmpty()) } finally { busy = false }
         }
     }
     fun wipe() { prefs.edit().clear().apply() }

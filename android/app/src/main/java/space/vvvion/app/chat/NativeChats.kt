@@ -54,7 +54,9 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val works = ProjectsStore(scope, wire, context)
     val search = SearchStore(scope, wire, context)
     val day = DayStore(scope, wire, context)
-    val money = MoneyStore(wire)
+    val money = MoneyStore(wire, scope, context)
+    val studio = StudioStore(scope, wire, context)
+    val voices = VoiceStore(scope, wire, context)
     /** The next change of place is not animated: the whole native part comes over a page. */
     var calm by mutableStateOf(false)
     /** The way back between the tabs, the pages of the site included. */
@@ -138,14 +140,13 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                         }
                         now.key == "disk" -> Reading(!desk.rail) { StorageScreen(desk.storage, low, menus.back) { menus.page("search:files") } }
                         now.key == "projects" -> ProjectsScreen(desk.works, low, menus.back) { menus.page("search:projects") }
-                        now.key == "profile" -> Reading { SectionHeader(sectionTitle("profile"), menus, find = !guest); ProfileScreen(desk, menus, low) }
+                        now.key == "profile" -> Reading { SectionHeader(sectionTitle("profile"), menus, find = !guest) { if (!guest) IsleButton(Lucide.Scan, tr("Войти на компьютере по QR", "Sign in on a computer by QR", "Компьютерде QR арқылы кіру"), menus.computer) }; ProfileScreen(desk, menus, low) }
                         now.room != null -> RoomScreen(desk.people, now.room) { desk.back() }
                         now.key == "agent" -> Reading { AgentScreen(desk.agentTalk) { desk.back() } }
                         now.key.startsWith("post:") -> Reading { TalkScreen(desk.feed, desk.people, now.key.removePrefix("post:")) { desk.back() } }
                         now.key == "chats" && pair -> Row(Modifier.fillMaxSize()) {
                             Column(Modifier.width(listWidth).fillMaxHeight()) {
-                                SectionHeader(sectionTitle("chat"), menus)
-                                PeopleScreen(desk.people, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }, { desk.ai.fresh(); desk.place = "ai" }) { desk.place = "ai" }
+                                PeopleScreen(desk.people, menus, desk.money, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }, { desk.ai.fresh(); desk.place = "ai" }) { desk.place = "ai" }
                             }
                             Box(Modifier.width(1.dp).fillMaxHeight().background(p.hair))
                             // Another talk takes the same place: the list beside it does not move.
@@ -155,22 +156,24 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                             }
                         }
                         now.key == "services" -> Reading(false) {
-                            SectionHeader(sectionTitle("services"), menus, find = !guest)
-                            ServicesScreen(desk, menus, low)
+                            var arranging by remember { mutableStateOf(false) }
+                            SectionHeader(sectionTitle("services"), menus, find = !guest) { IsleButton(Lucide.Sliders, tr("Настроить сервисы", "Arrange the services", "Қызметтерді реттеу"), { arranging = true }) }
+                            ServicesScreen(desk, menus, low, arranging) { arranging = it }
                         }
-                        now.key in INNER -> Reading {
+                        now.key in INNER -> Reading(now.key != "studio") {
                             SectionHeader(sectionTitle(now.key), menus, up = true, find = !guest)
                             when (now.key) {
+                                "studio" -> StudioScreen(desk.studio, low)
+                                "voice" -> VoiceScreen(desk.voices, low)
                                 "bank" -> WalletScreen(desk.money, menus, low)
-                                "shop" -> ShopScreen(desk.money, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null)
-                                "weather" -> WeatherScreen(desk.day, desk.account.account?.city.orEmpty(), low)
+                                "shop" -> ShopScreen(desk.money, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
+                                "weather" -> WeatherScreen(desk.day, desk.account.account?.city.orEmpty(), low, guest)
                                 else -> RatesScreen(desk.day, low)
                             }
                         }
                         else -> Reading(now.key == "feed") {
                             val feed = now.key == "feed"
-                            SectionHeader(sectionTitle(if (feed) "feed" else "chat"), menus)
-                            if (feed) FeedScreen(desk.feed, desk.people, desk.keyboard) else PeopleScreen(desk.people, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }, { desk.ai.fresh(); desk.place = "ai" }) { desk.place = "ai" }
+                            if (feed) { SectionHeader(sectionTitle("feed"), menus); FeedScreen(desk.feed, desk.people, desk.keyboard) } else PeopleScreen(desk.people, menus, desk.money, desk.keyboard, desk.agentTalk, desk.peopleTab, { desk.peopleTab = it }, { desk.agent = true }, { desk.ai.fresh(); desk.place = "ai" }) { desk.place = "ai" }
                         }
                     }
                 } } }
@@ -187,9 +190,9 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 }
 
 /** What needs an account: a guest sees what it is and the way in. */
-private val GATED = setOf("chats", "feed", "disk", "projects", "bank")
+private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice")
 /** The sections inside "Сервисы" that the app draws itself, besides the storage and the projects. */
-internal val INNER = setOf("bank", "shop", "weather", "fx")
+internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice")
 /** Said once for the whole screen, so that nobody guesses why nothing changes. */
 @Composable
 private fun Offline() {
@@ -299,6 +302,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         dress()
         before.search.wipe()
         before.day.wipe()
+        before.money.wipe()
         before.close()
         place?.let(::attach)
         music.signed()
@@ -328,7 +332,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.lay("people"); travel("feed") } }
             LaunchedEffect(desk.works.missing) { if (desk.works.missing && desk.place == "projects" && active()) { desk.lay("services"); travel("projects") } }
-            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
+            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop, "studio" to desk.studio.missing, "voice" to desk.voices.missing)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
             LaunchedEffect(desk.search.missing) { if (desk.search.missing && finder.opened) { finder.close(); page("search") } }
             LaunchedEffect(desk.menu, desk.keyboard) { free() }
             ChatRoot(desk, doors, menus)
@@ -475,7 +479,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** A section of the site is on the screen: only its inner steps and dialogs belong to the page, the rest of the way back is known here. */
     fun overSection(): Boolean { val here = bars?.section.orEmpty(); return usable() && !active() && peek == 0 && here.isNotEmpty() && here != "ai" && here !in SiteBars.WORK }
     /** Whether the server has what this section needs. */
-    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section in setOf("weather", "fx") && desk.day.missing)
+    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section == "studio" && desk.studio.missing || section == "voice" && desk.voices.missing || section in setOf("weather", "fx") && desk.day.missing)
 
     /** A door to a section. The chats open here, everything else is a section of the page. */
     private fun go(where: String) {
@@ -502,7 +506,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk.order.visit(where)
         bars?.expect(where, sectionTitle(where))
         bars?.cover(active()) { it.tab == where && it.back != "service" }
-        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else "/?place=$where")
+        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where == "voice") "/?place=services&svc=voice" else "/?place=$where")
     }
     /** The page under the chats goes back to its own chat, so that its panels can open there. */
     private fun followPage(path: String) {
@@ -670,6 +674,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         val uri = Uri.parse(address)
         if (uri.host != BackendWire.SITE_HOST) { openAddress(activity, address); return }
         val page = uri.getQueryParameter("web") == "1"
+        // Connect is one place in the app: the button and the subscription are on the same screen.
+        if (!page && uri.getQueryParameter("svc") == "vpn") { activity.vpnScreen.show(); return }
         if (!page && open(uri)) return
         val service = uri.getQueryParameter("svc")?.takeIf { uri.path == "/" && uri.getQueryParameter("place") == "services" }
         if (service != null) {

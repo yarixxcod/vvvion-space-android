@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -331,21 +333,27 @@ internal fun AddSheet(store: AiStore, onFile: () -> Unit, onPhoto: () -> Unit, o
     }
 }
 
+@Composable
+private fun RoleFace(role: AiRole?, size: Dp) {
+    val p = LocalPalette.current
+    val pictures = LocalPictures.current
+    if (role != null && role.face.isNotEmpty() && pictures != null) AsyncImage(LocalWire.current.picture(role.face), null, pictures, Modifier.size(size).clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop)
+    else Box(Modifier.size(size).clip(CircleShape).background(p.accent.copy(alpha = .15f)), Alignment.Center) { Glyph(if (role == null) Icons.Spark else Lucide.Person, size * .46f, p.accentText) }
+}
 /** Behind the name of the model: which one answers, how long it thinks and whom it plays. */
 @Composable
 internal fun ModelSheet(store: AiStore, onShop: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
-    val wire = LocalWire.current
-    val pictures = LocalPictures.current
     var roles by remember { mutableStateOf(false) }
     val drawing = store.format == "image"
-    Sheet(if (roles) tr("Роли и персонажи", "Roles and characters", "Рөлдер мен кейіпкерлер") else if (drawing) tr("Модель картинок", "Image model", "Сурет моделі") else tr("Модель", "Model", "Модель"), { if (roles) roles = false else onClose() }) {
-        if (roles) {
-            for (role in store.roles) PickRow({ if (pictures != null) AsyncImage(wire.picture(role.face), null, pictures, Modifier.size(42.dp).clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop) }, role.name, if (role.open) role.role else role.role + tr(" · ${role.price} вублей в магазине", " · ${role.price} vubles in the shop", " · дүкенде ${role.price} вубль"), role.id == store.role) {
-                if (role.open) { store.play(role); roles = false } else onShop()
-            }
-            return@Sheet
+    // The list of roles is long and scrolls by itself; two scrolls inside each other pulled the finger apart.
+    if (roles) { Sheet(tr("Роли и персонажи", "Roles and characters", "Рөлдер мен кейіпкерлер"), { roles = false }, scroll = false) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            item(key = "none") { PickRow({ RoleFace(null, 46.dp) }, tr("Без роли", "No role", "Рөлсіз"), tr("Обычный ответ модели", "The plain answer of the model", "Модельдің қарапайым жауабы"), store.role.isEmpty()) { store.play(AiRole("", "", "", "", true, 0)); roles = false } }
+            items(store.roles, key = { it.id }) { role -> PickRow({ RoleFace(role, 46.dp) }, role.name, if (role.open) role.role else role.role + tr(" · ${role.price} вублей в магазине", " · ${role.price} vubles in the shop", " · дүкенде ${role.price} вубль"), role.id == store.role) { if (role.open) { store.play(role); roles = false } else onShop() } }
         }
+    }; return }
+    Sheet(if (drawing) tr("Модель картинок", "Image model", "Сурет моделі") else tr("Модель", "Model", "Модель"), onClose) {
         val list = if (drawing) store.images else store.models
         if (list.isEmpty()) Hint(null, tr("Список моделей не загрузился", "The list of models did not load", "Модельдер тізімі жүктелмеді"), action = tr("Повторить", "Try again", "Қайталау")) { store.start() }
         for (model in list) PickRow({ ModelIcon(model.icon, 26.dp) }, model.name, listOfNotNull(if (model.contextKb > 0) tr("контекст ${model.contextKb}K", "${model.contextKb}K context", "контекст ${model.contextKb}K") else null, if (model.reasoning.isNotEmpty()) tr("рассуждает", "reasons", "ойланады") else null, if (model.premium) "Premium" else null).joinToString(", "),
@@ -358,7 +366,8 @@ internal fun ModelSheet(store: AiStore, onShop: () -> Unit, onClose: () -> Unit)
         }
         if (store.roles.isNotEmpty()) {
             Caption(tr("Роль", "Role", "Рөл"))
-            PickRow({ Glyph(Lucide.Person, 22.dp, p.accentText) }, store.roleName.ifEmpty { tr("По умолчанию", "Default", "Әдепкі") }, tr("Выбрать персонажа", "Choose a character", "Кейіпкер таңдау"), false) { roles = true }
+            val now = store.roles.firstOrNull { it.id == store.role }
+            PickRow({ RoleFace(now, 42.dp) }, now?.name ?: tr("Без роли", "No role", "Рөлсіз"), now?.role?.ifEmpty { null } ?: tr("Выбрать персонажа", "Choose a character", "Кейіпкер таңдау"), false) { roles = true }
         }
     }
 }

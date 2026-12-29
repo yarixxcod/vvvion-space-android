@@ -21,8 +21,9 @@ internal data class Device(val id: String, val label: String, val at: Long, val 
 internal data class PushRules(val on: Map<String, Boolean>, val from: Int, val to: Int) { fun has(key: String) = on[key] == true }
 internal data class Account(
     val id: String, val name: String, val image: String?, val handle: String, val country: String, val city: String, val birth: String, val joined: Long, val admin: Boolean, val premium: Boolean, val premiumUntil: Long,
-    val gifts: List<Gift>, val inbox: List<GiftIn>, val awards: List<Award>, val mail: String, val verified: Boolean?, val telegram: String?, /** The name of the bot; empty: it is not connected. */ val bot: String, val push: PushRules?, val devices: List<Device>?,
+    val gifts: List<Gift>, val inbox: List<GiftIn>, val awards: List<Award>, val mail: String, val verified: Boolean?, val telegram: String?, /** The name of the bot; empty: it is not connected. */ val bot: String, val push: PushRules?, val devices: List<Device>?, val counts: Counts? = null,
 )
+internal data class Counts(val posts: Int, val friends: Int, val roles: Int)
 internal val PUSH_KINDS = listOf("messages", "ai", "subs", "money", "calendar", "system", "preview")
 internal fun readPush(row: JSONObject) = PushRules(PUSH_KINDS.associateWith { row.optBoolean(it) }, row.optInt("quietFrom"), row.optInt("quietTo"))
 internal fun readAccount(row: JSONObject): Account {
@@ -38,6 +39,7 @@ internal fun readAccount(row: JSONObject): Account {
         row.optJSONObject("achievements")?.optJSONArray("items").each { Award(it.optString("code"), it.optString("title"), it.optString("text"), it.optInt("reward"), it.optBoolean("done")) },
         mail?.optString("email").orEmpty(), mail?.optBoolean("verified"), if (bot?.optBoolean("linked") == true) bot.text("handle").orEmpty() else null, if (bot?.optBoolean("configured") == true) bot.optString("username") else "",
         row.optJSONObject("push")?.let(::readPush), if (row.isNull("sessions")) null else row.optJSONArray("sessions").each { Device(it.optString("id"), it.optString("label"), serverTime(it.optString("at")), it.optBoolean("current")) },
+        row.optJSONObject("counts")?.let { Counts(it.optInt("posts"), it.optInt("friends"), it.optInt("roles")) },
     )
 }
 /** 25.07.2003 as the person writes it, and 2003-07-25 as the server keeps it. */

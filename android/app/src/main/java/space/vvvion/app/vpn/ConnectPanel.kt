@@ -68,6 +68,7 @@ class ConnectNotice(@JvmField val text: String, @JvmField val danger: Boolean, @
 /** Everything the screen shows about the saved subscription and its settings. */
 class ConnectView {
     @JvmField var linked = false
+    /** The address of the saved subscription. */ @JvmField var link = ""
     @JvmField var selected = -1
     @JvmField var serverName = ""
     @JvmField var servers: List<ConnectServer> = emptyList()
@@ -101,6 +102,8 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         fun system()
         fun licenses()
         fun cabinet()
+        /** Takes the subscription of the account for this phone. */ fun use(link: String) { }
+        fun wallet() { cabinet() }
         fun sites(direct: Boolean, list: List<String>)
         /** Milliseconds to a server while the VPN is off. Not on the main thread. */ fun ping(index: Int): Int
         fun clearJournal()
@@ -112,6 +115,12 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
     private var pings by mutableStateOf<Map<Int, Int>>(emptyMap())
     private var measuring by mutableIntStateOf(0)
     private val palette = ChatPalette.parse(tokens, light)
+
+    /** The account signed in inside this app. Null in the preview. */
+    internal var cabinet by mutableStateOf<CabinetStore?>(if (view.context is MainActivity) CabinetStore(BackendWire(view.context), view.context) else null)
+
+    /** The card of the account says all this better than a notice. */
+    fun knowsAccount() = cabinet?.let { !it.missing && !it.guest } == true
 
     init { view.setContent { PanelTheme(palette) { Screen() } } }
 
@@ -142,6 +151,8 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         var sheet by remember { mutableStateOf("") }
         var tries by remember { mutableIntStateOf(0) }
         val active = VpnSession.active(state)
+        val account = cabinet?.takeIf { !it.missing && !it.guest }
+        LaunchedEffect(cabinet, active) { cabinet?.load() }
         LaunchedEffect(tries, active, now.servers.size) { if (now.servers.isNotEmpty() && (tries > 0 || !active)) measure() }
         Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
@@ -157,7 +168,8 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
                     RouteCard(now, { sheet = it })
                     JournalCard { sheet = "journal" }
                 }
-                SubscriptionCard(now)
+                if (account != null) CabinetCard(account, now.link, { sheet = it }, actions::use)
+                if (account == null || now.linked && !account.owns(now.link)) SubscriptionCard(now) else if (now.linked) Card { Setting(Icons.Again, tr("Список серверов", "The list of servers", "Серверлер тізімі"), now.updated) { actions.refresh() }; Setting(Lucide.Link, tr("Другая подписка", "Another subscription", "Басқа жазылым"), tr("Вставить ссылку", "Paste a link", "Сілтемені қою"), actions::enterLink) } else Card { Setting(Lucide.Link, tr("Своя подписка", "Your own subscription", "Өз жазылымыңыз"), tr("Вставить ссылку любого сервиса", "Paste a link of any service", "Кез келген қызметтің сілтемесін қою"), actions::enterLink) }
                 Card { 
                     Setting(Lucide.Web, "DNS", now.dns, actions::dns)
                     Setting(Lucide.Shield, tr("Постоянный VPN", "Always-on VPN", "Тұрақты VPN"), now.system, actions::system)
@@ -171,6 +183,8 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             "proxied" -> SitesSheet(false, now.proxied) { sheet = "" }
             "journal" -> JournalSheet { sheet = "" }
             "check" -> CheckSheet(active) { sheet = "" }
+            "plans" -> account?.let { store -> PlansSheet(store, actions::wallet, { if (!now.linked) store.now?.link?.let(actions::use) else actions.refresh() }) { sheet = "" } }
+            "gadgets" -> account?.let { GadgetsSheet(it) { sheet = "" } }
         }
     }
 
@@ -441,7 +455,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
     @Composable
     private fun SubscriptionCard(now: ConnectView) = Card {
         val p = LocalPalette.current
-        CardTitle(tr("Подписка", "Subscription", "Жазылым"))
+        CardTitle(if (cabinet?.guest == false) tr("Подключённая подписка", "The subscription in use", "Қосылған жазылым") else tr("Подписка", "Subscription", "Жазылым"))
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
             if (!now.linked) {
                 MainButton(tr("Вставить ссылку", "Paste a link", "Сілтемені қою"), Modifier.fillMaxWidth()) { actions.enterLink() }

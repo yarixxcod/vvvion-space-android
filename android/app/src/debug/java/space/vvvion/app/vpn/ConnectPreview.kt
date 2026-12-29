@@ -24,8 +24,9 @@ object ConnectPreview {
             override fun ping(index: Int) = intArrayOf(48, 92, 210)[index % 3]
             override fun clearJournal() { }
         })
+        panel.cabinet = CabinetStore(space.vvvion.app.SampleWire(activity), activity)
         panel.show(ConnectView().apply {
-            linked = true; selected = 1; serverName = "Нидерланды, Амстердам"; mode = 1
+            linked = true; link = "https://vvvion.space/api/vpn/sample-sample-sample"; selected = 1; serverName = "Нидерланды, Амстердам"; mode = 1
             servers = listOf(ConnectServer(0, "Германия, Франкфурт", "Hysteria2"), ConnectServer(1, "Нидерланды, Амстердам", "VLESS"), ConnectServer(2, "Казахстан, Алматы", "Hysteria2"))
             direct = listOf("kaspi.kz", "gosuslugi.ru", "2gis.kz"); proxied = listOf("youtube.com"); quota = "38 ГБ из 100 ГБ"; spent = .38f; expires = "26 января 2027"
         })

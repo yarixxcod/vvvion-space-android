@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,6 +154,17 @@ private fun Welcome(store: AiStore, menus: Menus) {
     } } }
 }
 
+/**
+ * The list is taller than its place by this much, and the extra part is above, out of sight. While a new line lifts the talk, the list stands lower for a
+ * moment; without the extra part an empty strip opened and closed under the header at every line, which looked like a flickering shadow.
+ */
+private const val LIFT = 320
+private fun Modifier.above(extra: androidx.compose.ui.unit.Dp) = layout { part, limits ->
+    val more = extra.roundToPx()
+    val tall = if (limits.hasBoundedHeight) limits.copy(minHeight = limits.minHeight + more, maxHeight = limits.maxHeight + more) else limits
+    val placed = part.measure(tall)
+    layout(placed.width, placed.height - more) { placed.place(0, -more) }
+}
 @Composable
 private fun Turns(store: AiStore) {
     val p = LocalPalette.current
@@ -176,10 +188,11 @@ private fun Turns(store: AiStore) {
     // A short talk stands at the top and grows down: there is nothing to lift.
     val moves = remember { booleanArrayOf(true) }
     LaunchedEffect(Unit) { moves[0] = kotlinx.coroutines.currentCoroutineContext()[androidx.compose.ui.MotionDurationScale]?.scaleFactor != 0f }
-    val grew = remember(list) { { by: Int -> androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-        if (list.canScrollForward || list.canScrollBackward) { if (moves[0] || list.firstVisibleItemScrollOffset >= 6) lift.floatValue = (lift.floatValue + by).coerceAtMost(900f) }
+    val most = with(androidx.compose.ui.platform.LocalDensity.current) { LIFT.dp.toPx() }
+    val grew = remember(list, most) { { by: Int -> androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        if (list.canScrollForward || list.canScrollBackward) { if (moves[0] || list.firstVisibleItemScrollOffset >= 6) lift.floatValue = (lift.floatValue + by).coerceAtMost(most) }
     } } }
-    Refreshable({ store.renew() }, Modifier.fillMaxSize().clipToBounds()) { LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = lift.floatValue }, list, contentPadding = PaddingValues(14.dp, 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Refreshable({ store.renew() }, Modifier.fillMaxSize().clipToBounds()) { LazyColumn(Modifier.fillMaxSize().above(LIFT.dp).graphicsLayer { translationY = lift.floatValue }, list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = LIFT.dp + 16.dp, bottom = 16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         itemsIndexed(shown, key = { _, turn -> turn.id }) { index, turn -> PullToReply(!turn.live && turn.text.isNotBlank(), { store.quote(turn) }) { if (turn.question) Asked(store, turn) else Answered(store, turn, index == 0, grew) } }
     } }
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 900 } }

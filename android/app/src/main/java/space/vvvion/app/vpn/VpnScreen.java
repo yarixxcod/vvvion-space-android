@@ -338,6 +338,8 @@ public final class VpnScreen {
             }
             @Override public void licenses() { showLicenses(); }
             @Override public void cabinet() { openSite(CABINET); }
+            @Override public void use(String link) { fetch(link, true, true); }
+            @Override public void wallet() { openSite("?place=bank"); }
             @Override public void sites(boolean direct, java.util.List<String> list) {
                 change(edit -> edit.put(direct ? VpnSites.DIRECT : VpnSites.PROXIED, new JSONArray(list)), VpnScreen.this::offerReconnect);
             }
@@ -381,6 +383,7 @@ public final class VpnScreen {
         if (overlay == null) return;
         ConnectView view = new ConnectView();
         view.linked = hasLink();
+        view.link = saved.optString("url");
         view.serverName = selectedName();
         int selected = saved.optInt("selected", -1);
         view.selected = selected < -1 || selected >= profile.nodes.size() ? -1 : selected;
@@ -448,7 +451,7 @@ public final class VpnScreen {
             reconnectPending = true;
             VvVpnService.disconnect(activity);
         }));
-        accountNotice(list);
+        if (panel == null || !panel.knowsAccount()) accountNotice(list);
         long now = System.currentTimeMillis();
         String reason = hasLink() ? VpnText.status(activity, profile, now) : null;
         String refresh = hasLink() ? VpnText.refreshError(activity, saved.optString("refreshError")) : null;

@@ -94,8 +94,6 @@ internal class ChatHost(
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
 internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no voice") }
 
-internal fun openAddress(context: android.content.Context, address: String) = try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) } catch (_: android.content.ActivityNotFoundException) { }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {

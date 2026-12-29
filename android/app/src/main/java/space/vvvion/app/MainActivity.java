@@ -236,6 +236,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 Uri u = r.getUrl();
                 // A tapped subscription link or vvvion://vpn link opens VVVion Connect instead of raw text / another app.
                 if (vpnLink(u)) return true;
+                if (Links.fromPage(MainActivity.this, u.toString())) return true;
                 if (isTrusted(u.toString())) return false;
                 String up = NativeUrlPolicy.upgradeHttp(u.toString());
                 if (!up.equals(u.toString())) { ui.post(() -> { if (web != null) web.loadUrl(up); }); return true; }   // http://vvvion.space/... -> https inside the app
@@ -254,6 +255,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 navStart();
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
+                // The page has its own warning; in the app the native one stands in for it and the page steps back.
+                if (!reload && Links.fromPage(MainActivity.this, url)) { v.post(() -> { if (v.canGoBack()) v.goBack(); else v.loadUrl(HOME); }); return; }
                 trustedPage = isTrusted(url);
                 rememberSection(url);
                 if (nativeShell != null) nativeShell.webRouteChanged(url);

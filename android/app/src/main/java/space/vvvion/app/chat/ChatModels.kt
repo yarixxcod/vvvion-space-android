@@ -156,8 +156,9 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path == "/messages" || path == "/c/messages" -> if ((query - "room").isEmpty()) ChatPlace.People(query["room"]?.takeIf(id::matches)) else null
         path == "/c/feed" || path == "/" && query["place"] == "feed" -> if ((query - "place" - "post").isEmpty()) ChatPlace.Feed(query["post"]?.takeIf(id::matches)) else null
         path == "/disk" || path == "/c/disk" || path == "/" && query["place"] == "disk" -> if ((query - "place").isEmpty()) ChatPlace.Storage else null
+        path == "/studio" || path == "/c/studio" -> if (query.isEmpty()) ChatPlace.Inner("studio") else null
         path == "/projects" || path == "/artifacts" -> if ((query - "item").isEmpty()) ChatPlace.Projects(query["item"]?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: IllegalArgumentException) { null } }?.take(300)) else null
-        path == "/" && query["place"] == "services" && query["svc"] in setOf("weather", "fx") -> if ((query - "place" - "svc").isEmpty()) ChatPlace.Inner(query.getValue("svc")) else null
+        path == "/" && query["place"] == "services" && query["svc"] in setOf("weather", "fx", "voice") -> if ((query - "place" - "svc").isEmpty()) ChatPlace.Inner(query.getValue("svc")) else null
         path == "/c/services" || path == "/" && query["place"] == "services" -> if ((query - "place").isEmpty()) ChatPlace.Services else null
         path == "/c/bank" || path == "/" && query["place"] == "bank" -> if ((query - "place").isEmpty()) ChatPlace.Inner("bank") else null
         path == "/c/shop" || path == "/" && query["place"] == "shop" -> if ((query - "place").isEmpty()) ChatPlace.Inner("shop") else null

@@ -107,7 +107,7 @@ internal fun BoxScope.Dot() { val p = LocalPalette.current; Box(Modifier.align(A
 
 /** The header of a section: its name and the search; inside a tab also a step back, the same as the one of the phone. */
 @Composable
-internal fun SectionHeader(title: String, menus: Menus, up: Boolean = false, find: Boolean = true) {
+internal fun SectionHeader(title: String, menus: Menus, up: Boolean = false, find: Boolean = true, /** Buttons of this section only, after the search. */ more: @Composable RowScope.() -> Unit = {}) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (up) IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), { menus.back() })
@@ -117,6 +117,7 @@ internal fun SectionHeader(title: String, menus: Menus, up: Boolean = false, fin
             }
         }
         if (find && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
+        more()
     }
 }
 
@@ -183,7 +184,7 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
             Deed(Icons.File, tr("Файлы из чатов", "Files of the chats", "Чаттардағы файлдар")) { desk.peopleTab = "files"; menus.go("chat") },
         ),
         "feed" to listOf(Deed(Icons.Edit, tr("Новая запись", "New post", "Жаңа жазба")) { menus.go("feed"); desk.feed.writing = true }),
-        "services" to listOf(Deed(Lucide.Projects, tr("Проекты", "Projects", "Жобалар")) { menus.go("projects") }, Deed(Lucide.Clapper, "Studio") { menus.go("studio") }, Deed(Lucide.Drive, tr("Хранилище", "Storage", "Қойма")) { menus.go("disk") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
+        "services" to listOf(Deed(Lucide.Projects, tr("Проекты", "Projects", "Жобалар")) { menus.go("projects") }, Deed(Lucide.Clapper, "Video Studio") { menus.go("studio") }, Deed(Lucide.Waves, "Voice Studio") { menus.go("voice") }, Deed(Lucide.Drive, tr("Хранилище", "Storage", "Қойма")) { menus.go("disk") }, Deed(Lucide.Bank, tr("Кошелёк", "Wallet", "Әмиян")) { menus.go("bank") }, Deed(Lucide.Bag, tr("Магазин", "Shop", "Дүкен")) { menus.go("shop") }),
         "ai" to listOf(Deed(Icons.Plus, tr("Новый диалог", "New chat", "Жаңа чат")) { desk.ai.fresh(); menus.go("ai") }, Deed(Lucide.Waves, tr("Поговорить голосом", "Talk by voice", "Дауыспен сөйлесу")) { menus.page("call") }, Deed(Lucide.Find, tr("Найти в диалогах", "Search the chats", "Чаттардан іздеу")) { menus.page("search") }),
         "profile" to listOf(Deed(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар")) { menus.go("profile"); desk.sheet = "settings" }, Deed(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), run = menus.computer), Deed(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), run = menus.support)),
     )
@@ -336,5 +337,5 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
     "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
-    "forge" -> "Forge"; "studio" -> "Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
+    "forge" -> "Forge"; "studio" -> "Video Studio"; "voice" -> "Voice Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
 }

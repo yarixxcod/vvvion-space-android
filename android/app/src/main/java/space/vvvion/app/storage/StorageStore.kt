@@ -129,6 +129,11 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
             else problem = error.message
         } finally { reading = false }
     }
+    /** How much is taken and how much there is, on both disks together. */
+    val space: Pair<Long, Long>? get() = listOfNotNull(kept("disk", null), kept("mega", null)?.takeIf { it.active }).takeIf { it.isNotEmpty() }?.let { all -> all.sumOf { it.used } to all.sumOf { it.quota } }
+    private var measured = 0L
+    /** For the cards of other screens; the open folder is not touched. */
+    fun measure() { if (System.currentTimeMillis() - measured < 60_000) return; measured = System.currentTimeMillis(); scope.launch { for (at in listOf("disk", "mega")) try { shelves[key(at, null)] = readShelfOf(wire.get("/storage?place=$at")) } catch (_: WireError) { } } }
     private var searching: Job? = null
     fun search(text: String) {
         query = text.take(80)
