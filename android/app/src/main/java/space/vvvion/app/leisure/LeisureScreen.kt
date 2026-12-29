@@ -98,12 +98,13 @@ private fun bookMenu(store: LeisureStore, book: ShelfBook, host: ChatHost) = Hol
 ))
 
 @Composable
-private fun BookCover(book: ShelfBook, modifier: Modifier) {
+private fun BookCover(book: ShelfBook, modifier: Modifier, small: Boolean = false) {
     val wire = LocalWire.current
     val pictures = LocalPictures.current
     val hue = remember(book.title) { book.title.fold(7) { sum, c -> (sum * 31 + c.code) % 360 }.toFloat() }
     Box(modifier.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color.hsl(hue, .38f, .36f), Color.hsl((hue + 38) % 360, .42f, .2f)))), Alignment.Center) {
         if (book.cover != null && pictures != null) AsyncImage(wire.picture(book.cover), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else if (small) Glyph(Lucide.Open, 26.dp, Color.White.copy(alpha = .9f))
         else Text(book.title, Modifier.padding(14.dp), color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 6, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -128,7 +129,7 @@ internal fun timeLeft(minutes: Int) = if (minutes < 60) tr("$minutes мин", "$
 private fun Continue(book: ShelfBook, busy: Boolean, onOpen: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().plate(p, p.accent, 24.dp).clickable(role = Role.Button, onClick = onOpen).padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        BookCover(book, Modifier.width(62.dp).height(92.dp))
+        BookCover(book, Modifier.width(62.dp).height(92.dp), true)
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Text(tr("Продолжить чтение", "Continue reading", "Оқуды жалғастыру"), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
             Text(book.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

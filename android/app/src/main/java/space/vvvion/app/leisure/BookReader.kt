@@ -97,6 +97,8 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window
     LaunchedEffect(window, paper) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = paper != ReaderPaper.Night; isAppearanceLightNavigationBars = paper != ReaderPaper.Night } }
+    // The clock and the buttons of the phone step aside together with the bars of the reader.
+    LaunchedEffect(window, bars) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; val all = androidx.core.view.WindowInsetsCompat.Type.systemBars(); if (bars) show(all) else hide(all) } }
     // The screen does not go dark on somebody who is reading.
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     suspend fun open() {

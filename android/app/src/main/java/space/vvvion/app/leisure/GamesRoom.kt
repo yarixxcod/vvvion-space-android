@@ -30,12 +30,12 @@ import kotlinx.coroutines.launch
 
 internal class GameNote(val icon: ImageVector, val hue: Hue, val name: String, val unit: String, val help: String)
 internal fun gameNote(id: String): GameNote { val points = tr("Очки", "Score", "Ұпай"); return when (id) {
-    "snake" -> GameNote(Lucide.Waves, Hue.Green, tr("Змейка", "Snake", "Жылан"), tr("Яблоки", "Apples", "Алма"), tr("Собирайте яблоки и не задевайте стены и хвост. Ведите пальцем по полю или жмите кнопки. Чем длиннее змейка, тем она быстрее.", "Eat apples, avoid the walls and the tail. Swipe the board or use the buttons. The longer the snake, the faster it goes.", "Алма жинап, қабырға мен құйрыққа соғылмаңыз. Алаңды сырғытыңыз не түймелерді басыңыз."))
-    "tiles" -> GameNote(Lucide.Grip, Hue.Amber, tr("2048: Орбита", "2048: Orbit", "2048: Орбита"), points, tr("Соединяйте одинаковые числа и дойдите до 2048. Двигайте поле пальцем.", "Merge equal numbers and reach 2048. Swipe the board.", "Бірдей сандарды біріктіріп, 2048-ге жетіңіз. Алаңды сырғытыңыз."))
+    "snake" -> GameNote(Lucide.Worm, Hue.Green, tr("Змейка", "Snake", "Жылан"), tr("Яблоки", "Apples", "Алма"), tr("Собирайте яблоки и не задевайте стены и хвост. Ведите пальцем по полю или жмите кнопки. Чем длиннее змейка, тем она быстрее.", "Eat apples, avoid the walls and the tail. Swipe the board or use the buttons. The longer the snake, the faster it goes.", "Алма жинап, қабырға мен құйрыққа соғылмаңыз. Алаңды сырғытыңыз не түймелерді басыңыз."))
+    "tiles" -> GameNote(Icons.Grid, Hue.Amber, tr("2048: Орбита", "2048: Orbit", "2048: Орбита"), points, tr("Соединяйте одинаковые числа и дойдите до 2048. Двигайте поле пальцем.", "Merge equal numbers and reach 2048. Swipe the board.", "Бірдей сандарды біріктіріп, 2048-ге жетіңіз. Алаңды сырғытыңыз."))
     "garden" -> GameNote(Lucide.Flower, Hue.Rose, tr("Звёздный сад", "Star Garden", "Жұлдызды бақ"), points, tr("12 ходов. Меняйте соседние фишки и собирайте ряды от трёх. Цепочки дороже.", "12 moves. Swap neighbours to line up three or more. Chains are worth more.", "12 жүріс. Көрші белгілерді ауыстырып, үштен көп қатар жинаңыз. Тізбек қымбатырақ."))
     "blocks" -> GameNote(Lucide.Shapes, Hue.Blue, tr("Орбитальные блоки", "Orbital Blocks", "Орбита блоктары"), points, tr("Заполняйте ряды. Палец в стороны двигает блок, вниз сбрасывает, нажатие поворачивает.", "Fill the rows. Swipe sideways to move, down to drop, tap to rotate.", "Қатарларды толтырыңыз. Жанға сырғыту жылжытады, төмен тастайды, басу бұрады."))
     "mine" -> GameNote(Icons.Flag, Hue.Violet, tr("Сапёр", "Mines", "Сапёр"), tr("Открыто", "Opened", "Ашылды"), tr("Откройте все клетки без мин. Первый ход безопасный, удержание ставит флажок.", "Open every cell without a mine. The first tap is safe, a hold puts a flag.", "Минасыз ұяшықтың бәрін ашыңыз. Алғашқы жүріс қауіпсіз, басып тұрсаңыз жалауша қойылады."))
-    "slide" -> GameNote(Icons.Grid, Hue.Green, tr("Пятнашки", "Fifteen Puzzle", "Он бес"), points, tr("Расставьте числа от 1 до 15 по порядку. Меньше ходов, больше очков.", "Put 1 to 15 in order. Fewer moves, more points.", "1-ден 15-ке дейін ретімен қойыңыз. Жүріс аз болса, ұпай көп."))
+    "slide" -> GameNote(Lucide.Swap, Hue.Green, tr("Пятнашки", "Fifteen Puzzle", "Он бес"), points, tr("Расставьте числа от 1 до 15 по порядку. Меньше ходов, больше очков.", "Put 1 to 15 in order. Fewer moves, more points.", "1-ден 15-ке дейін ретімен қойыңыз. Жүріс аз болса, ұпай көп."))
     "stall" -> GameNote(Lucide.Store, Hue.Amber, tr("Прилавок", "The Stall", "Сөре"), points, tr("Соединяйте вещи и сдавайте заказы", "Merge things and fill orders", "Заттарды біріктіріп, тапсырыс беріңіз"))
     "memory" -> GameNote(Icons.Spark, Hue.Violet, tr("Созвездия памяти", "Memory Stars", "Жад жұлдыздары"), points, tr("Найдите восемь пар", "Find eight pairs", "Сегіз жұп табыңыз"))
     "lights" -> GameNote(Lucide.Bulb, Hue.Amber, tr("Погаси звёзды", "Lights Out", "Жұлдыздарды сөндір"), points, tr("Погасите все огни", "Put out every light", "Барлық шамды сөндіріңіз"))
@@ -53,7 +53,8 @@ internal fun GamesRoom(store: LeisureStore, low: Dp) {
         if (arena == null) RoomWait(games.trouble) { scope.launch { games.load() } }
         else { DayRun(arena) { games.open = "daily" }; StreakCard(arena) }
         PartHead(tr("Игры с наградами", "Games with prizes", "Сыйақысы бар ойындар"))
-        for (two in (listOf("stall") + listOf("snake", "tiles", "garden", "blocks", "mine", "slide")).chunked(2)) Doors(two, games)
+        Doors(listOf("stall"), games)
+        for (two in listOf("snake", "tiles", "garden", "blocks", "mine", "slide").chunked(2)) Doors(two, games)
         PartHead(tr("Без наград", "Just for fun", "Сыйақысыз"))
         Doors(listOf("memory", "lights"), games); Doors(listOf("quiz"), games)
         if (arena != null) LeagueCard(arena, games)

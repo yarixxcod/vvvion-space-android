@@ -346,7 +346,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.lay("people"); travel("feed") } }
             LaunchedEffect(desk.works.missing) { if (desk.works.missing && desk.place == "projects" && active()) { desk.lay("services"); travel("projects") } }
-            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop, "studio" to desk.studio.missing, "voice" to desk.voices.missing)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
+            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop, "studio" to desk.studio.missing, "voice" to desk.voices.missing, "play" to desk.leisure.missing)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
             LaunchedEffect(desk.search.missing) { if (desk.search.missing && finder.opened) { finder.close(); page("search") } }
             LaunchedEffect(desk.menu, desk.keyboard) { free() }
             ChatRoot(desk, doors, menus)

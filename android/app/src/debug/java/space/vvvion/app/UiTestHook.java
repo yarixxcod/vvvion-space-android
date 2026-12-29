@@ -48,6 +48,7 @@ public final class UiTestHook extends Activity {
                 d.show();
             } else if ("stub".equals(op)) {
                 // A tiny page in place of the site: it only speaks the protocol of the bars (src/lib/native-bars.ts of the site).
+                LeisureStore.onSite = true;
                 android.webkit.CookieManager.getInstance().setCookie("https://vvvion.space", "__Host-grok-auth.session_token=stub.stub; Path=/; Secure");
                 a.web.loadUrl("https://vvvion.space/api/ping");
                 a.ui.postDelayed(() -> a.web.evaluateJavascript(STUB, null), 7_000);

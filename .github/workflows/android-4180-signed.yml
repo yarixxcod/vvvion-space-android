@@ -1,0 +1,245 @@
+# Signed build of 4.18.0: a VPN with a new core and honest ping, and all of "Досуг" native.
+# Triggered by a push to the release branch.
+name: VVVion Android 4.18.0 signed upgrade
+
+on:
+  push:
+    branches: [release/android-4.18.0]
+    paths:
+      - .github/workflows/android-4180-signed.yml
+      - android/**
+      - scripts/check-android-bridge.cjs
+      - scripts/android-emulator-smoke.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/release/android-4.18.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      # The site release whose files go inside the APK.
+      SITE_SHA: 1284b0f2b48b915473a8d8d0c47af7f4763d694c
+      ANDROID_SDK_BUILD_TOOLS: "35.0.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '13114758'
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Take the files of the matching site release
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/site"
+          git -C "$RUNNER_TEMP/site" fetch -q --depth=1 https://github.com/yarixxcod/vvvion-space.git "$SITE_SHA"
+          git -C "$RUNNER_TEMP/site" checkout -q --detach FETCH_HEAD
+          docker build -q --platform linux/amd64 --build-arg "VVVION_BUILD_SHA=$SITE_SHA" -t vv-site "$RUNNER_TEMP/site"
+          docker network create vv
+          docker run -d --network vv --name vv-db -e POSTGRES_USER=vvvion -e POSTGRES_PASSWORD=bundle-only -e POSTGRES_DB=vvvion postgres:17-alpine
+          for n in {1..40}; do docker exec vv-db pg_isready -h 127.0.0.1 -U vvvion -d vvvion && break; sleep 2; done
+          docker run -d --network vv --name vv-site -p 127.0.0.1:18080:8080 -e VV_NO_OUTBOUND=1 -e BETTER_AUTH_URL=http://127.0.0.1:18080 \
+            -e DATABASE_URL=postgresql://vvvion:bundle-only@vv-db:5432/vvvion -e BETTER_AUTH_SECRET=disposable-bundle-secret-not-for-production vv-site
+          for n in {1..90}; do curl -fsS --max-time 3 http://127.0.0.1:18080/api/health | jq -e --arg sha "$SITE_SHA" '.db and .commit == $sha' >/dev/null && break; sleep 2; done
+          VV_BUNDLE_BASE=http://127.0.0.1:18080 VV_BUNDLE_SOURCE="site release $SITE_SHA" python3 tools/bundle_live.py | tail -n 4 | cut -c1-600 | tee /tmp/bundle.txt
+          jq -e '(.files | length) > 150' android/app/src/main/assets/www/manifest.json >/dev/null
+          echo "::notice title=Site files::$(tail -n 2 /tmp/bundle.txt | tr '\n' ' ')"
+          docker rm -f vv-site vv-db >/dev/null
+          docker image prune -af >/dev/null
+      - name: Check bundled bridge event lifecycle
+        run: node scripts/check-android-bridge.cjs
+      - name: Read pinned toolchain versions
+        id: vpn
+        run: |
+          echo "go=$(jq -r .go android/libbox.lock.json)" >> "$GITHUB_OUTPUT"
+          echo "ndk=$(jq -r .ndk android/libbox.lock.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.vpn.outputs.go }}
+          cache: false
+      - name: Restore libbox
+        id: libbox
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: libbox-${{ runner.os }}-${{ hashFiles('android/libbox.lock.json', 'scripts/build-android-libbox.sh') }}
+      - name: Compile libbox from pinned sources
+        if: steps.libbox.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager "ndk;${{ steps.vpn.outputs.ndk }}"
+          bash scripts/build-android-libbox.sh
+      - name: Keep libbox for the next builds of this branch
+        if: steps.libbox.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/build/vpn/libbox.aar
+            android/app/build/vpn/libbox.sha256
+            android/app/build/vpn/libbox.lock.json
+          key: ${{ steps.libbox.outputs.cache-primary-key }}
+      - name: Verify cached library and routing assets
+        run: |
+          cmp android/libbox.lock.json android/app/build/vpn/libbox.lock.json
+          (cd android/app/build/vpn && sha256sum --check --strict libbox.sha256)
+          bash scripts/prepare-android-vpn-rules.sh
+          bash scripts/check-android-vpn-build.sh elf
+
+      - name: Configure existing Firebase client when available
+        env:
+          VV_FIREBASE_JSON: ${{ secrets.VV_FIREBASE_JSON }}
+        run: |
+          if [[ -n "$VV_FIREBASE_JSON" ]]; then
+            umask 077
+            printf '%s' "$VV_FIREBASE_JSON" > android/app/google-services.json
+            echo '::notice title=Firebase::yes'
+          else
+            echo '::notice title=Firebase::no, the app uses its own line for notifications'
+          fi
+      - name: Android unit tests and lint
+        working-directory: android
+        run: |
+          VV_VPN_RULES="$PWD/app/build/vpn/assets/vpn-rules" VV_VPN_CONFIGS="$RUNNER_TEMP/vpn-configs" \
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug > /tmp/gradle.log 2>&1 || {
+              grep -E 'error:|FAILED|Error:|e: |Exception|AssertionError|expected' /tmp/gradle.log | head -40 | cut -c1-400 | tr '\r\n' '  ' | cut -c1-3500 | sed 's/^/::error title=Gradle::/'
+              tail -n 60 /tmp/gradle.log; exit 1; }
+      - name: Verify VPN fixtures
+        run: bash scripts/check-android-vpn-build.sh "$RUNNER_TEMP/vpn-configs"
+      # Passed to the device job through the cache: artifact storage may be full.
+      - name: Hand the debug APK to the device job
+        run: |
+          mkdir -p device-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk device-apk/vvvion-space-4.18.0-debug.apk
+      - uses: actions/cache/save@v4
+        with:
+          path: device-apk
+          key: device-apk-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Build release APKs with the production package ID
+        working-directory: android
+        run: ./gradlew --no-daemon -PvvVpnReleaseSplits :app:assembleRelease
+      - name: Sign ARM64 APK and require the installed 4.0.2 certificate
+        env:
+          VV_KEYSTORE_B64: ${{ secrets.VV_KEYSTORE_B64 }}
+          VV_STORE_PASS: ${{ secrets.VV_STORE_PASS }}
+          VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
+          VV_KEY_PASS: ${{ secrets.VV_KEY_PASS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$VV_KEYSTORE_B64" || -z "$VV_STORE_PASS" || -z "$VV_KEY_ALIAS" || -z "$VV_KEY_PASS" ]]; then
+            echo '::error::Existing Android release signing secrets are unavailable.'
+            exit 1
+          fi
+          umask 077
+          keyfile=$(mktemp "$RUNNER_TEMP/vvvion-4180-signing.XXXXXX")
+          trap 'rm -f -- "$keyfile"' EXIT
+          printf '%s' "$VV_KEYSTORE_B64" | base64 --decode > "$keyfile"
+          tools="$ANDROID_HOME/build-tools/$ANDROID_SDK_BUILD_TOOLS"
+          source_apk="android/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk"
+          test -s "$source_apk"
+          mkdir -p artifacts
+          apk="artifacts/VVVion-Space-4.18.0-release-arm64-v8a.apk"
+          "$tools/zipalign" -f -P 16 4 "$source_apk" "$RUNNER_TEMP/vvvion-4180-aligned.apk"
+          "$tools/apksigner" sign --ks "$keyfile" --ks-key-alias "$VV_KEY_ALIAS" \
+            --ks-pass env:VV_STORE_PASS --key-pass env:VV_KEY_PASS \
+            --out "$apk" "$RUNNER_TEMP/vvvion-4180-aligned.apk"
+          certs=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+          mapfile -t digests < <(sed -n 's/^.*Signer[^:]*:\{0,1\} certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
+          [[ "${#digests[@]}" == 1 && "${digests[0]}" == 60fcb8c366daec4394478d441e3efec5b00a2df5942bf37194674d5ea781b950 ]] ||
+            { echo '::error::APK signer did not match the 4.0.2 certificate.'; exit 1; }
+          printf '%s\n' "${digests[0]}" > artifacts/SIGNER-SHA256.txt
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/vvvion-4180-badging.txt"
+          sed -n '1p' "$RUNNER_TEMP/vvvion-4180-badging.txt" > artifacts/APK-PACKAGE.txt
+          grep -F "name='space.vvvion.app' versionCode='51' versionName='4.18.0'" artifacts/APK-PACKAGE.txt
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/vvvion-4180-badging.txt"
+          rm -f -- "$apk.idsig"
+          (cd artifacts && sha256sum -- *.apk > SHA256SUMS.txt)
+      - name: Retain verified APK in an unpublished release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GH_REPO" == yarixxcod/vvvion-space-android ]]
+          tag="android-4.18.0-signed-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
+            --title "VVVion Android 4.18.0 signed ARM64" \
+            --notes "Verified upgrade from 4.0.2. CI run: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          gh release view "$tag" --json isDraft,url,assets > "$RUNNER_TEMP/vvvion-draft.json"
+          jq -e '.isDraft and (.assets | length == 4)' "$RUNNER_TEMP/vvvion-draft.json" > /dev/null
+          apk="VVVion-Space-4.18.0-release-arm64-v8a.apk"
+          expected="sha256:$(sha256sum "artifacts/$apk" | cut -d" " -f1)"
+          digest="$(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .assets[] | select(.name == \"$apk\") | .digest")"
+          [[ "$digest" == "$expected" ]]
+          printf 'Draft: %s\n' "$(jq -r .url "$RUNNER_TEMP/vvvion-draft.json")"
+      - name: Remove temporary Firebase client config
+        if: always()
+        run: rm -f android/app/google-services.json
+
+  device:
+    needs: android
+    if: always() && github.ref == 'refs/heads/release/android-4.18.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache/restore@v4
+        with:
+          path: device-apk
+          key: device-apk-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Enable KVM
+        run: |
+          mkdir -p artifacts && cp device-apk/*.apk artifacts/
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch the APK and check its lifecycle on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/android-emulator-smoke.sh
+      - name: Show device errors
+        if: failure()
+        run: |
+          head -c 3000 emulator-evidence/crash.txt emulator-evidence/web-console.txt || true
+          (cat emulator-evidence/step.txt; head -c 1500 emulator-evidence/crash.txt) 2>/dev/null | tr '\r\n' '  ' | cut -c1-2500 | sed 's/^/::error title=Device::/'
+      # Screens of a disposable emulator without an account, for review; the branch is deleted afterwards.
+      - name: Hand over the screens for review
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd emulator-evidence
+          git init -q . && git checkout -q -b ci/android-4180-screens
+          git add -- *.png step.txt first-page.txt 2>/dev/null || git add -- *.png
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens [skip ci]"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" ci/android-4180-screens

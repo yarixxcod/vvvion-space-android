@@ -59,7 +59,8 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
         get() = at
         set(value) { at = value; prefs.edit().putString("room", value).apply() }
     /** A server without these answers: the page of the site shows them. */
-    var missing by mutableStateOf(false); private set
+    var missing by mutableStateOf(onSite); private set
+    companion object { /** Set by the checks that need a section drawn by the page of the site. */ @JvmField var onSite = false }
     val games = GamesStore(this)
 
     suspend fun ask(what: String): JSONObject = try { wire.get("$LEISURE?what=$what") } catch (error: WireError) { if (error.status == 404) missing = true; throw error }
