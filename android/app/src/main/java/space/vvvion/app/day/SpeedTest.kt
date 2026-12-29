@@ -1,5 +1,8 @@
 package space.vvvion.app
 
+import androidx.compose.runtime.getValue
+import mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -140,13 +143,13 @@ internal class SpeedStore(private val scope: CoroutineScope, private val context
     private val test = SpeedTest()
     private var job: kotlinx.coroutines.Job? = null
     /** "" before the first test, then "ping", "down", "up" and "done". */
-    var phase by androidx.compose.runtime.mutableStateOf(""); private set
-    var speed by androidx.compose.runtime.mutableStateOf(Speed()); private set
-    var live by androidx.compose.runtime.mutableStateOf<Double?>(null); private set
-    var line by androidx.compose.runtime.mutableStateOf<List<Pair<String, Double>>>(emptyList()); private set
-    var problem by androidx.compose.runtime.mutableStateOf<String?>(null); private set
-    var precise by androidx.compose.runtime.mutableStateOf(false)
-    var past by androidx.compose.runtime.mutableStateOf(read()); private set
+    var phase by mutableStateOf(""); private set
+    var speed by mutableStateOf(Speed()); private set
+    var live by mutableStateOf<Double?>(null); private set
+    var line by mutableStateOf<List<Pair<String, Double>>>(emptyList()); private set
+    var problem by mutableStateOf<String?>(null); private set
+    var precise by mutableStateOf(false)
+    var past by mutableStateOf(read()); private set
     val busy get() = phase == "ping" || phase == "down" || phase == "up"
     /** The test is on the traffic of the phone: only the quick one is started without a question. */
     val metered get() = (context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered

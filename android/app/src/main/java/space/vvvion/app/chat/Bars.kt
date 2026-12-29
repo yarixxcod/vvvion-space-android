@@ -198,7 +198,7 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     fun close() { desk.sheet = "" }
     fun then(run: () -> Unit): () -> Unit = { close(); run() }
     // Without an account there is nothing to set up yet: the way in opens.
-    if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, ::close); return }
+    if (desk.sheet in setOf("login", "me", "edit", "settings", "account") && desk.ai.guest) { LoginScreen(desk, menus, onClose = ::close); return }
     if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
         for (door in serviceDoors(menus)) ActionRow(door.icon, door.title, onClick = then(door.run))
     }
