@@ -40,6 +40,11 @@ python3 "$root/scripts/sing-box-certificate-sha256.py" "$work/sing-box"
     cd "$work/sing-box"
     CGO_ENABLED=0 go build -trimpath -tags with_quic,with_utls,with_gvisor,with_wireguard,with_xhttp,with_awg,with_trusttunnel,badlinkname,tfogo_checklinkname0 -ldflags "-checklinkname=0" -o "$work/sing-box-bin" ./cmd/sing-box
 )
+# NaiveProxy stands on Cronet, which only the library of the app carries: here its fields are read strictly by "format",
+# and everything else of the same config is started by "check".
 for config in "$profiles/"*.json; do
-    "$work/sing-box-bin" check -c "$config"
+    "$work/sing-box-bin" format -c "$config" > /dev/null
+    jq '([.outbounds[]? | select(.type == "naive") | .tag]) as $gone
+        | .outbounds |= map(select(.type != "naive") | if has("outbounds") then .outbounds -= $gone else . end | if .default as $d | $gone | index([$d]) then del(.default) else . end)' "$config" > "$work/config.json"
+    "$work/sing-box-bin" check -c "$work/config.json"
 done

@@ -10,6 +10,7 @@ on:
       - android/**
       - scripts/check-android-bridge.cjs
       - scripts/android-emulator-smoke.sh
+      - scripts/check-android-vpn-build.sh
   workflow_dispatch:
 
 permissions:
