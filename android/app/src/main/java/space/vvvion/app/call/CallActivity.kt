@@ -74,6 +74,8 @@ class CallActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A call may come before any chat was opened.
+        FaceMarks.wake(this)
         if (CallCenter.look == null) { finish(); return }
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
@@ -158,7 +160,7 @@ internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Uni
                 if (film != null) Column(Modifier.weight(1f)) { Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(words(look, now), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 17.sp) }
             } }
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp), Arrangement.spacedBy(16.dp, if (mirror) Alignment.Top else Alignment.CenterVertically), Alignment.CenterHorizontally) { if (film == null) {
-                if (!mirror) Waves(look.phase == CallPhase.INCOMING || look.phase == CallPhase.DIALING) { Face(name, face, 136.dp) }
+                if (!mirror) Waves(look.phase == CallPhase.INCOMING || look.phase == CallPhase.DIALING) { Face(name, face, 136.dp, id = look.call.peer.id) }
                 Text(name, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(words(look, now), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White.copy(alpha = .78f), fontSize = 17.sp)
                 if (talking && !look.peerMicrophone) Text(tr("Собеседник выключил микрофон", "The other side is muted", "Әңгімелесушінің микрофоны өшірулі"), color = Color.White.copy(alpha = .6f), fontSize = 14.sp)
