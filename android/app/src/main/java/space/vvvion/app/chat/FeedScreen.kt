@@ -317,12 +317,17 @@ private fun PostCardView(card: PostCard) {
 /** A clip of YouTube, RuTube or VK in its own player. It knows nothing of the account. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ClipScreen(address: String, title: String, onClose: () -> Unit) {
+internal fun ClipScreen(address: String, title: String, onClose: () -> Unit) {
     val voice = LocalVoice.current
     val context = LocalContext.current
     val host = Regex("^https://([a-z0-9.-]+)/").find(address)?.groupValues?.get(1).orEmpty()
     if (!Regex("(^|\\.)(youtube\\.com|youtube-nocookie\\.com|rutube\\.ru|vk\\.com|vk\\.ru|vkvideo\\.ru)$").containsMatchIn(host)) { LaunchedEffect(Unit) { openAddress(context, address); onClose() }; return }
     LaunchedEffect(Unit) { voice.stop() }
+    // The whole screen: the player gives its own view, and the phone turns to the side by itself.
+    var whole by remember { mutableStateOf<Pair<android.view.View, android.webkit.WebChromeClient.CustomViewCallback>?>(null) }
+    val activity = remember(context) { var one = context; while (one is android.content.ContextWrapper && one !is android.app.Activity) one = one.baseContext; one as? android.app.Activity }
+    DisposableEffect(whole != null) { if (whole != null) activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; onDispose { activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED } }
+    whole?.let { (view, back) -> Dialog({ back.onCustomViewHidden(); whole = null }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { AndroidView({ android.widget.FrameLayout(it).apply { (view.parent as? android.view.ViewGroup)?.removeView(view); addView(view) } }, Modifier.fillMaxSize().background(Color.Black)) } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose, tint = Color.White); Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -330,8 +335,9 @@ private fun ClipScreen(address: String, title: String, onClose: () -> Unit) {
                 val web = remember { WebView(context).apply {
                     setBackgroundColor(android.graphics.Color.BLACK)
                     settings.run { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; mediaPlaybackRequiresUserGesture = false }
+                    webChromeClient = object : android.webkit.WebChromeClient() { override fun onShowCustomView(view: android.view.View, back: CustomViewCallback) { whole = view to back }; override fun onHideCustomView() { whole = null } }
                     webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean { if (request.isForMainFrame && request.hasGesture()) openAddress(context, request.url.toString()); return request.isForMainFrame } }
-                    loadDataWithBaseURL("https://vvvion.space/", "<!doctype html><meta name=viewport content='width=device-width'><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;background:#000}</style><iframe src='${htmlText(address)}' allow='autoplay;encrypted-media;picture-in-picture' referrerpolicy='strict-origin-when-cross-origin'></iframe>", "text/html", "utf-8", null)
+                    loadDataWithBaseURL("https://vvvion.space/", "<!doctype html><meta name=viewport content='width=device-width'><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;background:#000}</style><iframe src='${htmlText(address)}' allow='autoplay;encrypted-media;picture-in-picture;fullscreen' allowfullscreen referrerpolicy='strict-origin-when-cross-origin'></iframe>", "text/html", "utf-8", null)
                 } }
                 DisposableEffect(web) { onDispose { web.destroy() } }
                 AndroidView({ web }, Modifier.fillMaxWidth().aspectRatio(1.78f))

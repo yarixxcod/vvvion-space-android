@@ -39,7 +39,7 @@ internal fun serviceDoors(menus: Menus): List<ServiceDoor> {
     return listOf(
         door("projects", Lucide.Projects, Hue.Violet, "/projects", tr("Сайты и документы", "Sites and documents", "Сайттар мен құжаттар")), door("studio", Lucide.Clapper, Hue.Rose, "/studio", tr("Видео и ролики", "Videos and clips", "Бейнелер мен роликтер")),
         door("voice", Lucide.Waves, Hue.Green, "/?place=services&svc=voice", tr("Озвучка и голоса", "Speech and voices", "Дыбыстау мен дауыстар")),
-        door("disk", Lucide.Drive, Hue.Blue, "/disk"), door("play", Lucide.Music, Hue.Rose, "/?place=play"), door("bank", Lucide.Bank, Hue.Green, "/?place=bank"), door("shop", Lucide.Bag, Hue.Amber, "/?place=shop"),
+        door("disk", Lucide.Drive, Hue.Blue, "/disk"), door("play", Lucide.Gamepad, Hue.Rose, "/?place=play"), door("bank", Lucide.Bank, Hue.Green, "/?place=bank"), door("shop", Lucide.Bag, Hue.Amber, "/?place=shop"),
         ServiceDoor("connect", Lucide.Shield, "Connect", Hue.Violet, run = menus.connect),
     )
 }
@@ -70,7 +70,7 @@ internal fun ServicesScreen(desk: ChatDesk, menus: Menus, low: Dp, arranging: Bo
     val pinned = store.pins.mapNotNull { id -> (doors + sites).firstOrNull { it.id == id } }
     fun note(id: String) = when (id) {
         "disk" -> desk.storage.space?.let { sizeText(it.first) + tr(" из ", " of ", " / ") + sizeText(it.second) } ?: tr("Файлы и папки", "Files and folders", "Файлдар мен қалталар")
-        "play" -> tr("Музыка и шоу", "Music and shows", "Музыка және шоу"); "bank" -> desk.money.purse?.let { vubles(it.balance) } ?: tr("Баланс, пополнение", "Balance, top-up", "Баланс, толтыру"); else -> tr("Подписки", "Subscriptions", "Жазылымдар")
+        "play" -> tr("Книги, музыка, игры", "Books, music, games", "Кітап, музыка, ойын"); "bank" -> desk.money.purse?.let { vubles(it.balance) } ?: tr("Баланс, пополнение", "Balance, top-up", "Баланс, толтыру"); else -> tr("Подписки", "Subscriptions", "Жазылымдар")
     }
     @Composable fun tile(door: ServiceDoor) = Tile(door, listOfNotNull(
         Deed(Lucide.Tack, if (door.id in store.pins) tr("Открепить", "Unpin", "Босату") else tr("Закрепить наверху", "Pin to the top", "Жоғарыға бекіту")) { store.pin(door.id) },

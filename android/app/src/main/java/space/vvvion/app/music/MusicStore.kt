@@ -162,9 +162,9 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     }
     fun clearNext() { if (saved == null) act { if (it.currentMediaItemIndex + 1 < it.mediaItemCount) it.removeMediaItems(it.currentMediaItemIndex + 1, it.mediaItemCount) } }
     fun close() { PlayerStore.clear(context); if (saved != null || NativePlayer.controller() == null) { saved = null; songs = emptyList() }; NativePlayer.stopIfAny(context) }
-    fun play(list: List<Song>, at: Int) {
+    fun play(list: List<Song>, at: Int, from: Long = 0) {
         val items = list.take(NativePlayer.MAX_ITEMS).mapNotNull { NativePlayer.item(JSONObject().put("id", it.src).put("url", it.url).put("title", it.title).put("artist", it.artist), false) }
-        if (items.isNotEmpty()) act { NativePlayer.playQueue(it, items, at, 0, true, null, null) }
+        if (items.isNotEmpty()) act { NativePlayer.playQueue(it, items, at, from, true, null, null) }
     }
     fun forget() { reader.forget(); tags.clear(); asked.clear(); lists = emptyList(); liked = emptySet() }
 

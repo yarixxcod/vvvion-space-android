@@ -97,6 +97,8 @@ dependencies {
     implementation 'androidx.compose.material3:material3'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     implementation 'io.coil-kt:coil-compose:2.7.0'
+    // 4.18.0: books in the app (MIT): the text of EPUB and FB2.
+    implementation 'org.jsoup:jsoup:1.18.3'
     // Formulas of the models, drawn by the phone.
     implementation 'ru.noties:jlatexmath-android:0.2.0'
     implementation 'ru.noties:jlatexmath-android-font-cyrillic:0.2.0'

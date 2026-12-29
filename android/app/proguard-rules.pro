@@ -18,3 +18,7 @@
 -keep class org.scilab.forge.jlatexmath.** { *; }
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
+
+# Books: jsoup names optional annotations and an optional regex engine.
+-dontwarn org.jspecify.annotations.**
+-dontwarn com.google.re2j.**

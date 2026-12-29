@@ -139,7 +139,7 @@ internal sealed interface ChatPlace {
     data class Projects(/** One thing of them, from the search. */ val item: String? = null) : ChatPlace
     data object Services : ChatPlace
     /** One of [INNER]: the wallet, the shop, the weather or the rates. */
-    data class Inner(val section: String) : ChatPlace
+    data class Inner(val section: String, /** A room of "Досуг". */ val part: String = "", /** A book of it. */ val item: String? = null) : ChatPlace
     data object Profile : ChatPlace
 }
 internal const val AGENT_ROOM = "vvvion-agent-notices"
@@ -161,6 +161,7 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path == "/" && query["place"] == "services" && query["svc"] in setOf("weather", "fx", "voice", "speed", "news", "grab", "api") -> if ((query - "place" - "svc").isEmpty()) ChatPlace.Inner(query.getValue("svc")) else null
         path == "/c/services" || path == "/" && query["place"] == "services" -> if ((query - "place").isEmpty()) ChatPlace.Services else null
         path == "/c/bank" || path == "/" && query["place"] == "bank" -> if ((query - "place").isEmpty()) ChatPlace.Inner("bank") else null
+        path == "/c/play" || path == "/" && query["place"] == "play" -> if ((query - "place" - "view" - "book").isEmpty() && query["view"].orEmpty() in setOf("", "read", "watch", "listen", "play")) ChatPlace.Inner("play", query["view"].orEmpty(), query["book"]?.takeIf(id::matches)) else null
         path == "/c/shop" || path == "/" && query["place"] == "shop" -> if ((query - "place").isEmpty()) ChatPlace.Inner("shop") else null
         // The page with the downloads of the apps lives only on the site.
         path == "/c/apps" || path == "/" && query["place"] == "apps" -> ChatPlace.Services

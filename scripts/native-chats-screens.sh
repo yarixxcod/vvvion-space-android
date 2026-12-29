@@ -90,6 +90,24 @@ look shop shop false "Premium"
 look shop-light shop true "Premium"
 adb shell input swipe 540 1700 540 900 200; sleep 1; adb exec-out screencap -p > shots/shop-food.png
 look topup topup false "CryptoBot"
+look leisure-read leisure-read false "Маяк на краю карты"
+look leisure-read-light leisure-read true "Маяк на краю карты"
+look reader reader false "Лестница"
+look reader-light reader true "Лестница"
+adb shell input tap 540 1200; sleep 1; adb exec-out screencap -p > shots/reader-clean.png
+look leisure-watch leisure-watch false "Как устроен маяк"
+look leisure-listen leisure-listen false "Radio Record"
+look leisure-listen-light leisure-listen true "Radio Record"
+adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/leisure-listen-down.png
+look leisure-play leisure-play false "Звёздный сад\|Star Garden"
+look leisure-play-light leisure-play true "Звёздный сад\|Star Garden"
+adb shell input swipe 540 1700 540 300 300; sleep 1; adb exec-out screencap -p > shots/leisure-play-down.png
+for game in snake tiles garden blocks mine slide; do look game-$game-ready game-$game false "Начать\|Start"; hit "Начать|Start"; sleep 1; adb exec-out screencap -p > shots/game-$game.png; done
+look game-stall game-stall false "Мешок\|Bag"
+hit "Мешок, взять|The bag, take"; adb exec-out screencap -p > shots/game-stall-bag.png
+look game-memory game-memory true "Пары\|Pairs"
+look game-lights game-lights false "горит\|lit"
+look game-quiz game-quiz false "Вопрос\|Question"
 look studio studio false "Video Studio"
 look studio-light studio true "Video Studio"
 look studio-next clip false "Продолжение\|Continues"

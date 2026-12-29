@@ -1,0 +1,269 @@
+package space.vvvion.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+
+/** The stations of src/lib/radio/stations.ts. The sound goes from a station straight to the phone. */
+internal class RadioStation(private val ru: String, private val en: String, private val kk: String, val stream: String) {
+    val look get() = stationOf(stream)
+    val about get() = tr(ru, en, kk)
+    val song get() = Song(stream, stream, look?.name.orEmpty(), about, "")
+}
+private fun record(code: String) = "https://radiorecord.hostingradio.ru/${code}96.aacp"
+internal val RADIO = listOf(
+    RadioStation("Танцевальные хиты", "Dance hits", "Би хиттері", record("rr_main")), RadioStation("Фонк без пауз", "Non-stop phonk", "Үздіксіз фонк", record("phonk")),
+    RadioStation("Спокойный фон для дел", "Calm beats to work to", "Жұмысқа баяу ырғақ", "https://ice1.somafm.com/groovesalad-128-mp3"), RadioStation("Мягкая электроника", "Soft electronic", "Жұмсақ электроника", record("chil")),
+    RadioStation("Рок и альтернатива", "Rock and alternative", "Рок пен альтернатива", record("rock")), RadioStation("Хиты прошлых лет", "Hits of the past", "Өткен жылдар хиттері", record("gold")),
+    RadioStation("Русские хиты", "Russian hits", "Орыс хиттері", record("russianhits")), RadioStation("Дип-хаус для вечера", "Deep house for the evening", "Кешке арналған дип-хаус", record("deep")),
+    RadioStation("Вейпорвейв и сити-поп", "Vaporwave and city pop", "Вейпорвейв пен сити-поп", "https://radio.plaza.one/mp3"), RadioStation("Эмбиент для сна", "Ambient for sleep", "Ұйқыға арналған эмбиент", "https://ice1.somafm.com/dronezone-128-mp3"),
+)
+
+@Composable
+internal fun SoundRoom(store: LeisureStore, low: Dp) {
+    val host = LocalHost.current
+    val music = LocalMusic.current
+    val scope = rememberCoroutineScope()
+    var part by remember { mutableStateOf("all") }
+    var adding by remember { mutableStateOf(false) }
+    var show by remember { mutableStateOf<PodcastShow?>(null) }
+    var about by remember { mutableStateOf<Episode?>(null) }
+    var artist by remember { mutableStateOf("") }
+    var sleep by remember { mutableStateOf(false) }
+    val catalog = store.catalog?.takeIf { it.total > 0 }
+    val mine = store.mine?.takeIf { it.total > 0 || store.left > 0 }
+    val tabs = listOfNotNull("all" to tr("Всё", "All", "Бәрі"), "radio" to tr("Радио", "Radio", "Радио"), ("music" to tr("Музыка VVVion", "VVVion music", "VVVion музыкасы")).takeIf { catalog != null }, "mine" to tr("Моя музыка", "My music", "Менің музыкам"), "podcasts" to tr("Подкасты", "Podcasts", "Подкасттар"))
+    fun wants(one: String) = part == "all" || part == one
+    Refreshable({ store.loadSound() }, Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(top = 8.dp, bottom = low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "tabs") { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) { for ((id, name) in tabs) Chip(name, id == part) { part = id }; if (music != null) Chip(tr("Таймер сна", "Sleep timer", "Ұйқы таймері"), music.sleepAt != 0L, Lucide.Moon) { sleep = true } } }
+            if (wants("radio")) {
+                item(key = "radio-head") { Head(tr("Прямой эфир", "On air", "Тікелей эфир")) }
+                if (part == "all") item(key = "radio") { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { itemsIndexed(RADIO, key = { _, it -> it.stream }) { at, one -> StationCard(one, music, Modifier.width(150.dp)) { if (music?.song?.url == one.stream) music.toggle() else host.play(RADIO.map { it.song }, at) } } } }
+                else items(RADIO.chunked(2), key = { it[0].stream }) { two -> Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { for (one in two) StationCard(one, music, Modifier.weight(1f)) { if (music?.song?.url == one.stream) music.toggle() else host.play(RADIO.map { it.song }, RADIO.indexOf(one)) } } }
+            }
+            if (wants("music") && catalog != null) shelf(store, false, catalog, tr("Музыка VVVion", "VVVion music", "VVVion музыкасы"), host) { artist = it }
+            if (wants("mine")) {
+                if (mine != null) shelf(store, true, mine, tr("Моя музыка с дисков", "My music from the disks", "Дискідегі музыкам"), host) { artist = it }
+                else if (part == "mine") item(key = "mine-none") { if (store.mine == null) RoomWait(store.soundTrouble) { scope.launch { store.loadSound() } } else Hint(tr("Вашей музыки пока нет", "None of your music yet", "Сіздің музыкаңыз әзірге жоқ"), tr("Загрузите песни на Диск или Мегадиск. Они сами разложатся по исполнителям, альбомам и жанрам.", "Upload songs to the Disk or the Megadisk. They sort themselves by artist, album and genre.", "Әндерді Дискіге не Мегадискіге жүктеңіз. Олар өздері реттеледі."), action = tr("Открыть Хранилище", "Open Storage", "Қойманы ашу")) { host.open("$SITE/disk") } }
+            }
+            if (wants("podcasts")) podcasts(store, music, host, { adding = true }, { show = it }) { about = it }
+        }
+    }
+    if (adding) FindShow(store) { adding = false }
+    show?.let { ShowSheet(store, it, music, { one -> about = one }) { show = null } }
+    about?.let { EpisodeSheet(store, it, music) { about = null } }
+    if (artist.isNotEmpty() && music != null) ArtistSheet(music, artist, { host.open(it) }) { artist = "" }
+    if (sleep && music != null) SleepSheet(music) { sleep = false }
+}
+@Composable
+private fun Head(text: String, side: (@Composable () -> Unit)? = null) = PartHead(text, Modifier.padding(horizontal = 16.dp), side)
+
+@Composable
+private fun StationCard(one: RadioStation, music: MusicStore?, modifier: Modifier, onClick: () -> Unit) {
+    val look = one.look ?: return
+    val on = music?.song?.url == one.stream
+    Column(modifier.clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(look.from), Color(look.to)))).clickable(role = Role.Button, onClick = onClick).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(look.mark, color = Color.White, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = .28f)), Alignment.Center) { if (on && music?.waiting == true) Spinner(20.dp, Color.White) else MorphGlyph(if (on && music?.playing == true) Icons.Pause else Icons.Play, 16.dp, Color.White) }
+        }
+        Column { Text(look.name, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(one.about, color = Color.White.copy(alpha = .84f), fontSize = 12.sp, lineHeight = 16.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+// ---------- the shelves of music ----------
+
+private fun LazyListScope.shelf(store: LeisureStore, own: Boolean, shelf: MusicShelf, title: String, host: ChatHost, onArtist: (String) -> Unit) {
+    val id = if (own) "own" else "site"
+    item(key = "$id-head") { Head(title) { Tag("${shelf.total}", LocalPalette.current.muted) } }
+    item(key = "$id-tools") { ShelfTools(store, own) }
+    if (own && store.left > 0) item(key = "$id-left") { Text(tr("Разбираю музыку: осталось ${store.left}", "Sorting the music: ${store.left} left", "Музыканы реттеудемін: ${store.left} қалды"), Modifier.padding(horizontal = 20.dp), color = LocalPalette.current.muted, fontSize = 14.sp) }
+    if (shelf.lists.isNotEmpty()) item(key = "$id-lists") { Strip(tr("Плейлисты VVVion", "VVVion playlists", "VVVion плейлистері"), shelf.lists, { it.id }) { list -> Disc(list.name, list.about.ifEmpty { tracks(list.count) }, list.cover, Lucide.Queue, false) { start(store, own, "list=" + list.id, host) } } }
+    if (shelf.fresh.isNotEmpty()) { item(key = "$id-new") { Head(tr("Новое", "New", "Жаңа")) }; itemsIndexed(shelf.fresh.take(6), key = { _, it -> "$id-new-" + it.src }) { at, song -> SongLine(song, shelf.fresh, at) } }
+    if (shelf.faces.isNotEmpty()) item(key = "$id-faces") { Strip(tr("Исполнители", "Artists", "Орындаушылар"), shelf.faces, { it.key }) { one -> Disc(one.name, one.about.ifEmpty { tracks(one.count) }, one.image, Lucide.Person, true) { onArtist(one.name) } } }
+    val mixes = shelf.mixes.filter { it.id != "day" }
+    if (mixes.isNotEmpty()) item(key = "$id-mixes") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Head(tr("Собрано по жанрам", "Made by genre", "Жанр бойынша")); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) { for (mix in mixes) Chip("${mix.name}  ${mix.count}", false, Icons.Play) { start(store, own, "mix=" + escape(mix.id), host) } } } }
+    if (shelf.discs.isNotEmpty()) item(key = "$id-discs") { Strip(tr("Альбомы", "Albums", "Альбомдар"), shelf.discs, { it.key }) { one -> Album(one) { start(store, own, "album=" + escape(one.key), host) } } }
+}
+private fun tracks(count: Int) = tr("Треков: $count", "Tracks: $count", "Трек: $count")
+private fun start(store: LeisureStore, own: Boolean, pick: String, host: ChatHost, mixed: Boolean = false, done: () -> Unit = {}) = store.run(done) { val songs = store.songs(own, pick); if (songs.isEmpty()) store.context.toast(tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос")) else host.play(if (mixed) songs.shuffled() else songs, 0) }
+
+@Composable
+private fun ShelfTools(store: LeisureStore, own: Boolean) {
+    val host = LocalHost.current
+    var busy by remember { mutableStateOf("") }
+    var all by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        IconButton(Icons.Spark, tr("Микс дня", "Day mix", "Күн миксі"), Modifier.weight(1f), busy = busy == "day") { busy = "day"; start(store, own, "mix=day", host) { busy = "" } }
+        IconButton(Lucide.Shuffle, tr("Все", "All", "Бәрі"), Modifier.weight(1f), quiet = true, busy = busy == "all") { busy = "all"; start(store, own, "", host, true) { busy = "" } }
+        RoundButton(Icons.Search, tr("Все треки и поиск", "All tracks and search", "Барлық трек және іздеу"), { all = true })
+    }
+    if (all) AllSongs(store, own) { all = false }
+}
+@Composable
+private fun AllSongs(store: LeisureStore, own: Boolean, onClose: () -> Unit) = WindowPage(if (own) tr("Моя музыка", "My music", "Менің музыкам") else tr("Музыка VVVion", "VVVion music", "VVVion музыкасы"), onClose) {
+    var rows by remember { mutableStateOf<List<Song>?>(null) }
+    var trouble by remember { mutableStateOf<String?>(null) }
+    var words by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    suspend fun load() { trouble = null; try { rows = store.songs(own) } catch (error: WireError) { trouble = error.message } }
+    LaunchedEffect(Unit) { load() }
+    val found = remember(rows, words) { val parts = words.trim().lowercase().split(' ').filter { it.isNotEmpty() }; rows.orEmpty().filter { song -> val text = "${song.title} ${song.artist}".lowercase(); parts.all { it in text } } }
+    Column(Modifier.fillMaxSize()) {
+        SearchField(words, { words = it.take(80) }, tr("Песня или исполнитель", "A song or an artist", "Ән не орындаушы"), Modifier.padding(horizontal = 16.dp))
+        LazyColumn(Modifier.weight(1f).softTop(), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
+            if (rows == null) item { RoomWait(trouble) { scope.launch { load() } } }
+            else if (found.isEmpty()) item { Hint(tr("Такой песни нет", "No such song", "Мұндай ән жоқ"), null) }
+            itemsIndexed(found, key = { _, it -> it.src }) { at, song -> SongLine(song, found, at) }
+        }
+    }
+}
+@Composable
+private fun <T> Strip(title: String, all: List<T>, id: (T) -> String, content: @Composable (T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Head(title); LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(all, key = { id(it) }) { content(it) } } }
+@Composable
+private fun Art(image: String, icon: ImageVector, modifier: Modifier, round: Boolean = false) {
+    val p = LocalPalette.current
+    val pictures = LocalPictures.current
+    Box(modifier.clip(if (round) CircleShape else RoundedCornerShape(18.dp)).background(p.soft), Alignment.Center) { Glyph(icon, 26.dp, p.faint); if (image.isNotEmpty() && pictures != null) AsyncImage(LocalWire.current.picture(through(image)), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+}
+@Composable
+private fun Disc(name: String, note: String, image: String, icon: ImageVector, round: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.width(118.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(bottom = 6.dp), Arrangement.spacedBy(7.dp), if (round) Alignment.CenterHorizontally else Alignment.Start) {
+        Art(image, icon, Modifier.size(118.dp), round)
+        Text(name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(note, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+@Composable
+private fun Album(one: LibraryDisc, onClick: () -> Unit) {
+    val music = LocalMusic.current
+    if (music == null) { Disc(one.name, one.artist, "", Lucide.Disc, false, onClick); return }
+    Column(Modifier.width(118.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(bottom = 6.dp), Arrangement.spacedBy(7.dp)) {
+        Cover(music, one.song, Modifier.size(118.dp), 18.dp, 28.dp)
+        Text(one.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(one.artist, color = LocalPalette.current.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+@Composable
+private fun SongLine(song: Song, around: List<Song>, at: Int) {
+    val p = LocalPalette.current
+    val host = LocalHost.current
+    val music = LocalMusic.current
+    val menu = music?.let { rememberSongMenu(it) }
+    val on = music?.song?.src == song.src
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(if (on) p.tint else Color.Transparent).holds(menu?.let { all -> { all.of(song, emptyList(), on) { host.play(around, at) } } }) { if (on) music?.toggle() else host.play(around, at) }.padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (music != null) Cover(music, song, Modifier.size(46.dp), 12.dp, 18.dp) else Art("", Lucide.Music, Modifier.size(46.dp))
+        Column(Modifier.weight(1f)) { Text(song.title, color = if (on) p.accentText else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (song.artist.isNotEmpty()) Text(song.artist, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (on) Glyph(if (music?.playing == true) Icons.Pause else Icons.Play, 17.dp, p.accentText, Modifier.padding(end = 6.dp))
+    }
+}
+@Composable
+private fun SleepSheet(music: MusicStore, onClose: () -> Unit) = Sheet(tr("Когда остановить звук", "When to stop the sound", "Дыбысты қашан тоқтату"), onClose) {
+    val context = LocalContext.current
+    for (minutes in listOf(15, 30, 45, 60)) ActionRow(Lucide.Moon, tr("Через $minutes мин", "In $minutes min", "$minutes минуттан кейін")) { music.sleep(minutes); context.toast(tr("Звук остановится через $minutes мин", "The sound stops in $minutes min", "Дыбыс $minutes минуттан кейін тоқтайды")); onClose() }
+    if (!music.live) ActionRow(Lucide.Music, tr("После этого трека", "After this track", "Осы тректен кейін")) { music.sleep(-1); onClose() }
+    if (music.sleepAt != 0L) ActionRow(Icons.Close, tr("Выключить таймер", "Turn the timer off", "Таймерді өшіру"), true) { music.sleep(0); onClose() }
+}
+
+// ---------- podcasts ----------
+
+private fun long(seconds: Int): String { val h = seconds / 3600; return if (h > 0) "$h:" + (seconds % 3600 / 60).toString().padStart(2, '0') + ":" + (seconds % 60).toString().padStart(2, '0') else duration(seconds) }
+private fun LazyListScope.podcasts(store: LeisureStore, music: MusicStore?, host: ChatHost, onAdd: () -> Unit, onShow: (PodcastShow) -> Unit, onAbout: (Episode) -> Unit) {
+    val all = store.episodes
+    item(key = "pod-head") { Head(tr("Мои подкасты", "My podcasts", "Подкасттарым")) { Chip(tr("Найти", "Find", "Табу"), false, Icons.Plus, onAdd) } }
+    if (all == null) item(key = "pod-wait") { val scope = rememberCoroutineScope(); RoomWait(store.soundTrouble) { scope.launch { store.loadSound() } } }
+    else if (store.shows.isEmpty()) item(key = "pod-none") { Hint(tr("Подкастов пока нет", "No podcasts yet", "Подкаст әлі жоқ"), tr("Найдите подкаст по названию или вставьте ссылку RSS.", "Find a podcast by name or paste an RSS link.", "Подкастты атауы бойынша табыңыз не RSS сілтемесін қойыңыз."), action = tr("Найти подкаст", "Find a podcast", "Подкаст табу"), onAction = onAdd) }
+    else {
+        item(key = "pod-shows") { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(store.shows, key = { it.id }) { one -> Disc(one.title, tr("Выпусков: ${one.episodes}", "Episodes: ${one.episodes}", "Шығарылым: ${one.episodes}"), one.image, Lucide.Podcast, false) { onShow(one) } } } }
+        if (all.isNotEmpty()) item(key = "pod-new") { Head(tr("Новые выпуски", "New episodes", "Жаңа шығарылымдар")) }
+        itemsIndexed(all, key = { _, it -> "ep-" + it.id }) { at, one -> EpisodeLine(one, music, { host.play(all.map { it.song }, at) }) { onAbout(one) } }
+    }
+}
+@Composable
+private fun EpisodeLine(one: Episode, music: MusicStore?, onPlay: () -> Unit, onAbout: () -> Unit) {
+    val p = LocalPalette.current
+    val on = music?.song?.src == one.song.src
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onAbout).padding(horizontal = 8.dp, vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Art(one.image, Lucide.Podcast, Modifier.size(52.dp))
+        Column(Modifier.weight(1f)) { Text(one.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(listOf(one.show, if (one.at > 0) listTime(one.at) else "", if (one.seconds > 0) long(one.seconds) else "").filter { it.isNotEmpty() }.joinToString(", "), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        RoundButton(if (on && music?.playing == true) Icons.Pause else Icons.Play, tr("Слушать", "Play", "Тыңдау"), { if (on) music?.toggle() else onPlay() }, on = on)
+    }
+}
+@Composable
+private fun EpisodeSheet(store: LeisureStore, first: Episode, music: MusicStore?, onClose: () -> Unit) = Sheet(null, onClose) {
+    val p = LocalPalette.current
+    val host = LocalHost.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var digest by remember { mutableStateOf(first.digest) }
+    var busy by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Art(first.image, Lucide.Podcast, Modifier.size(76.dp)); Column(Modifier.weight(1f)) { Text(first.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold); Text(first.show, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) } }
+    IconButton(Icons.Play, tr("Слушать", "Play", "Тыңдау") + if (first.seconds > 0) "  " + long(first.seconds) else "", Modifier.fillMaxWidth()) { host.play(listOf(first.song), 0); onClose() }
+    if (digest.isEmpty()) IconButton(Icons.Spark, if (busy) tr("Читаю описание…", "Reading the notes…", "Сипаттаманы оқудамын…") else tr("Коротко о выпуске", "A short digest", "Шығарылым қысқаша"), Modifier.padding(top = 8.dp).fillMaxWidth(), quiet = true, busy = busy) { busy = true; scope.launch { try { digest = store.digest(first) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { busy = false } } }
+    else Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.soft).padding(14.dp), Arrangement.spacedBy(8.dp)) { Text(digest.replace(Regex("(?m)^- "), "• ").replace("**", ""), fontSize = 15.sp, lineHeight = 22.sp); Text(tr("Выжимка ИИ по описанию автора, не по записи.", "An AI digest of the author's notes, not of the recording.", "Автор сипаттамасы бойынша ЖИ түйіні, жазба бойынша емес."), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
+    if (first.chapters.isNotEmpty()) { PartHead(tr("Главы", "Chapters", "Тараулар")); for ((at, name) in first.chapters) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { if (music?.song?.src == first.song.src) music.seek(at * 1_000L) else music?.play(listOf(first.song), 0, at * 1_000L) ?: host.play(listOf(first.song), 0) }.padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Text(long(at), color = p.accentText, fontSize = 14.sp); Text(name, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp) } }
+    if (first.notes.isNotBlank()) { PartHead(tr("Описание", "Notes", "Сипаттама")); Text(first.notes, Modifier.padding(horizontal = 4.dp), color = p.muted, fontSize = 15.sp, lineHeight = 22.sp) }
+}
+@Composable
+private fun ShowSheet(store: LeisureStore, show: PodcastShow, music: MusicStore?, onAbout: (Episode) -> Unit, onClose: () -> Unit) = Sheet(show.title, onClose, scroll = false) {
+    val host = LocalHost.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sure by remember { mutableStateOf(false) }
+    var rows by remember { mutableStateOf<List<Episode>?>(null) }
+    var trouble by remember { mutableStateOf<String?>(null) }
+    suspend fun load() { trouble = null; try { rows = store.episodesOf(show) } catch (error: WireError) { trouble = error.message } }
+    LaunchedEffect(show.id) { load() }
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 540.dp)) {
+        val all = rows
+        if (all == null) item { RoomWait(trouble) { scope.launch { load() } } } else itemsIndexed(all, key = { _, it -> it.id }) { at, one -> EpisodeLine(one, music, { host.play(all.map { it.song }, at) }) { onAbout(one) } }
+        item { ActionRow(Icons.Trash, if (sure) tr("Нажмите ещё раз, чтобы отписаться", "Tap again to unfollow", "Жазылымнан шығу үшін тағы басыңыз") else tr("Отписаться", "Unfollow", "Жазылымнан шығу"), true) { if (!sure) sure = true else scope.launch { try { store.unfollow(show); onClose() } catch (error: WireError) { context.toast(error.message.orEmpty()) } } } }
+    }
+}
+@Composable
+private fun FindShow(store: LeisureStore, onClose: () -> Unit) = Sheet(tr("Новый подкаст", "New podcast", "Жаңа подкаст"), onClose, scroll = false) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var words by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<FoundShow>?>(null) }
+    val link = words.trim().startsWith("http")
+    fun add(feed: String) { if (busy.isEmpty()) { busy = feed; scope.launch { try { store.follow(feed); context.toast(tr("Подкаст добавлен", "Podcast added", "Подкаст қосылды")); onClose() } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { busy = "" } } } }
+    SearchField(words, { words = it.take(1_500) }, tr("Название или ссылка RSS", "Name or RSS link", "Атауы не RSS сілтемесі"))
+    IconButton(if (link) Icons.Plus else Icons.Search, if (link) tr("Добавить", "Add", "Қосу") else tr("Найти", "Find", "Табу"), Modifier.padding(vertical = 10.dp).fillMaxWidth(), enabled = words.isNotBlank(), busy = busy.isNotEmpty()) { if (link) add(words.trim()) else { busy = "find"; scope.launch { try { found = store.findShows(words.trim()) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { busy = "" } } } }
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        val all = found
+        if (all != null && all.isEmpty()) item { Hint(tr("Ничего не нашлось", "Nothing found", "Ештеңе табылмады"), tr("Попробуйте другое название или ссылку RSS.", "Try another name or an RSS link.", "Басқа атауды не RSS сілтемесін байқап көріңіз.")) }
+        items(all.orEmpty(), key = { it.feed }) { one -> Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { add(one.feed) }.padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Art(one.image, Lucide.Podcast, Modifier.size(48.dp)); Column(Modifier.weight(1f)) { Text(one.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(one.author, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }; if (busy == one.feed) Spinner(20.dp) else Glyph(Icons.Plus, 19.dp, p.accentText) } }
+    }
+}
