@@ -74,7 +74,7 @@ internal fun chapterSpot(chapter: BookChapter, ratio: Float): Pair<Int, Float> {
     return maxOf(0, chapter.parts.size - 1) to 0f
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val p = LocalPalette.current
@@ -91,6 +91,8 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
     var bars by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf("") }
     var held by remember { mutableStateOf<String?>(null) }
+    // The same margins whether the bars of the phone are shown or not: the text does not jump.
+    val still = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     var goal by remember { mutableStateOf<Float?>(start.ratio) }
     val list = rememberLazyListState()
     val bg = Color(paper.paper); val ink = Color(paper.ink); val pale = Color(paper.pale)
@@ -125,7 +127,7 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
         when {
             trouble != null -> Column(Modifier.align(Alignment.Center).padding(28.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Text(trouble.orEmpty(), color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center); MainButton(tr("Повторить", "Try again", "Қайталау")) { scope.launch { open() } }; MainButton(tr("К полке", "To the shelf", "Сөреге"), quiet = true, onClick = onClose) }
             chapter == null -> Column(Modifier.align(Alignment.Center).padding(28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) { Spinner(38.dp, ink); Text(start.title, color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            else -> LazyColumn(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { bars = !bars }, list, PaddingValues(start = 22.dp, end = 22.dp, top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 76.dp, bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 104.dp)) {
+            else -> LazyColumn(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { bars = !bars }, list, PaddingValues(start = 22.dp, end = 22.dp, top = still.asPaddingValues().calculateTopPadding() + 76.dp, bottom = still.asPaddingValues().calculateBottomPadding() + 104.dp)) {
                 itemsIndexed(chapter.parts, key = { at, _ -> "$index:$at" }) { _, part ->
                     if (part.kind == "img") BookPicture(book!!, part.image)
                     else { val text = remember(part, p.accent) { marked(part, p.accentText) { host.open(it) } }
@@ -145,7 +147,7 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
         }
         // Both bars stand on the paper itself, so the text does not jump when they come and go.
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-            Row(Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(bg).windowInsetsPadding(still.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons.Back, tr("Назад", "Back", "Артқа"), onClose, tint = ink)
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) { Text(start.title, color = ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (chapter != null) Text(chapter.title, color = pale, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 RoundButton(Lucide.Letters, tr("Вид текста", "Text look", "Мәтін көрінісі"), { sheet = "look" }, tint = ink)
@@ -155,7 +157,7 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
         AnimatedVisibility(bars && chapter != null, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             val total = book?.chapters?.size ?: 1
             val here = chapter?.let { ratioOf(list, it) } ?: 0f
-            Row(Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(bg).windowInsetsPadding(still.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 RoundButton(Lucide.Left, tr("Предыдущая глава", "Previous chapter", "Алдыңғы тарау"), { go(index - 1) }, enabled = index > 0, tint = if (index > 0) ink else pale.copy(alpha = .4f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${((index + here) / total * 100).toInt()}%", color = ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold); Text(tr("глава ${index + 1} из $total", "chapter ${index + 1} of $total", "$total ішінен ${index + 1}-тарау"), color = pale, fontSize = 13.sp, lineHeight = 16.sp) }
                 RoundButton(Lucide.Next, tr("Следующая глава", "Next chapter", "Келесі тарау"), { go(index + 1) }, enabled = index < total - 1, tint = if (index < total - 1) ink else pale.copy(alpha = .4f))
