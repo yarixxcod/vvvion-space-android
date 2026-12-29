@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-internal enum class Paper(val paper: Long, val ink: Long, val pale: Long) { Day(0xFFFBF8F2, 0xFF23211E, 0xFF6B665F), Sepia(0xFFF0E3CB, 0xFF43331F, 0xFF7A6549), Night(0xFF111113, 0xFFD6D2CA, 0xFF918C84);
+internal enum class ReaderPaper(val paper: Long, val ink: Long, val pale: Long) { Day(0xFFFBF8F2, 0xFF23211E, 0xFF6B665F), Sepia(0xFFF0E3CB, 0xFF43331F, 0xFF7A6549), Night(0xFF111113, 0xFFD6D2CA, 0xFF918C84);
     val label get() = when (this) { Day -> tr("Бумага", "Paper", "Қағаз"); Sepia -> tr("Сепия", "Sepia", "Сепия"); Night -> tr("Ночь", "Night", "Түн") }
 }
 /** How much of the chapter is above the top of the screen, by letters: a page of another size keeps the same place. */
@@ -82,7 +82,7 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
     val host = LocalHost.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("reader", Context.MODE_PRIVATE) }
-    var paper by remember { mutableStateOf(Paper.entries.firstOrNull { it.name == prefs.getString("paper", "") } ?: if (p.light) Paper.Day else Paper.Night) }
+    var paper by remember { mutableStateOf(ReaderPaper.entries.firstOrNull { it.name == prefs.getString("paper", "") } ?: if (p.light) ReaderPaper.Day else ReaderPaper.Night) }
     var size by remember { mutableFloatStateOf(prefs.getFloat("size", 19f)) }
     var serif by remember { mutableStateOf(prefs.getBoolean("serif", true)) }
     var book by remember { mutableStateOf<OpenBook?>(null) }
@@ -96,7 +96,7 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
     val bg = Color(paper.paper); val ink = Color(paper.ink); val pale = Color(paper.pale)
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window
-    LaunchedEffect(window, paper) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = paper != Paper.Night; isAppearanceLightNavigationBars = paper != Paper.Night } }
+    LaunchedEffect(window, paper) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = paper != ReaderPaper.Night; isAppearanceLightNavigationBars = paper != ReaderPaper.Night } }
     // The screen does not go dark on somebody who is reading.
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     suspend fun open() {
@@ -161,7 +161,7 @@ internal fun BookReader(store: LeisureStore, start: ShelfBook, onClose: () -> Un
         }
     }
     if (sheet == "look") Sheet(tr("Вид текста", "Text look", "Мәтін көрінісі"), { sheet = "" }) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { for (one in Paper.entries) Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(one.paper)).border(2.dp, if (one == paper) p.accent else p.hair, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { paper = one; prefs.edit().putString("paper", one.name).apply() }.padding(vertical = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Text("Аа", color = Color(one.ink), fontSize = 24.sp, lineHeight = 30.sp, fontFamily = font); Text(one.label, color = Color(one.pale), fontSize = 13.sp, lineHeight = 17.sp) } }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { for (one in ReaderPaper.entries) Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(one.paper)).border(2.dp, if (one == paper) p.accent else p.hair, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { paper = one; prefs.edit().putString("paper", one.name).apply() }.padding(vertical = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Text("Аа", color = Color(one.ink), fontSize = 24.sp, lineHeight = 30.sp, fontFamily = font); Text(one.label, color = Color(one.pale), fontSize = 13.sp, lineHeight = 17.sp) } }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Text("А", fontSize = 15.sp); Slider(size, { size = it }, Modifier.weight(1f).semantics { contentDescription = tr("Размер текста", "Text size", "Мәтін өлшемі") }, valueRange = 15f..30f, onValueChangeFinished = { prefs.edit().putFloat("size", size).apply() }); Text("А", fontSize = 26.sp, lineHeight = 32.sp) }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp)) { for ((on, name) in listOf(true to tr("С засечками", "Serif", "Засечкалы"), false to tr("Без засечек", "Sans serif", "Засечкасыз"))) Chip(name, serif == on) { serif = on; prefs.edit().putBoolean("serif", on).apply() } }
     }
