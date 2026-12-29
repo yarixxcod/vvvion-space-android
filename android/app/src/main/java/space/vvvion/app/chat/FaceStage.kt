@@ -119,7 +119,7 @@ internal fun FaceStage(first: AiFaceKind, chosen: AiFaceKind, onChoose: ((AiFace
             val side = minOf(maxWidth * .74f, maxHeight * .66f, 420.dp)
             val lift = { poseOf(mood, clock.value).up.coerceAtLeast(0f) }
             Box(Modifier.requiredSize(side * 1.9f, side * 1.75f).graphicsLayer { translationY = -size.height * .02f }, Alignment.TopCenter) {
-                FaceFloor(kind, Modifier.padding(top = side * .72f).fillMaxWidth().height(side * 1.02f), lift)
+                FaceFloor(kind, Modifier.padding(top = side * .5f).fillMaxWidth().height(side * 1.02f), lift)
                 // The reflection: the same figure upside down, fading away from the feet.
                 Box(Modifier.padding(top = side * .72f).size(side).graphicsLayer { alpha = .26f; compositingStrategy = CompositingStrategy.Offscreen; translationY = lift() * size.height }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black, .42f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
                     FaceFigure(kind, mood, clock, { turnX.value }, { -turnY.value }, Modifier.fillMaxSize().graphicsLayer { scaleY = -1f })
