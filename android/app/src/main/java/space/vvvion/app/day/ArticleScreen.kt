@@ -58,6 +58,7 @@ internal fun ArticleScreen(store: NewsStore, row: NewsRow, onClose: () -> Unit) 
     var ready by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(false) }
     var shot by remember { mutableStateOf<String?>(null) }
+    val paper = remember { arrayOfNulls<WebView>(1) }
     LaunchedEffect(row.url) {
         try { val answer = wire.get("/article?url=" + escape(row.url)); story = readStory(answer.optJSONObject("article")); answer.text("url")?.takeIf { it.startsWith("https://") }?.let { address = it } } catch (_: WireError) { }
         ready = true
@@ -66,12 +67,12 @@ internal fun ArticleScreen(store: NewsStore, row: NewsRow, onClose: () -> Unit) 
     }
     fun grow(step: Float) { size = (size + step).coerceIn(15f, 27f); prefs.edit().putFloat("size", size).apply() }
     val on = store.kept.any { it.id == row.id }
-    WindowPage(row.source.ifEmpty { tr("Новость", "Story", "Жаңалық") }, { if (page && story != null) page = false else onClose() }, true, {
+    WindowPage(row.source.ifEmpty { tr("Новость", "Story", "Жаңалық") }, { if (page && paper[0]?.canGoBack() == true) paper[0]?.goBack() else if (page && story != null) page = false else onClose() }, true, {
         RoundButton(Icons.Share, tr("Поделиться", "Share", "Бөлісу"), { ChatFiles.shareText(context, row.title + "\n" + address) })
         RoundButton(Icons.Bookmark, if (on) tr("Убрать из сохранённого", "Remove from saved", "Сақталғаннан алып тастау") else tr("Сохранить", "Save", "Сақтау"), { store.save(row); Buzz.done(context) }, on = on)
     }) {
         val now = story
-        if (page) PaperPage(address)
+        if (page) PaperPage(address, paper)
         else if (!ready) Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) { Text(row.title, fontSize = 27.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold); for (part in listOf(1f, .94f, .98f, .7f, .96f, .85f, .55f)) Box(Modifier.fillMaxWidth(part).height(16.dp).clip(CircleShape).background(p.soft).shimmer()) }
         else if (now != null) SelectionContainer { LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 36.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             item(key = "title") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -103,12 +104,9 @@ internal fun ArticleScreen(store: NewsStore, row: NewsRow, onClose: () -> Unit) 
 /** The page of the paper itself, in a plain window without anything of this app: no account, no bridge, no files. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun PaperPage(address: String) {
+internal fun PaperPage(address: String, /** The page itself, for the way back through its own steps. */ hold: Array<WebView?>) {
     var part by remember { mutableIntStateOf(0) }
     val p = LocalPalette.current
-    var web by remember { mutableStateOf<WebView?>(null) }
-    var deep by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(deep) { web?.goBack() }
     Column(Modifier.fillMaxSize()) {
         if (part in 0..99) Bar(part / 100f, p.accent)
         AndroidView({ context -> WebView(context).apply {
@@ -116,12 +114,11 @@ internal fun PaperPage(address: String) {
             webViewClient = object : WebViewClient() {
                 // Only pages: a link to an app or to a call does nothing here.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme != "https" && request.url.scheme != "http"
-                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { deep = view.canGoBack() }
             }
             webChromeClient = object : android.webkit.WebChromeClient() { override fun onProgressChanged(view: WebView, newProgress: Int) { part = newProgress } }
             // Other windows of the browser are not opened from here: a file goes to the browser of the phone.
             setDownloadListener { url, _, _, _, _ -> try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } }
-            loadUrl(address); web = this
-        } }, Modifier.weight(1f).fillMaxWidth(), onRelease = { it.stopLoading(); it.destroy(); web = null })
+            loadUrl(address); hold[0] = this
+        } }, Modifier.weight(1f).fillMaxWidth(), onRelease = { it.stopLoading(); it.destroy(); hold[0] = null })
     }
 }

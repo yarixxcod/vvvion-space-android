@@ -75,7 +75,6 @@ internal fun apiSample(tool: String, desk: ApiDesk, key: String = "vvvion-sk-…
         else -> "curl ${desk.openai}/chat/completions \\\n  -H \"Authorization: Bearer $key\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"$chat\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}'"
     }
 }
-private fun grouped(value: Long): String = String.format(java.util.Locale("ru"), "%,d", value)
 
 @Composable
 internal fun ApiScreen(store: ApiStore, low: Dp, onShop: () -> Unit) {
