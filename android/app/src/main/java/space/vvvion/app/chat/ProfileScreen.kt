@@ -37,14 +37,14 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
         Card { ActionRow(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), note = tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { then(menus.app) } }
         return
     }
-    LaunchedEffect(desk) { if (desk.account.account?.counts == null) desk.account.refresh(); desk.money.loadPurse(); desk.storage.measure() }
+    LaunchedEffect(desk) { desk.account.refresh(); desk.money.loadPurse(); desk.storage.measure() }
     val me = desk.people.me
     val account = desk.account.account
     val name = account?.name ?: me?.name.orEmpty()
     val counts = account?.counts
     Column(Modifier.fillMaxWidth().plate(p, p.accent, 30.dp).clickable(role = Role.Button) { desk.sheet = "me" }.padding(18.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(92.dp).border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent, p.accent.copy(alpha = .35f))), androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Face(name.ifEmpty { "V" }, account?.image ?: me?.image, 80.dp, online = Net.on) }
+            Box(Modifier.size(92.dp).border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent, p.accent.copy(alpha = .35f))), androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Face(name.ifEmpty { "V" }, account?.image ?: me?.image, 80.dp, online = Net.on, id = me?.id, ring = false) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Text(name.ifEmpty { tr("Аккаунт VVVion", "VVVion account", "VVVion аккаунты") }, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!account?.handle.isNullOrEmpty()) Text("@" + account?.handle, color = p.muted, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

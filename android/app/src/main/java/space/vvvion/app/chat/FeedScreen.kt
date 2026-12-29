@@ -184,15 +184,14 @@ private fun Skeleton(index: Int) {
     }
 }
 
-/** A face with the gold ring and the check of an administrator, or the violet ring of Premium. */
+/** The face of an author with the ring and the marks. A touch opens the profile; nothing here is cut to a circle, or the marks would lose their edges. */
 @Composable
 internal fun AuthorFace(author: Author, size: Dp, onClick: (() -> Unit)? = null) {
     val label = tr("Профиль", "Profile", "Профиль") + " " + author.who.name
-    val ring = when { author.admin -> Brush.sweepGradient(listOf(Color(0xFFFFE08A), Color(0xFFB8860B), Color(0xFFFFE08A))); author.premium -> Brush.sweepGradient(listOf(Color(0xFFF3EEFF), Color(0xFF6E5AD6), Color(0xFFF3EEFF))); else -> null }
-    Box(Modifier.size(size + 6.dp).then(if (onClick != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label } else Modifier), Alignment.Center) {
-        if (ring != null) Box(Modifier.size(size + 5.dp).border(2.dp, ring, CircleShape))
-        Face(author.who.name, author.who.image, size)
-        if (author.admin && size > 28.dp) Box(Modifier.align(Alignment.BottomEnd).size(size * .4f).clip(CircleShape).background(LocalPalette.current.bg).padding(1.5.dp).clip(CircleShape).background(Color(0xFFE0AE33)), Alignment.Center) { Glyph(Icons.Check, size * .26f, Color(0xFF231300)) }
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(Modifier.size(size + 8.dp).then(if (onClick != null) Modifier.springy(touch, .92f).clickable(touch, null, role = Role.Button, onClick = onClick).semantics { contentDescription = label } else Modifier), Alignment.Center) {
+        faceRing(author.admin, author.premium)?.let { Box(Modifier.size(size + 6.dp).border(2.dp, it, CircleShape)) }
+        Box(Modifier.size(size)) { Face(author.who.name, author.who.image, size); FaceBadges(author.admin, author.premium, size) }
     }
 }
 

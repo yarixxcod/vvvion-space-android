@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -182,15 +181,12 @@ private fun Save(store: AccountStore, name: String, text: String, enabled: Boole
 @Composable
 private fun Portrait(account: Account, size: Dp, busy: Boolean = false) {
     val p = LocalPalette.current
-    val violet = Color(0xFF6E5AD6); val gold = Color(0xFFE0B030)
     Box(Modifier.size(size + 16.dp), Alignment.Center) {
-        if (account.premium || account.admin) Box(Modifier.size(size + 14.dp).border(3.dp, if (account.premium) violet else gold, CircleShape))
-        if (account.admin) Box(Modifier.size(size + 7.dp).border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFE9A8), gold)), CircleShape))
+        if (account.premium || account.admin) Box(Modifier.size(size + 14.dp).border(3.dp, if (account.premium) Violet else Gold, CircleShape))
+        if (account.admin) Box(Modifier.size(size + 7.dp).border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFE9A8), Gold)), CircleShape))
         Face(account.name, account.image, size)
         if (busy) Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Spinner(34.dp, Color.White) }
-        val mark = size * .27f
-        if (account.premium) Box(Modifier.align(Alignment.TopStart).padding(3.dp).rotate(12f).size(mark).clip(RoundedCornerShape(mark * .18f)).background(Brush.verticalGradient(listOf(Color(0xFFF3EEFF), Color(0xFF9B87EE), violet))).border(2.dp, p.bg, RoundedCornerShape(mark * .18f)).semantics { contentDescription = "Premium" }, Alignment.Center) { Glyph(Icons.Spark, mark * .6f, Color.White) }
-        if (account.admin) Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(mark).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFFFFE9A8), gold))).border(2.dp, p.bg, CircleShape).semantics { contentDescription = tr("Администратор", "Administrator", "Әкімші") }, Alignment.Center) { Glyph(Icons.Check, mark * .62f, Color(0xFF3B2A00)) }
+        Box(Modifier.size(size + 6.dp)) { FaceBadges(account.admin, account.premium, size) }
     }
 }
 @Composable

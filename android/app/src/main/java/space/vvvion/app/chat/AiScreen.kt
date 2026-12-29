@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -484,7 +485,10 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDo
     Column(Modifier.fillMaxHeight().padding(top = 12.dp)) {
         Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr("Диалоги", "Chats", "Чаттар"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold); RoundButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch) }
         Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(p.accent).clickable(role = Role.Button) { store.fresh(); onClose() }, Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Новый диалог", "New chat", "Жаңа чат"), color = p.accentFg, fontWeight = FontWeight.SemiBold) }
-        Row(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) { for (door in doors) Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp)).background(p.soft).clickable(role = Role.Button) { onClose(); door.run() }.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(door.icon, 18.dp, door.hue.ink(p)); Text(door.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        Row(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 2.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (door in doors) Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { onClose(); door.run() }.semantics(mergeDescendants = true) { contentDescription = door.title }.padding(vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(door.hue.ink(p).copy(alpha = .15f)), Alignment.Center) { Glyph(door.icon, 24.dp, door.hue.ink(p)) }
+            Text(door.title.removeSuffix(" Studio"), Modifier.clearAndSetSemantics { }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } }
         SearchField(query, { query = it }, tr("Найти диалог", "Find a chat", "Чат табу"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         val rows = store.chats.orEmpty().filter { query.isBlank() || query.trim().lowercase() in (it.title + " " + it.preview).lowercase() }
         Refreshable({ store.renew() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {

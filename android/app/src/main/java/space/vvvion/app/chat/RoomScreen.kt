@@ -85,7 +85,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
         Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             if (LocalPanes.current) Unit else IsleButton(Icons.Back, tr("К списку", "Back to chats", "Чаттарға оралу"), onBack)
             Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(role = Role.Button) { about = true }.padding(start = 4.dp, end = 13.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-                if (store.room.saved) SavedBadge(39.dp) else Face(store.room.title, store.room.image, 39.dp, store.room.online)
+                if (store.room.saved) SavedBadge(39.dp) else Face(store.room.title, store.room.image, 39.dp, store.room.online, store.room.peerId)
                 Column(Modifier.weight(1f)) {
                     Text(roomTitle(store.room), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when { store.room.saved -> tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"); store.room.group -> tr("Группа", "Group", "Топ"); store.room.online -> tr("В сети", "Online", "Желіде"); else -> tr("Личный диалог", "Direct message", "Жеке чат") },
@@ -174,7 +174,7 @@ private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () 
             if (shift.value + dx < 0) { change.consume(); scope.launch { shift.snapTo((shift.value + dx).coerceIn(-limit, 0f)) } }
         }
     }), if (row.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
-        if (!row.mine && store.room.group) { Face(row.name, row.image, 30.dp); Spacer(Modifier.width(7.dp)) }
+        if (!row.mine && store.room.group) { Face(row.name, row.image, 30.dp, id = row.userId); Spacer(Modifier.width(7.dp)) }
         Column(Modifier.fillMaxWidth(if (voices.isNotEmpty() || others.isNotEmpty()) .92f else .86f), horizontalAlignment = if (row.mine) Alignment.End else Alignment.Start) {
             val hold = Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = tr("Действия", "Actions", "Әрекеттер"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() }, onClick = { if (row.problem != null) store.retry(row) else row.sticker?.let { Regex("/api/sticker/([0-9a-f]{24})$").find(it) }?.let { onPack("u-" + it.groupValues[1]) } })
             if (row.sticker != null) Column(hold, horizontalAlignment = Alignment.End) {
@@ -607,7 +607,7 @@ private fun AboutSheet(people: PeopleStore, store: RoomStore, onLeft: () -> Unit
             LaunchedEffect(Unit) { try { members = wire.post("/circle/act", body("action" to "members", "roomId" to room.id)).optJSONArray("members").each { readPerson(it) to it.optBoolean("owner") } } catch (_: WireError) { } }
             val owner = members?.any { it.second && it.first.id == store.meId } == true
             members?.forEach { (person, first) -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-                Face(person.name, person.image, 38.dp)
+                Face(person.name, person.image, 38.dp, id = person.id)
                 Column(Modifier.weight(1f)) { Text(person.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (first) Text(tr("Владелец", "Owner", "Иесі"), color = p.muted, fontSize = 13.sp, lineHeight = 16.sp) }
                 if (owner && !first) RoundButton(if (sure == person.id) Icons.Check else Icons.Trash, tr("Удалить из группы", "Remove from the group", "Топтан шығару") + ": " + person.name, { if (sure == person.id) { people.act("action" to "remove", "roomId" to room.id, "personId" to person.id) { members = members?.filter { it.first.id != person.id } }; sure = "" } else sure = person.id }, tint = if (sure == person.id) p.danger else p.muted)
             } }

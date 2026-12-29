@@ -82,14 +82,14 @@ internal fun PeopleScreen(store: PeopleStore, menus: Menus, money: MoneyStore, k
             if (store.problem != null) item { Hint(null, store.problem, action = if (store.rooms == null) tr("Повторить", "Try again", "Қайталау") else null) { store.watch(false); store.watch(true) } }
             items(store.requests, key = { "ask" + it.id }) { who ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Face(who.name, who.image, 44.dp)
+                    Face(who.name, who.image, 44.dp, id = who.id)
                     Column(Modifier.weight(1f)) { Text(who.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tr("Хочет в друзья", "Wants to be friends", "Дос болғысы келеді"), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) }
                     AccentButton(Icons.Check, tr("Принять", "Accept", "Қабылдау") + ": " + who.name, { store.act("action" to "accept", "personId" to who.id) })
                     RoundButton(Icons.Close, tr("Отклонить", "Decline", "Қабылдамау") + ": " + who.name, { store.act("action" to "decline", "personId" to who.id) })
                 }
             }
             if (friends && needle.isEmpty()) {
-                itemsIndexed(store.friends, key = { _, who -> who.id }) { at, who -> Piece(at == 0, at == store.friends.lastIndex) { ChatRow({ Face(who.name, who.image, 44.dp, rooms.any { it.peerId == who.id && it.online }) }, who.name, tr("Написать", "Message", "Жазу"), "", menu = { friendMenu(store, who) { person = who } }) { store.openWith(who) } } }
+                itemsIndexed(store.friends, key = { _, who -> who.id }) { at, who -> Piece(at == 0, at == store.friends.lastIndex) { ChatRow({ Face(who.name, who.image, 44.dp, rooms.any { it.peerId == who.id && it.online }, who.id) }, who.name, tr("Написать", "Message", "Жазу"), "", menu = { friendMenu(store, who) { person = who } }) { store.openWith(who) } } }
                 if (store.friends.isEmpty() && store.rooms != null) item { Hint(tr("Здесь будут ваши друзья", "Your friends will appear here", "Достарыңыз осы жерде көрінеді"), tr("Введите имя, @ник или почту в поиске и отправьте заявку.", "Type a name, @handle or email in the search and send a request.", "Іздеуге атын, @лақап атын не поштасын жазып, сұрау жіберіңіз.")) }
                 return@LazyColumn
             }
@@ -102,7 +102,7 @@ internal fun PeopleScreen(store: PeopleStore, menus: Menus, money: MoneyStore, k
             if (tab != "ai" && needle.isEmpty() && store.rooms != null) item(key = "head-recent") { Label(when (sift) { "unread" -> tr("Непрочитанные", "Unread", "Оқылмаған"); "groups" -> tr("Группы", "Groups", "Топтар"); "online" -> tr("Сейчас в сети", "Online now", "Қазір желіде"); else -> tr("Недавние", "Recent", "Соңғылары") }) }
             if (withSaved) item(key = "saved") { Piece(true, shown.isEmpty()) { ChatRow({ SavedBadge(46.dp) }, savedName, saved?.preview?.takeIf { previewText(it) == it && it.isNotEmpty() } ?: tr("Заметки и файлы для себя", "Notes and files for yourself", "Өзіңізге жазбалар мен файлдар"), listTime(saved?.at ?: 0), menu = saved?.let { room -> { HoldMenu(savedName, tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"), { SavedBadge(48.dp) }, deeds = listOfNotNull(Deed(Lucide.Bubble, tr("Открыть", "Open", "Ашу")) { store.show(room) }, homeDeed(context, savedName, "$SITE/messages/${room.id}"))) } }) { store.openWith(null) } } }
             if (tab != "ai") itemsIndexed(shown, key = { _, room -> room.id }) { at, room -> Piece(at == 0 && !withSaved, at == shown.lastIndex, Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.firm())) { Slides(readDeed(store, room), pinDeed(store, room), Modifier) {
-                ChatRow({ Face(room.title, room.image, 44.dp, room.online) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + previewText(room.preview) else previewText(room.preview), listTime(room.at), room.unread, room.pinned, room.muted, { roomMenu(store, room, context, host, wire) { person = it } }) { store.show(room) }
+                ChatRow({ Face(room.title, room.image, 44.dp, room.online, room.peerId) }, room.title, if (room.mine) tr("Вы", "You", "Сіз") + ": " + previewText(room.preview) else previewText(room.preview), listTime(room.at), room.unread, room.pinned, room.muted, { roomMenu(store, room, context, host, wire) { person = it } }) { store.show(room) }
             } } }
             val found = store.found
             if (needle.isNotEmpty() && found != null) {
@@ -110,7 +110,7 @@ internal fun PeopleScreen(store: PeopleStore, menus: Menus, money: MoneyStore, k
                 if (words.isNotEmpty()) item { Label(tr("В сообщениях", "In messages", "Хабарламаларда")) }
                 items(words, key = { "hit" + it.first }) { (id, title, snippet) -> ChatRow({ Badge(Icons.Search, 44.dp, listOf(p.subtle, p.line), p.muted) }, title.ifEmpty { savedName }, snippet, "") { store.show(id) } }
                 if (found.people.isNotEmpty()) item { Label(tr("Люди", "People", "Адамдар")) }
-                items(found.people, key = { "who" + it.id }) { who -> ChatRow({ Face(who.name, who.image, 44.dp) }, who.name, when (who.relation) { "friend" -> tr("Написать", "Message", "Жазу"); "pending-out" -> tr("Заявка отправлена", "Request sent", "Сұрау жіберілді"); "pending-in" -> tr("Принять заявку", "Accept the request", "Сұрауды қабылдау"); else -> tr("Добавить в друзья", "Add as a friend", "Досқа қосу") }, "") {
+                items(found.people, key = { "who" + it.id }) { who -> ChatRow({ Face(who.name, who.image, 44.dp, id = who.id) }, who.name, when (who.relation) { "friend" -> tr("Написать", "Message", "Жазу"); "pending-out" -> tr("Заявка отправлена", "Request sent", "Сұрау жіберілді"); "pending-in" -> tr("Принять заявку", "Accept the request", "Сұрауды қабылдау"); else -> tr("Добавить в друзья", "Add as a friend", "Досқа қосу") }, "") {
                     when (who.relation) { "friend" -> store.openWith(who); "pending-in" -> store.act("action" to "accept", "personId" to who.id) { store.search(query) }; "none" -> store.act("action" to "friend", "personId" to who.id) { store.search(query) } }
                 } }
                 if (found.problem != null) item { Hint(tr("Поиск не сработал", "The search did not work", "Іздеу орындалмады"), found.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.search(query.trim().removePrefix("@")) } }
@@ -173,7 +173,7 @@ internal fun InviteSheet(money: MoneyStore, onClose: () -> Unit) = Sheet(tr("П�
         if (purse.reward > 0) Text(tr("Друг вводит ваш код в первые двое суток, и вы получаете ", "A friend enters your code within the first two days, and you get ", "Дос алғашқы екі тәулікте кодыңызды енгізсе, сізге ") + vubles(purse.reward) + tr(".", ".", " беріледі."), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
         Row(Modifier.fillMaxWidth().plate(p, p.accent, 22.dp).clickable(role = Role.Button) { copyText(context, code) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(tr("Ваш код", "Your code", "Кодыңыз"), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp); Text(code, fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold) }; Glyph(Icons.Copy, 20.dp, p.accentText) }
         IconButton(Icons.Share, tr("Отправить приглашение", "Send an invitation", "Шақыру жіберу"), Modifier.fillMaxWidth()) { ChatFiles.shareText(context, tr("Присоединяйся ко мне в VVVion Space. Мой код: ", "Join me in VVVion Space. My code: ", "VVVion Space-ке қосыл. Менің кодым: ") + "$code\n$link") }
-        if (purse.friends.isNotEmpty()) { Text(tr("Пришли по вашему коду: ", "Came with your code: ", "Кодыңызбен келгендер: ") + purse.friends.size + if (purse.earned > 0) ", +" + vubles(purse.earned) else "", color = p.muted, fontSize = 14.sp); for (who in purse.friends.take(12)) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Face(who.name.ifEmpty { "V" }, who.image, 38.dp); Text(who.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        if (purse.friends.isNotEmpty()) { Text(tr("Пришли по вашему коду: ", "Came with your code: ", "Кодыңызбен келгендер: ") + purse.friends.size + if (purse.earned > 0) ", +" + vubles(purse.earned) else "", color = p.muted, fontSize = 14.sp); for (who in purse.friends.take(12)) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Face(who.name.ifEmpty { "V" }, who.image, 38.dp, id = who.id); Text(who.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         Text(tr("Вас пригласили?", "Were you invited?", "Сізді шақырды ма?"), fontWeight = FontWeight.SemiBold)
         CodeField(money)
     }
@@ -205,7 +205,7 @@ private fun roomMenu(store: PeopleStore, room: Room, context: android.content.Co
     val drop = tr("Удалить чат", "Delete the chat", "Чатты өшіру")
     val clear = tr("Очистить историю у себя", "Clear the history for me", "Тарихты өзімнен тазалау")
     val block = tr("Заблокировать", "Block", "Бұғаттау")
-    return HoldMenu(room.title, previewText(room.preview), { Face(room.title, room.image, 48.dp, room.online) }, 3, listOfNotNull(
+    return HoldMenu(room.title, previewText(room.preview), { Face(room.title, room.image, 48.dp, room.online, room.peerId) }, 3, listOfNotNull(
         pinDeed(store, room),
         if (room.muted) Deed(Icons.Bell, tr("Включить звук", "Unmute", "Дыбысын қосу")) { store.turn(room, "mute", false) } else Deed(Lucide.Hush, tr("Без звука", "Mute", "Дыбыссыз")) { store.turn(room, "mute", true) },
         readDeed(store, room),
@@ -221,7 +221,7 @@ private fun roomMenu(store: PeopleStore, room: Room, context: android.content.Co
 private fun friendMenu(store: PeopleStore, who: Person, onPerson: () -> Unit): HoldMenu {
     val away = tr("Убрать из друзей", "Remove from friends", "Достардан алып тастау")
     val block = tr("Заблокировать", "Block", "Бұғаттау")
-    return HoldMenu(who.name, "", { Face(who.name, who.image, 48.dp) }, deeds = listOf(
+    return HoldMenu(who.name, "", { Face(who.name, who.image, 48.dp, id = who.id) }, deeds = listOf(
         Deed(Lucide.Bubble, tr("Написать", "Message", "Жазу")) { store.openWith(who) }, Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль"), run = onPerson),
         Deed(Lucide.Leave, away, true, again(away)) { store.act("action" to "unfriend", "personId" to who.id) }, Deed(Icons.Lock, block, true, again(block)) { store.act("action" to "block", "personId" to who.id) },
     ))
@@ -238,7 +238,7 @@ private fun GroupSheet(store: PeopleStore, onClose: () -> Unit) {
         if (store.friends.isEmpty()) Hint(null, tr("Сначала добавьте друзей", "Add friends first", "Алдымен достарды қосыңыз"))
         for (who in store.friends) { val on = who.id in chosen
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(15.dp)).clickable(role = Role.Checkbox) { chosen = if (on) chosen - who.id else if (chosen.size < 11) chosen + who.id else chosen }.semantics { selected = on }.padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Face(who.name, who.image, 40.dp); Text(who.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Face(who.name, who.image, 40.dp, id = who.id); Text(who.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) p.accent else Color.Transparent).border(1.5.dp, if (on) p.accent else p.faint, CircleShape), Alignment.Center) { if (on) Glyph(Icons.Check, 15.dp, p.accentFg) }
             } }
         MainButton(tr("Создать", "Create", "Құру"), Modifier.padding(top = 14.dp).fillMaxWidth(), title.isNotBlank() && chosen.isNotEmpty() && !store.busy) { store.createGroup(title.trim(), chosen.toList(), onClose) }

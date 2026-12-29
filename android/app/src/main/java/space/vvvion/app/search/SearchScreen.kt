@@ -96,7 +96,7 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
         val person = hit.person
         return when {
             hit.song != null && songs != null -> songs.of(hit.song, emptyList(), false, go)
-            person != null -> HoldMenu(person.name, hit.note, { Face(person.name, person.image, 48.dp) }, deeds = listOf(Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль"), run = go), copyNameDeed(context, person.name)))
+            person != null -> HoldMenu(person.name, hit.note, { Face(person.name, person.image, 48.dp, id = person.id) }, deeds = listOf(Deed(Lucide.Person, tr("Профиль", "Profile", "Профиль"), run = go), copyNameDeed(context, person.name)))
             file != null -> HoldMenu(hit.title, hit.note, { Badge(if (file.folder) Lucide.Folder else Icons.File, 46.dp, listOf(p.subtle, p.line), p.accentText) }, deeds = listOfNotNull(
                 Deed(Icons.Eye, tr("Открыть", "Open", "Ашу"), run = go), if (file.folder) null else Deed(Icons.Save, tr("Сохранить в телефон", "Save to the phone", "Телефонға сақтау")) { download(file) }, copyNameDeed(context, hit.title)))
             hit.path.startsWith("/") -> placeMenu(context, hit.title, hit.note, hit.path, go)
@@ -150,7 +150,7 @@ internal fun SearchScreen(store: SearchStore, people: PeopleStore, music: MusicS
                 item(key = "h-" + group.kind) { Head(kindName(group.kind), if (store.kind.isEmpty() && group.items.size >= FEW) tr("Все", "All", "Барлығы") else null) { store.choose(group.kind) } }
                 items(group.items, key = { group.kind + it.id }) { hit ->
                     val person = hit.person
-                    if (person != null) Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).holds({ hitMenu(hit) { open(hit, group.items) } }) { open(hit, group.items) }.padding(horizontal = 10.dp, vertical = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Face(person.name, person.image, 46.dp); Names(hit.title, hit.note, words, Modifier.weight(1f)) }
+                    if (person != null) Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).holds({ hitMenu(hit) { open(hit, group.items) } }) { open(hit, group.items) }.padding(horizontal = 10.dp, vertical = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Face(person.name, person.image, 46.dp, id = person.id); Names(hit.title, hit.note, words, Modifier.weight(1f)) }
                     else Line(if (hit.file?.folder == true) Lucide.Folder else if (hit.artist != null) Lucide.Person else if (hit.icon.isNotEmpty()) placeIcon(hit.icon) else kindIcon(group.kind), hit.title.ifEmpty { tr("Без названия", "Untitled", "Атаусыз") }, hit.note, words, hit.image, round = hit.artist != null || group.kind == "posts", play = hit.song != null, menu = { hitMenu(hit) { open(hit, group.items) } }) { open(hit, group.items) }
                 }
             }

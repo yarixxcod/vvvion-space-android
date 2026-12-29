@@ -45,6 +45,7 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
     /** Unread messages at the last look; -1 before the first one. */
     private var heard = -1
     val outbox = Outbox(context)
+    init { FaceMarks.wake(context) }
     /** Whose unsent messages are back on their places already. */
     private var restored = ""
 
@@ -55,6 +56,7 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
         try {
             val home = wire.get("/circle/rooms")
             val who = home.optJSONObject("me")?.let(::readPerson)
+            FaceMarks.read(home.optJSONObject("marks")); FaceMarks.keep(context)
             if (who != null && me != null && who.id != me?.id) { kept.values.forEach { it.stop() }; kept.clear(); open = null }
             me = who
             // What was changed here while the answer was on its way is newer than the answer.

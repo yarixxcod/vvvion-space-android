@@ -180,7 +180,7 @@ internal fun StoriesRow(store: StoryStore, me: Person?) {
     }
     val start = open?.let { id -> store.piles.indexOfFirst { it.author.id == id } } ?: -1
     if (start >= 0) StoryScreen(store, start) { open = null }
-    person?.let { who -> PersonSheet(store.people, Author(who, false, false)) { person = null } }
+    person?.let { who -> PersonSheet(store.people, Author(who, FaceMarks.admin(who.id), FaceMarks.premium(who.id))) { person = null } }
 }
 
 /** A face in a ring cut into as many pieces as there are stories; the seen ones are pale. */
@@ -203,7 +203,7 @@ private fun StoryFace(pile: StoryPile, title: String, modifier: Modifier, menu: 
                 val pale = androidx.compose.ui.graphics.SolidColor(p.fg.copy(alpha = .22f))
                 seen.forEachIndexed { index, old -> drawArc(if (old) pale else bright, -90f + index * step + gap / 2, (step - gap) * fill.value, false, from, box, style = androidx.compose.ui.graphics.drawscope.Stroke(line, cap = androidx.compose.ui.graphics.StrokeCap.Round)) }
             }
-            Face(pile.author.name, pile.author.image, 60.dp)
+            Face(pile.author.name, pile.author.image, 60.dp, id = pile.author.id, ring = false)
         }
         Text(title, color = if (pile.fresh) p.fg else p.muted, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = if (pile.fresh) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -296,7 +296,7 @@ private fun StoryScreen(store: StoryStore, start: Int, onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .6f), Color.Transparent))).safeDrawingPadding().padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { rows.forEachIndexed { index, _ -> Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = .3f))) { Box(Modifier.fillMaxWidth(if (index < step) 1f else if (index == step) part.coerceIn(0f, 1f) else 0f).fillMaxHeight().background(Color.White)) } } }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Face(pile.author.name, pile.author.image, 38.dp)
+                    Face(pile.author.name, pile.author.image, 38.dp, id = pile.author.id)
                     Column(Modifier.weight(1f)) {
                         Text(if (pile.mine) tr("Ваша история", "Your story", "Сіздің сторис") else pile.author.name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listTime(story.at), color = Color.White.copy(alpha = .75f), fontSize = 12.sp, lineHeight = 15.sp)
@@ -327,7 +327,7 @@ private fun StoryScreen(store: StoryStore, start: Int, onClose: () -> Unit) {
             val seen = viewers
             if (seen == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { Spinner() }
             else if (seen.second.isEmpty()) Hint(null, tr("Пока никто не посмотрел", "Nobody has watched yet", "Әзірге ешкім көрмеді"))
-            else for (who in seen.second) Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Face(who.name, who.image, 40.dp); Text(who.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            else for (who in seen.second) Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Face(who.name, who.image, 40.dp, id = who.id); Text(who.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
