@@ -34,11 +34,11 @@ internal data class Trick(val id: String, val group: String, val name: String)
 internal data class TrickGroup(val id: String, val name: String, /** One of them at a time. */ val single: Boolean)
 internal data class Idea(val id: String, val name: String, val prompt: String, val presets: List<String>, val shape: String, val seconds: Int)
 
-private fun JSONArray?.words(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
+private fun JSONArray?.asWords(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 private fun JSONObject?.said(): String = this?.let { it.text(chatLang()) ?: it.text("ru") }.orEmpty()
 internal fun readVideoModel(row: JSONObject): VideoModel { val can = row.optJSONObject("caps") ?: JSONObject(); return VideoModel(row.optString("name"), row.optString("displayName"), row.optBoolean("premiumOnly"), row.optInt("dailyLimit"),
-    VideoCan(can.optJSONArray("seconds").words().mapNotNull { it.toDoubleOrNull()?.toInt() }, can.optJSONArray("aspects").words(), can.optJSONArray("resolutions").words(), can.optBoolean("first"), can.optBoolean("last"), can.optInt("refs"), can.optBoolean("edit"), can.optBoolean("extend"), can.optBoolean("audio"), can.optBoolean("negative"), can.optBoolean("seed"), can.optBoolean("needsImage"))) }
-internal fun readClip(row: JSONObject) = Clip(row.optString("id"), row.optString("model"), row.optString("prompt"), row.optInt("seconds"), row.optString("aspect"), row.optString("resolution"), row.optString("status"), row.optString("error"), serverTime(row.optString("createdAt")), row.optString("mode"), row.optJSONArray("presets").words(), row.optString("negative"), if (row.isNull("seed")) null else row.optInt("seed"), row.optBoolean("audio", true), row.optBoolean("starred"), row.optString("board"), row.optBoolean("waits"))
+    VideoCan(can.optJSONArray("seconds").asWords().mapNotNull { it.toDoubleOrNull()?.toInt() }, can.optJSONArray("aspects").asWords(), can.optJSONArray("resolutions").asWords(), can.optBoolean("first"), can.optBoolean("last"), can.optInt("refs"), can.optBoolean("edit"), can.optBoolean("extend"), can.optBoolean("audio"), can.optBoolean("negative"), can.optBoolean("seed"), can.optBoolean("needsImage"))) }
+internal fun readClip(row: JSONObject) = Clip(row.optString("id"), row.optString("model"), row.optString("prompt"), row.optInt("seconds"), row.optString("aspect"), row.optString("resolution"), row.optString("status"), row.optString("error"), serverTime(row.optString("createdAt")), row.optString("mode"), row.optJSONArray("presets").asWords(), row.optString("negative"), if (row.isNull("seed")) null else row.optInt("seed"), row.optBoolean("audio", true), row.optBoolean("starred"), row.optString("board"), row.optBoolean("waits"))
 /** The nearest of what the model can do to what was chosen for another one. */
 internal fun nearest(list: List<Int>, want: Int): Int = list.minByOrNull { kotlin.math.abs(it - want) } ?: want
 
@@ -103,7 +103,7 @@ internal class StudioStore(val scope: CoroutineScope, private val wire: ChatWire
             if (row.has("groups")) {
                 groups = row.optJSONArray("groups").each { TrickGroup(it.optString("id"), it.optJSONObject("name").said(), it.optBoolean("single")) }
                 tricks = row.optJSONArray("presets").each { Trick(it.optString("id"), it.optString("group"), it.optJSONObject("name").said()) }
-                ideas = row.optJSONArray("templates").each { Idea(it.optString("id"), it.optJSONObject("name").said(), it.optJSONObject("prompt").said(), it.optJSONArray("presets").words(), it.optString("aspect"), it.optInt("seconds")) }
+                ideas = row.optJSONArray("templates").each { Idea(it.optString("id"), it.optJSONObject("name").said(), it.optJSONObject("prompt").said(), it.optJSONArray("presets").asWords(), it.optString("aspect"), it.optInt("seconds")) }
             }
             problem = null; missing = false
             fit()

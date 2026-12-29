@@ -23,7 +23,10 @@ internal fun readSky(row: JSONObject?): Sky? = row?.takeIf { it.has("temp") }?.l
         day.optJSONArray("hours").each { hour -> SkyHour(hour.optString("label"), hour.optInt("temp"), hour.optInt("code"), hour.optInt("rain"), hour.optInt("wind")) }) },
     it.optString("place"), it.optJSONObject("more")?.let { more -> SkyMore(more.whole("pressure"), more.whole("visibility"), more.whole("uv"), more.whole("cloud"), more.whole("windFrom"), more.whole("gust")) }, it.optString("advice")) }
 /** The hours that are still ahead: the rest of today and then of tomorrow. [now]: the hour of the day. */
-internal fun hoursAhead(days: List<SkyDay>, now: Int): List<SkyHour> { fun at(hour: SkyHour) = hour.label.substringBefore(':').toIntOrNull() ?: 0; return days.firstOrNull()?.hours.orEmpty().filter { at(it) + 3 > now } + days.getOrNull(1)?.hours.orEmpty() }
+internal fun hoursAhead(days: List<SkyDay>, now: Int): List<SkyHour> {
+    fun at(hour: SkyHour): Int = hour.label.substringBefore(':').toIntOrNull() ?: 0
+    return days.firstOrNull()?.hours.orEmpty().filter { at(it) + 3 > now } + days.getOrNull(1)?.hours.orEmpty()
+}
 /** How much of every currency one rouble is worth. */
 internal fun readRates(all: JSONArray?): Map<String, Double> = all.each { row -> row.optDouble("value").takeIf { it.isFinite() && it > 0 }?.let { row.optString("code") to it } }.filter { it.first.length == 3 }.toMap()
 internal fun exchange(amount: Double, from: String, to: String, rates: Map<String, Double>): Double? {

@@ -180,7 +180,7 @@ internal fun InviteSheet(money: MoneyStore, onClose: () -> Unit) = Sheet(tr("ÐŸÑ
 }
 
 @Composable
-private fun ChatRow(face: @Composable () -> Unit, title: String, note: String, time: String, unread: Int = 0, pinned: Boolean = false, muted: Boolean = false, badge: String = "", menu: (() -> HoldMenu?)? = null, onClick: () -> Unit) {
+private fun ChatRow(face: @Composable () -> Unit, title: String, note: String, time: String, unread: Int = 0, pinned: Boolean = false, muted: Boolean = false, menu: (() -> HoldMenu?)? = null, badge: String = "", onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).then(if (menu != null) Modifier.holds(menu, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         face()
