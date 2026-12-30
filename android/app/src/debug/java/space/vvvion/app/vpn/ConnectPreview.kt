@@ -8,6 +8,8 @@ object ConnectPreview {
     fun show(activity: ComponentActivity, light: Boolean, on: Boolean) {
         val view = ComposeView(activity)
         activity.setContentView(view)
+        // The real screen keeps away from the bars by itself.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(activity.findViewById(android.R.id.content)) { root, all -> val bars = all.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()); root.setPadding(bars.left, bars.top, bars.right, bars.bottom); all }
         val panel = ConnectPanel(view, null, light, object : ConnectPanel.Actions {
             override fun close() { }
             override fun power() { }

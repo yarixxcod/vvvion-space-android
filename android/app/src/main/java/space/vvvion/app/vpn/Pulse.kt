@@ -55,8 +55,10 @@ internal fun Pulse(all: List<Pair<Long, Long>>, say: (Long) -> String) {
             if (all.isEmpty()) return@Canvas
             fun place(at: Int, bytes: Long) = Offset(size.width + slide.value * step - (all.lastIndex - at) * step, low - (low - high) * (bytes / top).coerceIn(0f, 1f))
             fun line(read: (Pair<Long, Long>) -> Long) = Path().apply {
+                // Through the middles between the seconds, so that a slope is a slope and not a staircase.
                 var old = place(0, read(all[0])); moveTo(old.x, old.y)
-                for (at in 1..all.lastIndex) { val next = place(at, read(all[at])); val middle = (old.x + next.x) / 2; cubicTo(middle, old.y, middle, next.y, next.x, next.y); old = next }
+                for (at in 1..all.lastIndex) { val next = place(at, read(all[at])); quadraticTo(old.x, old.y, (old.x + next.x) / 2, (old.y + next.y) / 2); old = next }
+                lineTo(old.x, old.y)
             }
             clipRect {
                 val down = line { it.first }

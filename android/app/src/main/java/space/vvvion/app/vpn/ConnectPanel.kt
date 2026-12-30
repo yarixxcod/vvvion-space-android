@@ -156,13 +156,16 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         val account = cabinet?.takeIf { !it.missing && !it.guest }
         LaunchedEffect(cabinet, active) { cabinet?.load() }
         LaunchedEffect(tries, active, now.servers.size) { if (now.servers.isNotEmpty() && (tries > 0 || !active)) measure() }
-        Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        // The header stays where it is: scrolled away with the rest it was cut in the middle by the edge of the screen.
+        Column(Modifier.fillMaxSize().background(p.bg), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).height(66.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), actions::close)
                     Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.Center) { Text("VVVion Connect", Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
                     if (now.linked) IsleButton(Icons.Again, tr("Обновить подписку", "Update the subscription", "Жазылымды жаңарту"), actions::refresh)
                 }
+            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
                 Hero(now, active)
                 WhySilent()
                 for (notice in now.notices) Notice(notice)
@@ -178,6 +181,9 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
                     Setting(Lucide.Shield, tr("Постоянный VPN", "Always-on VPN", "Тұрақты VPN"), now.system, actions::system)
                     Setting(Icons.Code, tr("Лицензии и исходный код", "Licences and source code", "Лицензиялар және бастапқы код"), "sing-box", actions::licenses)
                 }
+            }
+            }
+            Box(Modifier.fillMaxWidth().height(10.dp).background(Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
         }
         when (sheet) {
