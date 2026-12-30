@@ -33,7 +33,7 @@ internal fun readPet(row: JSONObject): Pet {
 internal data class LookCard(val id: String, val title: String, val code: LookCode)
 /** The looks a person has, and how many more can be drawn today. */
 internal data class LookShelf(val looks: List<LookCard>, val left: Int, val limit: Int)
-internal fun readShelf(row: JSONObject): LookShelf? = if (!row.has("limit")) null else LookShelf(row.optJSONArray("looks").each { one -> readLook(one.optJSONArray("code"))?.let { LookCard(one.optString("id"), one.optString("title"), it) } }, row.optInt("left"), row.optInt("limit"))
+internal fun readLookShelf(row: JSONObject): LookShelf? = if (!row.has("limit")) null else LookShelf(row.optJSONArray("looks").each { one -> readLook(one.optJSONArray("code"))?.let { LookCard(one.optString("id"), one.optString("title"), it) } }, row.optInt("left"), row.optInt("limit"))
 internal fun foodTitle(id: String) = when (id) {
     "apple" -> tr("Яблоко", "Apple", "Алма"); "strawberry" -> tr("Клубника", "Strawberry", "Құлпынай"); "banana" -> tr("Банан", "Banana", "Банан"); "watermelon" -> tr("Арбуз", "Watermelon", "Қарбыз")
     "cookie" -> tr("Печенье", "Cookie", "Печенье"); "milk" -> tr("Молоко", "Milk", "Сүт"); "cheese" -> tr("Сыр", "Cheese", "Ірімшік"); "donut" -> tr("Пончик", "Donut", "Донат"); "cupcake" -> tr("Капкейк", "Cupcake", "Капкейк")
@@ -71,7 +71,7 @@ internal class PetStore(private val scope: CoroutineScope, private val wire: Cha
     var drawing by mutableStateOf<String?>(null); private set
     var sketch by mutableStateOf<LookCode?>(null); private set
     /** Grows by one with every new look that is ready: the pet is glad about it. */ var turned by mutableStateOf(0); private set
-    suspend fun loadShelf() { try { shelf = readShelf(wire.get("/pet?look=all")); lookless = shelf == null } catch (error: WireError) { context.toast(error.message.orEmpty()) } }
+    suspend fun loadShelf() { try { shelf = readLookShelf(wire.get("/pet?look=all")); lookless = shelf == null } catch (error: WireError) { context.toast(error.message.orEmpty()) } }
     /** Sends the wish. The model draws on the server, with this screen or without it. */
     suspend fun draw(text: String, picture: String): Boolean {
         if (busy || drawing != null) return false

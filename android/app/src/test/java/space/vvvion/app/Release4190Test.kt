@@ -27,7 +27,7 @@ class Release4190Test {
         assertEquals(1, some.parts.size); assertNull(some.parts[0].fill); assertEquals(LOOK_BODY, some.body); assertEquals(6.2f, some.eyeR)
     }
     @Test fun `an old server has no shelf and a dark pet has a lighter room`() {
-        assertNull(readShelf(JSONObject("""{"joy":4}"""))); assertEquals(2, readShelf(JSONObject("""{"limit":5,"left":2,"looks":[]}"""))!!.left)
+        assertNull(readLookShelf(JSONObject("""{"joy":4}"""))); assertEquals(2, readLookShelf(JSONObject("""{"limit":5,"left":2,"looks":[]}"""))!!.left)
         val black = readLook(JSONArray("""[{"k":"skin","light":"#101010","middle":"#050505","shade":"#000000"}]"""))!!
         assertTrue(Skin(AiFaceKind.Pebble, black).light.red > .3f); assertEquals(Color(0xFF101010), black.light); assertEquals(.625f, Skin(AiFaceKind.Pebble).lips)
     }

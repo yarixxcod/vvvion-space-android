@@ -79,7 +79,13 @@ private class Meal(val id: String, val from: Offset) { val way = Animatable(0f);
 
 /** The home of the pet on the whole screen: the food is thrown to it from the tray or carried by a finger. */
 @Composable
-internal fun PetHome(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+internal fun PetHome(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) {
+    // The back gesture leaves the panel of the looks first, then the home itself.
+    val panel = remember { mutableStateOf(false) }
+    Dialog({ if (panel.value) panel.value = false else onClose() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { PetRoom(store, money, kind, panel, onWear, onShop, onTopUp, onClose) }
+}
+@Composable
+private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel: MutableState<Boolean>, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // While a piece is being eaten the numbers wait: joy grows when the meal is over.
@@ -92,7 +98,7 @@ internal fun PetHome(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWea
     LaunchedEffect(sketch) { val some = sketch ?: return@LaunchedEffect; var turn = 0; for (at in some.parts.indices) if (at !in births) births[at] = clock.value + .09f * turn++ }
     val worn = store.now?.look
     val face = remember(kind, worn, sketch, births) { if (sketch != null) Skin(kind, sketch) { at -> if (clock.value == 0f) 1f else births[at]?.let { ((clock.value - it) / .55f).coerceIn(0f, 1f) } ?: 0f } else Skin(kind, worn) }
-    var looks by remember { mutableStateOf(false) }
+    var looks by panel
     val drawing = store.drawing ?: store.now?.drawing
     LaunchedEffect(drawing) { if (drawing != null) store.follow() }
     var mood by remember { mutableStateOf<FaceMood?>(null) }

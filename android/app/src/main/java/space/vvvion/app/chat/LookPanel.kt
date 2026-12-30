@@ -60,7 +60,6 @@ internal fun LookPanel(store: PetStore, kind: AiFaceKind, onFaces: () -> Unit, o
     val drawing = store.drawing ?: store.now?.drawing
     val shelf = store.shelf
     LaunchedEffect(drawing == null) { if (drawing == null) store.loadShelf() }
-    androidx.activity.compose.BackHandler(onBack = onClose)
     fun choose() = host.pickPhotos { uris -> uris.firstOrNull()?.let { uri -> scope.launch {
         val taken = withContext(Dispatchers.IO) { lookPicture(context, uri) }
         if (taken == null) context.toast(tr("Эту картинку открыть не удалось. Выберите другую", "This picture did not open. Choose another one", "Бұл сурет ашылмады. Басқасын таңдаңыз")) else picture = Pattern(taken.first, taken.second)
