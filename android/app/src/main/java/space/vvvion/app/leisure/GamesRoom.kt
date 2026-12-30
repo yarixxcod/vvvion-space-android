@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -48,37 +49,46 @@ private fun lasts(until: Long): String { val minutes = maxOf(1, ((until - System
 internal fun GamesRoom(store: LeisureStore, low: Dp) {
     val games = store.games
     val scope = rememberCoroutineScope()
-    Refreshable({ games.load() }, Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = low + 16.dp), Arrangement.spacedBy(10.dp)) {
-        val arena = games.arena
-        if (arena == null) RoomWait(games.trouble) { scope.launch { games.load() } }
-        else { DayRun(arena) { games.open = "daily" }; StreakCard(arena) }
-        PartHead(tr("Игры с наградами", "Games with prizes", "Сыйақысы бар ойындар"))
-        Doors(listOf("stall"), games)
-        for (two in listOf("snake", "tiles", "garden", "blocks", "mine", "slide").chunked(2)) Doors(two, games)
-        PartHead(tr("Без наград", "Just for fun", "Сыйақысыз"))
-        Doors(listOf("memory", "lights"), games); Doors(listOf("quiz"), games)
-        if (arena != null) LeagueCard(arena, games)
-    } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 640.dp; val columns = if (maxWidth >= 900.dp) 5 else if (wide) 4 else 2
+        Refreshable({ games.load() }, Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = low + 16.dp), Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip(tr("Игры", "Games", "Ойындар"), games.part == "big") { games.part = "big" }; Chip(tr("Мини-игры", "Mini games", "Шағын ойындар"), games.part == "mini") { games.part = "mini" } }
+            if (games.part == "big") CareerDoor(games, wide) { games.open = "career" }
+            else {
+                val arena = games.arena
+                if (arena == null) RoomWait(games.trouble) { scope.launch { games.load() } }
+                else if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { DayRun(arena, Modifier.weight(1f).fillMaxHeight()) { games.open = "daily" }; StreakCard(arena, Modifier.weight(1f).fillMaxHeight()) }
+                else { DayRun(arena, Modifier.fillMaxWidth()) { games.open = "daily" }; StreakCard(arena, Modifier.fillMaxWidth()) }
+                PartHead(tr("Все мини-игры", "All mini games", "Барлық шағын ойын"))
+                for (row in MINI.chunked(columns)) Doors(row, columns, games)
+                if (arena != null) LeagueCard(arena, games)
+            }
+        } }
+    }
 }
+private val MINI = listOf("stall", "snake", "tiles", "mine", "garden", "blocks", "slide", "memory", "lights", "quiz")
+/** One family of covers for every small game, the same as on the site. */
+internal fun gameCover(id: String): Int = when (id) { "stall" -> R.drawable.game_stall; "snake" -> R.drawable.game_snake; "tiles" -> R.drawable.game_tiles; "mine" -> R.drawable.game_mine; "garden" -> R.drawable.game_garden; "blocks" -> R.drawable.game_blocks; "slide" -> R.drawable.game_slide; "memory" -> R.drawable.game_memory; "lights" -> R.drawable.game_lights; else -> R.drawable.game_trivia }
 @Composable
-private fun Doors(ids: List<String>, games: GamesStore) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { val p = LocalPalette.current
-    for (id in ids) { val note = gameNote(id); val ink = note.hue.ink(p)
-        Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 76.dp).plate(p, ink, 22.dp).clickable(role = Role.Button) { games.open = id }.padding(12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-            Mark(note.icon, ink, 42.dp)
-            Column(Modifier.weight(1f)) { Text(note.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun Doors(ids: List<String>, columns: Int, games: GamesStore) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { val p = LocalPalette.current
+    for (id in ids) { val note = gameNote(id)
+        Column(Modifier.weight(1f).fillMaxHeight().plate(p, round = 24.dp).clickable(role = Role.Button) { games.open = id }) {
+            StillPicture(gameCover(id), Modifier.fillMaxWidth().aspectRatio(1.18f), ContentScale.Crop)
+            Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), Arrangement.spacedBy(2.dp)) { Text(note.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val side = PRIZES[id]?.let { tr("до ${it.cap} в сутки", "up to ${it.cap} a day", "тәулігіне ${it.cap} дейін") } ?: if (id == "stall") games.purse?.let { tr("сегодня ${it.today} из ${it.cap}", "today ${it.today} of ${it.cap}", "бүгін ${it.cap} ішінен ${it.today}") }.orEmpty() else note.help
                 if (side.isNotEmpty()) Text(side, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         } }
+    repeat(columns - ids.size) { Spacer(Modifier.weight(1f)) }
 }
 @Composable
-private fun DayRun(arena: Arena, onPlay: () -> Unit) {
+private fun DayRun(arena: Arena, modifier: Modifier, onPlay: () -> Unit) {
     val p = LocalPalette.current
     val note = gameNote(arena.game)
-    Column(Modifier.fillMaxWidth().plate(p, p.accent).padding(18.dp), Arrangement.spacedBy(12.dp)) {
+    Column(modifier.plate(p, p.accent).padding(18.dp), Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) {
             Text(tr("Забег дня, новый через ", "Run of the day, next in ", "Күн жарысы, келесісіне ") + lasts(arena.endsAt), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
             Text(note.name, fontSize = 26.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
-        }; Mark(note.icon, note.hue.ink(p), 56.dp) }
+        }; StillPicture(gameCover(arena.game), Modifier.size(92.dp).clip(RoundedCornerShape(24.dp)), ContentScale.Crop) }
         Text(tr("Одно и то же поле для всех. В зачёт идёт лучшая попытка.", "The same board for everyone. Your best try counts.", "Бәріне бірдей алаң. Ең үздік әрекет есептеледі."), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             IconButton(Icons.Play, if (arena.tries > 0) tr("Играть", "Play", "Ойнау") else tr("До завтра", "Until tomorrow", "Ертеңге дейін"), enabled = arena.tries > 0, onClick = onPlay)
@@ -87,11 +97,11 @@ private fun DayRun(arena: Arena, onPlay: () -> Unit) {
     }
 }
 @Composable
-private fun StreakCard(arena: Arena) {
+private fun StreakCard(arena: Arena, modifier: Modifier) {
     val p = LocalPalette.current
     val now = arena.streak
     val step = if (now.doneToday) (now.days - 1).coerceAtLeast(0) % 7 else now.days % 7
-    Column(Modifier.fillMaxWidth().plate(p).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+    Column(modifier.plate(p).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) { Glyph(Lucide.Flame, 21.dp, if (now.days > 0) p.accentText else p.faint); Text(if (now.days > 0) tr("Серия: ${now.days} дн.", "${now.days}-day streak", "Қатарынан ${now.days} күн") else tr("Начните серию сегодня", "Start a streak today", "Серияны бүгін бастаңыз"), Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold); if (now.freezes > 0) Tag(tr("заморозка", "freeze", "мұздату") + if (now.freezes > 1) " × ${now.freezes}" else "", Hue.Blue.ink(p)) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) { STREAK_PAYS.forEachIndexed { at, pay -> val on = if (now.doneToday) at <= step else at < step; val next = !now.doneToday && at == step
             Column(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(if (on) p.tint else p.soft).then(if (next) Modifier.border(1.5.dp, p.accent, RoundedCornerShape(13.dp)) else Modifier).padding(vertical = 9.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) { if (on) Glyph(Icons.Check, 15.dp, p.accentText) else Glyph(Lucide.Gift, 15.dp, p.faint); Text("+$pay", fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) } } }
@@ -128,6 +138,7 @@ private fun LeagueCard(arena: Arena, games: GamesStore) {
 
 @Composable
 internal fun GameWindow(store: LeisureStore, id: String, onClose: () -> Unit) {
+    if (id == "career") { CareerWindow(store.games.career, onClose); return }
     val name = gameNote(if (id == "daily") store.games.arena?.game ?: "tiles" else id).name
     WindowPage(name, onClose, true) { when (id) { "stall" -> StallGame(store.games); "memory" -> MemoryGame(store.games); "lights" -> LightsGame(store.games); "quiz" -> QuizGame(store.games); else -> RunGame(store.games, id, onClose) } }
 }
@@ -181,7 +192,7 @@ private fun RunGame(games: GamesStore, id: String, onClose: () -> Unit) {
         Box(Modifier.widthIn(max = 460.dp).fillMaxWidth(), Alignment.Center) {
             GameBoard(run, beat, live, ::play)
             if (phase == "ready" || phase == "opening") Box(Modifier.matchParentSize().clip(RoundedCornerShape(26.dp)).background(p.bg.copy(alpha = .86f)), Alignment.Center) { Column(Modifier.padding(22.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-                Mark(note.icon, note.hue.ink(p), 56.dp)
+                StillPicture(gameCover(game), Modifier.size(104.dp).clip(RoundedCornerShape(28.dp)), ContentScale.Crop)
                 Text(note.help, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
                 IconButton(Icons.Play, if (daily && tries == 0) tr("Новый забег завтра", "A new run tomorrow", "Жаңа жарыс ертең") else tr("Начать", "Start", "Бастау"), enabled = !daily || tries > 0, busy = phase == "opening", onClick = ::start)
             } }

@@ -1,6 +1,7 @@
 package space.vvvion.app
 
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -21,6 +22,22 @@ class Release4200Test {
         assertEquals(2, songs.size)
         assertEquals("one.mp3", songs[0].title); assertEquals("/api/music/two", songs[0].art); assertEquals("", songs[0].spare)
         assertEquals("https://radio.plaza.one/mp3", songs[1].url)
+    }
+    /** career-road.json is a road played by the rules of the site: the app must come to the same sums at every step. */
+    @Test fun `the career counts exactly as the server does`() {
+        val book = CareerBook(JSONObject(File("src/main/res/raw/career.json").readText()))
+        val road = JSONObject(javaClass.getResource("/career-road.json")!!.readText())
+        var s = book.read(road.getJSONObject("start")); var now = s.at
+        fun near(name: String, at: Int, want: Double, got: Double) = assertEquals("$name at step $at", want, got, maxOf(1e-6, kotlin.math.abs(want) * 1e-9))
+        road.getJSONArray("steps").let { all -> for (at in 0 until all.length()) { val step = all.getJSONObject(at)
+            if (step.optBoolean("gift")) { s = s.copy(xp = step.getDouble("xp"), cash = step.getDouble("cash")); continue }
+            now += step.getLong("wait"); s = book.settle(s, now, step.getLong("taps"))
+            step.optJSONObject("act")?.let { act -> val next = book.act(s, CareerAct(act.getString("t"), act.optString("id"), act.optString("pick")), now) { step.getDouble("half") }; assertEquals("step $at", step.getBoolean("ok"), next != null); s = next ?: s }
+            assertEquals(step.getInt("stage"), s.stage); assertEquals(step.getLong("taken"), s.taps); assertEquals(step.getLong("orderAt"), s.orderAt); assertEquals(step.getString("day"), s.day); assertEquals(step.getBoolean("paid"), s.paid)
+            assertEquals((0..2).map { step.getJSONArray("did").getInt(it) }, s.did)
+            near("cash", at, step.getDouble("cash"), s.cash); near("xp", at, step.getDouble("xp"), s.xp); near("total", at, step.getDouble("total"), s.total); near("room", at, step.getDouble("room"), s.room); near("tap", at, step.getDouble("tap"), book.perTap(s)); near("rate", at, step.getDouble("rate"), book.perSecond(s))
+        } }
+        road.getJSONArray("money").let { all -> for (at in 0 until all.length()) { val row = all.getJSONArray(at); assertEquals(row.getString(1), CareerBook.money(row.getDouble(0), "ru").replace(Regex("[\\s\\u00a0\\u202f]"), " ")); assertEquals(row.getString(2), CareerBook.money(row.getDouble(0), "en")) } }
     }
     @Test fun `the mark follows the queue and the wave asks in time`() {
         assertEquals(queueMark(listOf("a", "b")), queueMark(listOf("a", "b")))

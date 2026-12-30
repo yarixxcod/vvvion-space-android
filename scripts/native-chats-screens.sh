@@ -104,6 +104,13 @@ look leisure-play leisure-play false "Звёздный сад\|Star Garden"
 look leisure-play-light leisure-play true "Звёздный сад\|Star Garden"
 adb shell input swipe 540 1700 540 300 300; sleep 1; adb exec-out screencap -p > shots/leisure-play-down.png
 for game in snake tiles garden blocks mine slide; do look game-$game-ready game-$game false "Начать\|Start"; hit "Начать|Start"; sleep 1; adb exec-out screencap -p > shots/game-$game.png; done
+look leisure-big leisure-big false "Fusion Catering"
+look game-career-meet game-career-meet false "Взяться за дело\|Get to work"
+look game-career game-career false "Улучшения\|Upgrades"
+for n in 1 2 3; do adb shell input tap 540 900; done; adb exec-out screencap -p > shots/game-career-tap.png
+hit "Гардероб|Wardrobe"; adb exec-out screencap -p > shots/game-career-wear.png
+hit "Сюжет|Story"; adb exec-out screencap -p > shots/game-career-story.png
+look game-career-up game-career-up false "Повышение\|Promotion"; hit "Повышение|Promotion"; adb exec-out screencap -p > shots/game-career-card.png
 look game-stall game-stall false "Мешок\|Bag"
 hit "Мешок, взять|The bag, take"; adb exec-out screencap -p > shots/game-stall-bag.png
 look game-memory game-memory true "Пары\|Pairs"
@@ -275,6 +282,10 @@ TABLET=1 bash scripts/native-bars-check.sh || bad=1
 adb shell wm size 2560x1600; sleep 4
 look tablet-wide room false "Services\|Сервисы"
 look tablet-wide-feed feed false "Как пользоваться"
+look tablet-wide-games leisure-big false "Fusion Catering"
+look tablet-wide-mini leisure-play false "Звёздный сад\|Star Garden"
+look tablet-wide-career game-career false "Улучшения\|Upgrades"
+look tablet-wide-pet pet false "Радость\|Joy"
 adb shell wm size reset; adb shell wm density reset; sleep 3
 fi
 rm -f shots/w.xml
