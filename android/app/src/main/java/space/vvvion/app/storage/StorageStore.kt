@@ -24,15 +24,23 @@ import java.util.UUID
 internal data class Stored(
     val id: String, val folder: Boolean, val name: String, val size: Long, val mime: String, val at: Long, val count: Int = 0, val link: String? = null,
     val place: String, /** Only in the results of a search: the folder it lies in. */ val parent: String? = null, val parentName: String? = null,
+    /** The person sent it to the AI; the rest of the Disk was made by the AI. */ val sent: Boolean = false,
 ) {
     val url get() = if (place == "mega") "/api/mega/$id?view=1" else "/api/disk/$id"
     val small get() = if (place == "mega") "/api/mega/$id?small=1" else "/api/disk/$id?small=1"
     val file get() = ChatFile(id, name, kind(name, mime), size, url = url)
     val picture get() = file.picture && !name.endsWith(".svg", true)
-    val sound get() = isSound(file)
-    /** "folder", "picture", "video", "sound" or "paper": what the filters and the colours of the bar know. */
-    val sort get() = when { folder -> "folder"; file.picture -> "picture"; file.video -> "video"; sound -> "sound"; else -> "paper" }
+    val sound get() = !folder && isSound(file)
+    val zip get() = !folder && name.endsWith(".zip", true)
+    /** "folder", "picture", "video", "sound", "archive" or "paper": what the filters and the colours of the bar know. */
+    val sort get() = when { folder -> "folder"; file.picture -> "picture"; file.video -> "video"; sound -> "sound"; ARCHIVE.containsMatchIn(name) -> "archive"; else -> "paper" }
 }
+private val ARCHIVE = Regex("\\.(zip|rar|7z|gz|tar|xz)$", RegexOption.IGNORE_CASE)
+/** Long work of the server with files: packing, unpacking, copying to the Megadisk. */
+internal data class FileJob(val id: String, val kind: String, val place: String, val done: Long, val total: Long, val state: String, val error: String?) { val part get() = if (state == "done") 1f else if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f }
+internal fun readJob(row: JSONObject) = FileJob(row.optString("id"), row.optString("kind"), row.optString("place"), row.optLong("done"), row.optLong("total"), row.optString("state"), row.text("error"))
+/** A name for a new archive: of the only file, of the folder, or a plain one. */
+internal fun packName(items: List<Stored>, folder: String?): String = (if (items.size == 1) items[0].let { if (it.folder) it.name else it.name.replace(Regex("\\.[^.]{1,5}$"), "") } else folder)?.ifBlank { null } ?: tr("Архив", "Archive", "Мұрағат")
 /** A file saved without its type still opens by its name. */
 internal fun kind(name: String, mime: String): String {
     if (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/")) return mime
@@ -43,13 +51,13 @@ internal data class Shelf(
     val place: String, val used: Long, val quota: Long, val price: Int, val step: Long, val days: Int, val until: Long, val active: Boolean, val verified: Boolean, val ready: Boolean,
     val most: Long, val chunk: Int, val crumbs: List<Pair<String, String>>, val share: String?, val items: List<Stored>,
 )
-internal fun readStored(row: JSONObject, place: String) = Stored(row.optString("id"), row.optBoolean("folder"), row.optString("name"), row.optLong("size"), row.optString("mime"), serverTime(row.optString("at")), row.optInt("count"), row.text("link"), row.optString("place").ifEmpty { place }, row.text("parent"), row.text("parentName"))
+internal fun readStored(row: JSONObject, place: String) = Stored(row.optString("id"), row.optBoolean("folder"), row.optString("name"), row.optLong("size"), row.optString("mime"), serverTime(row.optString("at")), row.optInt("count"), row.text("link"), row.optString("place").ifEmpty { place }, row.text("parent"), row.text("parentName"), row.optBoolean("sent"))
 internal fun readShelfOf(row: JSONObject): Shelf { val place = row.optString("place"); return Shelf(place, row.optLong("used"), row.optLong("quota"), row.optInt("price"), row.optLong("step"), row.optInt("days", 30), serverTime(row.optString("until")), row.optBoolean("active"), row.optBoolean("verified", true), row.optBoolean("ready", true),
     row.optLong("uploadMax"), row.optInt("chunk", 1536 * 1024).coerceIn(64 * 1024, 4 * 1024 * 1024), row.optJSONArray("crumbs").each { it.optString("id") to it.optString("name") }, row.text("share"), row.optJSONArray("items").each { readStored(it, place) }) }
 
 /** How a folder is put in order. Folders always go first. */
 internal fun inOrder(items: List<Stored>, by: String, filter: String): List<Stored> {
-    val shown = if (filter == "all") items else items.filter { it.folder || it.sort == filter }
+    val shown = when (filter) { "all" -> items; "sent" -> items.filter { it.folder || it.sent }; "made" -> items.filter { it.folder || !it.sent }; else -> items.filter { it.folder || it.sort == filter } }
     val rank: Comparator<Stored> = when (by) {
         "name" -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         "size" -> compareByDescending<Stored> { it.size }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -162,12 +170,44 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
     fun unshare(item: Stored?, done: () -> Unit) = change({ done() }) { if (item == null) ask("disk-unshare") else ask("mega-unshare", "id" to item.id) }
     fun buy(at: String, done: () -> Unit) { val once = UUID.randomUUID().toString(); change({ Buzz.done(context); done() }) { ask("$at-buy", "once" to once) } }
 
+    // ---------- archives ----------
+
+    var job by mutableStateOf<FileJob?>(null); private set
+    private var watching: Job? = null
+    /** The server works by itself; the screen only asks how far it is, also after a lost connection. */
+    private fun begin(action: String, vararg more: Pair<String, Any?>) {
+        if (job?.state == "work") { context.toast(tr("Дождитесь конца прошлой работы", "Wait for the previous work to end", "Алдыңғы жұмыстың аяқталуын күтіңіз")); return }
+        chosen = emptySet()
+        watching?.cancel()
+        watching = scope.launch {
+            try {
+                var now = readJob(ask(action, *more))
+                job = now
+                Buzz.tap(context)
+                var lost = 0
+                while (now.state == "work") {
+                    delay(900)
+                    try { now = readJob(ask("job", "id" to now.id)); job = now; lost = 0 } catch (error: WireError) { if (!error.offline || ++lost > 30) throw error; delay(2_000) }
+                }
+                if (now.state == "done") Buzz.done(context) else Buzz.fail(context)
+                shelves.keys.filter { it.startsWith(now.place + "/") && it != key(now.place) }.forEach(shelves::remove)
+                load(now.place)
+                if (now.state == "done") { delay(1_600); job = null }
+            } catch (error: WireError) { job = null; Buzz.fail(context); context.toast(error.message.orEmpty()) }
+        }
+    }
+    fun pack(items: List<Stored>, name: String) { val at = items.firstOrNull()?.place ?: return; begin("$at-pack", "ids" to JSONArray(items.map { it.id }), "name" to name, "folder" to if (found == null) folder else items[0].parent) }
+    fun unpack(item: Stored) = begin("${item.place}-unpack", "id" to item.id, "folder" to if (found == null) folder else item.parent)
+    fun toMega(items: List<Stored>) = begin("disk-to-mega", "ids" to JSONArray(items.map { it.id }))
+    fun leaveJob() { val now = job ?: return; if (now.state == "work") scope.launch { try { ask("job-stop", "id" to now.id) } catch (_: WireError) { } } else job = null }
+
     // ---------- sending files ----------
 
     private val line = Mutex()
     private val jobs = HashMap<String, Job>()
+    /** The person's own files live on the Megadisk; the Disk is filled by the work with the AI. */
     fun send(uris: List<Uri>) { scope.launch {
-        val at = place; val inside = folder
+        val at = "mega"; val inside = trails[at].orEmpty().lastOrNull()?.first
         for (uri in uris) {
             val file = ChatFiles.take(context, uri) ?: run { context.toast(tr("Файл не открывается", "Could not open the file", "Файл ашылмайды")); null } ?: continue
             val taken = shelves[key(at, inside)]?.items.orEmpty().map { it.name }.toSet() + sending.filter { it.place == at && it.folder == inside }.map { it.name }
@@ -184,7 +224,7 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
         jobs.remove(one.id)?.cancel()
         sending.removeAll { it.id == one.id }
         one.picked.file.delete()
-        if (one.place == "mega") scope.launch { try { ask("mega-cancel", "id" to one.id) } catch (_: WireError) { } }
+        scope.launch { try { ask("mega-cancel", "id" to one.id) } catch (_: WireError) { } }
     }
     private fun note(id: String, work: (Sending) -> Sending) { val at = sending.indexOfFirst { it.id == id }; if (at >= 0) sending[at] = work(sending[at]) }
     /** What the server said no to is not asked twice; a lost connection is waited for. */
@@ -192,28 +232,21 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
     private suspend fun carry(one: Sending) {
         try {
             val size = one.picked.size
-            if (one.place == "disk") {
-                if (size > DISK_FILE) throw WireError(413, tr("Больше 3 МБ. Загрузите на Мегадиск", "Over 3 MB. Upload it to the Megadisk", "3 МБ-тан үлкен. Мегадискіге жүктеңіз"))
-                note(one.id) { it.copy(part = .15f) }
-                val bytes = withContext(Dispatchers.IO) { one.picked.file.readBytes() }
-                steady(one.id) { wire.send("/storage/upload?place=disk&name=" + escape(one.name) + if (one.folder == null) "" else "&folder=" + escape(one.folder), bytes, "application/octet-stream") }
-            } else {
-                val chunk = shelves[key("mega", one.folder)]?.chunk ?: (1536 * 1024)
-                var at = steady(one.id) { ask("mega-begin", "id" to one.id, "name" to one.name, "folder" to one.folder, "mime" to one.picked.mime, "size" to size) }.optLong("received")
-                withContext(Dispatchers.IO) { java.io.RandomAccessFile(one.picked.file, "r") }.use { source ->
-                    while (at < size) {
-                        val piece = withContext(Dispatchers.IO) { ByteArray(minOf(chunk.toLong(), size - at).toInt()).also { source.seek(at); source.readFully(it) } }
-                        val from = at
-                        // After a break the server knows better how much of the file it has.
-                        at = steady(one.id) {
-                            try { wire.send("/storage/upload?place=mega&id=${one.id}&offset=$from", piece, "application/octet-stream"); from + piece.size }
-                            catch (error: WireError) { val has = if (error.offline) -1L else ask("mega-status", "id" to one.id).optLong("received"); if (has > from) has else throw error }
-                        }
-                        note(one.id) { it.copy(part = (at.toFloat() / size).coerceIn(0f, 1f)) }
+            val chunk = shelves[key("mega", one.folder)]?.chunk ?: (1536 * 1024)
+            var at = steady(one.id) { ask("mega-begin", "id" to one.id, "name" to one.name, "folder" to one.folder, "mime" to one.picked.mime, "size" to size) }.optLong("received")
+            withContext(Dispatchers.IO) { java.io.RandomAccessFile(one.picked.file, "r") }.use { source ->
+                while (at < size) {
+                    val piece = withContext(Dispatchers.IO) { ByteArray(minOf(chunk.toLong(), size - at).toInt()).also { source.seek(at); source.readFully(it) } }
+                    val from = at
+                    // After a break the server knows better how much of the file it has.
+                    at = steady(one.id) {
+                        try { wire.send("/storage/upload?place=mega&id=${one.id}&offset=$from", piece, "application/octet-stream"); from + piece.size }
+                        catch (error: WireError) { val has = if (error.offline) -1L else ask("mega-status", "id" to one.id).optLong("received"); if (has > from) has else throw error }
                     }
+                    note(one.id) { it.copy(part = (at.toFloat() / size).coerceIn(0f, 1f)) }
                 }
-                steady(one.id) { ask("mega-finish", "id" to one.id) }
             }
+            steady(one.id) { ask("mega-finish", "id" to one.id) }
             note(one.id) { it.copy(part = 1f, done = true) }
             Buzz.done(context)
             one.picked.file.delete()
@@ -223,5 +256,4 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
         catch (error: WireError) { Buzz.fail(context); note(one.id) { it.copy(problem = error.message.orEmpty(), waiting = false) } }
         catch (_: java.io.IOException) { note(one.id) { it.copy(problem = tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) } }
     }
-    companion object { const val DISK_FILE = 3L * 1024 * 1024 }
 }

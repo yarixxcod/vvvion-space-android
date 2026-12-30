@@ -69,6 +69,12 @@ internal fun keepUnsent(local: List<AiTurn>, server: List<AiTurn>): List<AiTurn>
     return if (server.lastOrNull()?.let { it.question && it.text == question.text } == true) server + answer else server + question + answer
 }
 
+/** As long as the server writes one answer: thinking for minutes is usual. */
+internal const val ANSWER_LIMIT_MS = 16 * 60_000L
+/** Answers that nobody writes any more do not go on "thinking" above a newer question. The one that may still be written is [live]. */
+internal fun closeLive(turns: List<AiTurn>, live: String? = null, reason: String = tr("Ответ прервался. Спросите ещё раз", "The answer broke off. Ask again", "Жауап үзілді. Қайта сұраңыз")): List<AiTurn> =
+    turns.map { if (!it.live || it.id == live) it else it.copy(live = false, voicing = false, cut = it.text.isNotEmpty(), error = it.error ?: if (it.text.isEmpty() && it.image == null && it.taskId == null) reason else null) }
+
 private val UPLOADED = Regex("^[0-9a-fA-F-]{36}$")
 /** Files of a question that never reached the account but are still in this phone: they go again together with the question. */
 internal fun filesToRepeat(files: List<ChatFile>, there: (String) -> Boolean = { File(it).isFile }): List<Picked> =
@@ -302,7 +308,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             // The answers are read beside the screen first: then the talk opens and scrolls without jumps.
             val read = withContext(Dispatchers.Default) { answer.optJSONArray("messages").each(::readTurn).also { all -> for (turn in all.takeLast(40)) if (!turn.question && !turn.live && turn.text.length < 60_000) for (piece in answerPieces(turn.text)) if (piece is AnswerPiece.Words) ReadBlocks.read(piece.text) } }
             if (chatId != id || running && !mine || asked != edits) return
-            turns = read.map { if (it.live && System.currentTimeMillis() - it.at > 5 * 60_000) it.copy(live = false, error = it.error ?: if (it.text.isEmpty()) tr("Ответ не пришёл", "No answer came", "Жауап келмеді") else null) else it }.let { keepUnsent(turns, it) }
+            turns = closeLive(read, read.lastOrNull()?.takeIf { System.currentTimeMillis() - it.at < ANSWER_LIMIT_MS }?.id).let { keepUnsent(turns, it) }
             problem = null
         } catch (error: WireError) {
             if (chatId != id) return
@@ -345,6 +351,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         val text = draft.trim()
         val files = picked
         if (running || (text.isEmpty() && files.isEmpty())) return
+        if (writingElsewhere) { context.toast(tr("Предыдущий ответ ещё пишется. Дождитесь его или остановите", "The last answer is still being written. Wait for it or stop it", "Алдыңғы жауап әлі жазылуда. Күтіңіз не тоқтатыңыз")); return }
         if (text.length > QUESTION_MAX) { context.toast(tr("Вопрос длиннее $QUESTION_MAX знаков. Сократите его или приложите файлом", "The question is over $QUESTION_MAX characters. Shorten it or attach a file", "Сұрақ $QUESTION_MAX таңбадан ұзын. Қысқартыңыз не файл етіп тіркеңіз")); return }
         val old = editing
         if (old != null) { keep(); picked = emptyList(); redo(old, text.ifEmpty { old.text }, files); return }
@@ -367,7 +374,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     fun quote(turn: AiTurn) { val line = "> " + plainText(turn.text).replace(Regex("\\s+"), " ").trim().take(240) + "\n\n"; draft = line + draft }
 
     /** An answer to a question card, an idea or a sticker: goes at once, the draft stays. */
-    fun say(text: String, voice: Boolean = false) { if (!running && text.isNotBlank()) ask(text, emptyList(), voice) }
+    fun say(text: String, voice: Boolean = false) { if (!running && !writingElsewhere && text.isNotBlank()) ask(text, emptyList(), voice) }
     suspend fun attach(context: Context, uris: List<android.net.Uri>) { add(uris.take(PICTURES_MAX + FILES_MAX).mapNotNull { uri -> ChatFiles.take(context, uri).also { if (it == null) context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) } }, uris.size > PICTURES_MAX + FILES_MAX) }
     /** Files join the question while there is room for them. */
     fun add(files: List<Picked>, more: Boolean = false) {
@@ -381,6 +388,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     suspend fun task(id: String, rev: Int): AiTask? { val answer = wire.get("/ai/task?id=${escape(id)}" + if (rev >= 0) "&rev=$rev" else ""); return answer.optJSONObject("task")?.let(::readTask) }
     fun taskAct(done: () -> Unit, vararg pairs: Pair<String, Any?>) = scope.launch { try { wire.post("/ai/act", body(*pairs)) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { done() } }
 
+    /** The last answer is being written, but not by this screen: it was begun before the talk was left, or on another device. */
+    val writingElsewhere get() = !running && turns.lastOrNull()?.let { it.live && it.taskId == null } == true
     /** Asks the last question again; the failed answer is replaced, not repeated. */
     fun again() {
         if (running) return
@@ -414,7 +423,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
 
     private fun ask(text: String, files: List<Picked>, voice: Boolean = false, old: List<ChatFile> = emptyList()) {
         val id = chatId ?: UUID.randomUUID().toString().also { chatId = it; title = text.replace(Regex("\\s+"), " ").take(60) }
-        val before = turns
+        val before = closeLive(turns)
         val now = System.currentTimeMillis()
         val answerId = UUID.randomUUID().toString()
         val question = AiTurn("q-$answerId", true, text, now, files = old + files.map { ChatFile("local-${it.file.name}", it.name, it.mime, it.size, it.file.path) })
@@ -506,21 +515,25 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     }
     private suspend fun recover(answerId: String) {
         val id = chatId ?: return
-        for (step in 0 until 60) {
+        val until = android.os.SystemClock.elapsedRealtime() + ANSWER_LIMIT_MS
+        while (android.os.SystemClock.elapsedRealtime() < until && !stopping) {
             load(id, true)
             val now = turns.firstOrNull { it.id == answerId }
             if (now == null || !now.live) return
             delay(3_000)
         }
+        turns = closeLive(turns)
     }
     private fun settle(id: String, update: (AiTurn) -> AiTurn) { turns = turns.map { if (it.id == id) update(it) else it } }
 
     fun stop() {
         val id = chatId ?: return
         stopping = true
+        val away = writingElsewhere
         scope.launch {
             try { wire.post("/chat/stop", body("chatId" to id)) } catch (_: WireError) { }
             delay(1_500)
+            if (away) { stopping = false; if (chatId == id && !running) { turns = turns.map { if (it.live && it.taskId == null) it.copy(live = false, stopped = true) else it }; load(id) }; return@launch }
             if (running && stopping) { job?.cancel(); turns.lastOrNull()?.let { last -> settle(last.id) { it.copy(live = false, stopped = true) } }; running = false; preparing = null }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
@@ -81,11 +82,10 @@ private class Meal(val id: String, val from: Offset) { val way = Animatable(0f);
 @Composable
 internal fun PetHome(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) {
     // The back gesture leaves the panel of the looks first, then the home itself.
-    val panel = remember { mutableStateOf(false) }
-    Dialog({ if (panel.value) panel.value = false else onClose() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { PetRoom(store, money, kind, panel, onWear, onShop, onTopUp, onClose) }
+    Dialog({ if (store.panel) store.panel = false else onClose() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { PetRoom(store, money, kind, onWear, onShop, onTopUp, onClose) }
 }
 @Composable
-private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel: MutableState<Boolean>, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) {
+private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // While a piece is being eaten the numbers wait: joy grows when the meal is over.
@@ -98,7 +98,8 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
     LaunchedEffect(sketch) { val some = sketch ?: return@LaunchedEffect; var turn = 0; for (at in some.parts.indices) if (at !in births) births[at] = clock.value + .09f * turn++ }
     val worn = store.now?.look
     val face = remember(kind, worn, sketch, births) { if (sketch != null) Skin(kind, sketch) { at -> if (clock.value == 0f) 1f else births[at]?.let { ((clock.value - it) / .55f).coerceIn(0f, 1f) } ?: 0f } else Skin(kind, worn) }
-    var looks by panel
+    val looks = store.panel
+    val live by rememberUpdatedState(LocalShown.current)
     val drawing = store.drawing ?: store.now?.drawing
     LaunchedEffect(drawing) { if (drawing != null) store.follow() }
     var mood by remember { mutableStateOf<FaceMood?>(null) }
@@ -111,12 +112,12 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
     var way by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Pair<String, Offset>?>(null) }
     var body by remember { mutableStateOf(Rect.Zero) }
-    var trayTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    var tray by remember { mutableStateOf(Rect(0f, Float.MAX_VALUE, 0f, Float.MAX_VALUE)) }
     val turnX = remember { Animatable(0f) }; val turnY = remember { Animatable(0f) }
     val still = remember(clock) { { clock.value == 0f } }
     fun mouth() = Offset(body.center.x, body.top + body.height * face.lips)
     fun back() { scope.launch { turnX.animateTo(0f, spring(.42f, 130f)) }; scope.launch { turnY.animateTo(0f, spring(.42f, 130f)) } }
-    LaunchedEffect(store) { store.load(); while (true) { delay(120_000); if (!store.busy) store.load() } }
+    LaunchedEffect(store) { store.load(); while (true) { delay(120_000); if (live && !store.busy) store.load() } }
     suspend fun glad(ms: Long) { mood = FaceMood.JOY; delay(ms); if (mood == FaceMood.JOY) mood = null }
     LaunchedEffect(store.turned) { if (store.turned > 0) glad(2_800) }
     suspend fun taken(next: Pet, ms: Long) { if (next.gained > 0) plus = next.gained to plus.second + 1; Buzz.done(context); glad(if (next.gifts.isEmpty()) ms else 700); next.gifts.firstOrNull()?.let { gift = it; money.loadPurse() } }
@@ -156,13 +157,12 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
     val usual = if (drawing != null && sketch == null) FaceMood.THINK else if (pet?.mood == "sad") FaceMood.OOPS else FaceMood.CALM
     val shown = if (chews || wants) FaceMood.TALK else mood ?: usual
     Box(Modifier.fillMaxSize().drawWithContent { drawRect(Brush.radialGradient(0f to glow, .55f to edge, 1f to Night, center = Offset(size.width / 2, size.height * .4f), radius = size.maxDimension * .72f)); drawContent() }) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            PetHead(pet, { way = true }, onClose)
-            if (pet == null) { Box(Modifier.weight(1f), Alignment.Center) { if (store.problem == null) Spinner(30.dp, Color.White) else Column(Modifier.padding(32.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-                Text(if (store.missing) tr("Вион появится, когда сервер обновится", "The vion comes when the server is updated", "Сервер жаңарғанда вион пайда болады") else store.problem.orEmpty(), color = Color.White, textAlign = TextAlign.Center)
-                WhiteButton(null, tr("Повторить", "Try again", "Қайталау"), Modifier, true) { store.refresh() }
-            } }; return@Column }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+          // On a tablet or a phone on its side the pet stands at the left, and everything about it at the right.
+          val wide = maxWidth >= 640.dp && maxWidth > maxHeight
+          val room = maxHeight; val half = minOf(maxWidth * .5f, 460.dp)
+          val stage: @Composable (Modifier) -> Unit = { place ->
+            BoxWithConstraints(place.pointerInput(Unit) {
                 detectDragGestures(onDragEnd = ::back, onDragCancel = ::back) { change, by -> change.consume(); scope.launch { turnX.snapTo((turnX.value + by.x / density * .42f).coerceIn(-48f, 48f)) }; scope.launch { turnY.snapTo((turnY.value - by.y / density * .2f).coerceIn(-18f, 18f)) } }
             }.pointerInput(Unit) { detectTapGestures { stroke() } }, Alignment.Center) {
                 val side = minOf(maxWidth * .62f, maxHeight * .62f, 360.dp)
@@ -177,15 +177,26 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
                         // It chews with the whole body and stretches towards what is carried to it.
                         val beat = if (chews) sin(clock.value * 22f) else 0f
                         scaleX = 1f + .025f * beat; scaleY = 1f - .03f * beat + if (wants) .03f else 0f
-                    }.semantics { contentDescription = pet.name.ifEmpty { tr("Вион", "Vion", "Вион") } }) {
+                    }.semantics { contentDescription = pet?.name.orEmpty().ifEmpty { tr("Вион", "Vion", "Вион") } }) {
                         FaceFigure(face, shown, clock, { turnX.value }, { turnY.value }, Modifier.fillMaxSize())
                         if (shown == FaceMood.JOY) Sparks(face, clock)
                     }
                 }
                 key(plus.second) { if (plus.first > 0) Gained(plus.first, Modifier.align(Alignment.TopCenter)) }
             }
-            if (looks) { LookPanel(store, kind, onWear) { looks = false }; return@Column }
-            Row(Modifier.fillMaxWidth().onGloballyPositioned { trayTop = it.boundsInRoot().top }.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+          }
+          Row(Modifier.fillMaxSize()) {
+           if (wide && pet != null) stage(Modifier.weight(1f).fillMaxHeight())
+           Column(if (wide && pet != null) Modifier.width(half).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            PetHead(pet, { way = true }, onClose)
+            if (pet == null) { Box(Modifier.weight(1f), Alignment.Center) { if (store.problem == null) Spinner(30.dp, Color.White) else Column(Modifier.padding(32.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                Text(if (store.missing) tr("Вион появится, когда сервер обновится", "The vion comes when the server is updated", "Сервер жаңарғанда вион пайда болады") else store.problem.orEmpty(), color = Color.White, textAlign = TextAlign.Center)
+                WhiteButton(null, tr("Повторить", "Try again", "Қайталау"), Modifier, true) { store.refresh() }
+            } }; return@Column }
+            if (wide) Spacer(Modifier.weight(1f)) else stage(Modifier.weight(1f).fillMaxWidth())
+            // The editor never takes the pet away from the screen: on a low one it scrolls by itself.
+            if (looks) { Box(Modifier.heightIn(max = if (wide) room * .74f else room * .6f).verticalScroll(rememberScrollState())) { LookPanel(store, kind, onWear) { store.panel = false } }; return@Column }
+            Row(Modifier.fillMaxWidth().onGloballyPositioned { tray = it.boundsInRoot() }.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
                 pet.treat?.let { id -> Tile(id, tr("Подарок", "Gift", "Сыйлық"), 0, false, true, tr("Бесплатное угощение на сегодня: ", "The free treat of today: ", "Бүгінгі тегін тағам: ") + foodTitle(id), Modifier.clickable(role = Role.Button) { store.change("action" to "treat") }) }
                 for (food in pet.tray) key(food.id) {
                     var box by remember { mutableStateOf(Rect.Zero) }
@@ -194,7 +205,7 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
                         Modifier.onGloballyPositioned { box = it.boundsInRoot() }.pointerInput(food.id) {
                             detectVerticalDragGestures({ at -> if (ready) { held = food.id to box.topLeft + at; wants = true } }, {
                                 val now = held; held = null; back()
-                                if (now != null && now.second.y < trayTop) feed(now.first, now.second) else wants = false
+                                if (now != null && !tray.contains(now.second) && now.second.y < tray.bottom) feed(now.first, now.second) else wants = false
                             }, { held = null; wants = false; back() }) { change, _ ->
                                 if (held != null) { change.consume(); val at = box.topLeft + change.position; held = food.id to at; val to = mouth()
                                     scope.launch { turnX.snapTo(((at.x - to.x) / density * .16f).coerceIn(-34f, 34f)) }; scope.launch { turnY.snapTo((-(at.y - to.y) / density * .06f).coerceIn(-14f, 14f)) } }
@@ -204,8 +215,10 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
             }
             Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
                 WhiteButton(Lucide.Bag, tr("Еда", "Food", "Тағам"), Modifier.weight(1f), true, onShop)
-                WhiteButton(Lucide.Wand, tr("Внешность", "Look", "Келбеті"), Modifier.weight(1f), false) { looks = true }
+                WhiteButton(Lucide.Wand, tr("Внешность", "Look", "Келбеті"), Modifier.weight(1f), false) { store.panel = true }
             }
+           }
+          }
         }
         // Over everything: what flies, what is in the hand, and the crumbs.
         meal?.let { Flight(it, face, clock, ::mouth) }
@@ -240,6 +253,8 @@ internal fun petHint(pet: Pet): String {
     val left = kotlin.math.ceil(pet.good - pet.joy).toInt()
     return when {
         pet.cared -> tr("День ${pet.day} засчитан. До завтра!", "Day ${pet.day} is counted. See you tomorrow!", "${pet.day}-күн есептелді. Ертеңге дейін!")
+        // It does not eat while it is full, so the advice is to come later, and when.
+        left <= 0 && pet.full -> { val hours = kotlin.math.ceil((pet.joy - 97f) / 1.5f).toInt().coerceAtLeast(1); tr("Он сыт. Угостите через $hours ч, и день засчитан", "It is full. Feed it in $hours h and the day counts", "Ол тоқ. $hours сағаттан кейін тамақ беріңіз, күн есептеледі") }
         left <= 0 -> tr("Угостите его чем-нибудь, и день засчитан", "Give it something to eat and the day counts", "Бірдеңе жегізіңіз, күн есептеледі")
         else -> tr("До хорошего дня ещё $left радости", "$left more joy makes a good day", "Жақсы күнге дейін тағы $left қуаныш")
     }

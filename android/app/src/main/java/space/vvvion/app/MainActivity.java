@@ -406,6 +406,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             if (isOnline()) web.loadUrl(start);
             else showOfflineScreen(start);
         }
+        if (nativeChats != null) nativeChats.restore();
         vpnScreen.setHost(new space.vvvion.app.vpn.VpnScreen.Host() {
             @Override public boolean requestAccount(String challenge) {
                 if (web == null || !trustedPage || !isTrusted(web.getUrl())) return false;

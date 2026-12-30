@@ -463,7 +463,7 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add" or "model".
                 }
                 if (reading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(20.dp) } else RoundButton(if (listening) Icons.Stop else Icons.Mic, if (listening) tr("Закончить", "Finish", "Аяқтау") else tr("Надиктовать", "Dictate", "Айтып жазу"), ::dictate, tint = if (listening) p.danger else p.muted)
                 Spacer(Modifier.width(4.dp))
-                if (store.running) AccentButton(Icons.Stop, tr("Остановить ответ", "Stop the answer", "Жауапты тоқтату"), { store.stop() })
+                if (store.running || store.writingElsewhere) AccentButton(Icons.Stop, tr("Остановить ответ", "Stop the answer", "Жауапты тоқтату"), { store.stop() })
                 else if (store.draft.isBlank() && store.picked.isEmpty() && !listening && !reading) Box(Modifier.size(48.dp).clip(CircleShape).background(p.fg).clickable(role = Role.Button, onClick = onCall).semantics { contentDescription = tr("Звонок", "Call", "Қоңырау") }, Alignment.Center) { Glyph(Lucide.Waves, 20.dp, p.bg) }
                 else AccentButton(Icons.Up, tr("Отправить", "Send", "Жіберу"), { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.submit() }, enabled = store.draft.isNotBlank() || store.picked.isNotEmpty())
             }

@@ -189,7 +189,7 @@ internal fun fileFace(name: String, mime: String): Pair<ImageVector, Color> { va
     mime.startsWith("image/") || ext in SHOTS -> Lucide.Photo to Color(0xFF8BB8F0)
     mime.startsWith("video/") || ext in FILMS -> Lucide.Clapper to Color(0xFFF0A08B)
     mime.startsWith("audio/") || ext in SOUNDS -> Lucide.Music to Color(0xFFD9A0F0)
-    ext in PACKS -> Lucide.Drive to Color(0xFFE3C07A)
+    ext in PACKS -> Lucide.Archive to Color(0xFFE3C07A)
     ext in SHEETS -> Icons.Grid to Color(0xFF7CC79A)
     ext in CODES -> Lucide.CodeTag to Color(0xFF9DB4E8)
     ext == "pdf" -> Icons.File to Color(0xFFEB8E8E)

@@ -71,6 +71,21 @@ internal class PetStore(private val scope: CoroutineScope, private val wire: Cha
     fun refresh() { scope.launch { load() } }
 
     // ---------- the look ----------
+    /** The editor of the look is open, and what is prepared in it. It lives here and not on the screen: choosing a photo leaves the screen. */
+    var panel by mutableStateOf(false)
+    var words by mutableStateOf("")
+    var pattern by mutableStateOf<LookPattern?>(null)
+    /** The chosen photo is being read. */ var taking by mutableStateOf(false); private set
+    fun take(uri: android.net.Uri) {
+        if (taking) return
+        taking = true
+        scope.launch {
+            try {
+                val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lookPicture(context, uri) }
+                if (next == null) context.toast(tr("Эту картинку открыть не удалось. Выберите другую", "This picture did not open. Choose another one", "Бұл сурет ашылмады. Басқасын таңдаңыз")) else pattern = next
+            } finally { taking = false }
+        }
+    }
     var shelf by mutableStateOf<LookShelf?>(null); private set
     /** The server is older than the looks. */ var lookless by mutableStateOf(false); private set
     /** The number of the drawing that goes on, and what is ready of it. */

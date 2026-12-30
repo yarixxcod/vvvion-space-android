@@ -68,7 +68,9 @@ private sealed interface Over {
     data class Share(val item: Stored?) : Over
     data class Move(val items: List<Stored>) : Over
     data class Drop(val items: List<Stored>) : Over
+    data class Pack(val items: List<Stored>) : Over
 }
+private fun nameOfPlace(place: String) = if (place == "mega") tr("Мегадиск", "Megadisk", "Мегадиск") else tr("Диск ИИ", "AI Disk", "ЖИ дискісі")
 
 /** The Disk and the Megadisk of the person. [low]: the place taken by the menu at the bottom. */
 @Composable
@@ -106,7 +108,7 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit, onS
                 val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(Modifier.size(48.dp).springy(touch, .86f).clip(CircleShape).background(p.accent).clickable(touch, androidx.compose.material3.ripple(), role = Role.Button) { over = Over.Add }.semantics { contentDescription = tr("Добавить", "Add", "Қосу") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.accentFg) }
         }
-        if (store.found == null) Box(Modifier.padding(horizontal = 12.dp)) { SlidingTabs(listOf("disk" to tr("Диск", "Disk", "Диск"), "mega" to tr("Мегадиск", "Megadisk", "Мегадиск")), store.place, Modifier.fillMaxWidth()) { store.turn(it) } }
+        if (store.found == null) Box(Modifier.padding(horizontal = 12.dp)) { SlidingTabs(listOf("disk" to nameOfPlace("disk"), "mega" to nameOfPlace("mega")), store.place, Modifier.fillMaxWidth()) { store.turn(it) } }
         SearchField(store.query, store::search, tr("Имя файла на обоих дисках", "File name on both disks", "Екі дискідегі файл атауы"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         // ---------- the list ----------
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -126,9 +128,10 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit, onS
                         shelf == null -> Ghosts(store.tiles)
                         else -> Grid(items, store.tiles, low, {
                             if (store.trail.isEmpty()) Space(shelf, { over = Over.Buy(place) }, { over = Over.Share(null) }) else Crumbs(store)
-                            Uploads(store)
+                            JobCard(store)
+                            if (place == "mega") Uploads(store)
                             if (listed.size > 3) Filters(store, listed)
-                            if (items.isEmpty() && (place == "disk" || shelf.active)) Empty(store.trail.isEmpty(), store.filter != "all") { over = Over.Add }
+                            if (items.isEmpty() && (place == "disk" || shelf.active)) Empty(place == "mega", store.filter != "all") { over = Over.Add }
                         }, { open(it, items) }, store) { over = Over.Item(it) }
                     }
                 }
@@ -142,8 +145,10 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit, onS
                     val all = store.shelf?.items.orEmpty()
                     Text(tr("Все", "All", "Бәрі"), Modifier.padding(start = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { store.chosen = if (chosen.size == all.size) emptySet() else all.map { it.id }.toSet() }.padding(horizontal = 12.dp, vertical = 11.dp), color = p.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    if (store.place == "mega" || chosen.none { it.folder }) RoundButton(Icons.Forward, tr("Переместить", "Move", "Жылжыту"), { over = Over.Move(chosen) })
-                    if (chosen.none { it.folder }) RoundButton(Lucide.Fetch, tr("Скачать", "Download", "Жүктеу"), { chosen.take(3).forEach(::download); if (chosen.size > 3) context.toast(tr("За раз скачиваются три файла", "Three files at a time", "Бір ретте үш файл")); store.chosen = emptySet() })
+                    RoundButton(Lucide.Archive, tr("Собрать архив", "Pack an archive", "Мұрағат жинау"), { over = Over.Pack(chosen) })
+                    if (store.place == "disk") RoundButton(Lucide.Drive, tr("Скопировать на Мегадиск", "Copy to the Megadisk", "Мегадискіге көшіру"), { store.toMega(chosen) })
+                    else RoundButton(Icons.Forward, tr("Переместить", "Move", "Жылжыту"), { over = Over.Move(chosen) })
+
                     RoundButton(Icons.Trash, tr("Удалить", "Delete", "Жою"), { over = Over.Drop(chosen) }, tint = p.danger)
                 }
             }
@@ -159,9 +164,13 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit, onS
             val mega = store.place == "mega"
             if (mega && store.shelf?.active != true) Text(tr("Мегадиск откроется после подключения.", "The Megadisk opens after you connect it.", "Мегадиск қосылғаннан кейін ашылады."), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
             else {
-                ActionRow(Icons.File, tr("Файлы", "Files", "Файлдар"), note = if (mega) tr("Любые, до 2 ГБ", "Any, up to 2 GB", "Кез келген, 2 ГБ-қа дейін") else tr("Картинки, документы и файлы сайта до 3 МБ", "Pictures, documents and site files up to 3 MB", "Сурет, құжат және сайт файлдары, 3 МБ-қа дейін")) { close(); host.pickFiles(store::send) }
-                ActionRow(Lucide.Photo, tr("Фото и видео", "Photos and videos", "Фото мен бейне"), note = if (mega) tr("Из галереи, в исходном качестве", "From the gallery, in full quality", "Галереядан, бастапқы сапада") else null) { close(); host.pickPhotos(store::send) }
+                if (mega) {
+                    ActionRow(Icons.File, tr("Файлы", "Files", "Файлдар"), note = tr("Любые, до 2 ГБ", "Any, up to 2 GB", "Кез келген, 2 ГБ-қа дейін")) { close(); host.pickFiles(store::send) }
+                    ActionRow(Lucide.Photo, tr("Фото и видео", "Photos and videos", "Фото мен бейне"), note = tr("Из галереи, в исходном качестве", "From the gallery, in full quality", "Галереядан, бастапқы сапада")) { close(); host.pickPhotos(store::send) }
+                } else ActionRow(Lucide.Drive, tr("Загрузить свои файлы", "Upload my files", "Өз файлдарымды жүктеу"), note = tr("Их хранит Мегадиск", "They live on the Megadisk", "Оларды Мегадиск сақтайды")) { close(); store.turn("mega") }
                 if (mega || store.trail.isEmpty()) ActionRow(Lucide.FolderAdd, tr("Новая папка", "New folder", "Жаңа қалта")) { over = Over.Folder }
+                val all = store.shelf?.items.orEmpty()
+                if (all.isNotEmpty()) ActionRow(Lucide.Archive, tr("Собрать архив из всего здесь", "Pack everything here", "Мұндағының бәрін мұрағаттау")) { over = Over.Pack(all) }
             }
         }
         Over.Folder -> NameSheet(tr("Новая папка", "New folder", "Жаңа қалта"), "", tr("Создать", "Create", "Құру"), ::close) { store.create(it) }
@@ -178,6 +187,7 @@ internal fun StorageScreen(store: StorageStore, low: Dp, onBack: () -> Unit, onS
             }
         }
         is Over.Item -> ItemSheet(store, now.item, ::close, { over = it }, { close(); open(now.item, store.found ?: store.shelf?.items.orEmpty()) }, { close(); download(now.item) })
+        is Over.Pack -> NameSheet(tr("Собрать архив", "Pack an archive", "Мұрағат жинау"), packName(now.items, store.trail.lastOrNull()?.second), tr("Собрать ZIP", "Make a ZIP", "ZIP жинау"), ::close, same = true) { store.pack(now.items, it) }
         is Over.Share -> ShareSheet(store, now.item, ::close)
         is Over.Move -> MoveSheet(store, now.items, ::close)
         is Over.Drop -> Sheet(if (now.items.size == 1) tr("Удалить «${now.items[0].name}»?", "Delete “${now.items[0].name}”?", "«${now.items[0].name}» жою керек пе?") else tr("Удалить выбранное: ${now.items.size}?", "Delete ${now.items.size} items?", "Таңдалғанды жою керек пе: ${now.items.size}?"), ::close) {
@@ -213,11 +223,12 @@ private fun about(item: Stored): String = if (item.folder) tr("Файлов: ", 
 private fun Entry(item: Stored, on: Boolean, picking: Boolean, press: Modifier, onMore: () -> Unit) {
     val p = LocalPalette.current
     val back by androidx.compose.animation.animateColorAsState(if (on) p.tint else Color.Transparent, label = "chosen")
-    val note = remember(item) { about(item) }
+    val tags = songTags(item)
+    val note = remember(item, tags) { listOf(tags?.artist.orEmpty(), about(item)).filter { it.isNotEmpty() }.joinToString(" · ") }
     Row(press.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(18.dp)).background(back).padding(start = 8.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         Art(item, 48.dp, on)
         Column(Modifier.weight(1f)) {
-            Text(item.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(tags?.title?.ifEmpty { null } ?: item.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { if (item.link != null) Glyph(Lucide.Link, 12.dp, p.accentText); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (!picking) RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер") + ": " + item.name, onMore) else Spacer(Modifier.width(8.dp))
@@ -226,7 +237,18 @@ private fun Entry(item: Stored, on: Boolean, picking: Boolean, press: Modifier, 
 @Composable
 private fun Tile(item: Stored, on: Boolean, press: Modifier) = Column(press.clip(RoundedCornerShape(20.dp)).padding(3.dp), Arrangement.spacedBy(6.dp)) {
     Art(item, 100.dp, on, Modifier.fillMaxWidth().aspectRatio(1.19f))
-    Text(item.name, Modifier.padding(horizontal = 3.dp), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(songTags(item)?.title?.ifEmpty { null } ?: item.name, Modifier.padding(horizontal = 3.dp), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+}
+/** What a song says about itself. A row that only flies past on a quick scroll asks for nothing. */
+@Composable
+private fun songTags(item: Stored): SongTags? {
+    if (!item.sound) return null
+    val music = LocalMusic.current ?: return null
+    val wire = LocalWire.current
+    val url = remember(item.id) { wire.picture(item.url) }
+    val known = music.tags[url]
+    LaunchedEffect(url) { if (known == null) { kotlinx.coroutines.delay(220); music.describe(Song(item.id, url, item.name, "", "")) } }
+    return known
 }
 /** The face of a file: a small picture of a photo or a video, its kind for the rest. A chosen one gets a mark. */
 @Composable
@@ -239,10 +261,12 @@ private fun Art(item: Stored, wide: Dp, on: Boolean, box: Modifier = Modifier.si
         val (icon, tone) = remember(item, p) { if (item.folder) Lucide.Folder to p.accent else fileFace(item.name, item.file.mime) }
         val ink = remember(tone, p.light) { if (p.light) lerp(tone, Color.Black, .45f) else tone }
         val picture = remember(item) { item.picture || item.file.video }
+        val cover = songTags(item)?.cover
         var seen by remember(item.id) { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().clip(shape).background(tone.copy(alpha = if (p.light) .24f else .16f)), Alignment.Center) {
             if (!seen) Glyph(icon, if (wide > 60.dp) 34.dp else 22.dp, ink)
             if (picture && pictures != null) AsyncImage(LocalWire.current.picture(item.small), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { seen = true })
+            if (cover != null) AsyncImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (item.file.video && seen) Box(Modifier.size(if (wide > 60.dp) 34.dp else 22.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Glyph(Icons.Play, if (wide > 60.dp) 18.dp else 12.dp, Color.White) }
         }
         if (on) Box(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(21.dp).clip(CircleShape).background(p.bg).padding(2.dp).clip(CircleShape).background(p.accent), Alignment.Center) { Glyph(Icons.Check, 12.dp, p.accentFg) }
@@ -258,8 +282,29 @@ private fun Ghosts(tiles: Boolean) {
     }
 }
 @Composable
-private fun Empty(top: Boolean, narrow: Boolean, onAdd: () -> Unit) = if (narrow) Hint(null, tr("Файлов такого типа здесь нет.", "No files of this kind here.", "Мұнда мұндай файл жоқ."))
-    else Hint(if (top) tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос") else tr("Папка пуста", "The folder is empty", "Қалта бос"), tr("Загрузите файл, он будет под рукой на телефоне и компьютере.", "Upload a file: it will be at hand on the phone and the computer.", "Файл жүктеңіз: ол телефонда да, компьютерде де қол астында болады."), action = tr("Добавить", "Add", "Қосу"), onAction = onAdd)
+private fun Empty(mega: Boolean, narrow: Boolean, onAdd: () -> Unit) = if (narrow) Hint(null, tr("Файлов такого типа здесь нет.", "No files of this kind here.", "Мұнда мұндай файл жоқ."))
+    else if (mega) Hint(tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос"), tr("Загрузите файл, он будет под рукой на телефоне и компьютере.", "Upload a file: it will be at hand on the phone and the computer.", "Файл жүктеңіз: ол телефонда да, компьютерде де қол астында болады."), action = tr("Добавить", "Add", "Қосу"), onAction = onAdd)
+    else Hint(tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос"), tr("Попросите ИИ нарисовать картинку или собрать документ: результат появится здесь сам.", "Ask the AI for a picture or a document: the result lands here on its own.", "ЖИ-ден сурет не құжат сұраңыз: нәтиже осында өзі түседі."))
+
+/** Packing and unpacking go on the server; here is how far it is. */
+@Composable
+private fun JobCard(store: StorageStore) {
+    val p = LocalPalette.current
+    val now = store.job ?: return
+    val shape = RoundedCornerShape(22.dp)
+    val part by animateFloatAsState(now.part, androidx.compose.animation.core.tween(800, easing = Motion.ease), label = "job")
+    Row(Modifier.fillMaxWidth().clip(shape).background(p.elev).border(1.dp, p.edge, shape).heightIn(min = 62.dp).padding(start = 14.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp), Alignment.Center) {
+            if (now.state == "work" && part < .02f) Spinner(34.dp) else CircularProgressIndicator({ part }, Modifier.size(36.dp), if (now.state == "failed") p.danger else p.accent, 3.dp, p.hair)
+            Glyph(if (now.state == "done") Icons.Check else if (now.kind == "copy") Lucide.Drive else Lucide.Archive, 16.dp, if (now.state == "failed") p.danger else if (now.state == "done") p.ok else p.accentText)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(when (now.kind) { "pack" -> tr("Собираем архив", "Packing", "Мұрағат жиналуда"); "unpack" -> tr("Распаковываем", "Unpacking", "Мұрағат ашылуда"); else -> tr("Копируем на Мегадиск", "Copying to the Megadisk", "Мегадискіге көшірілуде") }, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+            Text(now.error ?: if (now.state == "done") tr("Готово", "Done", "Дайын") else sizeText(now.done) + " / " + sizeText(now.total), color = if (now.error != null) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp)
+        }
+        RoundButton(Icons.Close, if (now.state == "work") tr("Остановить", "Stop", "Тоқтату") else tr("Убрать", "Dismiss", "Алып тастау"), { store.leaveJob() })
+    }
+}
 
 // ---------- above the list ----------
 
@@ -296,7 +341,7 @@ private fun Space(shelf: Shelf, onBuy: () -> Unit, onShare: () -> Unit) {
             }
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(sizeText(shelf.used) + tr(" из ", " of ", " / ") + sizeText(shelf.quota), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text(tr("Свободно ", "Free ", "Бос ") + sizeText((shelf.quota - shelf.used).coerceAtLeast(0)), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
+                Text(if (mega) tr("Свободно ", "Free ", "Бос ") + sizeText((shelf.quota - shelf.used).coerceAtLeast(0)) else tr("Файлы для ИИ и всё, что он сделал", "Files for the AI and all it made", "ЖИ-ге арналған файлдар және ол жасағанның бәрі"), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
                 if (mega && shelf.until > 0) Text(tr("Действует до ", "Active until ", "Мерзімі: ") + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale(chatLang())).format(java.util.Date(shelf.until)), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
@@ -318,7 +363,7 @@ private fun Crumbs(store: StorageStore) {
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Row(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
-        val way = listOf((if (store.place == "mega") tr("Мегадиск", "Megadisk", "Мегадиск") else tr("Диск", "Disk", "Диск"))) + store.trail.map { it.second }
+        val way = listOf(nameOfPlace(store.place)) + store.trail.map { it.second }
         way.forEachIndexed { at, name ->
             val last = at == way.lastIndex
             if (at > 0) Glyph(Lucide.Next, 14.dp, p.faint)
@@ -329,7 +374,8 @@ private fun Crumbs(store: StorageStore) {
 @Composable
 private fun Filters(store: StorageStore, items: List<Stored>) {
     val kinds = remember(items) { items.map { it.sort }.toSet() }
-    val all = listOf("all" to tr("Все", "All", "Бәрі"), "picture" to tr("Фото", "Photos", "Фото"), "video" to tr("Видео", "Videos", "Бейне"), "sound" to tr("Музыка", "Music", "Музыка"), "paper" to tr("Документы", "Documents", "Құжаттар")).filter { it.first == "all" || it.first in kinds }
+    val mixed = remember(items) { store.place == "disk" && items.any { it.sent } && items.any { !it.folder && !it.sent } }
+    val all = listOfNotNull("all" to tr("Все", "All", "Бәрі"), if (mixed) "sent" to tr("Прислал я", "Sent by me", "Мен жібердім") else null, if (mixed) "made" to tr("Сделал ИИ", "Made by AI", "ЖИ жасады") else null, "archive" to tr("Архивы", "Archives", "Мұрағаттар"), "picture" to tr("Фото", "Photos", "Фото"), "video" to tr("Видео", "Videos", "Бейне"), "sound" to tr("Музыка", "Music", "Музыка"), "paper" to tr("Документы", "Documents", "Құжаттар")).filter { it.first == "all" || it.first == "sent" || it.first == "made" || it.first in kinds }
     if (all.size > 2) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { for ((id, name) in all) Pill(name, store.filter == id) { store.filter = id } }
 }
 @Composable
@@ -373,9 +419,14 @@ private fun ItemSheet(store: StorageStore, item: Stored, onClose: () -> Unit, on
         Column(Modifier.weight(1f)) { SelectionContainer { Text(item.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis) }; Text(about(item), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) }
         if (fetching.isNotEmpty()) Spinner(24.dp)
     }
+    val music = LocalMusic.current
     val known = item.picture || item.file.video || item.sound || docKind(item.name) != null
     if (item.folder || known) ActionRow(if (item.sound) Icons.Play else Icons.Eye, if (item.sound) tr("Слушать", "Play", "Тыңдау") else tr("Открыть", "Open", "Ашу"), onClick = onOpen)
-    if (store.found != null) ActionRow(Lucide.Folder, tr("Показать в папке", "Show in its folder", "Қалтада көрсету"), note = (if (item.place == "mega") tr("Мегадиск", "Megadisk", "Мегадиск") else tr("Диск", "Disk", "Диск")) + (item.parentName?.let { " · $it" } ?: "")) { onClose(); store.reveal(item.copy(folder = false)) }
+    if (item.sound && music != null) ActionRow(Lucide.SkipNext, tr("Играть следующим", "Play next", "Келесі ойнату")) { onClose(); music.playNext(Song(item.id, wire.picture(item.url), item.name, "", "")) }
+    if (item.zip) ActionRow(Lucide.Archive, tr("Распаковать", "Unpack", "Мұрағатты ашу"), note = tr("В новую папку рядом", "Into a new folder beside it", "Қасындағы жаңа қалтаға")) { onClose(); store.unpack(item) }
+    else ActionRow(Lucide.Archive, tr("Собрать в архив", "Pack into an archive", "Мұрағатқа жинау")) { onOver(Over.Pack(listOf(item))) }
+    if (item.place == "disk") ActionRow(Lucide.Drive, tr("Скопировать на Мегадиск", "Copy to the Megadisk", "Мегадискіге көшіру")) { onClose(); store.toMega(listOf(item)) }
+    if (store.found != null) ActionRow(Lucide.Folder, tr("Показать в папке", "Show in its folder", "Қалтада көрсету"), note = nameOfPlace(item.place) + (item.parentName?.let { " · $it" } ?: "")) { onClose(); store.reveal(item.copy(folder = false)) }
     if (!item.folder) {
         ActionRow(Lucide.Fetch, tr("Скачать на телефон", "Download to the phone", "Телефонға жүктеу"), onClick = onSave)
         if (item.size <= DOC_BYTES) {
@@ -393,20 +444,20 @@ private fun ItemSheet(store: StorageStore, item: Stored, onClose: () -> Unit, on
     ActionRow(Icons.Trash, tr("Удалить", "Delete", "Жою"), true) { onOver(Over.Drop(listOf(item))) }
 }
 @Composable
-private fun NameSheet(title: String, first: String, button: String, onClose: () -> Unit, onDone: (String) -> Unit) = Sheet(title, onClose) {
+private fun NameSheet(title: String, first: String, button: String, onClose: () -> Unit, /** The first name may stay. */ same: Boolean = false, onDone: (String) -> Unit) = Sheet(title, onClose) {
     val p = LocalPalette.current
     var name by remember { mutableStateOf(first) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(260); focus.requestFocus() }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Field(name, { name = it.replace(Regex("[/\\\\\\n]"), "").take(75) }, tr("Название", "Name", "Атауы"), Modifier.weight(1f).focusRequester(focus)) }
-    MainButton(button, Modifier.padding(top = 14.dp).fillMaxWidth(), name.isNotBlank() && name.trim() != first) { onDone(name); onClose() }
+    MainButton(button, Modifier.padding(top = 14.dp).fillMaxWidth(), name.isNotBlank() && (same || name.trim() != first)) { onDone(name); onClose() }
 }
 @Composable
 private fun ShareSheet(store: StorageStore, item: Stored?, onClose: () -> Unit) = Sheet(if (item == null) tr("Ссылка на Диск", "A link to the Disk", "Дискіге сілтеме") else tr("Доступ по ссылке", "Access by a link", "Сілтеме арқылы қолжетім"), onClose) {
     val p = LocalPalette.current
     val context = LocalContext.current
     var link by remember { mutableStateOf(if (item == null) store.kept("disk", null)?.share else item.link) }
-    Text(if (item == null) tr("По ссылке видны все файлы Диска, без входа в аккаунт. Изменить их нельзя.", "The link shows all files of the Disk without an account. They cannot be changed.", "Сілтемемен Дискінің барлық файлы аккаунтсыз көрінеді. Оларды өзгертуге болмайды.") else tr("Файл откроется у любого, кому вы отправите ссылку.", "Anyone you send the link to can open it.", "Сілтемені алған кез келген адам аша алады."), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
+    Text(if (item == null) tr("По ссылке видно всё, что сделал ИИ, без входа в аккаунт. Файлы, которые прислали вы, не видны.", "The link shows everything the AI made, without an account. Files you sent stay hidden.", "Сілтемемен ЖИ жасағанның бәрі аккаунтсыз көрінеді. Сіз жіберген файлдар көрінбейді.") else tr("Файл откроется у любого, кому вы отправите ссылку.", "Anyone you send the link to can open it.", "Сілтемені алған кез келген адам аша алады."), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
     val now = link
     androidx.compose.animation.AnimatedContent(now, label = "link") { ready -> Column(Modifier.padding(top = 14.dp).fillMaxWidth(), Arrangement.spacedBy(9.dp)) {
         if (ready == null) { if (store.busy) Box(Modifier.fillMaxWidth().height(46.dp), Alignment.Center) { Spinner(28.dp) } else MainButton(tr("Создать ссылку", "Create a link", "Сілтеме жасау"), Modifier.fillMaxWidth()) { store.share(item) { link = it } } }
@@ -437,7 +488,7 @@ private fun MoveSheet(store: StorageStore, items: List<Stored>, onClose: () -> U
         Text(name, Modifier.weight(1f), color = if (id == here) p.faint else p.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (id == here) Text(tr("Сейчас здесь", "It is here", "Қазір осында"), color = p.faint, fontSize = 13.sp)
     }
-    line(null, if (place == "mega") tr("Мегадиск", "Megadisk", "Мегадиск") else tr("Диск", "Disk", "Диск"), 0)
+    line(null, nameOfPlace(place), 0)
     for ((id, name, depth) in open) line(id, name, depth + 1)
     if (open.isEmpty()) Text(tr("Папок пока нет. Создайте папку кнопкой с плюсом.", "No folders yet. Create one with the plus button.", "Әзірге қалта жоқ. Плюс түймесімен жасаңыз."), Modifier.padding(12.dp), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
 }

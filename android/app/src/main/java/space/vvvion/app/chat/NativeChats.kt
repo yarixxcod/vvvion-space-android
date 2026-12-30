@@ -198,7 +198,8 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                     Box(Modifier.padding(bottom = 12.dp)) { MainMenu(desk.place, desk.unread, quickDeeds(desk, menus)) { menus.tab(it) } }
                 }
             }
-            if (desk.visible) MenuSheets(desk, menus)
+            // Not [ChatDesk.visible]: while a photo is being chosen the app is paused, and a sheet that leaves loses everything that was done in it.
+            if (desk.shown) MenuSheets(desk, menus)
         }
     }
 }
@@ -219,6 +220,8 @@ private fun Offline() {
     }
 }
 
+private const val KEPT = "vv-native"
+
 /** Text of a feed is not stretched over a wide screen: it stands in the middle in a readable measure. */
 @Composable
 private fun Reading(narrow: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(LocalPalette.current.bg), Alignment.TopCenter) { Column((if (narrow) Modifier.widthIn(max = 760.dp) else Modifier).fillMaxSize(), content = content) }
@@ -238,7 +241,12 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var place: FrameLayout? = null
     private var picked: ((List<Uri>) -> Unit)? = null
     private var microphone: ((Boolean) -> Unit)? = null
-    private val photos = activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { picked?.invoke(it); picked = null }
+    private val photos = activity.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        val back = picked
+        picked = null
+        // The app was started anew while the photo was being chosen: the look of the pet still gets it.
+        if (back != null) back(uris) else if (kept?.getBoolean("panel") == true) uris.firstOrNull()?.let(desk.pet::take)
+    }
     private val files = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked?.invoke(it); picked = null }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (!allowed) activity.toast(tr("Без микрофона голос не записать", "Recording needs the microphone", "Микрофонсыз дауыс жазылмайды")); microphone = null }
     private var camera: ((Boolean) -> Unit)? = null
@@ -262,6 +270,31 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private var peekEnd: Runnable? = null
     private var leftAt = 0L
     private var closed = false
+    /** What was open when Android took the app out of memory or its page had to be made anew. */
+    private var kept: android.os.Bundle? = activity.savedStateRegistry.consumeRestoredStateForKey(KEPT)
+    /** Until then the page that loads again does not take the restored screen away. */
+    private var heldUntil = 0L
+    private fun keep() = android.os.Bundle().apply {
+        kept?.let { putAll(it); return@apply }
+        if (!active() || !backend.signedIn()) return@apply
+        putString("place", desk.place)
+        putString("item", when { desk.place == "ai" -> desk.ai.chatId; desk.place != "people" -> null; desk.agent -> AGENT_ROOM; else -> desk.people.open?.room?.id })
+        putString("sheet", desk.sheet.takeIf { it in setOf("pet", "me", "edit", "settings") }.orEmpty())
+        putBoolean("panel", desk.sheet == "pet" && desk.pet.panel)
+        putString("words", desk.pet.words)
+    }
+    /** Back to the same screen, with the same sheet over it. */
+    fun restore() {
+        val was = kept ?: return
+        kept = null
+        val section = was.getString("place") ?: return
+        if (!usable() || !backend.signedIn()) return
+        heldUntil = System.currentTimeMillis() + 10_000
+        when (section) { "ai" -> show(ChatPlace.Ai(was.getString("item"))); "people" -> show(ChatPlace.People(was.getString("item"))); else -> reach(section) }
+        val sheet = was.getString("sheet").orEmpty()
+        if (sheet == "pet") { desk.pet.panel = was.getBoolean("panel"); if (desk.pet.words.isEmpty()) desk.pet.words = was.getString("words").orEmpty() }
+        if (sheet.isNotEmpty()) desk.sheet = sheet
+    }
 
     private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { if (desk.ai.guest) desk.sheet = "login" else go("profile") }, ::ask, ::pageLook, ::tab, { activity.handleBack() }, { agent("support") }, { activity.startActivity(android.content.Intent(activity, DesktopQrActivity::class.java)) })
 
@@ -336,6 +369,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
 
     private val connected: () -> Unit = { if (!closed) { desk.people.connected(); desk.ai.start() } }
     init {
+        activity.savedStateRegistry.registerSavedStateProvider(KEPT, ::keep)
         Net.start(activity)
         Net.hear(connected)
         ownLang = prefs.getString(LANG, "").orEmpty()
@@ -502,7 +536,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!backend.signedIn() && where == "admin") { desk.sheet = "login"; return }
         when (where) {
             "ai", "home" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Ai()); followPage("/") } else if (where == "home") act("back") else section("/")
-            "pet" -> desk.sheet = "pet"
+            "pet" -> { desk.pet.panel = false; desk.sheet = "pet" }
             "service" -> { act("back"); if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Services) } }
             "feed" -> if (usable() && !desk.feed.missing) { pageWanted = false; endPeekNow(); show(ChatPlace.Feed()) } else travel("feed")
             "disk" -> if (usable()) { pageWanted = false; endPeekNow(); show(ChatPlace.Storage) } else travel("disk")
@@ -595,6 +629,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     fun route(address: String?) {
         syncWho()
         if (!backend.signedIn() && !webLogin && enabled() && address?.removePrefix("https://vvvion.space")?.substringBefore('?') == "/login") { show(ChatPlace.Ai()); desk.sheet = "login"; return }
+        if (active() && System.currentTimeMillis() < heldUntil) return
         val place = placeOf(address)
         if (peek > 0) { if (address == peekFrom || place == null || !usable()) return; endPeekNow(); show(place); return }
         if (place == null) { pageWanted = false; if (active() && address != null && address != "about:blank") hide(); return }
