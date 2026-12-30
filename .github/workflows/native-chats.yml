@@ -98,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [screens-1, screens-2, touch, way, player, tablet]
+        part: [screens-1, screens-2, screens-3, touch, way, player, tablet]
     permissions:
       contents: write
     steps:

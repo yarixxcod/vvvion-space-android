@@ -155,7 +155,6 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     val levels get() = models.firstOrNull { it.id == model }?.reasoning.orEmpty()
     /** The chosen level, if this model has it. */
     val reasoning get() = if (reasoningChoice in levels) reasoningChoice else "auto"
-    val roleName get() = roles.firstOrNull { it.id == role }?.name.orEmpty()
     var rules by mutableStateOf(AiRules(prefs.getString("engine", "duck").orEmpty(), prefs.getBoolean("ruleWeb", true), prefs.getBoolean("ruleImage", true), prefs.getBoolean("ruleFiles", true), prefs.getBoolean("ruleFallback", true), prefs.getBoolean("ruleAuto", true))); private set
     fun rule(next: AiRules) { rules = next; prefs.edit().putString("engine", next.engine).putBoolean("ruleWeb", next.web).putBoolean("ruleImage", next.image).putBoolean("ruleFiles", next.files).putBoolean("ruleFallback", next.fallback).putBoolean("ruleAuto", next.auto).apply() }
     suspend fun jobs(): List<AiJob> = wire.get("/ai/task?list=1").optJSONArray("tasks").each { AiJob(it.optString("id"), it.optString("chatId"), it.optString("title"), it.optString("status"), it.optLong("createdAt"), it.optInt("done"), it.optInt("total"), it.optString("tool")) }

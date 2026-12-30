@@ -56,9 +56,7 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
             return@Refreshable
         }
         val days = remember(purse, way) { purse.history.filter { way == "all" || it.out == (way == "out") }.groupBy { dayKey(it.at) }.toList() }
-        // On a wide tablet the lines of the wallet keep the width they are read at.
-        val edge = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 88.dp - 760.dp) / 2).coerceAtLeast(16.dp)
-        LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(edge, 8.dp, edge, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "sum") { Column(Modifier.fillMaxWidth().plate(p, p.accent, 30.dp).padding(20.dp), Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Баланс", "Balance", "Баланс"), Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)

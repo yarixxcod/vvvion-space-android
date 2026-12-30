@@ -120,6 +120,8 @@ look studio studio false "Video Studio"
 look studio-light studio true "Video Studio"
 look studio-next clip false "Продолжение\|Continues"
 look voice-studio voice-studio false "Voice Studio"
+fi
+if part screens-3; then
 look weather weather false "Алматы"
 look weather-light weather true "Алматы"
 look rates fx false "USD"

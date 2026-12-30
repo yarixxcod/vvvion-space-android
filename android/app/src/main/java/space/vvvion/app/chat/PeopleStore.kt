@@ -152,7 +152,6 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
             } catch (error: WireError) { found = Found(emptyList(), emptyList(), error.message ?: tr("Нет связи", "No connection", "Байланыс жоқ")) }
         }
     }
-    fun forgetFound() { searching?.cancel(); found = null }
     fun stop() { polling?.cancel(); kept.values.forEach { it.stop() } }
 }
 

@@ -101,7 +101,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(if (narrow) 6.dp else 8.dp), Alignment.CenterVertically) {
-                if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), ::list) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
+                if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), ::list) { if (!side && store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
                 Box(Modifier.weight(1f)) { Column(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(!store.guest, role = Role.Button) { list() }.padding(horizontal = 16.dp), Arrangement.Center) {
                     Text("VVVion", fontSize = if (store.title.isEmpty()) 17.sp else 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
