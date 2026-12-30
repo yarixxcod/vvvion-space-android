@@ -9,6 +9,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Release4210Test {
+    @Test fun everyVovaHasBonesAndEveryChapterTwoNotes() {
+        val book = CareerBook(JSONObject(java.io.File("src/main/res/raw/career.json").readText()))
+        for (stage in book.stages) {
+            val rig = stage.rig
+            assertTrue(rig.left < rig.mid && rig.mid < rig.right && rig.hip > rig.mouth[1] && rig.eyes[1] < rig.mouth[1]); assertEquals(5, rig.eyes.size); assertEquals(3, rig.mouth.size)
+            assertEquals(0xFF, rig.skin ushr 24)
+            assertEquals(2, stage.pages.size); assertTrue(stage.pages.all { it.mood in setOf("joy", "laugh", "cry") && it.text.now.isNotEmpty() })
+        }
+        assertEquals("the last of every seven is the important guest", 0, book.orders.size % CareerBook.VIP_EVERY)
+        val s = Career(stage = 2, xp = book.stages[1].goal * .4, at = 0, orderAt = 0)
+        assertEquals(listOf(2, 1, 0, 3), listOf(book.pagesOpen(s, 0), book.pagesOpen(s, 1), book.pagesOpen(s, 2), book.notesOpen(s))); assertEquals(30, book.notesOpen(s.copy(branches = 1)))
+    }
+    @Test fun theLegsWorkInTurn() {
+        for (at in 0..40) { val part = at / 40f; assertTrue("one leg always stands", careerLift(part) < .001f || careerLift(part + .5f) < .001f) }
+        assertEquals(1f, careerLift(.25f), .001f); assertEquals(1f, careerLift(-.75f), .001f)
+    }
     @Test fun theNearerLimitIsShown() {
         val limits = readLimitsOf(JSONObject("""{"premium":true,"requests":{"used":25,"limit":250},"tokens":{"used":900000,"limit":1800000},"freesAt":5,"boostUntil":0}"""))!!
         assertEquals(50, limits.percent); assertTrue(limits.premium); assertEquals(5L, limits.freesAt)

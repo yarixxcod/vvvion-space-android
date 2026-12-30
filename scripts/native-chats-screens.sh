@@ -113,7 +113,7 @@ look game-career-meet game-career-meet false "Взяться за дело\|Get 
 look game-career game-career false "Улучшения\|Upgrades"
 for n in 1 2 3; do adb shell input tap 540 900; done; adb exec-out screencap -p > shots/game-career-tap.png
 hit "Гардероб|Wardrobe"; adb exec-out screencap -p > shots/game-career-wear.png
-hit "Сюжет|Story"; adb exec-out screencap -p > shots/game-career-story.png
+hit "Книга|Book"; adb exec-out screencap -p > shots/game-career-story.png
 look game-career-up game-career-up false "Повышение\|Promotion"; hit "Повышение|Promotion"; adb exec-out screencap -p > shots/game-career-card.png
 look game-stall game-stall false "Мешок\|Bag"
 hit "Мешок, взять|The bag, take"; adb exec-out screencap -p > shots/game-stall-bag.png

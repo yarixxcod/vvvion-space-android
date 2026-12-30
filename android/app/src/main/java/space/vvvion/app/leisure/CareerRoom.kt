@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,8 +54,10 @@ private fun hours(book: CareerBook, s: Career) = (book.awayMs(s) / CareerBook.HO
 @Composable
 internal fun CareerWindow(store: CareerStore, onClose: () -> Unit) {
     var story by remember { mutableStateOf("") }
-    val show = remember { CareerShow() }
     val context = LocalContext.current
+    val sounds = remember { CareerSounds(context) }
+    DisposableEffect(sounds) { onDispose { sounds.close() } }
+    val show = remember { CareerShow(sounds) }
     val live = LocalShown.current
     val s = store.state
     val away = store.away
@@ -64,11 +67,16 @@ internal fun CareerWindow(store: CareerStore, onClose: () -> Unit) {
         store.flush(); store.open()
         if (store.state?.let { it.taps == 0L && it.branches == 0 } == true) story = "meet"
         var beat = 0
+        var notes = store.state?.let(store.book::notesOpen)
         while (true) {
             delay(250); store.tick(); beat++
             if (beat % 28 == 0) store.flush()
-            // Nobody taps for half a minute: he reminds of himself.
-            if (beat % 12 == 0 && System.currentTimeMillis() - show.lastTap > 26_000) { store.state?.let { show.trick(it.stage) }; show.lastTap = System.currentTimeMillis() - 8_000 }
+            val now = store.state ?: continue
+            if (beat % 8 == 0 && story.isEmpty() && store.away == null) show.live(now.stage)
+            // A new note of Vova: he says so on the scene, and the tab of the book keeps a dot until it is opened.
+            val open = store.book.notesOpen(now)
+            if (notes != null && open > notes) { show.say(tr("Новая запись в книге", "A new note in the book", "Кітапта жаңа жазба"), .5f, .24f, true); show.play("page") }
+            notes = open
         }
     }
     DisposableEffect(store) { onDispose { store.leave() } }
@@ -96,12 +104,15 @@ internal fun CareerWindow(store: CareerStore, onClose: () -> Unit) {
                             Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) { Desk(store, s, show, columns) }
                         }
                     }
-                    if (story.isNotEmpty()) StoryCard(store, s, story, { story = "" }) { act ->
-                        if (store.perform(act)) { Buzz.done(context); show.burst(listOf("coin", "bill"), 16); story = if (act.t == "branch") "meet" else "" }
+                    val scope = rememberCoroutineScope()
+                    if (story.isNotEmpty()) StoryCard(store, s, story, { if (story == "meet") { show.play("page"); show.walk(listOf(-.6f, 0f)) }; story = "" }) { act ->
+                        if (store.perform(act)) { Buzz.done(context); show.play("up"); show.burst(listOf("coin", "bill"), 16); story = if (act.t == "branch") "meet" else ""
+                            // In the new clothes he comes in from the door.
+                            if (story.isEmpty()) scope.launch { show.walk(listOf(-.6f, 0f)); delay(2_200); show.feel("joy") } }
                     } else if (away != null) CareerCard(tr("Команда работала без вас", "The team worked without you", "Команда сізсіз жұмыс істеді"), 0, "", store::welcome) {
                         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) { Image(painterResource(R.drawable.career_i_bill), null, Modifier.size(84.dp)); Text("+" + CareerBook.money(away), fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold) }
                         Text(tr("Смена длится до ${hours(store.book, s)} ч. Увеличьте её улучшением «Сменный график».", "A shift lasts up to ${hours(store.book, s)} h. “Shift schedule” makes it longer.", "Ауысым ${hours(store.book, s)} сағатқа дейін. Оны «Ауысым кестесі» ұзартады."), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
-                        GoldButton(tr("Забрать", "Collect", "Алу"), Modifier.fillMaxWidth()) { store.welcome(); Buzz.done(context); show.burst(listOf("coin", "bill"), 14) }
+                        GoldButton(tr("Забрать", "Collect", "Алу"), Modifier.fillMaxWidth()) { store.welcome(); Buzz.done(context); show.play("coin"); show.feel("laugh"); show.burst(listOf("coin", "bill"), 14) }
                     }
                 }
             }
@@ -138,7 +149,11 @@ private fun Scene(store: CareerStore, s: Career, show: CareerShow, low: Boolean,
         val crit = next.taps % book.critEvery(before) == 0L
         show.say("+" + CareerBook.money(book.tapPay(before, next.taps)), x, y, crit)
         show.hop(crit, CareerBook.rushing(next.taps), next.taps)
-        if ((next.taps % CareerBook.RUSH_EVERY).toInt() == CareerBook.RUSH_FROM) { show.say(tr("Час пик!", "Rush hour!", "Қарбалас шақ!"), .5f, .2f, true); Buzz.done(context) }
+        show.play(if (crit) "crit" else "tap", if (crit) .4f else .16f)
+        // A touch of the head tickles.
+        if (!crit && y < .14f && next.taps % 9 == 0L) show.feel("laugh") else if (crit && next.taps % 3 == 0L) show.feel("joy", true)
+        if (CareerBook.rushing(next.taps) && next.taps % 12 == 0L) show.walk(listOf(0f, .09f, -.09f, 0f), 1.7f)
+        if ((next.taps % CareerBook.RUSH_EVERY).toInt() == CareerBook.RUSH_FROM) { show.say(tr("Час пик!", "Rush hour!", "Қарбалас шақ!"), .5f, .2f, true); Buzz.done(context); show.play("rush") }
         else if (crit) Buzz.heavy(context) else { Buzz.tick(context); show.trickIn(next.taps, before.stage) }
     }
     Box(Modifier.fillMaxSize()) {
@@ -146,7 +161,7 @@ private fun Scene(store: CareerStore, s: Career, show: CareerShow, low: Boolean,
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8C140B22), .3f to Color.Transparent, .72f to Color.Transparent, 1f to Color(0xA6140B22))))
         if (rush) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0x73FF8A2A)))))
         Box(Modifier.fillMaxSize().padding(end = desk).then(if (desk > 0.dp) Modifier.safeDrawingPadding() else Modifier.statusBarsPadding().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)))) {
-            CareerHero(show, s.stage, tr("Работать", "Work", "Жұмыс істеу"), Modifier.fillMaxSize().padding(top = if (low) 104.dp else 124.dp, bottom = 38.dp), ::hit)
+            CareerHero(show, s.stage, here.rig, tr("Работать", "Work", "Жұмыс істеу"), Modifier.fillMaxSize().padding(top = if (low) 104.dp else 124.dp, bottom = 38.dp), ::hit)
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     GlassButton(Icons.Back, tr("К играм", "All games", "Ойындарға"), onClick = onClose)
@@ -156,7 +171,7 @@ private fun Scene(store: CareerStore, s: Career, show: CareerShow, low: Boolean,
                             val tap = CareerBook.money(book.perTap(s)); val rate = CareerBook.money(book.perSecond(s))
                             Text(tr("$tap за тап · $rate/с", "$tap a tap · $rate/s", "тапқа $tap · $rate/с"), color = Color.White.copy(alpha = .8f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
-                    Spacer(Modifier.width(48.dp))
+                    show.sounds?.let { sound -> GlassButton(if (sound.on) Lucide.Loud else Lucide.SoundOff, if (sound.on) tr("Выключить звук", "Sound off", "Дыбысты өшіру") else tr("Включить звук", "Sound on", "Дыбысты қосу"), onClick = sound::toggle) } ?: Spacer(Modifier.width(48.dp))
                 }
                 Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Glass).padding(horizontal = 12.dp, vertical = if (low) 6.dp else 9.dp), Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Text(here.name.now, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -168,7 +183,8 @@ private fun Scene(store: CareerStore, s: Career, show: CareerShow, low: Boolean,
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
                     if (store.clock() >= s.orderAt) { val vip = (s.orders + 1) % CareerBook.VIP_EVERY == 0
-                        Row(Modifier.weight(1f, false).heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp)).background(if (vip) Color(0xFFFFE6A6) else Color(0xFFFFF9EE)).clickable(role = Role.Button) { if (store.perform(CareerAct("order"))) { Buzz.done(context); show.burst(listOf("bill", "coin"), if (vip) 12 else 5) } }.padding(start = 8.dp, end = 14.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        fun serve() { if (!store.perform(CareerAct("order"))) return; Buzz.done(context); show.play("order"); show.burst(listOf("bill", "coin"), if (vip) 12 else 5); show.walk(listOf(0f, -.3f, 0f), 1.25f); if (vip) show.feel("laugh") }
+                        Row(Modifier.weight(1f, false).heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp)).background(if (vip) Color(0xFFFFE6A6) else Color(0xFFFFF9EE)).clickable(role = Role.Button) { serve() }.padding(start = 8.dp, end = 14.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Image(painterResource(if (vip) R.drawable.career_i_cloche else R.drawable.career_i_etiquette), null, Modifier.size(34.dp))
                             Column { Text(book.orders[s.orders % book.orders.size].now, color = Color(0xFF2B1D12), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text("+" + CareerBook.money(book.orderPay(s)), color = Color(0xFF1C6B3A), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold) }
                         } } else Spacer(Modifier.width(1.dp))
@@ -192,11 +208,13 @@ private fun Desk(store: CareerStore, s: Career, show: CareerShow, columns: Int) 
     val context = LocalContext.current
     val book = store.book
     var tab by remember { mutableStateOf("team") }
-    fun buy(kind: String, id: String) { if (store.perform(CareerAct(kind, id))) { Buzz.tap(context); show.burst(listOf(id), 3); show.move(listOf(CareerPose(), CareerPose(1.03f, 1.03f, up = .03f), CareerPose()), 380, .25f) } }
+    fun buy(kind: String, id: String) { if (store.perform(CareerAct(kind, id))) { Buzz.tap(context); show.burst(listOf(id), 3); show.play("buy"); show.feel("joy", kind == "buy") } }
+    val notes = book.notesOpen(s)
+    LaunchedEffect(tab, notes) { if (tab == "story") show.sounds?.reads(notes) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
-            for ((id, icon, name) in listOf(Triple("team", Lucide.TrendUp, tr("Улучшения", "Upgrades", "Жақсарту")), Triple("wear", Lucide.Shirt, tr("Гардероб", "Wardrobe", "Гардероб")), Triple("shift", Lucide.Clipboard, tr("Смена", "Shift", "Ауысым")), Triple("story", Lucide.Book, tr("Сюжет", "Story", "Оқиға")), Triple("top", Lucide.Trophy, tr("Рейтинг", "Top", "Рейтинг")))) {
-                val dot = when (id) { "team" -> book.upgrades.any { it.stage <= s.stage && (s.up[it.id] ?: 0) < it.max && s.cash >= book.upgradeCost(s, it) }; "wear" -> book.gear.any { it.stage <= s.stage && it.id !in s.gear && s.cash >= book.gearCost(it) }; "shift" -> book.dayDone(s) && !s.paid; else -> false }
+            for ((id, icon, name) in listOf(Triple("team", Lucide.TrendUp, tr("Улучшения", "Upgrades", "Жақсарту")), Triple("wear", Lucide.Shirt, tr("Гардероб", "Wardrobe", "Гардероб")), Triple("shift", Lucide.Clipboard, tr("Смена", "Shift", "Ауысым")), Triple("story", Lucide.Book, tr("Книга", "Book", "Кітап")), Triple("top", Lucide.Trophy, tr("Рейтинг", "Top", "Рейтинг")))) {
+                val dot = when (id) { "team" -> book.upgrades.any { it.stage <= s.stage && (s.up[it.id] ?: 0) < it.max && s.cash >= book.upgradeCost(s, it) }; "wear" -> book.gear.any { it.stage <= s.stage && it.id !in s.gear && s.cash >= book.gearCost(it) }; "shift" -> book.dayDone(s) && !s.paid; "story" -> notes > (show.sounds?.read ?: notes); else -> false }
                 DeskTab(icon, name, tab == id, dot, Modifier.weight(1f)) { tab = id }
             }
         }
@@ -209,8 +227,8 @@ private fun Desk(store: CareerStore, s: Career, show: CareerShow, columns: Int) 
                 Text(tr("Каждая вещь навсегда даёт +10% ко всему доходу.", "Every thing adds 10% to all income for good.", "Әр зат барлық табысқа мәңгі +10% қосады.") + " ${s.gear.size}/${book.gear.size}", Modifier.padding(horizontal = 4.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
                 Goods(book.gear, columns) { one, place -> val cost = book.gearCost(one); Good(one.id, one.name.now, if (one.stage > s.stage) from(book, one.stage) else tr("+10% к доходу", "+10% income", "+10% табыс"), one.stage <= s.stage, 0, one.id in s.gear, CareerBook.money(cost), s.cash >= cost, tr("Ваше", "Yours", "Сіздікі"), place) { buy("gear", one.id) } }
             }
-            "shift" -> ShiftPlan(book, s) { if (store.perform(CareerAct("day"))) { Buzz.done(context); show.burst(listOf("coin", "bill"), 12) } }
-            "story" -> StoryPages(book, s)
+            "shift" -> ShiftPlan(book, s) { if (store.perform(CareerAct("day"))) { Buzz.done(context); show.play("up"); show.feel("joy", true); show.burst(listOf("coin", "bill"), 12) } }
+            "story" -> CareerVolume(book, s, { show.feel(it) }) { show.play("page") }
             else -> TopTable(store)
         } } }
     }
@@ -267,20 +285,6 @@ private fun ShiftPlan(book: CareerBook, s: Career, onTake: () -> Unit) {
 }
 
 @Composable
-private fun StoryPages(book: CareerBook, s: Career) {
-    val p = LocalPalette.current
-    val context = LocalContext.current
-    var open by remember { mutableIntStateOf(s.stage) }
-    IconButton(Icons.Share, tr("Рассказать о карьере", "Share the career", "Мансаппен бөлісу"), Modifier.fillMaxWidth(), quiet = true) { val name = book.stageOf(s).name.now
-        ChatFiles.shareText(context, tr("Мой Вова дослужился до места «$name» во Fusion Catering. А кем станет ваш?", "My Vova is a $name at Fusion Catering now. Who will yours become?", "Менің Вовам Fusion Catering-де «$name» болды. Сіздікі кім болады?") + "\n$SITE/?place=play&view=play") }
-    book.stages.forEachIndexed { at, one -> val known = at < s.stage || s.branches > 0
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (known) p.elev else Color.Transparent).border(1.dp, p.hair, RoundedCornerShape(20.dp)).clickable(known, role = Role.Button) { open = if (open == at + 1) 0 else at + 1 }.padding(9.dp), Arrangement.spacedBy(9.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { CareerFace(at + 1, 48.dp, known); Column(Modifier.weight(1f)) { Text(if (known) one.name.now else "???", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold); Text(if (known) one.title.now else tr("Глава ${at + 1}", "Chapter ${at + 1}", "${at + 1}-тарау"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) } }
-            if (known && open == at + 1) Text(one.text.now, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), fontSize = 15.sp, lineHeight = 22.sp)
-        } }
-}
-
-@Composable
 private fun TopTable(store: CareerStore) {
     val p = LocalPalette.current
     LaunchedEffect(store) { store.loadTop() }
@@ -304,18 +308,18 @@ private fun StoryCard(store: CareerStore, s: Career, story: String, onClose: () 
     when {
         story == "up" && next != null -> CareerCard(next.title.now, s.stage + 1, next.room, onClose) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(next.name.now, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); if (next.vub > 0) Tag("+" + vubles(next.vub.toLong()), p.accentText) }
-            Text(next.text.now, fontSize = 15.sp, lineHeight = 22.sp)
+            Text(next.text.now, fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 26.sp)
             for ((pick, one) in listOf("a" to next.a, "b" to next.b)) if (one != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.soft).border(1.dp, p.edge, RoundedCornerShape(18.dp)).clickable(role = Role.Button) { onAct(CareerAct("up", pick = pick)) }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(2.dp)) {
                 Text(one.text.now, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
                 Text(when (one.gain) { "cash" -> "+" + CareerBook.money(next.base * 60); "heart" -> tr("Команда приносит на 4% больше", "The team earns 4% more", "Команда 4% көп табады"); else -> tr("Тап приносит на 4% больше", "A tap earns 4% more", "Тап 4% көп табады") }, color = p.accentText, fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
         story == "end" -> CareerCard(tr("Мечта сбылась", "The dream came true", "Арман орындалды"), book.stages.size, "palace", onClose) {
-            Text((if (s.heart >= s.drive) book.endHeart else book.endDrive).now, fontSize = 15.sp, lineHeight = 22.sp)
+            Text((if (s.heart >= s.drive) book.endHeart else book.endDrive).now, fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 26.sp)
             Text(tr("Можно открыть Fusion Catering в новом городе: путь начнётся со столба с объявлением, но весь доход навсегда вырастет на 25%.", "You can open Fusion Catering in a new city: the road starts at the lamp post again, but all income grows by 25% for good.", "Fusion Catering-ті жаңа қалада ашуға болады: жол қайта басталады, бірақ табыс мәңгі 25% өседі."), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
             GoldButton(tr("Открыть новый город", "Open a new city", "Жаңа қала ашу"), Modifier.fillMaxWidth()) { onAct(CareerAct("branch")) }
         }
-        else -> CareerCard(book.stages[0].title.now, 1, book.stages[0].room, onClose) { Text(book.stages[0].text.now, fontSize = 15.sp, lineHeight = 22.sp); GoldButton(tr("Взяться за дело", "Get to work", "Іске кірісу"), Modifier.fillMaxWidth(), onClick = onClose) }
+        else -> CareerCard(book.stages[0].title.now, 1, book.stages[0].room, onClose) { Text(book.stages[0].text.now, fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 26.sp); GoldButton(tr("Взяться за дело", "Get to work", "Іске кірісу"), Modifier.fillMaxWidth(), onClick = onClose) }
     }
 }
 /** A card over the game. On a wide screen the picture stands beside the words. */
@@ -325,7 +329,7 @@ private fun CareerCard(title: String, stage: Int, room: String, onClose: () -> U
     val quiet = remember { MutableInteractionSource() }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xB80C0714)).clickable(quiet, null, onClickLabel = tr("Закрыть", "Close", "Жабу"), onClick = onClose).safeDrawingPadding().padding(16.dp), Alignment.Center) {
         val wide = maxWidth >= 600.dp && maxWidth > maxHeight && stage > 0
-        val words: @Composable (Modifier) -> Unit = { place -> Column(place.verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp)) { Text(title, Modifier.semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold); content() } }
+        val words: @Composable (Modifier) -> Unit = { place -> Column(place.verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp)) { Text(title, Modifier.semantics { heading() }, fontFamily = if (stage > 0) FontFamily.Serif else null, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold); content() } }
         val shot: @Composable (Modifier) -> Unit = { place -> Box(place, Alignment.BottomCenter) { Image(painterResource(careerRoom(room)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Image(painterResource(careerVova(stage)), null, Modifier.fillMaxWidth(.72f).fillMaxHeight().padding(top = 14.dp), Alignment.TopCenter, ContentScale.Crop) } }
         val frame = Modifier.clip(RoundedCornerShape(28.dp)).background(p.elev).border(1.dp, p.edge, RoundedCornerShape(28.dp)).clickable(quiet, null) { }
         if (wide) Row(frame.widthIn(max = 760.dp).heightIn(max = 460.dp).height(IntrinsicSize.Min)) { shot(Modifier.weight(.8f).fillMaxHeight()); words(Modifier.weight(1f)) }

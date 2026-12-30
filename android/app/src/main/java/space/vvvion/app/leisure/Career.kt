@@ -21,7 +21,7 @@ import kotlin.math.pow
  */
 internal class CareerWords(private val ru: String, private val en: String, private val kk: String) { val now get() = tr(ru, en, kk) }
 internal class CareerChoice(val gain: String, val text: CareerWords)
-internal class CareerStage(val name: CareerWords, val base: Double, val goal: Double, val vub: Int, val room: String, val title: CareerWords, val text: CareerWords, val a: CareerChoice?, val b: CareerChoice?)
+internal class CareerStage(val name: CareerWords, val base: Double, val goal: Double, val vub: Int, val room: String, val title: CareerWords, val text: CareerWords, val a: CareerChoice?, val b: CareerChoice?, val rig: CareerRig, val pages: List<CareerPage>)
 internal class CareerUpgrade(val id: String, val kind: String, val stage: Int, val value: Double, val cost: Double, val grow: Double, val max: Int, val name: CareerWords)
 internal class CareerGear(val id: String, val stage: Int, val cost: Double, val name: CareerWords)
 
@@ -38,7 +38,13 @@ internal data class CareerLeader(val place: Int, val id: String, val name: Strin
 internal class CareerBook(row: JSONObject) {
     private fun words(row: JSONObject) = CareerWords(row.optString("ru"), row.optString("en"), row.optString("kk"))
     private fun choice(row: JSONObject?) = row?.let { CareerChoice(it.optString("gain"), words(it.getJSONObject("text"))) }
-    val stages: List<CareerStage> = row.getJSONArray("stages").each { CareerStage(words(it.getJSONObject("name")), it.getDouble("base"), it.getDouble("goal"), it.optInt("vub"), it.optString("room"), words(it.getJSONObject("title")), words(it.getJSONObject("text")), choice(it.optJSONObject("a")), choice(it.optJSONObject("b"))) }
+    private fun rig(row: JSONObject): CareerRig {
+        fun many(key: String) = row.getJSONArray(key).let { all -> List(all.length()) { all.getDouble(it).toFloat() } }
+        fun one(key: String) = row.getDouble(key).toFloat()
+        fun ink(key: String) = row.getString(key).removePrefix("#").toInt(16) or (0xFF shl 24)
+        return CareerRig(one("hip"), one("l"), one("r"), one("mid"), one("foot"), many("eyes"), many("mouth"), ink("skin"), ink("lip"))
+    }
+    val stages: List<CareerStage> = row.getJSONArray("stages").each { CareerStage(words(it.getJSONObject("name")), it.getDouble("base"), it.getDouble("goal"), it.optInt("vub"), it.optString("room"), words(it.getJSONObject("title")), words(it.getJSONObject("text")), choice(it.optJSONObject("a")), choice(it.optJSONObject("b")), rig(it.getJSONObject("rig")), it.getJSONArray("pages").each { page -> CareerPage(page.getString("mood"), words(page)) }) }
     val upgrades: List<CareerUpgrade> = row.getJSONArray("upgrades").each { CareerUpgrade(it.getString("id"), it.getString("kind"), it.getInt("stage"), it.getDouble("value"), it.getDouble("cost"), it.getDouble("grow"), it.getInt("max"), words(it.getJSONObject("name"))) }
     val gear: List<CareerGear> = row.getJSONArray("gear").each { CareerGear(it.getString("id"), it.getInt("stage"), it.getDouble("cost"), words(it.getJSONObject("name"))) }
     val orders: List<CareerWords> = row.getJSONArray("orders").each { words(it) }
@@ -62,6 +68,9 @@ internal class CareerBook(row: JSONObject) {
     fun dayPay(s: Career) = perTap(s) * 150 + perSecond(s) * 300
     fun dayDone(s: Career) = DAY_GOALS.indices.all { s.did[it] >= DAY_GOALS[it] }
     fun ready(s: Career) = s.xp >= stageOf(s).goal
+    /** How many notes of the chapter [at] can be read. */
+    fun pagesOpen(s: Career, at: Int) = if (at < s.stage - 1 || s.branches > 0) PAGE_AT.size else if (at == s.stage - 1) PAGE_AT.count { s.xp >= stageOf(s).goal * it } else 0
+    fun notesOpen(s: Career) = stages.indices.sumOf { pagesOpen(s, it) }
 
     private fun earn(s: Career, amount: Double) = s.copy(xp = s.xp + amount, cash = s.cash + amount, total = s.total + amount)
     private fun did(s: Career, at: Int) = s.did.mapIndexed { place, n -> if (place == at) n + 1 else n }
@@ -114,6 +123,8 @@ internal class CareerBook(row: JSONObject) {
         const val RUSH_EVERY = 200; const val RUSH_FROM = 150; const val RUSH_POWER = 3.0
         const val CRIT_EVERY = 20; const val CRIT_POWER = 8.0
         val DAY_GOALS = listOf(400, 5, 3)
+        /** The parts of the bar where Vova writes a note. */
+        val PAGE_AT = listOf(.3, .65)
         const val DAY_VUB = 10; const val ORDER_GAP = 40_000L; const val VIP_EVERY = 7; const val HOUR = 3_600_000L
         fun rushing(taps: Long) = taps % RUSH_EVERY >= RUSH_FROM
 
