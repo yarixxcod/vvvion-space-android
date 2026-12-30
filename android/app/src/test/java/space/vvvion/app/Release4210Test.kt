@@ -9,6 +9,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Release4210Test {
+    @Test fun aNewProjectTravelsToForgeWithItsWords() {
+        assertEquals("https://vvvion.space/forge?task=a%20%26%20b%3F", forgeNew("  a & b? "))
+        assertEquals("https://vvvion.space/forge?task=" + "x".repeat(FORGE_TASK), forgeNew("x".repeat(5_000)))
+    }
+    @Test fun aKeptStoryboardComesBackWhole() {
+        assertEquals(listOf("", ""), readScenes(null))
+        assertEquals(listOf("", ""), readScenes("broken"))
+        assertEquals(listOf("one", ""), readScenes("[\"one\"]"))
+        assertEquals(listOf("one", "two", "three"), readScenes("[\"one\",\"two\",\"three\"]"))
+    }
     @Test fun everyVovaHasBonesAndEveryChapterTwoNotes() {
         val book = CareerBook(JSONObject(java.io.File("src/main/res/raw/career.json").readText()))
         for (stage in book.stages) {

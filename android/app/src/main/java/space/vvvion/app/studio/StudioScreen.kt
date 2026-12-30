@@ -51,9 +51,15 @@ internal fun StudioScreen(store: StudioStore, low: Dp) {
     var playing by remember { mutableStateOf<Clip?>(null) }
     var joining by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(shown) { if (shown) { store.load(); store.watch() } }
+    LaunchedEffect(store.prompt, store.scenes.toList()) { kotlinx.coroutines.delay(500); store.keep() }
     val list = store.models
     if (list == null || list.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) {
-        if (list != null) Hint(tr("Модели видео ещё не подключены", "No video models yet", "Бейне модельдері әлі қосылмаған"), tr("Администратор добавляет их в разделе «Видео и голос».", "An administrator adds them in the admin panel.", "Әкімші оларды панельде қосады."), action = tr("Проверить снова", "Check again", "Қайта тексеру")) { scope.launch { store.load() } }
+        if (list != null) Column(Modifier.widthIn(max = 420.dp).padding(horizontal = 24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+            val host = LocalHost.current
+            Glyph(Lucide.Clapper, 40.dp, LocalPalette.current.accentText)
+            Hint(tr("Видео ещё не включено", "Video is not switched on yet", "Видео әлі қосылмаған"), tr("Как только его включат, здесь можно будет снимать ролики. А картинку ИИ нарисует уже сейчас, потом она станет первым кадром.", "Clips will be made here as soon as it is on. The AI can draw a picture right now, and later it becomes the first frame.", "Қосылғанда роликтер осында түсіріледі. Ал суретті ЖИ қазір-ақ салады, кейін ол бірінші кадр болады."), action = tr("Проверить снова", "Check again", "Қайта тексеру")) { scope.launch { store.load() } }
+            IconButton(Icons.Spark, tr("Нарисовать картинку", "Draw a picture", "Сурет салу")) { host.talk("", tr("Нарисуй картинку: ", "Draw a picture: ", "Сурет сал: "), emptyList()) }
+        }
         else if (store.problem != null) Hint(tr("Studio не загрузилась", "Studio did not load", "Studio жүктелмеді"), store.problem, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.load() } } else Spinner(32.dp)
     } }
     else BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -100,6 +106,13 @@ private fun Form(store: StudioStore, onSheet: (String) -> Unit) {
             RoundButton(Icons.Close, tr("Отменить", "Cancel", "Бас тарту"), { store.source = null })
         } }
         if (store.board) {
+            if (store.scenes.none { it.isNotBlank() }) Column(Modifier.fillMaxWidth().plate(p, p.accent, 24.dp).padding(16.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
+                Text(tr("Есть готовая история?", "Have a story already?", "Дайын оқиға бар ма?"), fontWeight = FontWeight.SemiBold)
+                val hint = tr("Расскажите её целиком, ИИ разложит на сцены", "Tell it whole, the AI will split it into scenes", "Толық айтыңыз, ЖИ көріністерге бөледі")
+                BasicTextField(store.story, { store.story = it.take(2_000) }, Modifier.fillMaxWidth().heightIn(min = 70.dp).semantics { contentDescription = hint }, textStyle = TextStyle(color = p.fg, fontSize = 16.sp, lineHeight = 23.sp), cursorBrush = SolidColor(p.accent), maxLines = 10,
+                    decorationBox = { inner -> Box { if (store.story.isEmpty()) Text(hint, color = p.faint, fontSize = 16.sp, lineHeight = 23.sp); inner() } })
+                IconButton(Lucide.Wand, tr("Разложить на сцены", "Split into scenes", "Көріністерге бөлу"), Modifier.fillMaxWidth(), quiet = true, enabled = store.story.trim().length >= 10, busy = store.busy == "split") { store.split() }
+            }
             store.scenes.forEachIndexed { at, text -> Scene(tr("Сцена ", "Scene ", "Сахна ") + "${at + 1}", text, { store.scenes[at] = it }, tr("Что происходит в этой сцене", "What happens in this scene", "Бұл сахнада не болады"), 88.dp, store.busy == "improve", { store.improve(at) }, if (store.scenes.size > 2) ({ store.scenes.removeAt(at) }) else null) }
             if (store.scenes.size < 8) IconButton(Icons.Plus, tr("Добавить сцену", "Add a scene", "Сахна қосу"), Modifier.fillMaxWidth(), quiet = true) { store.scenes.add("") }
             if (can.first) Tick(tr("Связать сцены: каждая начинается с последнего кадра прошлой", "Link the scenes: each begins with the last frame of the one before", "Сахналарды байланыстыру: әрқайсысы алдыңғысының соңғы кадрынан басталады"), store.linked) { store.linked = it }

@@ -344,6 +344,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         prefs.edit().putBoolean(ADMIN, false).apply()
         // Nothing half-written stays for the next person of this phone.
         if (now.isEmpty()) before.people.outbox.wipe()
+        // Before the next desk is made: it reads the kept draft at once.
+        before.studio.wipe()
         val next = ChatDesk(activity, backend, loader)
         // Who has just signed in stays in the section they signed in from.
         if (now.isNotEmpty()) next.place = before.place

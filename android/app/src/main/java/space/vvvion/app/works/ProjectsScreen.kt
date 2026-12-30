@@ -54,10 +54,20 @@ private sealed interface Ask {
     data class Change(val work: Work) : Ask
     data class Versions(val work: Work) : Ask
     data class Link(val work: Work) : Ask
+    data class New(val task: String = "") : Ask
 }
 private fun kindName(kind: String) = when (kind) { "html" -> tr("Страница", "Page", "Бет"); "svg" -> tr("Графика", "Graphics", "Графика"); "document" -> tr("Документ", "Document", "Құжат"); "code" -> tr("Код", "Code", "Код"); else -> tr("Файл", "File", "Файл") }
 private fun kindsName(kind: String) = when (kind) { "all" -> tr("Все", "All", "Барлығы"); "html" -> tr("Страницы", "Pages", "Беттер"); "svg" -> tr("Графика", "Graphics", "Графика"); "document" -> tr("Документы", "Documents", "Құжаттар"); "code" -> tr("Код", "Code", "Код"); else -> tr("Файлы", "Files", "Файлдар") }
 private const val FORGE = "https://vvvion.space/forge"
+/** A new project of Forge with these words in its field; nothing starts there until the person sends them. */
+internal fun forgeNew(task: String) = FORGE + "?task=" + java.net.URLEncoder.encode(task.trim().take(FORGE_TASK), "UTF-8").replace("+", "%20")
+internal const val FORGE_TASK = 1_000
+private fun ideas() = listOf(
+    Triple(Lucide.Projects, tr("Страница мастера", "A page for a master", "Шебер беті"), tr("Сделай страницу парикмахера: услуги с ценами, часы работы и кнопка записи, которая открывает форму на странице.", "Make a page for a hairdresser: services with prices, opening hours and a booking button that opens a form on the page.", "Шаштараздың бетін жаса: бағасы бар қызметтер, жұмыс уақыты және беттегі форманы ашатын жазылу түймесі.")),
+    Triple(Lucide.Gamepad, tr("Мини-игра", "Mini game", "Шағын ойын"), tr("Сделай игру «змейка» с управлением пальцем и клавишами, счётом и рестартом.", "Make a snake game with touch and keyboard control, a score and a restart.", "Саусақпен және пернемен басқарылатын, ұпайы мен қайта бастауы бар «жылан» ойынын жаса.")),
+    Triple(Lucide.CodeTag, tr("Калькулятор", "Calculator", "Калькулятор"), tr("Сделай калькулятор ежемесячного платежа: сумма, срок, ставка, график остатка.", "Make a monthly payment calculator: amount, term, rate and a chart of the balance.", "Ай сайынғы төлем калькуляторын жаса: сома, мерзім, мөлшерлеме, қалдық графигі.")),
+    Triple(Icons.Check, tr("Список дел", "To-do list", "Істер тізімі"), tr("Сделай список дел: добавить, отметить, удалить, фильтр по готовым.", "Make a to-do list: add, tick off, delete, filter by finished.", "Істер тізімін жаса: қосу, белгілеу, жою, орындалғанын сүзу.")),
+)
 
 /** Everything the person has made with the models: projects of Forge and finished things from the chats. [low]: the place of the menu. */
 @Composable
@@ -91,7 +101,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit, o
                 IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), onBack)
                 Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.CenterStart) { Text(tr("Проекты", "Projects", "Жобалар"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
                 if (!LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch)
-                Row(Modifier.height(48.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) { host.open(FORGE) }.padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text("Forge", color = p.accentFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                Row(Modifier.height(48.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) { ask = Ask.New() }.padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Создать", "Create", "Жасау"), color = p.accentFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         }
         if (!store.works.isNullOrEmpty() || !store.builds.isNullOrEmpty()) SearchField(store.query, { store.query = it.take(80) }, tr("Название или чат", "Name or chat", "Атауы немесе чат"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         Refreshable({ store.load() }, Modifier.weight(1f).fillMaxWidth()) {
@@ -108,7 +118,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit, o
                     val works = remember(all, kind, words, store.saved) { chosenWorks(all, kind, words, store.saved) }
                     LazyVerticalGrid(GridCells.Adaptive(158.dp), Modifier.fillMaxSize(), list, contentPadding = PaddingValues(12.dp, 6.dp, 12.dp, low + 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-                        if (all.isEmpty() && builds.isEmpty()) { item(key = "empty", span = wide) { Beginning(host) }; return@LazyVerticalGrid }
+                        if (all.isEmpty() && builds.isEmpty()) { item(key = "empty", span = wide) { Beginning { ask = Ask.New(it) } }; return@LazyVerticalGrid }
                         items(mine, key = { "b" + it.id }, contentType = { 1 }) { build -> Card(store, build.face, build.name, when { build.live -> tr("Собирается", "Building", "Жиналуда") + if (build.steps > 1) " ${build.step}/${build.steps}" else ""; build.failed -> tr("Остановился", "Stopped", "Тоқтады") + ", " + listTime(build.at); else -> "Forge, " + listTime(build.at) }, list, build, false, { host.open("$FORGE?project=${build.id}") }) { ask = Ask.More(build, build.face) } }
                         if (store.more && words.isBlank() && mine.isNotEmpty()) item(key = "more", span = wide) { MainButton(tr("Ещё проекты", "More projects", "Тағы жобалар"), Modifier.fillMaxWidth(), !store.busy, quiet = true) { store.next() } }
                         if (all.isNotEmpty()) item(key = "chats", span = wide) { Column(Modifier.padding(top = if (mine.isEmpty()) 0.dp else 6.dp), Arrangement.spacedBy(10.dp)) {
@@ -163,6 +173,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit, o
             else for (at in all.indices.reversed()) ActionRow(Icons.Eye, tr("Версия", "Version", "Нұсқа") + " ${at + 1}" + if (at == all.lastIndex) tr(", последняя", ", the latest", ", соңғы") else "", note = listTime(all[at])) { close(); open(now.work, at) }
         }
         is Ask.Link -> LinkSheet(store, now.work, ::close)
+        is Ask.New -> NewSheet(now.task, ::close, { close(); host.open(FORGE) }, { task -> close(); host.open(forgeNew(task)) }) { task -> close(); host.talk("", task, emptyList()) }
     }
 }
 
@@ -234,18 +245,31 @@ private fun Waiting() {
 }
 /** Nothing was made yet: the first steps, one touch each. */
 @Composable
-private fun Beginning(host: ChatHost) {
+private fun Beginning(onIdea: (String) -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().padding(8.dp, 28.dp), Arrangement.spacedBy(10.dp)) {
         Text(tr("Здесь будет всё, что вы создадите с ИИ", "Everything you make with AI will be here", "ЖИ-мен жасағаныңыз осында болады"), fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
         Text(tr("Сайты и игры собираются в Forge: работа идёт на сервере, даже если закрыть приложение. Готовое из чата попадает сюда само, с историей версий.", "Sites and games are built in Forge: the work goes on even with the app closed. Finished things from the chat come here by themselves.", "Сайттар мен ойындар Forge-та жиналады: қолданба жабық болса да жұмыс жүреді. Чаттағы дайын нәрсе өзі түседі."), color = p.muted, fontSize = 15.sp, lineHeight = 22.sp)
         Spacer(Modifier.height(4.dp))
-        for ((name, text) in listOf(
-            tr("Сайт-визитка", "Personal site", "Визитка-сайт") to tr("Сделай одностраничный сайт-визитку. Сначала спроси, чем я занимаюсь.", "Make a one-page personal site. First ask what I do.", "Бір беттік визитка-сайт жаса. Алдымен немен айналысатынымды сұра."),
-            tr("Мини-игра", "Mini game", "Шағын ойын") to tr("Сделай простую игру на одной HTML-странице, чтобы работала и на телефоне.", "Make a simple game in one HTML page that also works on a phone.", "Телефонда да жұмыс істейтін бір HTML бетте қарапайым ойын жаса."),
-            tr("Калькулятор бюджета", "Budget calculator", "Бюджет калькуляторы") to tr("Сделай калькулятор личного бюджета на одной HTML-странице.", "Make a personal budget calculator in one HTML page.", "Бір HTML бетте жеке бюджет калькуляторын жаса."),
-        )) ActionRow(Icons.Send, name) { host.talk("", text, emptyList()) }
+        for ((icon, name, text) in ideas()) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { onIdea(text) }.padding(14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(p.tint), Alignment.Center) { Glyph(icon, 21.dp, p.accentText) }
+            Column(Modifier.weight(1f)) { Text(name, fontWeight = FontWeight.SemiBold); Text(text, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        MainButton(tr("Своя идея", "My own idea", "Өз идеям"), Modifier.fillMaxWidth()) { onIdea("") }
     }
+}
+
+/** What should be made, and where: a project with files in Forge or one page in the chat. */
+@Composable
+private fun NewSheet(first: String, onClose: () -> Unit, onForge: () -> Unit, onProject: (String) -> Unit, onPage: (String) -> Unit) = Sheet(tr("Что создать?", "What to create?", "Не жасау керек?"), onClose) {
+    val p = LocalPalette.current
+    var words by remember { mutableStateOf(first) }
+    val ready = words.isNotBlank()
+    Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(20.dp)).padding(16.dp, 13.dp)) { Field(words, { words = it.take(FORGE_TASK) }, tr("Сайт, игру, калькулятор…", "A site, a game, a calculator…", "Сайт, ойын, калькулятор…"), Modifier.fillMaxWidth(), 8) }
+    if (!ready) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { for ((icon, name, text) in ideas()) Choice(name, "", false, icon) { words = text } }
+    MainButton(tr("Проект в Forge", "A project in Forge", "Forge жобасы"), Modifier.padding(top = 14.dp).fillMaxWidth(), ready) { onProject(words) }
+    MainButton(tr("Одной страницей в чате", "As one page in the chat", "Чатта бір бетпен"), Modifier.padding(top = 8.dp).fillMaxWidth(), ready, quiet = true) { onPage(words.trim()) }
+    ActionRow(Lucide.CodeTag, tr("Открыть Forge", "Open Forge", "Forge ашу"), note = tr("Последний проект, файлы и импорт", "The last project, files and import", "Соңғы жоба, файлдар және импорт")) { onForge() }
 }
 
 @Composable

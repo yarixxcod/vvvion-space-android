@@ -39,6 +39,11 @@ private fun JSONObject?.said(): String = this?.let { it.text(chatLang()) ?: it.t
 internal fun readVideoModel(row: JSONObject): VideoModel { val can = row.optJSONObject("caps") ?: JSONObject(); return VideoModel(row.optString("name"), row.optString("displayName"), row.optBoolean("premiumOnly"), row.optInt("dailyLimit"),
     VideoCan(can.optJSONArray("seconds").asWords().mapNotNull { it.toDoubleOrNull()?.toInt() }, can.optJSONArray("aspects").asWords(), can.optJSONArray("resolutions").asWords(), can.optBoolean("first"), can.optBoolean("last"), can.optInt("refs"), can.optBoolean("edit"), can.optBoolean("extend"), can.optBoolean("audio"), can.optBoolean("negative"), can.optBoolean("seed"), can.optBoolean("needsImage"))) }
 internal fun readClip(row: JSONObject) = Clip(row.optString("id"), row.optString("model"), row.optString("prompt"), row.optInt("seconds"), row.optString("aspect"), row.optString("resolution"), row.optString("status"), row.optString("error"), serverTime(row.optString("createdAt")), row.optString("mode"), row.optJSONArray("presets").asWords(), row.optString("negative"), if (row.isNull("seed")) null else row.optInt("seed"), row.optBoolean("audio", true), row.optBoolean("starred"), row.optString("board"), row.optBoolean("waits"))
+/** The kept storyboard; never fewer than two scenes and never more than eight. */
+internal fun readScenes(kept: String?): List<String> {
+    val old = try { JSONArray(kept.orEmpty()).asWords().take(8) } catch (_: org.json.JSONException) { emptyList() }
+    return old + List((2 - old.size).coerceAtLeast(0)) { "" }
+}
 /** The nearest of what the model can do to what was chosen for another one. */
 internal fun nearest(list: List<Int>, want: Int): Int = list.minByOrNull { kotlin.math.abs(it - want) } ?: want
 
@@ -74,8 +79,10 @@ internal class StudioStore(val scope: CoroutineScope, private val wire: ChatWire
 
     // What is asked for.
     var board by mutableStateOf(false)
-    var prompt by mutableStateOf("")
-    val scenes = mutableStateListOf("", "")
+    var prompt by mutableStateOf(prefs.getString("prompt", "").orEmpty())
+    val scenes = mutableStateListOf<String>().apply { addAll(readScenes(prefs.getString("scenes", ""))) }
+    /** A story in one piece, for the helper to split. */
+    var story by mutableStateOf("")
     var linked by mutableStateOf(true)
     private var chosen by mutableStateOf(prefs.getString("model", "").orEmpty())
     val model get() = models?.firstOrNull { it.id == chosen } ?: models?.firstOrNull { !it.premium || premium } ?: models?.firstOrNull()
@@ -155,6 +162,14 @@ internal class StudioStore(val scope: CoroutineScope, private val wire: ChatWire
         }
     }
     fun improve(at: Int = -1) { val text = if (at < 0) prompt else scenes.getOrNull(at) ?: return; run("improve", body("action" to "improve", "text" to text)) { answer -> answer.text("text")?.let { if (at < 0) prompt = it else scenes[at] = it } } }
+    /** A story becomes the scenes of the storyboard. */
+    fun split() = run("split", body("action" to "scenes", "text" to story.trim())) { answer ->
+        val made = answer.optJSONArray("scenes").asWords().filter { it.isNotBlank() }.take(8)
+        if (made.size > 1) { scenes.clear(); scenes.addAll(made); story = "" }
+    }
+    /** What is written stays until it is sent, even when the app is closed. */
+    fun keep() = prefs.edit().putString("prompt", if (source == null) prompt else "").putString("scenes", JSONArray(scenes.toList()).toString()).apply()
+    fun wipe() { clear(); prefs.edit().clear().apply() }
     fun star(clip: Clip) { clips = clips.map { if (it.id == clip.id) it.copy(star = !clip.star) else it }; scope.launch { try { wire.post("/studio", body("action" to "star", "id" to clip.id, "on" to !clip.star)) } catch (error: WireError) { context.toast(error.message.orEmpty()); load(false) } } }
     fun remove(clip: Clip) = run("remove", body("action" to "remove", "id" to clip.id)) { clips = clips.filter { it.id != clip.id } }
     fun join(ids: List<String>, done: () -> Unit) = run("join", body("action" to "join", "ids" to JSONArray(ids))) { Buzz.done(context); load(false); done() }
