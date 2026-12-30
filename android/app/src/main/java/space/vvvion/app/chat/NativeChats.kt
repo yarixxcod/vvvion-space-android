@@ -175,7 +175,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                                 "studio" -> StudioScreen(desk.studio, low)
                                 "voice" -> VoiceScreen(desk.voices, low)
                                 "bank" -> WalletScreen(desk.money, menus, low)
-                                "shop" -> ShopScreen(desk.money, desk.pet, desk.ai.setup.face, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
+                                "shop" -> ShopScreen(desk.money, desk.pet, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
                                 "speed" -> SpeedScreen(desk.meter, low)
                                 "grab" -> GrabScreen(desk.grab, low)
                                 "api" -> ApiScreen(desk.api, low) { menus.go("shop") }

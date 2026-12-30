@@ -39,7 +39,7 @@ internal fun serviceDoors(menus: Menus): List<ServiceDoor> {
     return listOf(
         door("projects", Lucide.Projects, Hue.Violet, "/projects", tr("Сайты и документы", "Sites and documents", "Сайттар мен құжаттар")), door("studio", Lucide.Clapper, Hue.Rose, "/studio", tr("Видео и ролики", "Videos and clips", "Бейнелер мен роликтер")),
         door("voice", Lucide.Waves, Hue.Green, "/?place=services&svc=voice", tr("Озвучка и голоса", "Speech and voices", "Дыбыстау мен дауыстар")),
-        door("disk", Lucide.Drive, Hue.Blue, "/disk"), door("play", Lucide.Gamepad, Hue.Rose, "/?place=play"), door("bank", Lucide.Bank, Hue.Green, "/?place=bank"), door("shop", Lucide.Bag, Hue.Amber, "/?place=shop"),
+        door("disk", Lucide.Drive, Hue.Blue, "/disk"), door("play", Lucide.Gamepad, Hue.Rose, "/?place=play"),
         ServiceDoor("connect", Lucide.Shield, "Connect", Hue.Violet, run = menus.connect),
     )
 }
@@ -62,7 +62,7 @@ internal fun ServicesScreen(desk: ChatDesk, menus: Menus, low: Dp, arranging: Bo
     val shown = LocalShown.current
     val host = LocalHost.current
     val home = desk.account.account?.city.orEmpty()
-    LaunchedEffect(shown) { if (shown) { store.load(); if (!desk.ai.guest) { desk.storage.measure(); if (desk.money.purse == null) desk.money.loadPurse() } } }
+    LaunchedEffect(shown) { if (shown) { store.load(); if (!desk.ai.guest) desk.storage.measure() } }
     LaunchedEffect(shown, home) { if (shown) desk.day.load(home) }
     val doors = serviceDoors(menus)
     val sites = store.services.orEmpty().filter { it.id !in OWN }.map { siteDoor(it) { service -> host.open(SITE + service.path) } }
@@ -70,7 +70,7 @@ internal fun ServicesScreen(desk: ChatDesk, menus: Menus, low: Dp, arranging: Bo
     val pinned = store.pins.mapNotNull { id -> (doors + sites).firstOrNull { it.id == id } }
     fun note(id: String) = when (id) {
         "disk" -> desk.storage.space?.let { sizeText(it.first) + tr(" из ", " of ", " / ") + sizeText(it.second) } ?: tr("Файлы и папки", "Files and folders", "Файлдар мен қалталар")
-        "play" -> tr("Книги, музыка, игры", "Books, music, games", "Кітап, музыка, ойын"); "bank" -> desk.money.purse?.let { vubles(it.balance) } ?: tr("Баланс, пополнение", "Balance, top-up", "Баланс, толтыру"); else -> tr("Подписки", "Subscriptions", "Жазылымдар")
+        else -> tr("Книги, музыка, игры", "Books, music, games", "Кітап, музыка, ойын")
     }
     @Composable fun tile(door: ServiceDoor) = Tile(door, listOfNotNull(
         Deed(Lucide.Tack, if (door.id in store.pins) tr("Открепить", "Unpin", "Босату") else tr("Закрепить наверху", "Pin to the top", "Жоғарыға бекіту")) { store.pin(door.id) },
@@ -87,7 +87,7 @@ internal fun ServicesScreen(desk: ChatDesk, menus: Menus, low: Dp, arranging: Bo
             if (!desk.day.missing) item(key = "today") { TodayStrip(desk.day) { host.open("$SITE/?place=services&svc=$it") } }
             if (pinned.isNotEmpty()) { item(key = "head-pins") { PartHead(tr("Закреплённые", "Pinned", "Бекітілген")) }; item(key = "pins") { panel(pinned) } }
             item(key = "head-all") { PartHead(tr("Разделы", "Sections", "Бөлімдер")) }
-            item(key = "all") { BoxWithConstraints { val line = if (maxWidth > 600.dp) 4 else 2; Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { for (some in doors.drop(MAKERS).filter { it.id != "connect" }.chunked(line)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (door in some) SectionCard(door, note(door.id), Modifier.weight(1f)) } } } }
+            item(key = "all") { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (door in doors.drop(MAKERS).filter { it.id != "connect" }) SectionCard(door, note(door.id), Modifier.weight(1f)) } }
             item(key = "head-day") { PartHead(tr("На каждый день", "Everyday essentials", "Күн сайын")) { if (store.pins.isEmpty()) Tag(tr("Удерживайте, чтобы закрепить", "Hold to pin", "Бекіту үшін басып тұрыңыз"), p.muted) } }
             when {
                 sites.isNotEmpty() -> item(key = "day") { panel(every) { MoreTile { onArrange(true) } } }

@@ -56,7 +56,9 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
             return@Refreshable
         }
         val days = remember(purse, way) { purse.history.filter { way == "all" || it.out == (way == "out") }.groupBy { dayKey(it.at) }.toList() }
-        LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // On a wide tablet the lines of the wallet keep the width they are read at.
+        val edge = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 88.dp - 760.dp) / 2).coerceAtLeast(16.dp)
+        LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(edge, 8.dp, edge, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "sum") { Column(Modifier.fillMaxWidth().plate(p, p.accent, 30.dp).padding(20.dp), Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Баланс", "Balance", "Баланс"), Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
@@ -73,12 +75,10 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
             purse.bonus?.let { bonus -> item(key = "bonus") { Row(Modifier.fillMaxWidth().plate(p, p.ok, 22.dp).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Mark(Lucide.Gift, p.ok); Column(Modifier.weight(1f)) { Text(tr("Промокод ", "Promo code ", "Промокод ") + bonus.code + ": +${bonus.percent}%", fontWeight = FontWeight.SemiBold, lineHeight = 21.sp); Text(bonusNote(bonus), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp) }
             } } }
-            item(key = "doors") { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
-                Door(Lucide.Bag, tr("Магазин", "Shop", "Дүкен"), tr("Подписки, место", "Subscriptions, space", "Жазылымдар, орын"), Lucide.Next, Modifier.weight(1f)) { menus.go("shop") }
-                if (purse.code != null) Door(Lucide.Gift, tr("Код для друзей", "Code for friends", "Достарға код"), purse.code, Icons.Copy, Modifier.weight(1f)) { copyText(context, purse.code) }
-            } }
+
             item(key = "code") { CodeField(store) }
             item(key = "loan") { purse.loan.let { loan -> Column(Modifier.fillMaxWidth().plate(p, round = 22.dp).padding(5.dp)) {
+                if (purse.code != null) PlateRow(Lucide.Gift, tr("Код для друзей", "Code for friends", "Достарға код"), purse.code, trailing = { Glyph(Icons.Copy, 17.dp, p.faint) }) { copyText(context, purse.code) }
                 PlateRow(Lucide.Undo, if (loan == null) tr("Взять в долг", "Borrow", "Қарызға алу") else tr("Долг: ", "Debt: ", "Қарыз: ") + vubles(loan.left), if (loan == null) tr("500, 1000 или 2000 вублей", "500, 1000 or 2000 vubles", "500, 1000 немесе 2000 вубль") else tr("Вернуть до ", "Return by ", "Қайтару мерзімі: ") + dateWord(loan.due), if (loan != null && loan.due < System.currentTimeMillis()) p.danger else p.accentText) { store.sheet = "loan" }
             } } }
             item(key = "history") {
@@ -100,14 +100,7 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
 }
 private fun bonusNote(bonus: Bonus) = tr("Добавится к следующему пополнению", "Will be added to the next top-up", "Келесі толтыруға қосылады") + if (bonus.minRub > 0) tr(" от ${bonus.minRub} ₽", " from ${bonus.minRub} ₽", ", ${bonus.minRub} ₽ бастап") else ""
 
-@Composable
-private fun Door(icon: ImageVector, title: String, note: String, end: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Column(modifier.fillMaxHeight().plate(p, round = 22.dp).clickable(role = Role.Button, onClick = onClick).padding(14.dp), Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Mark(icon, p.accentText, 40.dp); Glyph(end, 17.dp, p.faint) }
-        Column { Text(title, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-}
+
 
 /** One field for a promo code and for the code of a friend. */
 @Composable
@@ -274,7 +267,7 @@ private fun gives(ware: Ware): List<String> = when (ware.sku) {
 }
 
 @Composable
-internal fun ShopScreen(store: MoneyStore, pet: PetStore, petFace: AiFaceKind, roles: List<AiRole>, menus: Menus, low: Dp, /** Null: signed in. */ onSignIn: (() -> Unit)?, /** Something was bought. */ onBought: (Ware) -> Unit = { }) {
+internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, menus: Menus, low: Dp, /** Null: signed in. */ onSignIn: (() -> Unit)?, /** Something was bought. */ onBought: (Ware) -> Unit = { }) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     val shown = LocalShown.current
@@ -296,6 +289,7 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, petFace: AiFaceKind, r
             else Box(Modifier.align(Alignment.Center)) { Spinner(30.dp) }
             return@Refreshable
         }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
         val shelves = remember(wares) { wares.groupBy { it.shelf }.toList().sortedBy { (shelf, _) -> listOf("subs", "food", "storage", "ai", "look").indexOf(shelf).let { if (it < 0) 9 else it } } }
         LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             store.balance?.let { sum -> item(key = "sum") { Row(Modifier.fillMaxWidth().plate(p, p.accent, 24.dp).clickable(role = Role.Button) { menus.go("bank") }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -306,17 +300,14 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, petFace: AiFaceKind, r
             store.bill?.let { bill -> item(key = "bill") { BillCard(store, bill) } }
             for ((shelf, some) in shelves) {
                 item(key = "h-$shelf") { PartHead(shelfName(shelf)) }
-                if (shelf == "subs" || shelf == "storage") items(some.chunked(2), key = { it.first().sku }) { pair -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+                if (shelf == "subs" || shelf == "storage") items(some.chunked(if (wide) 4 else 2), key = { it.first().sku }) { pair -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
                     for (ware in pair) WareCard(ware, until(ware), { face(ware, 44.dp) }, Modifier.weight(1f)) { open = ware }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    repeat((if (wide) minOf(4, some.size) else 2) - pair.size) { Spacer(Modifier.weight(1f)) }
                 } }
-                else if (shelf == "food") {
-                    if (pet.now != null) item(key = "pet") { PetCard(pet, petFace) { menus.go("pet") } }
-                    items(some.chunked(3), key = { it.first().sku }) { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                        for (ware in row) FoodCard(ware, pet.now?.foods?.firstOrNull { "food:${it.id}" == ware.sku }?.count ?: 0, Modifier.weight(1f)) { if (onSignIn != null) onSignIn() else eat = ware }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                    } }
-                }
+                else if (shelf == "food") items(some.chunked(if (wide) 6 else 3), key = { it.first().sku }) { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    for (ware in row) FoodCard(ware, pet.now?.foods?.firstOrNull { "food:${it.id}" == ware.sku }?.count ?: 0, Modifier.weight(1f)) { if (onSignIn != null) onSignIn() else eat = ware }
+                    repeat((if (wide) 6 else 3) - row.size) { Spacer(Modifier.weight(1f)) }
+                } }
                 else if (shelf == "ai") items(some, key = { it.sku }) { ware -> Column(Modifier.fillMaxWidth().plate(p, wareHue(ware).ink(p), 24.dp).clickable(role = Role.Button) { open = ware }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { face(ware, 44.dp); Text(wareName(ware), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Price(ware.price) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (part in boostParts(ware.note)) Tag(part, p.muted) }
@@ -329,7 +320,7 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, petFace: AiFaceKind, r
                     }
                 } } }
             }
-            if (onSignIn == null) { item(key = "h-code") { PartHead(tr("Есть код?", "Have a code?", "Кодыңыз бар ма?")) }; item(key = "code") { CodeField(store) } }
+
         }
     }
     open?.let { ware -> Sheet(null, { open = null }) {

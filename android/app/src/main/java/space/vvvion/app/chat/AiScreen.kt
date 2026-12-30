@@ -82,19 +82,31 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     DisposableEffect(drawer) { doors.closeList = { if (drawer.isOpen) { scope.launch { drawer.close() }; true } else false }; onDispose { doors.closeList = null; doors.listOpen = false } }
     LaunchedEffect(drawer.targetValue) { doors.listOpen = drawer.targetValue == DrawerValue.Open }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) store.refreshChats() }
+    // A wide tablet has room for the list of the dialogs beside the talk; the same button folds it.
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1000 && !store.guest
+    var pane by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val side = wide && pane
+    val busy by remember { derivedStateOf { store.turns.lastOrNull()?.live == true } }
+    LaunchedEffect(wide) { if (wide) drawer.close() }
+    LaunchedEffect(side, busy, store.chatId) { if (side) store.refreshChats() }
+    fun list() { if (wide) pane = !pane else scope.launch { drawer.open() } }
     // The list of models may have changed on the site a minute ago.
     LaunchedEffect(settings) { if (settings.isNotEmpty()) store.refreshChoices(4_000) }
     val talk by remember { derivedStateOf { store.turns.isNotEmpty() } }
     fun ask() = menus.account()
-    ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }, serviceDoors(menus).take(MAKERS)) { scope.launch { drawer.close() } } } }, drawerState = drawer, scrimColor = Color.Black.copy(alpha = .5f)) {
-        Column(Modifier.fillMaxSize().background(p.bg)) {
+    ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }, serviceDoors(menus).take(MAKERS)) { scope.launch { drawer.close() } } } }, drawerState = drawer, gesturesEnabled = !wide, scrimColor = Color.Black.copy(alpha = .5f)) { Row(Modifier.fillMaxSize().background(p.bg)) {
+        if (side) {
+            Box(Modifier.width(300.dp).fillMaxHeight()) { ChatList(store, { menus.page("search") }, emptyList()) { } }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(p.hair))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(if (narrow) 6.dp else 8.dp), Alignment.CenterVertically) {
-                if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), { scope.launch { drawer.open() } }) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
-                Box(Modifier.weight(1f)) { Column(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(!store.guest, role = Role.Button) { scope.launch { drawer.open() } }.padding(horizontal = 16.dp), Arrangement.Center) {
+                if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), ::list) { if (store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
+                Box(Modifier.weight(1f)) { Column(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(!store.guest, role = Role.Button) { list() }.padding(horizontal = 16.dp), Arrangement.Center) {
                     Text("VVVion", fontSize = if (store.title.isEmpty()) 17.sp else 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
-                if (opened) IsleButton(Icons.Edit, tr("Новый диалог", "New chat", "Жаңа чат"), { store.fresh() })
+                if (opened && !side) IsleButton(Icons.Edit, tr("Новый диалог", "New chat", "Жаңа чат"), { store.fresh() })
                 if (store.guest) Box(Modifier.height(44.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button, onClick = ::ask).padding(horizontal = 18.dp), Alignment.Center) { Text(tr("Войти", "Sign in", "Кіру"), color = p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 if (!store.guest && !LocalRail.current) IsleButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), { menus.page("search") })
                 IsleButton(Lucide.Dots, tr("Ещё", "More", "Тағы"), { more = true })
@@ -111,7 +123,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
             Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { if (store.guest) ask() else host.askMicrophone { if (it) calling = true } }) { if (store.guest) ask() else settings = it } }
             dock()
         }
-    }
+    } }
     if (settings.isNotEmpty() && !store.guest) {
         fun add(uris: List<Uri>) { scope.launch { store.attach(context, uris) } }
         if (settings == "model") ModelSheet(store, { settings = ""; menus.go("shop") }) { settings = "" }
@@ -148,12 +160,15 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
 private fun Welcome(store: AiStore, menus: Menus, onFace: () -> Unit) {
     val p = LocalPalette.current
     val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    Refreshable({ store.renew() }, Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 22.dp), Arrangement.Center) {
+    Refreshable({ store.renew() }, Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; val wide = maxWidth >= 600.dp; val turn = if (wide) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = 22.dp), Arrangement.Center, if (wide) Alignment.CenterHorizontally else Alignment.Start) {
         AiFace(store.setup.skin, FaceMood.CALM, 84.dp, Modifier.clip(RoundedCornerShape(30.dp)).clickable(role = Role.Button, onClick = onFace).semantics { contentDescription = tr("Ассистент: ", "Assistant: ", "Көмекші: ") + store.setup.title }, alive = true)
-        Text(when (hour) { in 5..11 -> tr("Доброе утро", "Good morning", "Қайырлы таң"); in 12..17 -> tr("Добрый день", "Good afternoon", "Қайырлы күн"); in 18..22 -> tr("Добрый вечер", "Good evening", "Қайырлы кеш"); else -> tr("Доброй ночи", "Good night", "Қайырлы түн") }, Modifier.padding(top = 18.dp).semantics { heading() }, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
-        Text(if (store.guest) tr("Спрашивайте без аккаунта. Со входом появятся файлы, картинки, история и друзья.", "Ask without an account. Sign in for files, pictures, history and friends.", "Аккаунтсыз сұраңыз. Кірсеңіз, файлдар, суреттер, тарих және достар ашылады.") else tr("Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.", "Ask, attach a photo or a file. The AI decides whether it needs to search.", "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді."), Modifier.padding(top = 6.dp, bottom = 20.dp), color = p.muted)
+        Text(when (hour) { in 5..11 -> tr("Доброе утро", "Good morning", "Қайырлы таң"); in 12..17 -> tr("Добрый день", "Good afternoon", "Қайырлы күн"); in 18..22 -> tr("Добрый вечер", "Good evening", "Қайырлы кеш"); else -> tr("Доброй ночи", "Good night", "Қайырлы түн") }, Modifier.padding(top = 18.dp).semantics { heading() }, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, textAlign = turn)
+        Text(if (store.guest) tr("Спрашивайте без аккаунта. Со входом появятся файлы, картинки, история и друзья.", "Ask without an account. Sign in for files, pictures, history and friends.", "Аккаунтсыз сұраңыз. Кірсеңіз, файлдар, суреттер, тарих және достар ашылады.") else tr("Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.", "Ask, attach a photo or a file. The AI decides whether it needs to search.", "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді."), Modifier.padding(top = 6.dp, bottom = 20.dp), color = p.muted, textAlign = turn)
         if (!store.guest) Box(Modifier.padding(bottom = 12.dp)) { Makers(serviceDoors(menus).take(MAKERS)) }
-        for (idea in listOf(tr("Собери план на неделю из моих дел", "Make a week plan from my tasks", "Істерімнен апталық жоспар құр"), tr("Найди свежие новости по моей теме", "Find fresh news on my topic", "Тақырыбым бойынша жаңалық тап"), tr("Сделай таблицу расходов в Excel", "Make an Excel table of expenses", "Шығындар кестесін Excel-де жаса")))
+        val ideas = listOf(tr("Собери план на неделю из моих дел", "Make a week plan from my tasks", "Істерімнен апталық жоспар құр"), tr("Найди свежие новости по моей теме", "Find fresh news on my topic", "Тақырыбым бойынша жаңалық тап"), tr("Сделай таблицу расходов в Excel", "Make an Excel table of expenses", "Шығындар кестесін Excel-де жаса"))
+        if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (idea in ideas)
+            Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, p.hair, RoundedCornerShape(20.dp)).clickable(role = Role.Button) { store.draft = "$idea: " }.padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(Icons.Send, 17.dp, p.accentText); Text(idea, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp) }
+        } else for (idea in ideas)
             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(15.dp)).clickable(role = Role.Button) { store.draft = "$idea: " }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Glyph(Icons.Send, 17.dp, p.accentText); Text(idea, Modifier.weight(1f)) }
     } } }
 }
@@ -492,7 +507,7 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDo
     Column(Modifier.fillMaxHeight().padding(top = 12.dp)) {
         Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(tr("Диалоги", "Chats", "Чаттар"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold); RoundButton(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onSearch) }
         Row(Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(p.accent).clickable(role = Role.Button) { store.fresh(); onClose() }, Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(Icons.Plus, 19.dp, p.accentFg); Text(tr("Новый диалог", "New chat", "Жаңа чат"), color = p.accentFg, fontWeight = FontWeight.SemiBold) }
-        Row(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 2.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (door in doors) Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { onClose(); door.run() }.semantics(mergeDescendants = true) { contentDescription = door.title }.padding(vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        if (doors.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp, bottom = 2.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (door in doors) Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { onClose(); door.run() }.semantics(mergeDescendants = true) { contentDescription = door.title }.padding(vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(door.hue.ink(p).copy(alpha = .15f)), Alignment.Center) { Glyph(door.icon, 24.dp, door.hue.ink(p)) }
             Text(door.title.removeSuffix(" Studio"), Modifier.clearAndSetSemantics { }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } }

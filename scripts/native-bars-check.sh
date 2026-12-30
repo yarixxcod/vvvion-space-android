@@ -28,18 +28,18 @@ adb shell am start -W -n space.vvvion.app/.UiTestHook --es op stub >/dev/null; s
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
 if [ -n "${TABLET:-}" ]; then
   see "Search or #tag" tablet-native-feed
-  tap "Services"; see "Wallet" tablet-services
+  tap "Services"; see "Sites and documents" tablet-services
   tap "Leisure"; see "Title play" tablet-leisure
   if [ "$(grep -o 'text="Feed"' shots/w.xml | wc -l)" -gt 1 ]; then echo "A phone menu on the tablet"; bad=1; fi
-  tap "Services"; tap "Wallet"; see "Top up\|wallet did not load" tablet-bank
+  tap "Profile"; tap "Wallet"; see "Top up\|wallet did not load" tablet-bank
   tap "Services"; tap "Projects"; see "Page projects\|Finished in the chat\|did not load\|Name or chat" tablet-projects
-  back; see "Wallet" tablet-up; tap "Storage"; see "Megadisk" tablet-storage
+  back; see "Sites and documents" tablet-up; tap "Storage"; see "Megadisk" tablet-storage
   tap "Chats"; see "Choose a chat\|Chats, messages, people" tablet-people
   exit $bad
 fi
 see "Search or #tag" native-feed
 if [ "${WALK:-sections}" = sections ]; then
-tap "Services"; see "Wallet" services
+tap "Services"; see "Sites and documents" services
 tap "Leisure"; see "Title play" leisure
 tap "Touch me"; see "Touched" page-keeps-touch
 # The site always answers "done" and goes to the talk with the AI. The app has to go one step up instead, by the arrow and by the button.
@@ -64,9 +64,9 @@ tap "Feed"; loupe feed "Search or #tag"
 tap "Services"; tap "Storage"; loupe storage "Megadisk"
 tap "Chats"; see "Chats, messages, people" chats-own-search
 tap "Profile"; loupe profile "Sign in on a computer"
-tap "Services"; tap "Wallet"; see "Top up\|wallet did not load" wallet
-tap "Back"; see "Sites and documents" wallet-up
-tap "Leisure"; see "Title play" leisure-before-profile
+tap "Profile"; tap "Wallet"; see "Top up\|wallet did not load" wallet
+tap "Back"; see "Sign in on a computer" wallet-up
+tap "Services"; tap "Leisure"; see "Title play" leisure-before-profile
 tap "Profile"; see "Sign in on a computer" profile
 tap "Settings"; see "Panel settings\|Appearance and language" settings
 shut; see "Sign in on a computer" settings-closed

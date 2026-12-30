@@ -16,7 +16,7 @@ class Release4130Test {
     @After fun free() { ownLang = "" }
 
     @Test fun `one step back from a section inside the services leads to the services`() {
-        for (section in listOf("play", "bank", "shop", "weather", "fx", "disk", "projects", "studio")) {
+        for (section in listOf("play", "weather", "fx", "disk", "projects", "studio")) {
             val order = TabOrder()
             order.visit("services"); order.visit(section)
             assertEquals(section, "services", order.leave(section))
@@ -42,8 +42,8 @@ class Release4130Test {
     }
     @Test fun `the first screen of the services forgets the way around it`() {
         val order = TabOrder()
-        order.visit("bank"); order.visit("services"); order.visit("bank")
-        assertEquals("services", order.leave("bank"))
+        order.visit("disk"); order.visit("services"); order.visit("disk")
+        assertEquals("services", order.leave("disk"))
     }
     @Test fun `the wallet, the shop, the weather and the rates are screens of the app`() {
         for ((address, section) in listOf("/?place=bank" to "bank", "/c/bank?lang=en" to "bank", "/?place=shop" to "shop", "/?place=services&svc=weather" to "weather", "/?place=services&svc=fx&lang=kk" to "fx"))

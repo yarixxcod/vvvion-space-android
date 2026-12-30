@@ -14,17 +14,18 @@ class Release4120Test {
 
     @Test fun `every section has one place in the menu and one step up`() {
         assertEquals(listOf("ai", "chat", "feed", "services", "profile"), TABS)
-        for (section in listOf("projects", "forge", "studio", "disk", "play", "bank", "shop", "weather", "fx")) assertEquals(section, "services", tabOf(section))
-        assertEquals("chat", tabOf("people")); assertEquals("profile", tabOf("admin"))
+        for (section in listOf("projects", "forge", "studio", "disk", "play", "weather", "fx")) assertEquals(section, "services", tabOf(section))
+        for (section in listOf("bank", "shop", "admin")) { assertEquals(section, "profile", tabOf(section)); assertEquals(section, "profile", upOf(section)) }
+        assertEquals("chat", tabOf("people"))
         for (tab in TABS + "people") assertNull(tab, upOf(tab))
-        assertEquals("services", upOf("bank")); assertEquals("projects", upOf("forge")); assertEquals("profile", upOf("admin"))
+        assertEquals("services", upOf("disk")); assertEquals("projects", upOf("forge"))
     }
     @Test fun `back goes through the tabs once each and ends at the AI`() {
         val order = TabOrder()
         assertNull(order.back())
-        for (section in listOf("chat", "services", "bank", "feed", "chat")) order.visit(section)
-        // The chats were open twice and are met once; the services come back at the wallet, where they were left.
-        assertEquals("feed", order.back()); assertEquals("bank", order.back()); assertEquals("ai", order.back()); assertNull(order.back())
+        for (section in listOf("chat", "services", "disk", "feed", "chat")) order.visit(section)
+        // The chats were open twice and are met once; the services come back at the storage, where they were left.
+        assertEquals("feed", order.back()); assertEquals("disk", order.back()); assertEquals("ai", order.back()); assertNull(order.back())
     }
     @Test fun `choosing the AI starts the way anew`() {
         val order = TabOrder()

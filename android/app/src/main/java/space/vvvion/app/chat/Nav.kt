@@ -9,7 +9,7 @@ internal fun tabOf(section: String) = when (section) {
     "ai", "home" -> "ai"
     "chat", "people" -> "chat"
     "feed" -> "feed"
-    "profile", "admin" -> "profile"
+    "profile", "bank", "shop", "admin" -> "profile"
     else -> "services"
 }
 /** Where one step back leads inside a tab. Null: this is the first screen of the tab already. */

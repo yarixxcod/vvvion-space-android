@@ -25,7 +25,16 @@ import androidx.compose.ui.unit.sp
 
 /** The tab of the person: who they are here, one door to all the settings, the sign-in on a computer and help. */
 @Composable
-internal fun ProfileScreen(desk: ChatDesk, menus: Menus, low: Dp) = Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = low), Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { it() } }
+internal fun ProfileScreen(desk: ChatDesk, menus: Menus, low: Dp) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    // A wide tablet: who they are stands at the left, what they have at the right.
+    val wide = maxWidth >= 760.dp && !desk.ai.guest
+    Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 16.dp).padding(top = 8.dp, bottom = low), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        if (wide) Row(Modifier.widthIn(max = 1080.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(.8f), Arrangement.spacedBy(16.dp)) { ProfileHead(desk, menus) { it() } }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) { ProfileOwn(desk, menus) { it() } }
+        } else ProfileBody(desk, menus) { it() }
+    }
+}
 
 /** [then] closes what the rows stand in, if it is a sheet. */
 @Composable
@@ -36,7 +45,13 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
         Card { ActionRow(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), note = tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { then(menus.app) } }
         return
     }
-    LaunchedEffect(desk) { desk.account.refresh(); desk.money.loadPurse(); desk.pet.load(); desk.storage.measure() }
+    ProfileHead(desk, menus, then)
+    ProfileOwn(desk, menus, then)
+}
+@Composable
+private fun ProfileHead(desk: ChatDesk, menus: Menus, then: (() -> Unit) -> Unit) {
+    val p = LocalPalette.current
+    LaunchedEffect(desk) { desk.account.refresh(); desk.money.loadPurse(); desk.pet.load() }
     val me = desk.people.me
     val account = desk.account.account
     val name = account?.name ?: me?.name.orEmpty()
@@ -64,6 +79,11 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
             }
         }
     }
+}
+/** What belongs to the person: the wallet, the shop, the vion and the settings. Nowhere else in the menu are they shown again. */
+@Composable
+private fun ProfileOwn(desk: ChatDesk, menus: Menus, then: (() -> Unit) -> Unit) {
+    val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight().plate(p).clickable(role = Role.Button) { then { menus.go("bank") } }.padding(14.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Mark(Lucide.Bank, p.accentText, 40.dp); Text(sectionTitle("bank"), Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -76,11 +96,7 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
         }
     }
     PetCard(desk.pet, desk.ai.setup.face) { then { menus.go("pet") } }
-    Column(Modifier.fillMaxWidth().plate(p).clickable(role = Role.Button) { then { menus.go("disk") } }.padding(14.dp), Arrangement.spacedBy(12.dp)) {
-        val space = desk.storage.space
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Mark(Lucide.Drive, Hue.Blue.ink(p), 40.dp); Text(sectionTitle("disk"), Modifier.weight(1f), fontWeight = FontWeight.Medium); Text(space?.let { sizeText(it.first) + tr(" из ", " of ", " / ") + sizeText(it.second) }.orEmpty(), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp); Glyph(Lucide.Next, 17.dp, p.faint) }
-        if (space != null && space.second > 0) Bar(space.first.toFloat() / space.second, p.accent)
-    }
+
     Column(Modifier.fillMaxWidth().plate(p).padding(6.dp)) {
         PlateRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), tr("Уведомления, оформление, язык, ИИ", "Notifications, appearance, language, AI", "Хабарландыру, көрініс, тіл, ЖИ")) { desk.sheet = "settings" }
         PlateRow(Lucide.Shield, tr("Данные и безопасность", "Details and security", "Деректер және қауіпсіздік"), tr("Имя, фото, почта, пароль, входы", "Name, photo, email, password, sessions", "Аты, фото, пошта, құпиясөз, сеанстар"), Hue.Green.ink(p)) { desk.sheet = "edit" }

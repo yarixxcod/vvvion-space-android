@@ -63,6 +63,7 @@ class ChatPreviewActivity : ComponentActivity() {
             "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "projects" -> desk.place = "projects"
             "services" -> desk.place = "services"
+            "welcome" -> desk.place = "ai"
             "bank", "shop", "weather", "fx", "studio", "news", "speed", "grab", "api" -> desk.place = screen
             "leisure-read", "leisure-watch", "leisure-listen", "leisure-play" -> { desk.leisure.room = screen.removePrefix("leisure-"); desk.leisure.games.part = "mini"; desk.place = "play" }
             "leisure-big" -> { desk.leisure.room = "play"; desk.leisure.games.part = "big"; desk.place = "play" }
