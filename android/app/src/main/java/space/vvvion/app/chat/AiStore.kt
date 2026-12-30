@@ -215,6 +215,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             if (images.none { it.id == imageModel }) imageModel = images.firstOrNull()?.id.orEmpty()
             roles = answer.optJSONArray("personas").each { AiRole(it.optString("id"), it.optString("name"), it.optString("role"), it.optString("face"), it.optBoolean("open"), it.optInt("price")) }
             role = answer.optString("persona")
+            readLimitsOf(answer.optJSONObject("usage"))?.let { limits = it }
         } catch (_: WireError) { }
     }
     private fun recall() {
@@ -268,6 +269,9 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         }
         if (turns.lastOrNull()?.live == true || now.at != readAt) { load(id); if (chatId == id) readAt = now.at }
     }
+    /** The limits of the AI for the ring beside the question. Null: a guest, no limits, or an older server. */
+    var limits by mutableStateOf<AiLimits?>(null); private set
+    suspend fun readLimits() { if (guest) return; try { limits = readLimitsOf(wire.get("/ai/options?only=usage").optJSONObject("usage")) ?: limits } catch (_: WireError) { } }
     fun choose(next: AiModel) { model = next.id; prefs.edit().putString("model", next.id).apply() }
 
     /** A guest has one talk, and only in this phone: a new one would erase it, so the person is asked first. */
@@ -459,7 +463,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
                 follow(answerId, request)
             } catch (error: WireError) { settle(answerId) { it.copy(live = false, error = error.message) } }
             finally { if (turns.any { it.id == answerId }) { running = false; preparing = null } }
-            if (guest) remember() else { refreshChats(); enrich(id, answerId) }
+            if (guest) remember() else { refreshChats(); launch { readLimits() }; enrich(id, answerId) }
         }
     }
     /** The account knows more about the answer than the stream told: times of the steps, links, files, the reaction. */

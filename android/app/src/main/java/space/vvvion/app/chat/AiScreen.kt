@@ -73,6 +73,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     var more by remember { mutableStateOf(false) }
     var calling by remember { mutableStateOf(false) }
     var jobs by remember { mutableStateOf(false) }
+    var spending by remember { mutableStateOf(false) }
     var rules by remember { mutableStateOf(false) }
     var face by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { store.setup.wake() }
@@ -120,7 +121,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
                 }
                 Box(Modifier.fillMaxWidth().height(14.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)))))
             }
-            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { if (store.guest) ask() else host.askMicrophone { if (it) calling = true } }) { if (store.guest) ask() else settings = it } }
+            Box(Modifier.widthIn(max = 860.dp).align(Alignment.CenterHorizontally)) { AiComposer(store, { if (store.guest) ask() else host.askMicrophone { if (it) calling = true } }) { if (store.guest) ask() else if (it == "limits") spending = true else settings = it } }
             dock()
         }
     } }
@@ -129,6 +130,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         if (settings == "model") ModelSheet(store, { settings = ""; menus.go("shop") }) { settings = "" }
         else AddSheet(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = ""; host.askMicrophone { if (it) calling = true } }) { settings = "" }
     }
+    if (spending) LimitsSheet(store, { spending = false; menus.go("shop") }) { spending = false }
     if (jobs) JobsSheet(store) { jobs = false }
     if (rules) AiSettingsScreen(store, { rules = false; menus.go("pet") }) { rules = false }
     if (face) FaceStage(store.setup, !store.guest) { face = false }
@@ -430,7 +432,7 @@ private fun Waiting(turn: AiTurn, preparing: Float?) {
     }
 }
 @Composable
-private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add" or "model". */ onSheet: (String) -> Unit) {
+private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add", "model" or "limits". */ onSheet: (String) -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
@@ -476,6 +478,7 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add" or "model".
                     Text(if (store.format == "image") store.images.firstOrNull { it.id == store.imageModel }?.name ?: store.modelName else store.modelName, Modifier.weight(1f, false), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Glyph(Lucide.Chevron, 14.dp, p.muted)
                 }
+                store.limits?.let { LimitButton(it) { onSheet("limits") } }
                 if (reading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(20.dp) } else RoundButton(if (listening) Icons.Stop else Icons.Mic, if (listening) tr("Закончить", "Finish", "Аяқтау") else tr("Надиктовать", "Dictate", "Айтып жазу"), ::dictate, tint = if (listening) p.danger else p.muted)
                 Spacer(Modifier.width(4.dp))
                 if (store.running || store.writingElsewhere) AccentButton(Icons.Stop, tr("Остановить ответ", "Stop the answer", "Жауапты тоқтату"), { store.stop() })
