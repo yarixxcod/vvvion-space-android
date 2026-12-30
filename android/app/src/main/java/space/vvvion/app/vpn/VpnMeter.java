@@ -46,6 +46,21 @@ final class VpnMeter implements CommandClientHandler {
         return token.matches("[A-Za-z0-9_-]{16,128}") ? token : null;
     }
 
+    /** Traffic of the last day by hour, "hour:bytes" one after another; it stays on the phone and is only for the picture. */
+    static String withHour(String old, long hour, long bytes) {
+        java.util.TreeMap<Long, Long> all = readHours(old);
+        all.merge(hour, bytes, Long::sum);
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<Long, Long> one : all.tailMap(hour - 25).entrySet()) out.append(out.length() == 0 ? "" : " ").append(one.getKey()).append(':').append(one.getValue());
+        return out.toString();
+    }
+    static java.util.TreeMap<Long, Long> readHours(String text) {
+        java.util.TreeMap<Long, Long> all = new java.util.TreeMap<>();
+        for (String one : text.split(" ")) { int at = one.indexOf(':'); if (at > 0) try { all.put(Long.parseLong(one.substring(0, at)), Long.parseLong(one.substring(at + 1))); } catch (NumberFormatException broken) { /* skipped */ } }
+        return all;
+    }
+    static Map<Long, Long> hours(Context context) { return readHours(context.getSharedPreferences("vpnMeter", Context.MODE_PRIVATE).getString("hours", "")); }
+
     /** What every open connection has given so far, and the sums of all of them. Knows nothing of the engine, so it can be tested. */
     static final class Sums {
         private final Map<String, long[]> open = new HashMap<>();
@@ -128,7 +143,10 @@ final class VpnMeter implements CommandClientHandler {
     private void keep(boolean last) {
         long up, down;
         synchronized (this) { up = upBefore + sums.up; down = downBefore + sums.down; }
-        prefs.edit().putLong("up", up).putLong("down", down).apply();
+        long moved = up + down - prefs.getLong("up", 0) - prefs.getLong("down", 0);
+        SharedPreferences.Editor edit = prefs.edit().putLong("up", up).putLong("down", down);
+        if (moved > 0) edit.putString("hours", withHour(prefs.getString("hours", ""), System.currentTimeMillis() / 3_600_000L, moved));
+        edit.apply();
         long fresh = up + down - prefs.getLong("sent", 0);
         long now = System.currentTimeMillis();
         if (fresh <= 0 || !last && fresh < SEND_BYTES && now - sentAt < 5 * 60_000) return;

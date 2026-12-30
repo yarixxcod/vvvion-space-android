@@ -105,7 +105,7 @@ internal fun CabinetCard(store: CabinetStore, link: String, onSheet: (String) ->
                     Text(if (now.blocked) tr("Подписка остановлена", "The subscription is paused", "Жазылым тоқтатылған") else tr("До ", "Until ", "Мерзімі: ") + day(now.until) + ", " + now.daysLeft + " " + tr(ofMany(now.daysLeft, "день", "дня", "дней"), if (now.daysLeft == 1) "day" else "days", "күн"), color = if (now.blocked || now.daysLeft <= 3) p.danger else p.muted, fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
-            if (now.days.any { it.second > 0 }) Days(twoWeeks(now.days))
+            if (now.days.any { it.second > 0 }) Days(trafficDays(now.days))
             if (link.isNotEmpty() && !store.owns(link) || link.isEmpty()) now.link?.let { own -> MainButton(tr("Использовать на этом телефоне", "Use on this phone", "Осы телефонда қолдану"), Modifier.fillMaxWidth()) { onUse(own) } }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { IconButton(Icons.Again, tr("Продлить", "Renew", "Ұзарту"), Modifier.weight(1f)) { onSheet("plans") }; IconButton(Lucide.Screens, tr("Устройства", "Devices", "Құрылғылар"), Modifier.weight(1f), quiet = true) { onSheet("gadgets") } }
             if (now.plan != "trial") Tick(tr("Продлевать автоматически", "Renew automatically", "Автоматты ұзарту"), now.renews) { store.act(scope, "renew", "on" to it) }
@@ -123,15 +123,39 @@ internal fun twoWeeks(days: List<Pair<String, Long>>): List<Pair<String, Long>> 
     val last = known.keys.maxOrNull()?.let { try { style.parse(it) } catch (_: java.text.ParseException) { null } } ?: return days.takeLast(14)
     return (13 downTo 0).map { back -> style.format(java.util.Date(last.time - back * 86_400_000L)).let { it to (known[it] ?: 0L) } }
 }
-/** Two weeks of traffic, a column for each day. */
+/** Two weeks at most, and not a row of empty days before the first one with traffic; a week is shown even when it was used once. */
+internal fun trafficDays(days: List<Pair<String, Long>>): List<Pair<String, Long>> {
+    val all = twoWeeks(days)
+    val first = all.indexOfFirst { it.second > 0 }
+    return if (first < 0) all.takeLast(7) else all.drop(minOf(first, maxOf(0, all.size - 7)))
+}
+private fun weekday(date: String) = try { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(date)?.let { SimpleDateFormat("EE", Locale(chatLang())).format(it) }.orEmpty() } catch (_: java.text.ParseException) { "" }
+private fun shortDay(date: String) = date.split('-').drop(1).reversed().joinToString(".")
+/** Traffic by day: a column for each, and the size of the one that is touched. An empty day is a dot, not a column. */
 @Composable
-private fun Days(days: List<Pair<String, Long>>) {
+internal fun Days(days: List<Pair<String, Long>>) {
     val p = LocalPalette.current
     val top = days.maxOf { it.second }.coerceAtLeast(1)
-    Column(Modifier.semantics(true) { contentDescription = tr("Трафик по дням, больше всего ", "Traffic by day, at most ", "Күндер бойынша трафик, ең көбі ") + sizeText(top) }, Arrangement.spacedBy(6.dp)) {
-        Text(tr("Трафик по дням", "Traffic by day", "Күндер бойынша трафик"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
-        Row(Modifier.fillMaxWidth().height(46.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) { for ((_, bytes) in days) Box(Modifier.weight(1f).height((3 + 43 * bytes / top).toInt().dp).clip(RoundedCornerShape(4.dp)).background(if (bytes > 0) p.accent else p.soft)) }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { for (edge in listOf(days.first(), days.last())) Text(edge.first.split('-').drop(1).reversed().joinToString("."), color = p.faint, fontSize = 12.sp, lineHeight = 15.sp); }
+    var picked by remember(days) { mutableIntStateOf(days.lastIndex) }
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, androidx.compose.animation.core.tween(620, easing = Motion.ease)) }
+    val (date, bytes) = days[picked.coerceIn(days.indices)]
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
+            Column { Text(tr("Трафик за ", "Traffic, ", "Трафик, ") + shortDay(date), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp); Text(sizeText(bytes), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold) }
+            Text("${days.size} ${tr(ofMany(days.size, "день", "дня", "дней"), "days", "күн")}: " + sizeText(days.sumOf { it.second }), color = p.muted, fontSize = 13.sp, lineHeight = 21.sp)
+        }
+        Row(Modifier.fillMaxWidth().height(96.dp), Arrangement.spacedBy(if (days.size > 9) 4.dp else 8.dp)) { for ((at, one) in days.withIndex()) {
+            val on = at == picked
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Tab) { picked = at }.semantics(true) { selected = on; contentDescription = shortDay(one.first) + ": " + sizeText(one.second) }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Canvas(Modifier.weight(1f).fillMaxWidth()) {
+                    if (one.second <= 0) { drawCircle(p.fg.copy(alpha = .16f), 2.5.dp.toPx(), Offset(size.width / 2, size.height - 3.dp.toPx())); return@Canvas }
+                    val wide = minOf(size.width, 30.dp.toPx()); val tall = (size.height * one.second / top * rise.value).coerceAtLeast(6.dp.toPx())
+                    drawRoundRect(if (on) p.accent else p.accent.copy(alpha = .38f), Offset((size.width - wide) / 2, size.height - tall), Size(wide, tall), androidx.compose.ui.geometry.CornerRadius(minOf(wide / 2, 8.dp.toPx(), tall / 2)))
+                }
+                Text(if (days.size > 9) one.first.takeLast(2).trimStart('0') else weekday(one.first), color = if (on) p.fg else p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+            }
+        } }
     }
 }
 @Composable

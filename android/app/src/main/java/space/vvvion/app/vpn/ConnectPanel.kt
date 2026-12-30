@@ -111,6 +111,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
     private var shown by mutableStateOf(ConnectView())
     private var state by mutableStateOf(VpnSession.State.OFF)
     private var watch by mutableStateOf(VpnWatch.EMPTY)
+    /** Bytes down and up for the last minute, a pair for every second. */ private val pulse = mutableStateListOf<Pair<Long, Long>>()
     private var journal by mutableStateOf<List<VpnJournal.Event>>(emptyList())
     private var pings by mutableStateOf<Map<Int, Int>>(emptyMap())
     private var measuring by mutableIntStateOf(0)
@@ -127,6 +128,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
     fun show(next: ConnectView) { if (next.servers.map { it.name } != shown.servers.map { it.name }) pings = emptyMap(); shown = next }
     fun state(next: VpnSession.State) { if (VpnSession.active(next) != VpnSession.active(state)) pings = emptyMap(); state = next }
     internal fun watched(next: Any) { if (next is VpnWatch.View) { watch = next; if (next.delays().isNotEmpty()) pings = next.delays() } }
+    /** Only for the preview. */ internal fun pulse(all: List<Pair<Long, Long>>) { pulse.clear(); pulse.addAll(all) }
     internal fun journal(next: List<*>) { journal = next.filterIsInstance<VpnJournal.Event>() }
     fun feed(next: Any?) { when (next) { is VpnWatch.View -> watched(next); is List<*> -> journal(next) } }
 
@@ -155,7 +157,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         LaunchedEffect(cabinet, active) { cabinet?.load() }
         LaunchedEffect(tries, active, now.servers.size) { if (now.servers.isNotEmpty() && (tries > 0 || !active)) measure() }
         Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth().height(64.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     IsleButton(Lucide.Left, tr("Назад", "Back", "Артқа"), actions::close)
                     Box(Modifier.weight(1f)) { Box(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(horizontal = 17.dp), Alignment.Center) { Text("VVVion Connect", Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
@@ -232,11 +234,15 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             AnimatedVisibility(on) {
                 val began = remember(journal, state) { journal.lastOrNull { it.kind() == VpnJournal.Kind.ON }?.at() ?: 0L }
                 var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); delay(1_000) } }
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp), Arrangement.SpaceEvenly) {
-                    Fact(Icons.Down, speed(watch.down()), tr("Приём", "Down", "Қабылдау"))
-                    Fact(Icons.Up, speed(watch.up()), tr("Отдача", "Up", "Жіберу"))
+                LaunchedEffect(Unit) { while (true) { tick = System.currentTimeMillis(); pulse.add(watch.down() to watch.up()); while (pulse.size > PULSE) pulse.removeAt(0); delay(1_000) } }
+                DisposableEffect(Unit) { onDispose { pulse.clear() } }
+                Column(Modifier.fillMaxWidth().padding(top = 18.dp), Arrangement.spacedBy(14.dp)) {
+                Pulse(pulse, ::speed)
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    Fact(Icons.Down, speed(watch.down()), tr("Приём", "Down", "Қабылдау"), p.accent)
+                    Fact(Icons.Up, speed(watch.up()), tr("Отдача", "Up", "Жіберу"), p.ok)
                     Fact(CLOCK, if (began == 0L) "…" else clock(tick - began), tr("На связи", "Online", "Байланыста"))
+                }
                 }
             }
         }
@@ -267,9 +273,9 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
     }
 
     @Composable
-    private fun Fact(icon: ImageVector, value: String, name: String) = Column(Modifier.widthIn(min = 84.dp).clearAndSetSemantics { contentDescription = "$name: $value" }, horizontalAlignment = Alignment.CenterHorizontally) {
+    private fun Fact(icon: ImageVector, value: String, name: String, tint: Color? = null) = Column(Modifier.widthIn(min = 84.dp).clearAndSetSemantics { contentDescription = "$name: $value" }, horizontalAlignment = Alignment.CenterHorizontally) {
         val p = LocalPalette.current
-        Row(Modifier, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(icon, 15.dp, p.accentText); Text(value, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        Row(Modifier, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(icon, 15.dp, tint ?: p.accentText); Text(value, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         Text(name, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp)
     }
 
@@ -345,22 +351,35 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         }
         if (journal.isNotEmpty()) DayLine(journal, now, live)
     }
-    /** Twenty-four hours in one line: on, broken, off. */
+    /** A day by the hour: a column is the traffic of the hour (or, for a subscription of another service, how much of it was online), a red mark is a break. */
     @Composable
     private fun DayLine(events: List<VpnJournal.Event>, now: Long, live: Boolean) {
         val p = LocalPalette.current
-        val parts = remember(events, now, live) { stretches(events, now - DAY, now, live) }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(7.dp)).background(p.soft)) {
-                for (part in parts) {
-                    val left = size.width * (part.from - (now - DAY)) / DAY
-                    val wide = (size.width * (part.to - part.from) / DAY).coerceAtLeast(if (part.on) 1.5f else 3.dp.toPx())
-                    drawRect(if (part.on) p.ok else p.danger, Offset(left, 0f), Size(wide, size.height))
+        val bytes by produceState(sampleHours ?: emptyMap(), events, live) { while (sampleHours == null) { value = withContext(Dispatchers.IO) { VpnMeter.hours(view.context) }; delay(30_000) } }
+        val hours = remember(events, now, live, bytes) { byHour(stretches(events, now - DAY, now, live), bytes, now) }
+        val top = hours.maxOf { it.bytes }
+        val busiest = hours.maxBy { it.bytes }
+        val style = remember { SimpleDateFormat("HH:mm", Locale.ROOT) }
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(620, easing = Motion.ease)) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp).clearAndSetSemantics { contentDescription = tr("Связь по часам", "The connection by the hour", "Байланыс сағат бойынша") }) {
+            Canvas(Modifier.fillMaxWidth().height(78.dp)) {
+                val step = size.width / hours.size; val wide = (step - 3.dp.toPx()).coerceAtLeast(2f); val head = 9.dp.toPx(); val room = size.height - head
+                for ((at, hour) in hours.withIndex()) {
+                    val left = step * at + (step - wide) / 2
+                    if (hour.online <= 0f && hour.broken <= 0f) { drawCircle(p.fg.copy(alpha = .16f), 1.8.dp.toPx(), Offset(left + wide / 2, size.height - 2.dp.toPx())); continue }
+                    // The root keeps a quiet hour visible beside a film; an online hour is never lower than a small step.
+                    val part = if (top > 0) .14f + .86f * kotlin.math.sqrt(hour.bytes.toFloat() / top) else .14f + .86f * hour.online
+                    val tall = (room * part * rise.value).coerceAtLeast(3.dp.toPx())
+                    if (hour.online > 0f) drawRoundRect(Brush.verticalGradient(listOf(p.ok, lerp(p.ok, p.elev, .45f)), size.height - tall, size.height), Offset(left, size.height - tall), Size(wide, tall), CornerRadius(minOf(wide / 2, 4.dp.toPx())))
+                    if (hour.broken > 0f) drawCircle(p.danger, minOf(3.dp.toPx(), wide / 2), Offset(left + wide / 2, (if (hour.online > 0f) size.height - tall else size.height) - 5.dp.toPx()))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.SpaceBetween) { val style = SimpleDateFormat("HH:mm", Locale.ROOT); for (part in 0..2) Text(style.format(Date(now - DAY + DAY / 2 * part)), color = p.faint, fontSize = 12.sp, lineHeight = 15.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.SpaceBetween) { for (part in 0..2) Text(if (part == 2) tr("сейчас", "now", "қазір") else style.format(Date(now - DAY + DAY / 2 * part)), color = p.muted, fontSize = 12.sp, lineHeight = 15.sp) }
+            Text(if (top > 0) tr("Высота столбика: трафик за час. Больше всего в ", "The height is the traffic of the hour. Most at ", "Бағана биіктігі: сағаттық трафик. Ең көбі ") + style.format(Date(busiest.from)) + ", " + sizeText(top) else tr("Высота столбика: сколько минут часа была связь", "The height is how much of the hour was online", "Бағана биіктігі: сағаттың қанша минуты байланыста болды"), Modifier.padding(top = 4.dp), color = p.muted, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
+    /** Only for the preview. */ internal var sampleHours: Map<Long, Long>? = null
     @Composable
     private fun JournalSheet(onClose: () -> Unit) = Sheet(tr("Как держалась связь", "How the connection held", "Байланыс қалай болды"), onClose) {
         val p = LocalPalette.current
@@ -512,9 +531,11 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         }
     }
 
+    private class HourOf(val from: Long, val online: Float, val broken: Float, val bytes: Long)
     private class Stretch(val from: Long, val to: Long, val on: Boolean)
     private companion object {
         const val DAY = 86_400_000L
+        const val HOUR_MS = 3_600_000L
         private val POWER by lazy { ImageVector.Builder("power", 24.dp, 24.dp, 24f, 24f).apply { for (path in listOf("M12 3v9", "M18.4 6.600a9 9 0 1 1-12.800 0")) addPath(androidx.compose.ui.graphics.vector.addPathNodes(path), stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) }.build() }
         private val CLOCK by lazy { ImageVector.Builder("clock", 24.dp, 24.dp, 24f, 24f).apply { for (path in listOf("M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0", "M12 6v6l4 2")) addPath(androidx.compose.ui.graphics.vector.addPathNodes(path), stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) }.build() }
         private val CHECKS = listOf("VVVion" to "https://vvvion.space/robots.txt", "Google" to "https://www.google.com/generate_204", "YouTube" to "https://www.youtube.com/generate_204", "Telegram" to "https://telegram.org/robots.txt", "Instagram" to "https://www.instagram.com/robots.txt", "ChatGPT" to "https://chatgpt.com/robots.txt", "Яндекс" to "https://ya.ru/robots.txt")
@@ -527,6 +548,12 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
             ((System.nanoTime() - start) / 1_000_000).toInt().coerceAtLeast(1)
         } catch (_: java.io.IOException) { -1 }
 
+        /** Twenty-four hours up to this one: which part of each was online and which was broken. */
+        private fun byHour(parts: List<Stretch>, bytes: Map<Long, Long>, now: Long): List<HourOf> = (23 downTo 0).map { back ->
+            val hour = now / HOUR_MS - back; val from = hour * HOUR_MS; val to = from + HOUR_MS
+            fun share(on: Boolean) = parts.filter { it.on == on }.sumOf { (minOf(it.to, to) - maxOf(it.from, from)).coerceAtLeast(0) }.toFloat() / HOUR_MS
+            HourOf(from, share(true), share(false), bytes[hour] ?: 0L)
+        }
         private fun stretches(events: List<VpnJournal.Event>, from: Long, now: Long, live: Boolean): List<Stretch> {
             val out = ArrayList<Stretch>()
             var start = -1L

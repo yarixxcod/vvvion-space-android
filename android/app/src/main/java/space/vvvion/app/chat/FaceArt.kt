@@ -206,11 +206,14 @@ internal fun DrawScope.field(draw: DrawScope.() -> Unit) = scale(size.minDimensi
 
 /** The assistant beside its words. Only the one that is busy moves: a long talk does not wake the screen for every old answer. */
 @Composable
-internal fun AiFace(kind: AiFaceKind, mood: FaceMood, size: Dp, modifier: Modifier = Modifier, alive: Boolean = false) {
+internal fun AiFace(kind: AiFaceKind, mood: FaceMood, size: Dp, modifier: Modifier = Modifier, alive: Boolean = false) = AiFace(remember(kind) { Skin(kind) }, mood, size, modifier, alive)
+@Composable
+internal fun AiFace(skin: Skin, mood: FaceMood, size: Dp, modifier: Modifier = Modifier, alive: Boolean = false) {
+    val kind = skin.kind
     val clock = rememberClock(alive)
     Canvas(modifier.size(size).graphicsLayer {
         val pose = if (alive) poseOf(mood, clock.value, false) else Pose()
         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, .86f)
         translationY = -pose.up * this.size.height; scaleX = pose.wide; scaleY = pose.tall; rotationZ = pose.lean
-    }) { field { shell(kind); translate { looks(kind, mood, if (alive) clock.value else 1f) } } }
+    }) { field { skin.look?.let { lookFigure(skin, it, mood, if (alive) clock.value else 1f, deep = false); return@field }; shell(kind); translate { looks(kind, mood, if (alive) clock.value else 1f) } } }
 }

@@ -35,4 +35,10 @@ public class VpnMeterTest {
         assertEquals(12, sums.up);
         assertEquals(130, sums.down);
     }
+    @Test public void hoursAreAddedAndOldOnesGo() {
+        String text = VpnMeter.withHour(VpnMeter.withHour(VpnMeter.withHour("", 100, 5), 100, 7), 101, 3);
+        assertEquals("100:12 101:3", text);
+        assertEquals("101:3 126:1", VpnMeter.withHour(text, 126, 1));
+        assertTrue(VpnMeter.readHours("x 1:y :3 ").isEmpty());
+    }
 }

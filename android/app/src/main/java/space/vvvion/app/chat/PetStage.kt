@@ -79,13 +79,22 @@ private class Meal(val id: String, val from: Offset) { val way = Animatable(0f);
 
 /** The home of the pet on the whole screen: the food is thrown to it from the tray or carried by a finger. */
 @Composable
-internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+internal fun PetHome(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWear: (AiFaceKind) -> Unit, onShop: () -> Unit, onTopUp: () -> Unit, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // While a piece is being eaten the numbers wait: joy grows when the meal is over.
     var before by remember { mutableStateOf<Pet?>(null) }
     val pet = before ?: store.now
     val clock = rememberClock(true)
+    // While a look is drawn its parts grow one by one; then it is whole and stays with the account.
+    val births = remember(store.drawing) { mutableStateMapOf<Int, Float>() }
+    val sketch = store.sketch
+    LaunchedEffect(sketch) { val some = sketch ?: return@LaunchedEffect; var turn = 0; for (at in some.parts.indices) if (at !in births) births[at] = clock.value + .09f * turn++ }
+    val worn = store.now?.look
+    val face = remember(kind, worn, sketch, births) { if (sketch != null) Skin(kind, sketch) { at -> if (clock.value == 0f) 1f else births[at]?.let { ((clock.value - it) / .55f).coerceIn(0f, 1f) } ?: 0f } else Skin(kind, worn) }
+    var looks by remember { mutableStateOf(false) }
+    val drawing = store.drawing ?: store.now?.drawing
+    LaunchedEffect(drawing) { if (drawing != null) store.follow() }
     var mood by remember { mutableStateOf<FaceMood?>(null) }
     var wants by remember { mutableStateOf(false) }
     var chews by remember { mutableStateOf(false) }
@@ -100,10 +109,11 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
     var trayTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val turnX = remember { Animatable(0f) }; val turnY = remember { Animatable(0f) }
     val still = remember(clock) { { clock.value == 0f } }
-    fun mouth() = Offset(body.center.x, body.top + body.height * .625f)
+    fun mouth() = Offset(body.center.x, body.top + body.height * face.lips)
     fun back() { scope.launch { turnX.animateTo(0f, spring(.42f, 130f)) }; scope.launch { turnY.animateTo(0f, spring(.42f, 130f)) } }
     LaunchedEffect(store) { store.load(); while (true) { delay(120_000); if (!store.busy) store.load() } }
     suspend fun glad(ms: Long) { mood = FaceMood.JOY; delay(ms); if (mood == FaceMood.JOY) mood = null }
+    LaunchedEffect(store.turned) { if (store.turned > 0) glad(2_800) }
     suspend fun taken(next: Pet, ms: Long) { if (next.gained > 0) plus = next.gained to plus.second + 1; Buzz.done(context); glad(if (next.gifts.isEmpty()) ms else 700); next.gifts.firstOrNull()?.let { gift = it; money.loadPurse() } }
     fun feed(id: String, from: Offset) {
         val now = store.now ?: return
@@ -138,7 +148,7 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
     LaunchedEffect(window) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false } }
     val glow by animateColorAsState(lerp(face.middle, Color(0xFF0C0D12), .45f), tween(420), label = "glow")
     val edge by animateColorAsState(lerp(face.shade, Color(0xFF0C0D12), .72f), tween(420), label = "edge")
-    val usual = if (pet?.mood == "sad") FaceMood.OOPS else FaceMood.CALM
+    val usual = if (drawing != null && sketch == null) FaceMood.THINK else if (pet?.mood == "sad") FaceMood.OOPS else FaceMood.CALM
     val shown = if (chews || wants) FaceMood.TALK else mood ?: usual
     Box(Modifier.fillMaxSize().drawWithContent { drawRect(Brush.radialGradient(0f to glow, .55f to edge, 1f to Night, center = Offset(size.width / 2, size.height * .4f), radius = size.maxDimension * .72f)); drawContent() }) {
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -162,13 +172,14 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
                         // It chews with the whole body and stretches towards what is carried to it.
                         val beat = if (chews) sin(clock.value * 22f) else 0f
                         scaleX = 1f + .025f * beat; scaleY = 1f - .03f * beat + if (wants) .03f else 0f
-                    }.semantics { contentDescription = face.title }) {
+                    }.semantics { contentDescription = pet.name.ifEmpty { tr("Вион", "Vion", "Вион") } }) {
                         FaceFigure(face, shown, clock, { turnX.value }, { turnY.value }, Modifier.fillMaxSize())
                         if (shown == FaceMood.JOY) Sparks(face, clock)
                     }
                 }
                 key(plus.second) { if (plus.first > 0) Gained(plus.first, Modifier.align(Alignment.TopCenter)) }
             }
+            if (looks) { LookPanel(store, kind, { faces = true }) { looks = false }; return@Column }
             Row(Modifier.fillMaxWidth().onGloballyPositioned { trayTop = it.boundsInRoot().top }.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
                 pet.treat?.let { id -> Tile(id, tr("Подарок", "Gift", "Сыйлық"), 0, false, true, tr("Бесплатное угощение на сегодня: ", "The free treat of today: ", "Бүгінгі тегін тағам: ") + foodTitle(id), Modifier.clickable(role = Role.Button) { store.change("action" to "treat") }) }
                 for (food in pet.tray) key(food.id) {
@@ -188,7 +199,7 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
             }
             Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
                 WhiteButton(Lucide.Bag, tr("Еда", "Food", "Тағам"), Modifier.weight(1f), true, onShop)
-                WhiteButton(Lucide.Face, face.title, Modifier.weight(1f), false) { faces = true }
+                WhiteButton(Lucide.Wand, tr("Внешность", "Look", "Келбеті"), Modifier.weight(1f), false) { looks = true }
             }
         }
         // Over everything: what flies, what is in the hand, and the crumbs.
@@ -198,7 +209,7 @@ internal fun PetHome(store: PetStore, money: MoneyStore, face: AiFaceKind, onWea
     }
     if (pet != null && way) WaySheet(store, pet) { way = false }
     pet?.foods?.firstOrNull { it.id == pick && it.price != null }?.let { food -> FoodSheet(money, food, pet.favorite == food.id, pet.balance, { pick = null; onTopUp() }, { store.refresh() }) { pick = null } }
-    if (faces) FaceStage(face, face, { onWear(it); scope.launch { delay(900); store.load() } }) { faces = false }
+    if (faces) FaceStage(kind, kind, { onWear(it); scope.launch { delay(900); if (store.now?.look != null) store.act(false, "action" to "look-wear", "id" to "") else store.load() } }) { faces = false }
 }
 
 @Composable
@@ -230,7 +241,7 @@ internal fun petHint(pet: Pet): String {
     }
 }
 @Composable
-private fun WhiteButton(icon: ImageVector?, text: String, modifier: Modifier, main: Boolean, onClick: () -> Unit) {
+internal fun WhiteButton(icon: ImageVector?, text: String, modifier: Modifier, main: Boolean, onClick: () -> Unit) {
     val ink = if (main) Color(0xFF14151A) else Color.White
     Row(modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = if (main) 1f else .13f)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (icon != null) Glyph(icon, 19.dp, ink); Text(text, color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
@@ -246,7 +257,7 @@ private fun Tile(id: String, note: String, count: Int, loved: Boolean, free: Boo
 }
 /** The piece goes along a curve, turns a little and is bitten away from its corner; crumbs fly with every bite. */
 @Composable
-private fun Flight(meal: Meal, face: AiFaceKind, clock: State<Float>, mouth: () -> Offset) {
+private fun Flight(meal: Meal, face: Skin, clock: State<Float>, mouth: () -> Offset) {
     FoodPicture(meal.id, 96.dp, Modifier.graphicsLayer {
         val t = meal.way.value; val to = mouth(); val top = minOf(meal.from.y, to.y) - 110.dp.toPx()
         val mid = Offset((meal.from.x + to.x) / 2, top)
@@ -289,7 +300,7 @@ private fun Gained(sum: Int, modifier: Modifier) {
 }
 internal fun daysOfCare(days: Int) = "$days " + tr(ofMany(days, "день", "дня", "дней") + " заботы", if (days == 1) "day of care" else "days of care", "күн қамқорлық")
 @Composable
-private fun GiftCard(gift: PetGift, face: AiFaceKind, onClose: () -> Unit) = Box(Modifier.fillMaxSize().background(Night.copy(alpha = .74f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }.padding(24.dp), Alignment.Center) {
+private fun GiftCard(gift: PetGift, face: Skin, onClose: () -> Unit) = Box(Modifier.fillMaxSize().background(Night.copy(alpha = .74f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }.padding(24.dp), Alignment.Center) {
     Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(Color.White).padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
         AiFace(face, FaceMood.JOY, 104.dp, alive = true)
         Text(daysOfCare(gift.day), color = Color(0xFF14151A), fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -357,8 +368,9 @@ private fun StepButton(sign: String, said: String, on: Boolean, onClick: () -> U
 
 /** The pet in one row: how it feels and how far the way of care has gone. */
 @Composable
-internal fun PetCard(store: PetStore, face: AiFaceKind, onClick: () -> Unit) {
+internal fun PetCard(store: PetStore, kind: AiFaceKind, onClick: () -> Unit) {
     val pet = store.now ?: return
+    val face = remember(kind, pet.look) { Skin(kind, pet.look) }
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().plate(p, face.light, 26.dp).clickable(role = Role.Button, onClick = onClick).padding(14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         AiFace(face, if (pet.mood == "sad") FaceMood.OOPS else if (pet.mood == "calm") FaceMood.CALM else FaceMood.JOY, 60.dp, alive = false)

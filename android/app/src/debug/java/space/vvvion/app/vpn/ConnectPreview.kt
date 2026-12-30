@@ -30,6 +30,9 @@ object ConnectPreview {
             servers = listOf(ConnectServer(0, "Германия, Франкфурт", "Hysteria2"), ConnectServer(1, "Нидерланды, Амстердам", "VLESS"), ConnectServer(2, "Казахстан, Алматы", "Hysteria2"))
             direct = listOf("kaspi.kz", "gosuslugi.ru", "2gis.kz"); proxied = listOf("youtube.com"); quota = "38 ГБ из 100 ГБ"; spent = .38f; expires = "26 января 2027"
         })
+        val hour0 = System.currentTimeMillis() / 3_600_000L
+        panel.sampleHours = (0..19L).associate { hour0 - it to longArrayOf(38, 210, 95, 12, 4, 160, 420, 30, 0, 0, 2, 1, 1, 3, 60, 130, 88, 240, 310, 45)[it.toInt()] * 1_000_000L }
+        if (on) panel.pulse((0..60).map { val wave = kotlin.math.sin(it / 5.0) + kotlin.math.sin(it / 2.3) * .6 + 1.7; (wave * 780_000).toLong() to (wave * 90_000 + (it % 7) * 24_000).toLong() })
         panel.state(if (on) VpnSession.State.ON else VpnSession.State.OFF)
         val now = System.currentTimeMillis(); val hour = 3_600_000L
         panel.feed(listOf(

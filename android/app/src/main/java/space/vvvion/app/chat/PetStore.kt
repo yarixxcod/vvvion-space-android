@@ -16,6 +16,7 @@ internal data class PetGift(val day: Int, val vubli: Long, val premium: Int, val
 internal data class Pet(
     val name: String, val joy: Float, val mood: String, val good: Int, val full: Boolean, val favorite: String, val foods: List<Food>, val strokes: Int, /** The free piece of today, while it is not taken. */ val treat: String?,
     val cared: Boolean, val day: Int, val days: Int, val rests: Int, val best: Int, val marks: List<PetMark>, val remind: Boolean, val verified: Boolean, val balance: Long, val gained: Int, val gifts: List<PetGift>,
+    /** The look a person has made, its number, and the number of the one that is being drawn now. */ val look: LookCode? = null, val lookId: String = "", val drawing: String? = null,
 ) {
     /** What is in stock stands first, then what can be bought. */
     val tray get() = foods.filter { it.count > 0 } + foods.filter { it.count == 0 && it.price != null }
@@ -26,8 +27,13 @@ internal fun readPet(row: JSONObject): Pet {
         row.optJSONArray("foods").each { Food(it.optString("id"), if (it.isNull("price")) null else it.optLong("price"), it.optInt("joy"), it.optInt("count")) }, row.optInt("strokes"), row.text("treat"),
         row.optBoolean("caredToday"), path.optInt("day"), path.optInt("days", 30), path.optInt("rests"), path.optInt("best"),
         path.optJSONArray("marks").each { PetMark(it.optInt("day"), it.optLong("vubli"), it.optInt("premiumDays"), it.text("badge"), it.optBoolean("done")) },
-        row.optBoolean("remind"), row.optBoolean("verified", true), row.optLong("balance"), row.optInt("gained"), row.optJSONArray("gifts").each { PetGift(it.optInt("day"), it.optLong("vubli"), it.optInt("premiumDays"), it.text("badge")) })
+        row.optBoolean("remind"), row.optBoolean("verified", true), row.optLong("balance"), row.optInt("gained"), row.optJSONArray("gifts").each { PetGift(it.optInt("day"), it.optLong("vubli"), it.optInt("premiumDays"), it.text("badge")) },
+        readLook(row.optJSONObject("look")?.optJSONArray("code")), row.optJSONObject("look")?.optString("id").orEmpty(), row.text("drawing"))
 }
+internal data class LookCard(val id: String, val title: String, val code: LookCode)
+/** The looks a person has, and how many more can be drawn today. */
+internal data class LookShelf(val looks: List<LookCard>, val left: Int, val limit: Int)
+internal fun readShelf(row: JSONObject): LookShelf? = if (!row.has("limit")) null else LookShelf(row.optJSONArray("looks").each { one -> readLook(one.optJSONArray("code"))?.let { LookCard(one.optString("id"), one.optString("title"), it) } }, row.optInt("left"), row.optInt("limit"))
 internal fun foodTitle(id: String) = when (id) {
     "apple" -> tr("Яблоко", "Apple", "Алма"); "strawberry" -> tr("Клубника", "Strawberry", "Құлпынай"); "banana" -> tr("Банан", "Banana", "Банан"); "watermelon" -> tr("Арбуз", "Watermelon", "Қарбыз")
     "cookie" -> tr("Печенье", "Cookie", "Печенье"); "milk" -> tr("Молоко", "Milk", "Сүт"); "cheese" -> tr("Сыр", "Cheese", "Ірімшік"); "donut" -> tr("Пончик", "Donut", "Донат"); "cupcake" -> tr("Капкейк", "Cupcake", "Капкейк")
@@ -57,6 +63,40 @@ internal class PetStore(private val scope: CoroutineScope, private val wire: Cha
         try { now = readPet(wire.get("/pet")); problem = null; missing = false } catch (error: WireError) { if (error.status == 404) missing = true; problem = error.message }
     }
     fun refresh() { scope.launch { load() } }
+
+    // ---------- the look ----------
+    var shelf by mutableStateOf<LookShelf?>(null); private set
+    /** The server is older than the looks. */ var lookless by mutableStateOf(false); private set
+    /** The number of the drawing that goes on, and what is ready of it. */
+    var drawing by mutableStateOf<String?>(null); private set
+    var sketch by mutableStateOf<LookCode?>(null); private set
+    /** Grows by one with every new look that is ready: the pet is glad about it. */ var turned by mutableStateOf(0); private set
+    suspend fun loadShelf() { try { shelf = readShelf(wire.get("/pet?look=all")); lookless = shelf == null } catch (error: WireError) { context.toast(error.message.orEmpty()) } }
+    /** Sends the wish. The model draws on the server, with this screen or without it. */
+    suspend fun draw(text: String, picture: String): Boolean {
+        if (busy || drawing != null) return false
+        busy = true
+        return try { val job = wire.post("/pet", body("action" to "look-draw", "text" to text, "image" to picture)); sketch = null; drawing = job.text("id"); if (drawing == null) lookless = true; drawing != null }
+        catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()); false } finally { busy = false }
+    }
+    /** Asks how far the drawing is and shows every part as soon as it is there. Goes on with one that was begun before. */
+    suspend fun follow() {
+        val id = drawing ?: now?.drawing ?: return
+        drawing = id
+        var missed = 0
+        while (true) {
+            kotlinx.coroutines.delay(if (missed > 0) 2_400 else 900)
+            val row = try { wire.get("/pet?look=" + escape(id)) } catch (error: WireError) { if (++missed > 12) { context.toast(error.message.orEmpty()); break }; continue }
+            missed = 0
+            val code = readLook(row.optJSONArray("code"))
+            when (row.optString("state")) {
+                "drawing" -> if (code != null && (sketch == null || code.size >= (sketch?.size ?: 0))) sketch = code
+                "ready" -> { now = now?.copy(look = code, lookId = id, drawing = null); Buzz.done(context); turned++; break }
+                else -> { Buzz.fail(context); context.toast(row.optString("error").ifEmpty { tr("Не получилось. Попробуйте ещё раз", "It did not work. Try again", "Болмады. Қайталап көріңіз") }); break }
+            }
+        }
+        now = now?.copy(drawing = null); drawing = null; sketch = null
+    }
     /** One deed. The answer is the pet as it is after it, or null when it did not work. */
     suspend fun act(quiet: Boolean = false, vararg pairs: Pair<String, Any?>): Pet? {
         if (busy) return null

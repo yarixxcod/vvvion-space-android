@@ -58,14 +58,16 @@ internal val FaceMood.title get() = when (this) {
 
 /** The figure itself: it has a side, turns after the finger and stands on its shadow. [turnX] and [turnY] are degrees. */
 @Composable
-internal fun FaceFigure(kind: AiFaceKind, mood: FaceMood, clock: State<Float>, turnX: () -> Float, turnY: () -> Float, modifier: Modifier = Modifier) = Canvas(modifier.graphicsLayer {
+internal fun FaceFigure(kind: AiFaceKind, mood: FaceMood, clock: State<Float>, turnX: () -> Float, turnY: () -> Float, modifier: Modifier = Modifier) = FaceFigure(Skin(kind), mood, clock, turnX, turnY, modifier)
+@Composable
+internal fun FaceFigure(skin: Skin, mood: FaceMood, clock: State<Float>, turnX: () -> Float, turnY: () -> Float, modifier: Modifier = Modifier) = Canvas(modifier.graphicsLayer {
     val pose = poseOf(mood, clock.value)
     transformOrigin = TransformOrigin(.5f, .86f); cameraDistance = 14f
     rotationY = turnX(); rotationX = turnY(); rotationZ = pose.lean
     translationY = -pose.up * size.height; scaleX = pose.wide; scaleY = pose.tall
 }) {
-    val x = turnX(); val y = turnY()
-    field {
+    val x = turnX(); val y = turnY(); val kind = skin.kind; val look = skin.look
+    if (look != null) field { lookFigure(skin, look, mood, clock.value, x, y) } else field {
         // The side of the body: the same shape again and again, a little further back each time.
         val back = lerp(kind.shade, Color.Black, .35f)
         for (step in 12 downTo 1) translate(-x * step * .034f, y * step * .034f + step * .12f) { shell(kind, lerp(back, kind.shade, 1f - step / 12f)) }
@@ -79,7 +81,9 @@ internal fun FaceFigure(kind: AiFaceKind, mood: FaceMood, clock: State<Float>, t
 
 /** The floor the figure stands on: a round light that goes away into the dark, and its shadow. [lift] is how high the figure is. */
 @Composable
-internal fun FaceFloor(kind: AiFaceKind, modifier: Modifier, lift: () -> Float) = Canvas(modifier) {
+internal fun FaceFloor(kind: AiFaceKind, modifier: Modifier, lift: () -> Float) = FaceFloor(Skin(kind), modifier, lift)
+@Composable
+internal fun FaceFloor(kind: Skin, modifier: Modifier, lift: () -> Float) = Canvas(modifier) {
     val middle = Offset(size.width / 2, size.height * .36f)
     val wide = size.width * .92f
     fun ring(part: Float) = Size(wide * part, wide * part * .3f)
@@ -147,7 +151,9 @@ internal fun FaceStage(first: AiFaceKind, chosen: AiFaceKind, onChoose: ((AiFace
 }
 /** Small pieces that fly up and to the sides at every jump. */
 @Composable
-internal fun Sparks(kind: AiFaceKind, clock: State<Float>) = Canvas(Modifier.fillMaxSize()) {
+internal fun Sparks(kind: AiFaceKind, clock: State<Float>) = Sparks(Skin(kind), clock)
+@Composable
+internal fun Sparks(kind: Skin, clock: State<Float>) = Canvas(Modifier.fillMaxSize()) {
     val inks = listOf(Color.White, kind.light, Color(0xFFFFE08A))
     for (at in 0 until 16) {
         val part = ((clock.value / 1.05f + at * .083f) % 1f)

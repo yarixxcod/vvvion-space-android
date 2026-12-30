@@ -65,6 +65,19 @@ public class VpnProfileTest {
         assertEquals("5-10", profile.nodes.get(12).outbound().getString("h1"));
     }
 
+    /** The engine keeps the last choice of a list with several ways out and prefers it to ours: the list must hold only the chosen one. */
+    @Test public void onlyTheChosenServerIsAWayOut() throws Exception {
+        VpnProfile profile = VpnProfile.parse(String.join("\n", MASKED), null);
+        for (int chosen : new int[]{-1, 0, 7}) {
+            org.json.JSONArray out = VpnConfig.create(profile, VpnConfig.Mode.ALL, chosen, VpnConfig.DEFAULT_DOH, new File(".")).getJSONArray("outbounds");
+            String tag = chosen < 0 ? "auto" : "node-" + chosen;
+            assertEquals("proxy", out.getJSONObject(0).getString("tag"));
+            assertEquals("[\"" + tag + "\"]", out.getJSONObject(0).getJSONArray("outbounds").toString());
+            assertEquals(tag, out.getJSONObject(0).getString("default"));
+            assertEquals("every server is still measured", MASKED.length, out.getJSONObject(1).getJSONArray("outbounds").length());
+        }
+    }
+
     @Test public void complaintsOfTheEngineAreUnderstood() {
         assertEquals(VpnReason.CERTIFICATE, VpnReason.of("ERROR outbound/hysteria2[node-0]: unrecognized remote certificate: 6U2i="));
         assertEquals(VpnReason.PASSWORD, VpnReason.of("authentication failed, status code: 404"));

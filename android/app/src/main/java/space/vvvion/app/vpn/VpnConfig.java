@@ -36,7 +36,6 @@ final class VpnConfig {
     static JSONObject create(VpnProfile profile, Mode mode, int selected, String doh, File directory,
                              java.util.List<String> direct, java.util.List<String> proxied) throws JSONException {
         if (profile.nodes.isEmpty()) throw new JSONException("No compatible nodes");
-        JSONArray choices = array("auto");
         JSONArray tested = new JSONArray();
         JSONArray nodes = new JSONArray(), endpoints = new JSONArray();
         String defaultNode = "auto";
@@ -46,12 +45,13 @@ final class VpnConfig {
             node.put("tag", tag);
             // WireGuard and AmneziaWG are not outbounds for the engine but ends of a tunnel; a group takes both.
             if ("wireguard".equals(node.optString("type"))) endpoints.put(node); else nodes.put(node);
-            choices.put(tag);
             tested.put(tag);
             if (selected == index) defaultNode = tag;
         }
         JSONArray outbounds = array(
-                json("type", "selector", "tag", "proxy", "outbounds", choices, "default", defaultNode,
+                // Exactly one way out: the chosen server or the automatic group. With all of them in the list the engine takes
+                // the one it once wrote down in its own cache, whatever is chosen here, and there is no getting away from it.
+                json("type", "selector", "tag", "proxy", "outbounds", array(defaultNode), "default", defaultNode,
                         "interrupt_exist_connections", true),
                 json("type", "urltest", "tag", "auto", "outbounds", tested, "url", CHECK_URL,
                         "interval", "3m", "tolerance", 50),
