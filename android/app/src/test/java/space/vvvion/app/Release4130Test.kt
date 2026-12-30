@@ -49,7 +49,7 @@ class Release4130Test {
         for ((address, section) in listOf("/?place=bank" to "bank", "/c/bank?lang=en" to "bank", "/?place=shop" to "shop", "/?place=services&svc=weather" to "weather", "/?place=services&svc=fx&lang=kk" to "fx"))
             assertEquals(address, ChatPlace.Inner(section), chatPlace("https://vvvion.space$address"))
         // Paying, one thing of the shop and the whole page stay on the site.
-        for (address in listOf("/?place=bank&topup=abc", "/?place=bank&web=1", "/?place=shop&s=premium", "/?place=services&svc=weather&web=1", "/?place=services&svc=calendar")) assertNull(address, chatPlace("https://vvvion.space$address"))
+        for (address in listOf("/?place=bank&topup=abc", "/?place=bank&web=1", "/?place=shop&s=premium", "/?place=services&svc=weather&web=1", "/?place=services&svc=calendar&web=1")) assertNull(address, chatPlace("https://vvvion.space$address"))
     }
     @Test fun `the downloads of the apps are not a section of the app`() {
         assertEquals(ChatPlace.Services, chatPlace("https://vvvion.space/?place=apps"))

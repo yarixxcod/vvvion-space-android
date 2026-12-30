@@ -60,7 +60,7 @@ object AppLock {
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (free(activity)) return
-                if (open++ == 0 && on && !locked && left > 0) { val away = SystemClock.elapsedRealtime() - left; if (lockDue(away, after) && !(errand > 0 && SystemClock.elapsedRealtime() - errand < 10 * 60_000L)) locked = true }
+                if (open++ == 0 && on && !locked && left > 0) { val away = SystemClock.elapsedRealtime() - left; if (lockDue(away, after) && !(errand > 0 && SystemClock.elapsedRealtime() - errand < 5 * 60_000L)) locked = true }
                 errand = 0
                 cover(activity)
             }

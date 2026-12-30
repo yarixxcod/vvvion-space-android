@@ -81,8 +81,8 @@ public class BackgroundPlaybackTest {
         assertTrue("vv-bridge.js VERSION must equal versionName", js.contains("var VERSION = '" + m.group(1) + "'"));
     }
 
-    @Test public void settingsOpenBatteryListWithoutExemptionPermission() throws Exception {
-        String src = new String(Files.readAllBytes(Paths.get("src/main/java/space/vvvion/app/AppSettings.java")), StandardCharsets.UTF_8);
+    @Test public void batteryListOpensWithoutExemptionPermission() throws Exception {
+        String src = new String(Files.readAllBytes(Paths.get("src/main/java/space/vvvion/app/music/MusicScreen.kt")), StandardCharsets.UTF_8);
         assertTrue(src.contains("ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));
         assertFalse(src.contains("ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"));
         String manifest = new String(Files.readAllBytes(Paths.get("src/main/AndroidManifest.xml")), StandardCharsets.UTF_8);

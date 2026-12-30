@@ -5,11 +5,15 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.util.TimeZone
 
 class Release4220Test {
+    @Before fun russian() { ownLang = "ru" }
+    @After fun phone() { ownLang = "" }
     private val almaty = TimeZone.getTimeZone("Asia/Almaty")
     private fun at(text: String) = NativeCalendarContract.parseTime(text)
 
