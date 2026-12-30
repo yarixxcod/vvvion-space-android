@@ -17,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,6 +67,12 @@ internal fun SoundRoom(store: LeisureStore, low: Dp) {
     Refreshable({ store.loadSound() }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(top = 8.dp, bottom = low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "tabs") { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) { for ((id, name) in tabs) Chip(name, id == part) { part = id }; if (music != null) Chip(tr("Таймер сна", "Sleep timer", "Ұйқы таймері"), music.sleepAt != 0L, Lucide.Moon) { sleep = true } } }
+            if (music != null && (part == "all" || part == "mine")) {
+                item(key = "wave") { WaveCard(music) }
+                if (part == "all" && music.recent.size > 1) item(key = "recent") { Strip(tr("Недавно слушали", "Listened recently", "Жақында тыңдалған"), music.recent, { it.id }) { song -> Disc(song.title, song.artist, song, music) { host.play(music.recent, music.recent.indexOf(song)) } } }
+                val lists = music.lists.filter { it.count > 0 }
+                if (lists.isNotEmpty()) item(key = "my-lists") { Strip(tr("Мои плейлисты", "My playlists", "Плейлисттерім"), lists, { it.id }) { list -> Disc(listName(list), tracks(list.count), list.face, music, if (list.liked) Lucide.HeartFull else Lucide.Queue) { store.run { music.songsOf(list).takeIf { it.isNotEmpty() }?.let { host.play(it, 0) } } } } }
+            }
             if (wants("radio")) {
                 item(key = "radio-head") { Head(tr("Прямой эфир", "On air", "Тікелей эфир")) }
                 if (part == "all") item(key = "radio") { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { itemsIndexed(RADIO, key = { _, it -> it.stream }) { at, one -> StationCard(one, music, Modifier.width(150.dp)) { if (music?.song?.url == one.stream) music.toggle() else host.play(RADIO.map { it.song }, at) } } } }
@@ -77,11 +86,46 @@ internal fun SoundRoom(store: LeisureStore, low: Dp) {
             if (wants("podcasts")) podcasts(store, music, host, { adding = true }, { show = it }) { about = it }
         }
     }
+    // The song that has just begun gets to the server a moment later.
+    if (music != null) LaunchedEffect(music.song?.src) { if (music.recent.isNotEmpty()) kotlinx.coroutines.delay(1_800); music.loadRecent() }
     if (adding) FindShow(store) { adding = false }
     show?.let { ShowSheet(store, it, music, { one -> about = one }) { show = null } }
     about?.let { EpisodeSheet(store, it, music) { about = null } }
     if (artist.isNotEmpty() && music != null) ArtistSheet(music, artist, { host.open(it) }) { artist = "" }
     if (sleep && music != null) SleepSheet(music) { sleep = false }
+}
+/** The endless music: one press, and it goes on by itself. The colours move only while it plays, and only the picture is drawn again. */
+@Composable
+private fun WaveCard(music: MusicStore) {
+    val on = MusicSync.wave && music.song != null
+    val moving = on && music.playing
+    val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(moving) { while (moving && kotlinx.coroutines.currentCoroutineContext()[androidx.compose.ui.MotionDurationScale]?.scaleFactor != 0f) turn.animateTo(turn.value + 360f, androidx.compose.animation.core.tween(24_000, easing = androidx.compose.animation.core.LinearEasing)) }
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(176.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF17112B)).drawWithCache {
+        val r = size.width * .62f
+        fun glow(color: Long) = Brush.radialGradient(0f to Color(color), .45f to Color(color).copy(alpha = .5f), 1f to Color.Transparent, center = Offset.Zero, radius = r)
+        val spots = listOf(Triple(glow(0xFFFF7A59), Offset(size.width * .62f, size.height * .1f), 1f), Triple(glow(0xFF8B5CF6), Offset(size.width * .12f, size.height * .2f), -1f), Triple(glow(0xFF22B8CF), Offset(size.width * .95f, size.height * .85f), 1f))
+        onDrawBehind { for ((brush, at, way) in spots) { val a = Math.toRadians((turn.value * way + at.x).toDouble()); translate(at.x + (kotlin.math.cos(a) * r * .22).toFloat(), at.y + (kotlin.math.sin(a) * r * .22).toFloat()) { drawCircle(brush, r, Offset.Zero) } } }
+    }.clickable(role = Role.Button) { music.ride() }.padding(18.dp)) {
+        Row(Modifier.align(Alignment.BottomStart), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(Color.White), Alignment.Center) { if (music.starting || on && music.waiting) Spinner(26.dp, Color(0xFF17112B)) else MorphGlyph(if (moving) Lucide.PauseFull else Lucide.PlayFull, 23.dp, Color(0xFF17112B)) }
+            Column(Modifier.weight(1f)) {
+                Text(tr("Моя волна", "My wave", "Менің толқыным"), color = Color.White, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
+                val song = music.song
+                Text(if (on && song != null) listOf(music.title(song), music.artist(song)).filter { it.isNotEmpty() }.joinToString(" · ") else tr("Музыка без конца по вашему вкусу", "Endless music to your taste", "Талғамыңызға сай шексіз музыка"), color = Color.White.copy(alpha = .9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+/** A card with the cover of a song or, without one, an icon. */
+@Composable
+private fun Disc(name: String, note: String, face: Song?, music: MusicStore, icon: ImageVector = Lucide.Queue, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.width(118.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(bottom = 6.dp), Arrangement.spacedBy(7.dp)) {
+        if (face != null) Cover(music, face, Modifier.size(118.dp), 18.dp, 28.dp) else Box(Modifier.size(118.dp).clip(RoundedCornerShape(18.dp)).background(p.tint), Alignment.Center) { Glyph(icon, 34.dp, p.accentText) }
+        Text(name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(note, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 @Composable
 private fun Head(text: String, side: (@Composable () -> Unit)? = null) = PartHead(text, Modifier.padding(horizontal = 16.dp), side)
@@ -166,12 +210,7 @@ private fun Disc(name: String, note: String, image: String, icon: ImageVector, r
 @Composable
 private fun Album(one: LibraryDisc, onClick: () -> Unit) {
     val music = LocalMusic.current
-    if (music == null) { Disc(one.name, one.artist, "", Lucide.Disc, false, onClick); return }
-    Column(Modifier.width(118.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(bottom = 6.dp), Arrangement.spacedBy(7.dp)) {
-        Cover(music, one.song, Modifier.size(118.dp), 18.dp, 28.dp)
-        Text(one.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(one.artist, color = LocalPalette.current.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    if (music == null) Disc(one.name, one.artist, "", Lucide.Disc, false, onClick) else Disc(one.name, one.artist, one.song, music, onClick = onClick)
 }
 @Composable
 private fun SongLine(song: Song, around: List<Song>, at: Int) {

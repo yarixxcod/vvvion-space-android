@@ -18,14 +18,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One track of the queue. [title] and [artist] are what the page or the saved queue knew; the tags of the file add the rest. */
-internal data class Song(val id: String, val url: String, val title: String, val artist: String, val album: String) {
+internal data class Song(val id: String, val url: String, val title: String, val artist: String, val album: String, /** The cover of the album or the playlist around it: a picture of the site or a song whose cover is worn. */ val art: String = "", /** The same, only for a file without its own. */ val spare: String = "") {
     /** The address without tokens and marks: lists and likes know a file by it. */
     val src: String get() = Uri.parse(url).let { uri ->
         if (uri.host != "vvvion.space") url
         else uri.path.orEmpty() + listOf("view", "room").filter { uri.getQueryParameter(it) == "1" }.joinToString("&") { "$it=1" }.let { if (it.isEmpty()) "" else "?$it" }
     }
 }
-internal data class SongList(val id: String, val liked: Boolean, val name: String, val count: Int)
+internal data class SongList(val id: String, val liked: Boolean, val name: String, val count: Int, /** The song whose cover the playlist wears. */ val art: String = "") {
+    val face get() = if (art.isEmpty()) null else Song(art, SITE + art, name, "", "")
+}
+/** The cover shown: that of the album or the playlist, then its own, then the spare one. */
+internal fun wornBy(song: Song, tags: Map<String, SongTags>): SongTags? {
+    fun of(address: String) = if (address.isEmpty()) null else tags[SITE + address]?.takeIf { it.cover != null }
+    val own = tags[song.url]
+    return of(song.art) ?: own?.takeIf { it.cover != null } ?: of(song.spare) ?: own
+}
 internal data class ArtistCard(val title: String, val text: String, val url: String, val image: String, val genres: List<String>, val songs: List<Song>, val fans: Int = 0, val albums: Int = 0, /** The heart. Null: the server does not know hearts yet. */ val liked: Boolean? = null)
 internal data class SongText(val lines: List<SongLine>, val plain: String, val music: Boolean)
 
@@ -46,7 +54,9 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     var sleepAt by mutableLongStateOf(NativePlayerService.sleepAt()); private set
     val tags = mutableStateMapOf<String, SongTags>()
     private val asked = HashSet<String>()
-    private val reader = MusicTags(context)
+    private val reader = MusicTags(context) { address, file -> wire.fetch(address, file) }
+    /** Which cover the lock screen has got for a song of the queue. */
+    private val shownBy = HashMap<String, String>()
     /** The queue from before: it is shown and starts only when the person says so. */
     private var saved: PlayerStore.Saved? = null
     private var from = 0L
@@ -66,8 +76,9 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     fun attach(changed: () -> Unit) {
         var had: Boolean? = null
         fun tell() { val has = songs.isNotEmpty(); if (has != had) { had = has; changed() } }
-        NativePlayer.watcher = java.util.function.Consumer { pull(it); tell() }
+        NativePlayer.watcher = java.util.function.Consumer { pull(it); if (it == "resume") refresh(); tell() }
         pull("queue"); tell()
+        MusicSync.start(context, wire)
     }
     fun detach() { NativePlayer.watcher = null }
 
@@ -79,7 +90,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
             playing = false; waiting = false
             val kept = PlayerStore.load(context)
             saved = kept.takeIf { it.usable() }
-            songs = kept.items.map { Song(it.id, it.url, it.title, it.artist, it.album) }
+            songs = kept.items.map { dressed(it.id, it.url, it.title, it.artist, it.album) }
             index = kept.index; from = kept.positionMs; since = SystemClock.elapsedRealtime(); length = 0
             if (songs.isEmpty()) trouble = false
             near()
@@ -88,10 +99,11 @@ internal class MusicStore(private val context: Context, private val scope: Corou
         saved = null
         val count = player.mediaItemCount
         if (event != "progress" || songs.size != count) {
-            val next = (0 until count).map { at -> player.getMediaItemAt(at).let { item -> Song(item.mediaId, item.localConfiguration?.uri?.toString() ?: item.mediaId, item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), item.mediaMetadata.albumTitle?.toString().orEmpty()) } }
+            val next = (0 until count).map { at -> player.getMediaItemAt(at).let { item -> dressed(item.mediaId, item.localConfiguration?.uri?.toString() ?: item.mediaId, item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), item.mediaMetadata.albumTitle?.toString().orEmpty()) } }
             // A controller does not always get the addresses back; then the ones known before stay.
             val known = songs.associateBy { it.id }
             val whole = next.map { item -> if (item.url.startsWith("https")) item else known[item.id]?.copy(title = item.title, artist = item.artist, album = item.album) ?: item.copy(url = NativePlayer.resolve(item.id)?.toString() ?: item.url) }
+            if (whole.size != songs.size || whole.indices.any { whole[it].id != songs[it].id }) shownBy.clear()
             if (whole != songs) songs = whole
         }
         val at = player.currentMediaItemIndex
@@ -110,26 +122,44 @@ internal class MusicStore(private val context: Context, private val scope: Corou
 
     // ---------- names and covers ----------
 
-    private fun near() { for (at in listOf(index, index + 1, index + 2)) songs.getOrNull(at)?.let(::describe) }
+    private fun dressed(id: String, url: String, title: String, artist: String, album: String): Song { val worn = MusicSync.clothes(id); return Song(id, url, title, artist, album, worn?.art.orEmpty(), worn?.spare.orEmpty()) }
+    fun face(item: Song): SongTags? = wornBy(item, tags)
+    private fun near() { for (at in listOf(index, index + 1, index + 2)) songs.getOrNull(at)?.let { describe(it); lock(it) } }
     fun describe(item: Song) {
-        if (!asked.add(item.url)) return
+        learn(item.url) { lock(item); if (tags[item.url]?.cover == null) spare(item) }
+        if (item.art.isNotEmpty()) learn(SITE + item.art) { lock(item) }
+        if (tags[item.url]?.cover == null && tags[item.url] != null) spare(item)
+    }
+    private fun spare(item: Song) { if (item.spare.isNotEmpty()) learn(SITE + item.spare) { lock(item) } }
+    private fun learn(url: String, then: () -> Unit) {
+        if (!asked.add(url)) return
         scope.launch {
-            val found = reader.of(item.url)
-            if (found == null) { asked.remove(item.url); return@launch }
-            tags[item.url] = found
-            // The lock screen and the headphones show the same names.
-            val at = songs.indexOfFirst { it.url == item.url }
-            val player = NativePlayer.controller() ?: return@launch
-            if (at < 0 || at >= player.mediaItemCount || player.getMediaItemAt(at).mediaId != item.id) return@launch
-            val meta = player.getMediaItemAt(at).mediaMetadata
-            val next = meta.buildUpon()
+            val found = reader.of(url)
+            if (found == null) { asked.remove(url); return@launch }
+            tags[url] = found
+            then()
+        }
+    }
+    /** The lock screen and the headphones show the same names and the same cover. */
+    private fun lock(item: Song) {
+        val at = songs.indexOfFirst { it.url == item.url }
+        val player = NativePlayer.controller() ?: return
+        if (at < 0 || at >= player.mediaItemCount || player.getMediaItemAt(at).mediaId != item.id) return
+        val found = tags[item.url]
+        val picture = face(songs[at])?.cover
+        val look = "${found != null}|${picture?.path}"
+        if (shownBy[item.id] == look) return
+        val first = shownBy.put(item.id, look) == null
+        val meta = player.getMediaItemAt(at).mediaMetadata
+        val next = meta.buildUpon()
+        if (found != null) {
             if (found.title.isNotEmpty()) next.setTitle(found.title)
             if (found.artist.isNotEmpty() && meta.artist.isNullOrEmpty()) next.setArtist(found.artist)
             if (found.album.isNotEmpty() && meta.albumTitle.isNullOrEmpty()) next.setAlbumTitle(found.album)
-            if (found.cover != null && meta.artworkData == null) NativePlayer.smallJpeg(found.cover)?.let { next.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
-            val ready = next.build()
-            if (ready != meta) player.replaceMediaItem(at, player.getMediaItemAt(at).buildUpon().setMediaMetadata(ready).build())
         }
+        if (picture != null && !(first && meta.artworkData != null)) NativePlayer.smallJpeg(picture)?.let { next.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+        val ready = next.build()
+        if (ready != meta) player.replaceMediaItem(at, player.getMediaItemAt(at).buildUpon().setMediaMetadata(ready).build())
     }
 
     // ---------- what the buttons do ----------
@@ -143,7 +173,9 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     private fun wake(kept: PlayerStore.Saved, at: Int, go: Boolean) {
         NativePlayer.provisional(kept)
         val place = if (at == kept.index) kept.positionMs else 0
-        act { NativePlayer.playQueue(it, NativePlayerService.items(kept), at, place, go, kept.repeat, kept.shuffle) }
+        val wave = MusicSync.wave
+        shownBy.clear()
+        act { NativePlayer.playQueue(it, NativePlayerService.items(kept), at, place, go, kept.repeat, kept.shuffle); MusicSync.ride(wave) }
     }
     fun next() { saved?.let { kept -> wake(kept, (kept.index + 1) % kept.items.size, true); return }; act { it.seekToNextMediaItem(); it.play() } }
     fun back() { saved?.let { kept -> wake(kept, kept.index, true); return }; act { it.seekToPrevious() } }
@@ -156,17 +188,42 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     /** Right after the track that plays now; without a queue it simply plays. */
     fun playNext(item: Song) {
         if (songs.isEmpty() || saved != null) { play(listOf(item), 0); return }
-        val ready = NativePlayer.item(JSONObject().put("id", item.src).put("url", item.url).put("title", item.title).put("artist", item.artist), false) ?: return
+        val ready = mediaOf(item) ?: return
+        MusicSync.dress(listOf(item), true)
         act { NativePlayer.insert(it, listOf(ready), it.currentMediaItemIndex + 1) }
         context.toast(tr("Сыграет следующим", "Plays next", "Келесі болып ойнайды"))
     }
     fun clearNext() { if (saved == null) act { if (it.currentMediaItemIndex + 1 < it.mediaItemCount) it.removeMediaItems(it.currentMediaItemIndex + 1, it.mediaItemCount) } }
-    fun close() { PlayerStore.clear(context); if (saved != null || NativePlayer.controller() == null) { saved = null; songs = emptyList() }; NativePlayer.stopIfAny(context) }
-    fun play(list: List<Song>, at: Int, from: Long = 0) {
-        val items = list.take(NativePlayer.MAX_ITEMS).mapNotNull { NativePlayer.item(JSONObject().put("id", it.src).put("url", it.url).put("title", it.title).put("artist", it.artist), false) }
-        if (items.isNotEmpty()) act { NativePlayer.playQueue(it, items, at, from, true, null, null) }
+    fun close() { MusicSync.closed(); PlayerStore.clear(context); if (saved != null || NativePlayer.controller() == null) { saved = null; songs = emptyList() }; NativePlayer.stopIfAny(context) }
+    fun play(list: List<Song>, at: Int, from: Long = 0, wave: Boolean = false) {
+        // A long list is cut around the song that was asked for.
+        val cut = if (list.size > NativePlayer.MAX_ITEMS) (at - 50).coerceIn(0, list.size - NativePlayer.MAX_ITEMS) else 0
+        val songs = list.drop(cut).take(NativePlayer.MAX_ITEMS)
+        val items = songs.mapNotNull(::mediaOf)
+        if (items.isEmpty()) return
+        MusicSync.dress(songs)
+        shownBy.clear()
+        act { NativePlayer.playQueue(it, items, at - cut, from, true, null, if (wave) false else null); MusicSync.ride(wave) }
     }
-    fun forget() { reader.forget(); tags.clear(); asked.clear(); lists = emptyList(); liked = emptySet() }
+    fun forget() { reader.forget(); tags.clear(); asked.clear(); shownBy.clear(); lists = emptyList(); liked = emptySet(); recent = emptyList(); ready = false; MusicSync.forget() }
+
+    // ---------- the wave and what was heard ----------
+
+    var starting by mutableStateOf(false); private set
+    /** The endless music close to what the person likes; pressed again it pauses. */
+    fun ride() {
+        if (MusicSync.wave && songs.isNotEmpty()) { toggle(); return }
+        if (starting) return
+        starting = true
+        scope.launch {
+            try {
+                val rows = readSongs(wire.get("/music?what=wave").optJSONArray("songs"))
+                if (rows.isEmpty()) context.toast(tr("Волне пока не из чего выбирать. Загрузите музыку на Мегадиск", "The wave has nothing to pick from yet. Upload music to the Megadisk", "Толқынға таңдайтын ештеңе жоқ. Мегадискіге музыка жүктеңіз")) else play(rows, 0, wave = true)
+            } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { starting = false }
+        }
+    }
+    var recent by mutableStateOf<List<Song>>(emptyList()); private set
+    suspend fun loadRecent() { if (wire.signedIn()) try { recent = readSongs(wire.get("/music?what=recent").optJSONArray("songs")) } catch (_: WireError) { } }
 
     // ---------- sound ----------
 
@@ -182,8 +239,11 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     var lists by mutableStateOf<List<SongList>>(emptyList()); private set
     var liked by mutableStateOf<Set<String>>(emptySet()); private set
     var ready by mutableStateOf(false); private set
-    private fun readLists(row: JSONObject) { lists = row.optJSONArray("lists").each { SongList(it.optString("id"), it.optString("kind") == "liked", it.optString("name"), it.optInt("count")) } }
-    fun load() { if (wire.signedIn()) scope.launch { try { val row = wire.get("/music"); readLists(row); liked = row.optJSONArray("liked").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) }.toSet() }; ready = true } catch (_: WireError) { } } }
+    private fun readLists(row: JSONObject) { lists = row.optJSONArray("lists").each { SongList(it.optString("id"), it.optString("kind") == "liked", it.optString("name"), it.optInt("count"), it.text("art").orEmpty()) } }
+    private var loaded = 0L
+    /** Likes and playlists made on the site meanwhile are here as well. */
+    private fun refresh() { if (SystemClock.elapsedRealtime() - loaded > 20_000) load() }
+    fun load() { loaded = SystemClock.elapsedRealtime(); if (wire.signedIn()) scope.launch { try { val row = wire.get("/music"); readLists(row); liked = row.optJSONArray("liked").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) }.toSet() }; ready = true } catch (_: WireError) { } } }
     private fun rowOf(item: Song) = JSONObject().put("src", item.src).put("file", item.title.ifEmpty { title(item) }).put("title", title(item)).put("artist", artist(item))
     fun like(item: Song) {
         val on = item.src !in liked
@@ -194,8 +254,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     fun edit(list: SongList, op: String, name: String = "", items: List<Song> = emptyList(), done: () -> Unit = {}) = change(JSONObject().put("action", "change").put("id", list.id).put("op", op).put("name", name).put("songs", rows(items)), done)
     private fun rows(items: List<Song>) = JSONArray().also { all -> items.filter { stationOf(it.url) == null }.forEach { all.put(rowOf(it)) } }
     private fun change(body: JSONObject, done: () -> Unit) { scope.launch { try { readLists(wire.post("/music", body)); done() } catch (error: WireError) { context.toast(error.message.orEmpty()) } } }
-    private fun read(all: JSONArray?) = all.each { Song(it.optString("src"), DesktopQrProtocol.ORIGIN + it.optString("src"), it.optString("title").ifEmpty { it.optString("file") }, it.optString("artist"), "") }
-    suspend fun songsOf(list: SongList): List<Song> = read(wire.get("/music?what=list&id=" + escape(list.id)).optJSONArray("songs"))
+    suspend fun songsOf(list: SongList): List<Song> = readSongs(wire.get("/music?what=list&id=" + escape(list.id)).optJSONArray("songs"))
     suspend fun words(item: Song): SongText {
         val row = wire.get("/music?what=lyrics&track=${escape(title(item))}&artist=${escape(artist(item))}&album=${escape(album(item))}&duration=${length / 1000}")
         val lines = parseLrc(row.optString("synced"))
@@ -203,7 +262,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
     }
     suspend fun card(name: String): ArtistCard {
         val row = wire.get("/music?what=artist&name=" + escape(name))
-        return ArtistCard(row.optString("title").ifEmpty { name }, row.optString("text"), row.optString("url"), row.text("photo") ?: row.text("image")?.let { "/api/link-preview?image=" + escape(it) }.orEmpty(), row.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) } }, read(row.optJSONArray("songs")), row.optInt("fans"), row.optInt("albums"), if (row.has("liked")) row.optBoolean("liked") else null)
+        return ArtistCard(row.optString("title").ifEmpty { name }, row.optString("text"), row.optString("url"), row.text("photo") ?: row.text("image")?.let { "/api/link-preview?image=" + escape(it) }.orEmpty(), row.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) } }, readSongs(row.optJSONArray("songs")), row.optInt("fans"), row.optInt("albums"), if (row.has("liked")) row.optBoolean("liked") else null)
     }
     /** The heart of a musician: first in "Моя музыка" and more often in the mix of the day. */
     suspend fun heart(name: String, on: Boolean) { wire.post("/music", JSONObject().put("action", "like-artist").put("name", name).put("on", on)) }

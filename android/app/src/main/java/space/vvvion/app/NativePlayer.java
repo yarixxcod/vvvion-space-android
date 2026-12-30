@@ -57,7 +57,7 @@ final class NativePlayer {
     static volatile java.util.function.Consumer<String> watcher;
     /** The connected controller, or null. Main thread only. */
     static MediaController controller() { MediaController c = ctl; return c != null && c.isConnected() ? c : null; }
-    private static void tell(String event) { java.util.function.Consumer<String> w = watcher; if (w != null) w.accept(event); }
+    private static void tell(String event) { java.util.function.Consumer<String> w = watcher; if (w != null) w.accept(event); if (!"progress".equals(event)) MusicSync.heard(); }
 
     /** True while the native player owns playback (loaded queue or start in flight). Used to keep the old WebView-audio path quiet. */
     static boolean active() { return live; }
@@ -126,6 +126,7 @@ final class NativePlayer {
     // ---------------- commands (main thread, via exec) ----------------
     static void playQueue(MediaController c, List<MediaItem> items, int start, long posMs, boolean autoplay, String repeat, Boolean shuffle) {
         live = true;
+        MusicSync.queued();
         if (repeat != null) c.setRepeatMode(repeatOf(repeat));
         if (shuffle != null) c.setShuffleModeEnabled(shuffle);
         c.setMediaItems(items, Math.max(0, Math.min(start, items.size() - 1)), Math.max(0, posMs));
@@ -354,7 +355,7 @@ final class NativePlayer {
     private static void push(JSONObject o) { MainActivity.emitToPage(EVENT, o.toString()); }
 
     /** The activity came back to the front: let the page re-sync its UI from the real player state. */
-    static void onAppResumed() { main.post(() -> { if (live) { refresh(null); emit("sync"); } }); }
+    static void onAppResumed() { main.post(() -> { if (live) { refresh(null); emit("sync"); } tell("resume"); MusicSync.look(); }); }
 
     private static void gone() { ctl = null; fut = null; pending.clear(); live = false; snap = new Snap(); Widgets.player(app, false, false, "", "", ""); emit("stop"); tell("stop"); }
     /** The service was destroyed (idle timeout, swipe while paused, stop): forget the controller. */

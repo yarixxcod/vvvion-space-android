@@ -102,8 +102,8 @@ private fun moment(store: MusicStore, every: Long): State<Long> = produceState(s
 
 @Composable
 internal fun Cover(store: MusicStore, song: Song, modifier: Modifier, radius: Dp, mark: Dp) {
-    LaunchedEffect(song.url) { store.describe(song) }
-    val picture = store.tags[song.url]?.cover
+    LaunchedEffect(song.url, song.art, song.spare) { store.describe(song) }
+    val picture = store.face(song)?.cover
     val station = remember(song.url) { stationOf(song.url) }
     val shape = RoundedCornerShape(radius)
     if (picture != null) AsyncImage(picture, null, modifier.clip(shape), contentScale = ContentScale.Crop)
@@ -130,7 +130,7 @@ internal fun MiniPlayer(store: MusicStore, stage: MusicStage) {
         Column(Modifier.weight(1f).padding(start = 9.dp)) {
             Text(store.title(song), color = p.fg, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val by = store.artist(song)
-            Text(if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (MusicSync.elsewhere.isNotEmpty()) tr("Сейчас играет: ", "Playing on ", "Қазір ойнап тұр: ") + MusicSync.elsewhere else if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             MiniLine(store, Modifier.padding(top = 5.dp))
         }
         val touch = remember { MutableInteractionSource() }
@@ -156,7 +156,7 @@ private fun playName(store: MusicStore) = if (store.playing) tr("Пауза", "P
 @Composable
 internal fun FullPlayer(store: MusicStore, stage: MusicStage) {
     val song = store.song ?: return
-    val tint by animateColorAsState(Color(store.tags[song.url]?.tint ?: stationOf(song.url)?.to?.let { lerp(Color(it), Color.Black, .25f).let { c -> android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) } } ?: NO_TINT), tween(600), label = "tint")
+    val tint by animateColorAsState(Color(store.face(song)?.tint ?: stationOf(song.url)?.to?.let { lerp(Color(it), Color.Black, .25f).let { c -> android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()) } } ?: NO_TINT), tween(600), label = "tint")
     val isle = LocalPalette.current.isle
     val outline = remember { Path() }
     var frame by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -184,7 +184,7 @@ internal fun FullPlayer(store: MusicStore, stage: MusicStage) {
             Column(Modifier.fillMaxSize().onGloballyPositioned { frame = it }.graphicsLayer { translationY = top(size.height) }.padding(stage.pads)) {
                 Row(Modifier.fillMaxWidth().then(fade).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Key(Icons.ArrowDown, tr("Свернуть", "Minimise", "Жию"), 44.dp, 22.dp) { stage.fold() }
-                    Text(tr("Сейчас играет", "Now playing", "Қазір ойнап тұр"), color = SNOW.copy(alpha = .72f), fontSize = 13.sp)
+                    Text(MusicSync.elsewhere.ifEmpty { if (MusicSync.wave) tr("Моя волна", "My wave", "Менің толқыным") else tr("Сейчас играет", "Now playing", "Қазір ойнап тұр") }, Modifier.weight(1f).padding(horizontal = 8.dp), color = SNOW.copy(alpha = .72f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Key(Icons.Close, tr("Закрыть", "Close", "Жабу"), 44.dp, 20.dp) { stage.fold(); store.close() }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -579,11 +579,12 @@ private fun NewList(ink: Color, line: Color, button: Color, onButton: Color, onM
     }
 }
 @Composable
-private fun ListRow(icon: ImageVector, name: String, note: String, ink: Color, modifier: Modifier = Modifier, menu: (() -> HoldMenu?)? = null, onClick: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).holds(menu, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    Glyph(icon, 20.dp, ink)
-    Column(Modifier.weight(1f)) { Text(name, color = ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note.isNotEmpty()) Text(note, color = ink.copy(alpha = .7f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+private fun ListRow(store: MusicStore, list: SongList, note: String, ink: Color, modifier: Modifier = Modifier, menu: (() -> HoldMenu?)? = null, onClick: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(14.dp)).holds(menu, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    val face = list.face
+    if (face != null) Cover(store, face, Modifier.size(44.dp), 12.dp, 17.dp) else Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(ink.copy(alpha = .1f)), Alignment.Center) { Glyph(if (list.liked) Lucide.HeartFull else Lucide.Queue, 19.dp, ink) }
+    Column(Modifier.weight(1f)) { Text(listName(list), color = ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note.isNotEmpty()) Text(note, color = ink.copy(alpha = .7f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
-private fun listName(list: SongList) = if (list.liked) tr("Любимое", "Liked", "Таңдаулы") else list.name
+internal fun listName(list: SongList) = if (list.liked) tr("Любимое", "Liked", "Таңдаулы") else list.name
 @Composable
 private fun Lists(store: MusicStore) {
     var open by remember { mutableStateOf<SongList?>(null) }
@@ -595,7 +596,7 @@ private fun Lists(store: MusicStore) {
     Column(Modifier.fillMaxSize()) {
         NewList(SNOW, SNOW.copy(alpha = .35f), SNOW, INK) { store.create(it, emptyList()) }
         LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(store.lists, key = { _, list -> list.id }) { _, list -> ListRow(if (list.liked) Lucide.Heart else Lucide.Queue, listName(list), "${list.count} " + tr("тр.", if (list.count == 1) "track" else "tracks", "трек"), SNOW, Modifier.animateItem(), { HoldMenu(listName(list), "${list.count} " + tr("тр.", "tracks", "трек"), deeds = listOfNotNull(
+            itemsIndexed(store.lists, key = { _, list -> list.id }) { _, list -> ListRow(store, list, "${list.count} " + tr("тр.", if (list.count == 1) "track" else "tracks", "трек"), SNOW, Modifier.animateItem(), { HoldMenu(listName(list), "${list.count} " + tr("тр.", "tracks", "трек"), deeds = listOfNotNull(
                 Deed(Lucide.PlayFull, tr("Слушать всё", "Play all", "Барлығын тыңдау")) { scope.launch { try { store.songsOf(list).takeIf { it.isNotEmpty() }?.let { store.play(it, 0) } } catch (error: WireError) { context.toast(error.message.orEmpty()) } } },
                 Deed(Lucide.Queue, tr("Открыть", "Open", "Ашу")) { open = list },
                 if (list.liked) null else Deed(Icons.Trash, tr("Удалить плейлист", "Delete the playlist", "Плейлистті жою"), true, tr("Точно? Нажмите ещё раз", "Sure? Tap again", "Шынымен бе? Тағы басыңыз")) { store.edit(list, "delete") },
@@ -612,6 +613,14 @@ private fun ListSongs(store: MusicStore, list: SongList, onBack: () -> Unit) {
     LaunchedEffect(list.id) { try { songs = store.songsOf(list) } catch (error: WireError) { context.toast(error.message.orEmpty()); onBack() } }
     val rows = songs
     val menu = rememberSongMenu(store)
+    /** The whole playlist wears the cover of this song; asked again, every song has its own back. */
+    fun wear(item: Song) {
+        val off = item.art == item.src
+        store.edit(list, "cover", items = if (off) emptyList() else listOf(item)) {
+            songs = songs?.map { it.copy(art = if (off) "" else item.src) }
+            context.toast(if (off) tr("У каждой песни снова своя обложка", "Every song has its own cover again", "Әр әннің өз мұқабасы қайтты") else tr("Обложка плейлиста обновлена", "Playlist cover updated", "Плейлист мұқабасы жаңартылды"))
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Key(Lucide.Left, tr("Назад", "Back", "Артқа"), 44.dp, 22.dp, onClick = onBack)
@@ -623,7 +632,7 @@ private fun ListSongs(store: MusicStore, list: SongList, onBack: () -> Unit) {
         else if (rows.isEmpty()) Text(tr("Здесь пока пусто. Добавьте треки из меню файла или из плеера.", "Nothing here yet. Add tracks from the file menu or the player.", "Әзірге бос. Тректерді файл мәзірінен немесе ойнатқыштан қосыңыз."), Modifier.fillMaxWidth().padding(24.dp), color = SNOW.copy(alpha = .8f), textAlign = TextAlign.Center)
         else LazyColumn(Modifier.weight(1f)) { itemsIndexed(rows, key = { _, item -> item.src }) { at, item ->
             Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).holds({ menu(item, listOf(Deed(Icons.Close, tr("Убрать из плейлиста", "Remove from the playlist", "Плейлисттен алып тастау"), true) { songs = rows - item; store.edit(list, "remove", items = listOf(item)) }), onPlay = { store.play(rows, at) }) }) { store.play(rows, at) }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).holds({ menu(item, listOfNotNull(if (list.liked) null else Deed(Lucide.Photo, if (item.art == item.src) tr("Вернуть песням свои обложки", "Give songs their own covers", "Әндерге өз мұқабасын қайтару") else tr("Сделать обложкой плейлиста", "Use as the playlist cover", "Плейлист мұқабасы ету")) { wear(item) }, Deed(Icons.Close, tr("Убрать из плейлиста", "Remove from the playlist", "Плейлисттен алып тастау"), true) { songs = rows - item; store.edit(list, "remove", items = listOf(item)) }), onPlay = { store.play(rows, at) }) }) { store.play(rows, at) }.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Cover(store, item, Modifier.size(42.dp), 10.dp, 16.dp)
                     Column { Text(store.title(item), fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); store.artist(item).takeIf { it.isNotEmpty() }?.let { Text(it, color = SNOW.copy(alpha = .65f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
                 }
@@ -661,7 +670,7 @@ private fun AddSheet(store: MusicStore, songs: List<Song>, onClose: () -> Unit) 
     val context = LocalContext.current
     fun done() { onClose(); context.toast(tr("Добавлено в плейлист", "Added to the playlist", "Плейлистке қосылды")) }
     NewList(p.fg, p.line, p.accent, p.accentFg) { store.create(it, songs, ::done) }
-    for (list in store.lists) ListRow(if (list.liked) Lucide.Heart else Lucide.Queue, listName(list), "${list.count}", p.fg) { store.edit(list, "add", items = songs, done = ::done) }
+    for (list in store.lists) ListRow(store, list, "${list.count}", p.fg) { store.edit(list, "add", items = songs, done = ::done) }
 }
 
 // ---------- the artist ----------
@@ -675,7 +684,7 @@ internal fun ArtistSheet(store: MusicStore, name: String, onLink: (String) -> Un
     LaunchedEffect(name) { try { card = store.card(name) } catch (error: WireError) { problem = error.message } }
     fun heart() { val now = card ?: return; val on = now.liked != true; card = now.copy(liked = on); scope.launch { try { store.heart(name, on) } catch (error: WireError) { card = card?.copy(liked = !on); context.toast(error.message.orEmpty()) } } }
     val menu = rememberSongMenu(store, artist = false)
-    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }, onLink, ::heart, { song -> LaunchedEffect(song.url) { store.describe(song) }; store.tags[song.url]?.cover }, { songs, at -> menu(songs[at], emptyList(), onPlay = { store.play(songs, at); onClose() }) }) { store.title(it) }
+    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }, onLink, ::heart, { song -> LaunchedEffect(song.url) { store.describe(song) }; store.face(song)?.cover }, { songs, at -> menu(songs[at], emptyList(), onPlay = { store.play(songs, at); onClose() }) }) { store.title(it) }
 }
 /** Listeners as people say it: 1,2 млн. */
 internal fun people(count: Int): String {
