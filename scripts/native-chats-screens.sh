@@ -96,7 +96,7 @@ look wallet-light bank true "Top up\|Пополнить"
 look shop shop false "Premium"
 look shop-light shop true "Premium"
 adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/shop-down.png
-look shop-food shop-food false "Суши с лососем\|[Ss]ushi"
+look shop-food shop-food false "Пончик\|Donut"
 adb shell input swipe 540 1700 540 700 300; sleep 1; adb exec-out screencap -p > shots/shop-food-down.png
 look topup topup false "CryptoBot"
 look leisure-read leisure-read false "Маяк на краю карты"
