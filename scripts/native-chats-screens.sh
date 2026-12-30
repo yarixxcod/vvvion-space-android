@@ -147,8 +147,8 @@ hit "Каким он должен быть|What it should be like"; sleep 1; adb
 adb shell settings put global animator_duration_scale 0
 look pet-more pet-gift false "Рыжик"; adb shell input swipe 1000 1800 100 1800 200; sleep 1; adb shell input swipe 1000 1800 100 1800 200; sleep 1; hit "Пицца, |Pizza, "; adb exec-out screencap -p > shots/pet-buy.png
 look face-stage face-stage false "Искра\|Spark"
-look face-look face-look false "Кот учёный"
-look ai-look ai-look false "martinfowler"
+look face-look face-look false "Кот учёный"; sleep 3; adb exec-out screencap -p > shots/face-look.png
+look ai-look ai-look false "martinfowler"; adb shell input swipe 540 500 540 1500 300; sleep 2; adb exec-out screencap -p > shots/ai-look.png
 look ai-settings-look ai-settings-look true "Кот учёный"
 look news-light news true "Tengrinews"
 look voice-clone voice-clone false "Образец\|sample"
