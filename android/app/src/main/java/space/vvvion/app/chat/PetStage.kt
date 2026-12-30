@@ -201,7 +201,7 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, onWear
                 for (food in pet.tray) key(food.id) {
                     var box by remember { mutableStateOf(Rect.Zero) }
                     val ready by rememberUpdatedState(food.count > 0 && !store.busy && meal == null && !pet.full)
-                    Tile(food.id, if (food.count > 0) "+${food.joy}" else grouped(food.price ?: 0), food.count, pet.favorite == food.id, false, foodTitle(food.id) + if (food.count > 0) ", ${food.count}" else tr(", купить", ", buy", ", сатып алу"),
+                    Tile(food.id, if (food.count > 0) "+${food.joy}" else coins(food.price ?: 0), food.count, pet.favorite == food.id, false, foodTitle(food.id) + if (food.count > 0) ", ${food.count}" else tr(", купить", ", buy", ", сатып алу"),
                         Modifier.onGloballyPositioned { box = it.boundsInRoot() }.pointerInput(food.id) {
                             detectVerticalDragGestures({ at -> if (ready) { held = food.id to box.topLeft + at; wants = true } }, {
                                 val now = held; held = null; back()
@@ -269,7 +269,7 @@ private fun Tile(id: String, note: String, count: Int, loved: Boolean, free: Boo
     val ink = if (free) Color(0xFF14151A) else Color.White
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 9.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
         FoodPicture(id, 60.dp, Modifier.graphicsLayer { alpha = if (free || count > 0) 1f else .45f })
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { if (!free && count == 0) Glyph(Icons.Plus, 12.dp, ink); Text(note, color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { if (!free && count == 0) Glyph(Icons.Plus, 12.dp, ink); CoinText(note, color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     }
     if (count > 0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).heightIn(min = 23.dp).widthIn(min = 23.dp).clip(CircleShape).background(Color.White).padding(horizontal = 6.dp), Alignment.Center) { Text("$count", color = Color(0xFF14151A), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold) }
     if (loved) Glyph(Lucide.HeartFull, 14.dp, Color(0xFFFF8FA3), Modifier.align(Alignment.TopStart).padding(9.dp))
@@ -377,8 +377,8 @@ internal fun FoodSheet(money: MoneyStore, food: Food, loved: Boolean, balance: L
         }
     } }
     Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) { Text("$count " + tr("шт.", "pcs", "дана"), color = p.muted, fontSize = 14.sp); Text(vubles(total), fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold) }
-        Text(tr("В кошельке ", "In the wallet ", "Әмиянда ") + grouped(balance), color = if (short) p.danger else p.muted, fontSize = 14.sp)
+        Column(Modifier.weight(1f)) { Text("$count " + tr("шт.", "pcs", "дана"), color = p.muted, fontSize = 14.sp); CoinText(coins(total), fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold) }
+        CoinText(tr("В кошельке ", "In the wallet ", "Әмиянда ") + coins(balance), color = if (short) p.danger else p.muted, fontSize = 14.sp)
     }
     MainButton(if (short) tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру") else if (money.busy) tr("Покупаю…", "Buying…", "Сатып алынуда…") else tr("Купить", "Buy", "Сатып алу"), Modifier.padding(top = 14.dp).fillMaxWidth(), !money.busy) { if (short) onTopUp() else money.buyFood(food.id, count) { onBought(count); onClose() } }
 }

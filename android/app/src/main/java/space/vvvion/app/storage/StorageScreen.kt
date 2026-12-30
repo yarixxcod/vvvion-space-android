@@ -326,7 +326,7 @@ private fun Space(shelf: Shelf, onBuy: () -> Unit, onShare: () -> Unit) {
                 Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(p.tint), Alignment.Center) { Glyph(Lucide.Drive, 27.dp, p.accentText) }
                 Column(Modifier.weight(1f)) { Text(sizeText(shelf.quota) + tr(" для больших файлов", " for big files", " үлкен файлдарға"), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold); Text(tr("Фильмы, архивы, музыка и папки в папках.", "Films, archives, music and folders in folders.", "Фильм, мұрағат, музыка және қалта ішіндегі қалта."), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp) }
             }
-            MainButton(tr("Подключить на ${shelf.days} дней: ${shelf.price} вублей", "Connect for ${shelf.days} days: ${shelf.price} vubles", "${shelf.days} күнге қосу: ${shelf.price} вубль"), Modifier.fillMaxWidth(), shelf.ready, onClick = onBuy)
+            MainButton(tr("Подключить на ${shelf.days} дней: ", "Connect for ${shelf.days} days: ", "${shelf.days} күнге қосу: ") + coins(shelf.price.toLong()), Modifier.fillMaxWidth(), shelf.ready, onClick = onBuy)
             if (!shelf.ready) Text(tr("Серверы Мегадиска сейчас не отвечают.", "The Megadisk servers do not answer now.", "Мегадиск серверлері қазір жауап бермейді."), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
             return@Column
         }
@@ -500,6 +500,6 @@ private fun BuySheet(store: StorageStore, place: String, onClose: () -> Unit) {
     Sheet(if (mega) tr("Мегадиск на ${shelf.days} дней", "Megadisk for ${shelf.days} days", "Мегадиск ${shelf.days} күнге") else tr("Ещё ${sizeText(shelf.step)} на Диске", "${sizeText(shelf.step)} more on the Disk", "Дискіге тағы ${sizeText(shelf.step)}"), onClose) {
         Text(when { mega && !shelf.verified -> tr("Сначала подтвердите почту в профиле.", "Confirm your email in the profile first.", "Алдымен профильде поштаны растаңыз."); mega && shelf.active -> tr("Срок прибавится к тому, что уже оплачено.", "The time is added to what is already paid.", "Мерзім төленген уақытқа қосылады."); mega -> tr("Файлы до 2 ГБ, папки внутри папок, ссылки для друзей и музыка в Слушальне.", "Files up to 2 GB, folders in folders, links for friends and music in Listening.", "2 ГБ-қа дейінгі файлдар, қалта ішіндегі қалта, достарға сілтеме және музыка."); else -> tr("Место добавляется навсегда.", "The space is added for good.", "Орын біржола қосылады.") }, color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
         if (store.busy) Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(46.dp), Alignment.Center) { Spinner(28.dp) }
-        else MainButton(tr("Оплатить: ${shelf.price} вублей", "Pay ${shelf.price} vubles", "Төлеу: ${shelf.price} вубль"), Modifier.padding(top = 16.dp).fillMaxWidth(), !mega || shelf.verified) { store.buy(place, onClose) }
+        else MainButton(tr("Оплатить: ", "Pay ", "Төлеу: ") + coins(shelf.price.toLong()), Modifier.padding(top = 16.dp).fillMaxWidth(), !mega || shelf.verified) { store.buy(place, onClose) }
     }
 }

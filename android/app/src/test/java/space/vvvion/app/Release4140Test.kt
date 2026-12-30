@@ -44,7 +44,7 @@ class Release4140Test {
         val purse = readPurse(JSONObject("""{"balance":10,"history":[]}"""))
         assertEquals(10L, purse.free); assertNull(purse.top); assertNull(purse.loan); assertNull(purse.bonus)
     }
-    @Test fun `the extra limit is shown as two chips`() { assertEquals(listOf("+100 запросов", "+400 тыс. токенов на 24 часа"), boostParts("+100 запросов и +400 тыс. токенов на 24 часа")) }
+    @Test fun `the extra limit is shown as two chips`() { assertEquals(listOf("+100 запросов", "+400 тыс. токенов · 24 ч"), boostParts("+100 запросов и +400 тыс. токенов на 24 часа")) }
     @Test fun `the hours ahead begin now and go on tomorrow`() {
         val sky = readSky(JSONObject("""{"city":"А","temp":1,"feels":1,"wind":1,"humidity":1,"code":113,"more":{"pressure":1013},"days":[
             {"date":"2026-12-29","min":0,"max":1,"code":113,"uv":2,"hours":[{"label":"09:00","temp":1,"code":113,"rain":10},{"label":"12:00","temp":2,"code":113,"rain":70},{"label":"15:00","temp":3,"code":113}]},{"date":"2026-12-30","min":0,"max":1,"code":113,"hours":[{"label":"00:00","temp":0,"code":113}]}]}"""))!!

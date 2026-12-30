@@ -1,28 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="native_cal_title">Calendar</string>
-    <string name="native_cal_prev">Previous day</string>
-    <string name="native_cal_next">Next day</string>
-    <string name="native_cal_new">New event</string>
-    <string name="native_cal_free">Free time</string>
-    <string name="native_cal_loading">Loading events…</string>
-    <string name="native_cal_refreshing">Updating events…</string>
-    <string name="native_cal_list">Events today</string>
-    <string name="native_cal_empty">No events for this day</string>
-    <string name="native_cal_none_free">No free time of at least an hour</string>
-    <string name="native_cal_close">Close</string>
-    <string name="native_cal_name">Event name</string>
-    <string name="native_cal_reminder">Reminder</string>
-    <string name="native_cal_no_reminder">None</string>
-    <string name="native_cal_min_before">%1$d min before</string>
-    <string name="native_cal_edit">Edit event</string>
-    <string name="native_cal_save">Save</string>
-    <string name="native_cal_delete">Delete</string>
-    <string name="native_cal_need_name">Enter a name</string>
-    <string name="native_cal_invalid_time">End must be after start</string>
-    <string name="native_cal_delete_question">Delete event?</string>
-    <string name="native_cal_all_day">All day</string>
-    <string name="native_cal_start">Starts: %1$s</string>
-    <string name="native_cal_end">Ends: %1$s</string>
-    <string name="native_cal_range">%1$s — %2$s</string>
 </resources>

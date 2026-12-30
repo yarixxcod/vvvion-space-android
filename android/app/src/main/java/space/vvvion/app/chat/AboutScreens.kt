@@ -39,8 +39,7 @@ import java.util.Locale
 /** What only the app itself knows about this installation, and the few things that are done with it as a whole. */
 internal class AppCare(
     val version: () -> String, val web: () -> String, /** The counters of [Diag]: no addresses, no names. */ val diag: () -> String,
-    val check: () -> Unit, val cache: () -> Long, val wipe: () -> Unit, val notices: () -> Unit, val battery: () -> Unit, val licences: () -> Unit,
-    /** What the last published version changed: its name and the list. */ val news: () -> Pair<String, List<String>>?,
+    val check: () -> Unit, val cache: () -> Long, val wipe: () -> Unit, val licences: () -> Unit,
 )
 
 // ---------- the data for the support ----------
@@ -48,7 +47,7 @@ internal class AppCare(
 /** The counters of trouble that are not zero. What merely went well is of no use to the support. */
 internal fun diagTroubles(diag: String): String {
     val row = try { JSONObject(diag).optJSONObject("counters") } catch (_: JSONException) { null } ?: return ""
-    return row.keys().asSequence().filter { it !in setOf("dlOk", "pushShown", "bundledHit") && row.optInt(it) > 0 }.sorted().joinToString(", ") { "$it ${row.optInt(it)}" }
+    return row.keys().asSequence().filter { it !in setOf("dlOk", "pushShown", "bundledHit", "bundleMiss", "pushDuplicate", "dlCancel") && row.optInt(it) > 0 }.sorted().joinToString(", ") { "$it ${row.optInt(it)}" }
 }
 internal fun supportText(facts: List<Pair<String, String>>) = facts.filter { it.second.isNotBlank() }.joinToString("\n") { (name, value) -> "$name: $value" }
 /** The question of the person with the data under it, within what the server takes. The words of the person are never cut for the data. */
@@ -87,7 +86,7 @@ private fun appFacts(context: Context, care: AppCare, light: Boolean): List<Pair
         tr("Свободно на телефоне", "Free space", "Бос орын") to DownloadNotes.size(context, room),
         tr("Память", "Memory", "Жад") to if (row.has("deviceRamMb")) "${row.optInt("availRamMb")} / ${row.optInt("deviceRamMb")} MB" else "",
         tr("Запуск", "Start", "Іске қосылу") to if (start > 0) "$start ms" else "",
-        tr("Сбои", "Failures", "Ақаулар") to diagTroubles(diag).ifEmpty { no },
+        tr("Сбои этой версии", "Failures of this version", "Осы нұсқаның ақаулары") to diagTroubles(diag).ifEmpty { no },
     ).filter { it.second.isNotBlank() }
 }
 
@@ -104,7 +103,6 @@ internal fun ColumnScope.AppScreen(desk: ChatDesk, care: AppCare, /** Null: a gu
         answer = try { desk.wire.get("/config"); "${SystemClock.elapsedRealtime() - from} ms" } catch (error: WireError) { tr("нет ответа", "no answer", "жауап жоқ") + if (error.status > 0) " (${error.status})" else "" }
     }
     val all = facts + (tr("Ответ сервера", "Server answer", "Сервер жауабы") to answer.ifEmpty { "…" })
-    val news by produceState<Pair<String, List<String>>?>(null) { value = withContext(Dispatchers.IO) { care.news() } }
     var cache by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { cache = withContext(Dispatchers.IO) { care.cache() } }
 
@@ -114,7 +112,7 @@ internal fun ColumnScope.AppScreen(desk: ChatDesk, care: AppCare, /** Null: a gu
         Text(tr("Версия ", "Version ", "Нұсқа ") + care.version(), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
         IconButton(Icons.Again, tr("Проверить обновления", "Check for updates", "Жаңартуларды тексеру"), Modifier.padding(top = 12.dp), onClick = care.check)
     }
-    news?.let { (name, lines) -> if (lines.isNotEmpty()) { Caps(tr("Что нового", "What is new", "Не жаңа")); Card { Fold(name, open = false) { for (line in lines) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(10.dp)) { Glyph(Icons.Check, 16.dp, p.accentText, Modifier.padding(top = 3.dp)); Text(line, Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp) } } } } }
+    whatsNew().let { (name, lines) -> if (lines.isNotEmpty()) { Caps(tr("Что нового", "What is new", "Не жаңа")); Card { Fold(name, open = false) { for (line in lines) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(10.dp)) { Glyph(Icons.Check, 16.dp, p.accentText, Modifier.padding(top = 3.dp)); Text(line, Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp) } } } } }
     Caps(tr("Данные для поддержки", "Data for the support", "Қолдауға арналған деректер"))
     Card {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
@@ -133,8 +131,6 @@ internal fun ColumnScope.AppScreen(desk: ChatDesk, care: AppCare, /** Null: a gu
     Caps(tr("На этом телефоне", "On this phone", "Осы телефонда"))
     Card {
         PlateRow(Icons.Trash, tr("Очистить кэш", "Clear the cache", "Кэшті тазалау"), cache?.let { DownloadNotes.size(context, it) } ?: "…", trailing = { }) { scope.launch { cache = withContext(Dispatchers.IO) { care.wipe(); care.cache() }; Buzz.done(context); context.toast(tr("Кэш очищен", "The cache is cleared", "Кэш тазартылды")) } }
-        PlateRow(Icons.Bell, tr("Уведомления в телефоне", "Notifications of the phone", "Телефон хабарландырулары"), tr("Звук и важность каждого вида", "The sound and weight of each kind", "Әр түрінің дыбысы мен маңызы"), onClick = care.notices)
-        PlateRow(Lucide.Clock, tr("Работа в фоне", "Work in the background", "Фондағы жұмыс"), tr("Если музыка или сообщения замирают", "If music or messages stop", "Музыка не хабарлар тоқтап қалса"), onClick = care.battery)
         PlateRow(Lucide.Shield, tr("Лицензии Connect", "Licences of Connect", "Connect лицензиялары"), "sing-box, AmneziaWG", onClick = care.licences)
     }
 }
@@ -209,5 +205,12 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
         AnimatedVisibility(shown) { Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 6.dp), content = content) }
     }
 }
-/** For the app itself: reads the file of versions, silently when there is no network. */
-internal fun lastNews(): Pair<String, List<String>>? = try { UpdateInfo.parse(Updater.fetch(Updater.VERSION_URL), 0).takeIf { it.status != UpdateInfo.Status.INVALID }?.let { it.name to it.changes.toList() } } catch (_: IOException) { null } catch (_: RuntimeException) { null }
+/** What this very version brought. It travels with the app, so it never tells of another version. */
+internal fun whatsNew(): Pair<String, List<String>> = "4.22.0" to listOf(
+    tr("Защита входа: код, отпечаток или лицо", "App lock: a code, a fingerprint or a face", "Кіруді қорғау: код, саусақ ізі немесе бет"),
+    tr("Магазин с разделами и монеткой у каждой цены", "The shop with sections and a coin beside every price", "Бөлімдері бар және әр бағада тиыны бар дүкен"),
+    tr("Календарь внутри приложения: месяц, повторы, свободное время и событие одной фразой", "The calendar inside the app: a month, repeats, free time and an event in one phrase", "Қолданбадағы күнтізбе: ай, қайталау, бос уақыт және бір сөйлеммен оқиға"),
+    tr("Чаты, ответы и страницы ИИ отправляются ссылкой", "Chats, answers and pages of the AI are shared by a link", "ЖИ чаттары, жауаптары мен беттері сілтемемен жіберіледі"),
+    tr("Презентации открываются без чёрного экрана", "Presentations open without a black screen", "Презентациялар қара экрансыз ашылады"),
+    tr("Замер скорости больше не тормозит", "The speed test no longer lags", "Жылдамдық өлшеуі енді кідірмейді"),
+)

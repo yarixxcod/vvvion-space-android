@@ -333,6 +333,7 @@ internal fun ClipScreen(address: String, title: String, onClose: () -> Unit) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose, tint = Color.White); Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val web = remember { WebView(context).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(android.graphics.Color.BLACK)
                     settings.run { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; mediaPlaybackRequiresUserGesture = false }
                     webChromeClient = object : android.webkit.WebChromeClient() { override fun onShowCustomView(view: android.view.View, back: CustomViewCallback) { whole = view to back }; override fun onHideCustomView() { whole = null } }

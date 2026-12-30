@@ -340,12 +340,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         }
     }
     /** Any talk of the list as Markdown, to share it. */
-    fun share(row: AiChatRow) = scope.launch {
-        try {
-            val all = wire.get("/ai/chat?id=${escape(row.id)}").optJSONArray("messages").each(::readTurn)
-            ChatFiles.shareText(context, asMarkdown(row.title, all).take(90_000))
-        } catch (error: WireError) { context.toast(error.message.orEmpty()) }
-    }
+    suspend fun words(row: AiChatRow) = asMarkdown(row.title, wire.get("/ai/chat?id=${escape(row.id)}").optJSONArray("messages").each(::readTurn))
+    fun sharing(row: AiChatRow) = ToShare(row.title.ifEmpty { "VVVion" }, talkNote(), { Sharer(wire, { row.id }) { }.talk() }, { words(row) })
     private fun change(request: JSONObject, done: () -> Unit) = scope.launch {
         try { wire.post("/ai/act", request); done(); mark = ""; refreshChats() } catch (error: WireError) { context.toast(error.message.orEmpty()) }
     }

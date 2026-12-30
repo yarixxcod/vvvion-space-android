@@ -142,7 +142,7 @@ internal fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Bo
     val p = LocalPalette.current
     val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(modifier.heightIn(min = 48.dp).springy(touch, .96f).clip(RoundedCornerShape(15.dp)).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, RoundedCornerShape(15.dp)) else Modifier)
-        .clickable(touch, androidx.compose.material3.ripple(), enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) { Text(text, color = if (quiet) p.fg else p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+        .clickable(touch, androidx.compose.material3.ripple(), enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) { CoinText(text, color = if (quiet) p.fg else p.accentFg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
 }
 @Composable
 internal fun Hint(title: String?, text: String?, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
@@ -329,7 +329,11 @@ private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, file
     val kind = when (name.substringAfterLast('.')) { "html" -> tr("Страница", "Web page", "Бет"); "svg" -> tr("Рисунок", "Drawing", "Сурет"); "csv", "tsv" -> tr("Таблица", "Table", "Кесте"); else -> tr("Документ", "Document", "Құжат") }
     val icon = when (name.substringAfterLast('.')) { "html" -> Icons.Globe; "svg" -> Icons.Image; else -> Icons.File }
     val title = remember(block) { codeTitle(name, block.text) }
-    fun open() { if (!writing) scope.launch { Viewer.openText(context, title, files(), name) } }
+    val sharer = LocalSharer.current
+    val from = LocalTurnId.current
+    val whole = (title.ifEmpty { kind }) + "." + name.substringAfterLast('.')
+    val given = remember(block, sharer) { ToShare(title.ifEmpty { kind }, pageNote(), sharer?.let { { it.page(block.text, from) } }, file = { handText(context, whole, files().firstOrNull { it.first == name }?.second ?: block.text) }) }
+    fun open() { if (!writing) scope.launch { Viewer.openText(context, title, files(), name, if (sharer != null) given else null) } }
     fun save() { scope.launch { ChatFiles.keepText(context, (title.ifEmpty { kind }) + "." + name.substringAfterLast('.'), files().firstOrNull { it.first == name }?.second ?: block.text) } }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).border(1.dp, p.edge, RoundedCornerShape(20.dp))) {
         Row(Modifier.fillMaxWidth().clickable(!writing, role = Role.Button) { open() }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -343,9 +347,10 @@ private fun PageCard(block: ChatBlock.Code, name: String, writing: Boolean, file
             MainButton(tr("Посмотреть", "Preview", "Қарау"), Modifier.weight(1f), !writing) { open() }
             RoundButton(Icons.Save, tr("Сохранить в «Загрузки»", "Save to Downloads", "«Жүктеулерге» сақтау"), ::save, enabled = !writing)
             RoundButton(Icons.Code, if (code) tr("Скрыть код", "Hide the code", "Кодты жасыру") else tr("Показать код", "Show the code", "Кодты көрсету"), { code = !code }, on = code)
-            RoundButton(Icons.Copy, tr("Копировать код", "Copy the code", "Кодты көшіру"), { copyText(context, block.text) })
+            RoundButton(Icons.Share, tr("Поделиться", "Share", "Бөлісу"), { if (sharer != null) sharer.show(given) else scope.launch { given.file?.invoke() } }, enabled = !writing)
         }
         AnimatedVisibility(code) { Column(Modifier.background(p.well)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { copyText(context, block.text) }.padding(horizontal = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Glyph(Icons.Copy, 17.dp, p.accentText); Text(tr("Копировать код", "Copy the code", "Кодты көшіру"), color = p.accentText, fontSize = 14.sp, lineHeight = 19.sp) }
             CodeText(if (lines <= 120) block.text else block.text.lineSequence().take(100).joinToString("\n"), Modifier.padding(horizontal = 14.dp, vertical = 11.dp))
             if (lines > 120) WholeCode(lines) { scope.launch { Viewer.openText(context, title.ifEmpty { kind }, listOf("code.txt" to block.text), "code.txt") } }
         } }

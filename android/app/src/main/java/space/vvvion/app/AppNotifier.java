@@ -205,6 +205,9 @@ final class AppNotifier {
     }
 
     private static Notification build(Context c, NotifySpec s, android.graphics.Bitmap avatar, boolean quiet, long revision, String mine, String status) {
+        // Under the lock of the app a notice tells only that something came: without a name, a face, words or ways to answer.
+        boolean hidden = !CH_DOWNLOADS.equals(s.channel) && !CH_PLAYER.equals(s.channel) && AppLock.hidesNotices(c);
+        if (hidden) return secret(c, s, quiet, revision);
         String title = displayTitle(c, s), text = displayText(c, s, false), big = displayText(c, s, true);
         long when = s.whenMs > 0 ? s.whenMs : System.currentTimeMillis();
         int color = tint(s.channel);
@@ -264,6 +267,17 @@ final class AppNotifier {
         return b.build();
     }
 
+    private static Notification secret(Context c, NotifySpec s, boolean quiet, long revision) {
+        Bundle extras = new Bundle();
+        extras.putLong(EXTRA_REVISION, revision);
+        Notification.Builder b = builder(c, s.hush ? CH_SYSTEM : s.channel).addExtras(extras).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
+            .setContentTitle(c.getString(R.string.app_name)).setContentText(publicText(c, s)).setContentIntent(open(c, s.id + "|o", s.url)).setAutoCancel(true)
+            .setWhen(s.whenMs > 0 ? s.whenMs : System.currentTimeMillis()).setShowWhen(true).setGroup(s.groupKey()).setOnlyAlertOnce(quiet).setCategory(category(s));
+        if (Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+        else if (!quiet && !s.hush) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+        return b.build();
+    }
+
     private static String publicText(Context c, NotifySpec s) {
         if ("ai_ready".equals(s.kind)) return c.getString(R.string.notify_ready);
         if ("ai_fail".equals(s.kind)) return c.getString(R.string.notify_reply_failed);
@@ -304,7 +318,7 @@ final class AppNotifier {
         try {
             String group = s.groupKey(), self = "vv:" + s.id;
             java.util.ArrayList<String> lines = new java.util.ArrayList<>();
-            lines.add(displayTitle(c, s) + ": " + displayText(c, s, false));
+            lines.add(AppLock.hidesNotices(c) ? publicText(c, s) : displayTitle(c, s) + ": " + displayText(c, s, false));
             for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
                 Notification n = sbn.getNotification();
                 if (sbn.getId() != ID_CHILD || self.equals(sbn.getTag()) || n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || !group.equals(n.getGroup())) continue;

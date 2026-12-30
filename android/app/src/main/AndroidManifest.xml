@@ -44,7 +44,8 @@
         <intent><action android:name="android.media.action.VIDEO_CAPTURE"/></intent>
         <intent><action android:name="android.provider.MediaStore.RECORD_SOUND"/></intent>
     </queries>
-    <application android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <application android:name=".VvApp" android:label="${appLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:hardwareAccelerated="true"
         android:enableOnBackInvokedCallback="true">
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages_2"/>
@@ -106,6 +107,8 @@
         <activity android:name=".CameraActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <!-- 4.3.0: documents, pages and folders with a site. Opens only files the app has copied for it. -->
+        <activity android:name=".LockActivity" android:exported="false" android:launchMode="singleTop" android:excludeFromRecents="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale"/>
         <activity android:name=".ViewerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"/>
         <activity android:name=".LinkActivity" android:exported="false" android:theme="@style/LinkTheme" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"

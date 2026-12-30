@@ -301,7 +301,7 @@ private fun PickRow(icon: @Composable () -> Unit, name: String, note: String, on
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(if (on) p.tint else Color.Transparent).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         icon()
-        Column(Modifier.weight(1f)) { Text(name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f)) { Text(name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note.isNotEmpty()) CoinText(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         if (on) Glyph(Icons.Check, 19.dp, p.accentText)
     }
 }
@@ -359,7 +359,7 @@ internal fun ModelSheet(store: AiStore, onShop: () -> Unit, onClose: () -> Unit)
     if (roles) { Sheet(tr("Роли и персонажи", "Roles and characters", "Рөлдер мен кейіпкерлер"), { roles = false }, scroll = false) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item(key = "none") { PickRow({ RoleFace(null, 46.dp) }, tr("Без роли", "No role", "Рөлсіз"), tr("Обычный ответ модели", "The plain answer of the model", "Модельдің қарапайым жауабы"), store.role.isEmpty()) { store.play(AiRole("", "", "", "", true, 0)); roles = false } }
-            items(store.roles, key = { it.id }) { role -> PickRow({ RoleFace(role, 46.dp) }, role.name, if (role.open) role.role else role.role + tr(" · ${role.price} вублей в магазине", " · ${role.price} vubles in the shop", " · дүкенде ${role.price} вубль"), role.id == store.role) { if (role.open) { store.play(role); roles = false } else onShop() } }
+            items(store.roles, key = { it.id }) { role -> PickRow({ RoleFace(role, 46.dp) }, role.name, if (role.open) role.role else role.role + " · " + coins(role.price.toLong()) + tr(" в магазине", " in the shop", " дүкенде"), role.id == store.role) { if (role.open) { store.play(role); roles = false } else onShop() } }
         }
     }; return }
     Sheet(if (drawing) tr("Модель картинок", "Image model", "Сурет моделі") else tr("Модель", "Model", "Модель"), onClose) {

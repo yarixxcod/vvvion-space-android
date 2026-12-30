@@ -75,7 +75,7 @@ private fun paperName(id: String) = when (id) {
 }
 
 /** These need no account: a guest has them too. */
-private val FREE = setOf("settings", "look", "app", "about")
+private val FREE = setOf("settings", "look", "app", "about", "lock")
 
 /** The profile, its editing and the settings: one window with its own steps back, over the chats and over any page. */
 @Composable
@@ -108,7 +108,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                     Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         IsleButton(if (path.size > 1 && stage.key != "edit") Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
                         Text(when (stage.key) {
-                            "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "app" -> tr("О приложении", "About the app", "Қолданба туралы"); "about" -> tr("О сервисе", "About the service", "Қызмет туралы"); "mail" -> tr("Почта", "Email", "Пошта")
+                            "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "lock" -> tr("Защита входа", "App lock", "Кіруді қорғау"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "app" -> tr("О приложении", "About the app", "Қолданба туралы"); "about" -> tr("О сервисе", "About the service", "Қызмет туралы"); "mail" -> tr("Почта", "Email", "Пошта")
                             "password" -> tr("Пароль", "Password", "Құпиясөз"); "second" -> tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
                         }, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (stage.key == "me") IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { go("settings") })
@@ -125,6 +125,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                             "settings" -> Settings(desk, now, menus, ::go, ::leave)
                             "push" -> Push(store, now!!) { leave { desk.sheet = "sounds" } }
                             "look" -> Look(desk, menus)
+                            "lock" -> LockSettings()
                             "app" -> menus.care?.let { care -> AppScreen(desk, care, if (desk.ai.guest) null else { facts -> leave { desk.agentTalk.facts = facts; menus.support() } }) }
                             "about" -> AboutScreen(desk.wire)
                             "mail" -> Mail(store, now!!)
@@ -515,7 +516,7 @@ private fun ColumnScope.Gifts(store: AccountStore, account: Account) {
             Text(gift.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             Text(tr("От ", "From ", "") + gift.from, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp)
             if (gift.note.isNotEmpty()) Text(gift.note, fontSize = 14.sp, lineHeight = 19.sp)
-            MainButton(if (sure == gift.id) tr("Точно продать?", "Really sell?", "Шынымен сату керек пе?") else tr("Продать за ", "Sell for ", "Сату: ") + "${gift.value} " + tr("вуб.", "vub.", "вуб."), Modifier.padding(top = 6.dp), store.busy.isEmpty(), quiet = sure != gift.id) { if (sure == gift.id) { sure = ""; store.act("gift-sell", "id" to gift.id, said = tr("Подарок продан", "Gift sold", "Сыйлық сатылды")) } else sure = gift.id }
+            MainButton(if (sure == gift.id) tr("Точно продать?", "Really sell?", "Шынымен сату керек пе?") else tr("Продать за ", "Sell for ", "Сату: ") + coins(gift.value.toLong()), Modifier.padding(top = 6.dp), store.busy.isEmpty(), quiet = sure != gift.id) { if (sure == gift.id) { sure = ""; store.act("gift-sell", "id" to gift.id, said = tr("Подарок продан", "Gift sold", "Сыйлық сатылды")) } else sure = gift.id }
         }
     }
     Note(tr("Отменить продажу нельзя.", "A sale cannot be undone.", "Сатуды болдырмау мүмкін емес."))
@@ -564,8 +565,10 @@ private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus
     if (guest) Card { Entry(Lucide.Person, tr("Войти или создать аккаунт", "Sign in or sign up", "Кіру немесе тіркелу")) { leave { desk.sheet = "login" } } }
     Caps(tr("Основное", "General", "Негізгі"))
     Card {
-        if (!guest) Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём и когда", "What about and when", "Не туралы және қашан")) { go("push") }
-        Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.sheet = "sounds" } }
+        if (!guest) Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём, когда и с какой мелодией", "What about, when and how they sound", "Не туралы, қашан және қандай әуенмен")) { go("push") }
+        Entry(Lucide.Lock, tr("Защита входа", "App lock", "Кіруді қорғау"), if (AppLock.on) tr("Включена", "On", "Қосулы") else tr("Код, отпечаток или лицо", "A code, a fingerprint or a face", "Код, саусақ ізі немесе бет")) { go("lock") }
+        // With an account the melodies are inside "Уведомления": one door to one thing.
+        if (guest) Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.sheet = "sounds" } }
         Entry(if (p.light) Lucide.Sun else Lucide.Moon, tr("Оформление и язык", "Appearance and language", "Көрініс және тіл"), tr("Тема, палитра, язык", "Theme, palette, language", "Тақырып, палитра, тіл")) { go("look") }
         if (account != null) Entry(Lucide.Brain, tr("ИИ", "AI", "ЖИ"), tr("Поиск, агент, память и стиль ответов", "Search, agent, memory and style of answers", "Іздеу, агент, жад және жауап стилі")) { leave { desk.sheet = "rules" } }
     }

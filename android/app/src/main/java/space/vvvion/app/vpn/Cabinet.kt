@@ -166,7 +166,7 @@ internal fun PlansSheet(store: CabinetStore, onTopUp: () -> Unit, onBought: () -
     var id by remember { mutableStateOf(now.plans.firstOrNull { it.current }?.id ?: now.plans.firstOrNull { it.open }?.id.orEmpty()) }
     for (plan in now.plans) { val on = plan.id == id
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(22.dp)).background(if (on) p.tint else p.soft).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(22.dp)).clickable(plan.open, role = Role.RadioButton) { id = plan.id }.semantics { selected = on }.padding(15.dp), Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(plan.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (plan.open) p.fg else p.muted); Text(vubles(plan.price), color = p.accentText, fontWeight = FontWeight.Bold) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(plan.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (plan.open) p.fg else p.muted); CoinText(coins(plan.price), color = p.accentText, fontWeight = FontWeight.Bold) }
             Text(listOf("${plan.days} " + tr(ofMany(plan.days, "день", "дня", "дней"), "days", "күн"), if (plan.bytes > 0) sizeText(plan.bytes) else tr("без лимита", "no limit", "шексіз"), tr("устройств: ", "devices: ", "құрылғы: ") + plan.devices).joinToString(", "), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
             if (!plan.open && plan.reason.isNotEmpty()) Text(plan.reason, color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
         }

@@ -95,6 +95,10 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     LaunchedEffect(settings) { if (settings.isNotEmpty()) store.refreshChoices(4_000) }
     val talk by remember { derivedStateOf { store.turns.isNotEmpty() } }
     fun ask() = menus.account()
+    val wire = LocalWire.current
+    var giving by remember { mutableStateOf<ToShare?>(null) }
+    val sharer = remember(store, wire) { if (store.guest) null else Sharer(wire, { store.chatId }) { giving = it } }
+    giving?.let { ShareSheet(it) { giving = null } }
     ModalNavigationDrawer({ ModalDrawerSheet(Modifier.widthIn(max = 330.dp).fillMaxWidth(.86f), drawerContainerColor = p.elev, drawerContentColor = p.fg, windowInsets = WindowInsets(0)) { ChatList(store, { scope.launch { drawer.close() }; menus.page("search") }, serviceDoors(menus).take(MAKERS)) { scope.launch { drawer.close() } } } }, drawerState = drawer, gesturesEnabled = !wide, scrimColor = Color.Black.copy(alpha = .5f)) { Row(Modifier.fillMaxSize().background(p.bg)) {
         if (side) {
             Box(Modifier.width(300.dp).fillMaxHeight()) { ChatList(store, { menus.page("search") }, emptyList()) { } }
@@ -114,7 +118,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
             }
             Box(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
                 when {
-                    talk -> Turns(store) { if (store.guest) face = true else menus.go("pet") }
+                    talk -> CompositionLocalProvider(LocalSharer provides sharer) { Turns(store) { if (store.guest) face = true else menus.go("pet") } }
                     store.loading -> Box(Modifier.align(Alignment.Center)) { Spinner() }
                     store.problem != null && store.chatId != null -> Hint(tr("Диалог не загрузился", "The chat did not load", "Чат жүктелмеді"), store.problem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { store.reload() }
                     else -> Welcome(store, menus) { if (store.guest) face = true else menus.go("pet") }
@@ -146,7 +150,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         ActionRow(Icons.Edit, tr("Новый диалог", "New chat", "Жаңа чат"), onClick = then { store.fresh() })
         if (!store.guest) ActionRow(Lucide.Find, tr("Поиск", "Search", "Іздеу"), onClick = then { menus.page("search") })
         if (!empty) {
-            ActionRow(Lucide.ShareAll, tr("Поделиться диалогом", "Share the chat", "Диалогпен бөлісу"), onClick = then { ChatFiles.shareText(context, store.markdown().take(100_000)) })
+            ActionRow(Lucide.ShareAll, tr("Поделиться диалогом", "Share the chat", "Диалогпен бөлісу"), onClick = then { giving = ToShare(store.title.ifEmpty { "VVVion" }, talkNote(), sharer?.let { { it.talk() } }, { store.markdown() }) })
             ActionRow(Lucide.Fetch, tr("Скачать Markdown", "Download Markdown", "Markdown жүктеу"), onClick = then { scope.launch {
                 val file = File(ChatFiles.folder(context, "export"), "chat.md").apply { writeText(store.markdown()) }
                 context.toast(if (ChatFiles.save(context, file, ChatFile("", store.title.ifEmpty { "VVVion" }.take(60) + ".md", "text/markdown", file.length()))) tr("Файл в папке «Загрузки»", "Saved to Downloads", "Файл «Жүктеулер» қалтасында") else tr("Не удалось сохранить", "Could not save", "Сақтау мүмкін болмады"))
@@ -310,13 +314,13 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean, onGrow: (Int) 
         val placeholder = turn.taskId != null && turn.text.length < 90
         // A spoken answer is one card: its words are inside, under "Аа".
         val voiced = turn.error == null && turn.made.any(::isSound) && turn.made.size == turn.made.count(::isSound)
-        if (turn.text.isNotEmpty() && !placeholder && !voiced) AnswerWords(store, turn, reveal, writing, last)
+        if (turn.text.isNotEmpty() && !placeholder && !voiced) CompositionLocalProvider(LocalTurnId provides turn.id) { AnswerWords(store, turn, reveal, writing, last) }
         if (!writing) {
             // Links of the text to the disk and files that came beside it are the same cards.
             val linked = remember(turn.text, turn.made) { answerFiles(turn.text).filter { (_, url) -> turn.made.none { it.url?.substringBefore('?') == url.substringBefore('?') } }.map { (name, url) -> ChatFile("ai" + url.hashCode().toUInt(), name, "", 0, url = url) } }
-            MadeFiles(turn.made + linked, if (voiced) plainText(turn.text).trim() else "")
+            CompositionLocalProvider(LocalTurnId provides turn.id) { MadeFiles(turn.made + linked, if (voiced) plainText(turn.text).trim() else "") }
         }
-        if (turn.taskId != null) TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty())
+        if (turn.taskId != null) CompositionLocalProvider(LocalTurnId provides turn.id) { TaskCard(store, turn.taskId, placeholder || turn.text.isEmpty()) }
         turn.image?.let { address ->
             if (pictures != null) AsyncImage(wire.picture(address), tr("Готовая картинка", "The finished picture", "Дайын сурет"), pictures, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Image) { picture = true }, contentScale = ContentScale.FillWidth)
             if (picture) FullPicture(listOf(wire.picture(address)), 0, { host.open(wire.picture(address)) }) { picture = false }
@@ -332,6 +336,7 @@ private fun Answered(store: AiStore, turn: AiTurn, last: Boolean, onGrow: (Int) 
         if (!writing) Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Lucide.Face, tr("Поставить реакцию", "Add a reaction", "Реакция қою"), { smile = !smile }, on = smile)
             if (turn.text.isNotEmpty()) RoundButton(Icons.Copy, tr("Скопировать", "Copy", "Көшіру"), { copyText(context, plainText(turn.text)) })
+            LocalSharer.current?.let { sharer -> if (turn.error == null) RoundButton(Icons.Share, tr("Поделиться", "Share", "Бөлісу"), { sharer.show(ToShare(plainText(turn.text).take(80).ifEmpty { store.title }, talkNote(), { sharer.talk(turn.id) }, if (turn.text.isEmpty()) null else ({ plainText(turn.text) }))) }) }
             RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер"), { menu = true })
             val speaker = LocalSpeaker.current
             if (speaker?.on == turn.id) { if (speaker.loading) Box(Modifier.size(44.dp), Alignment.Center) { Spinner(18.dp) }; RoundButton(Icons.Stop, tr("Остановить озвучку", "Stop reading", "Оқуды тоқтату"), { speaker.stop() }, tint = p.accentText) }
@@ -386,6 +391,7 @@ private fun TurnMenu(store: AiStore, turn: AiTurn, last: Boolean, onClose: () ->
     var select by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
     val words = remember(turn.text) { plainText(turn.text) }
+    val sharer = LocalSharer.current
     if (select) { Sheet(tr("Выделить", "Select text", "Мәтінді таңдау"), onClose) {
         SelectionContainer { Text(words, lineHeight = 24.sp) }
         MainButton(tr("Скопировать всё", "Copy everything", "Бәрін көшіру"), Modifier.padding(top = 14.dp).fillMaxWidth()) { copyText(context, words); onClose() }
@@ -398,7 +404,7 @@ private fun TurnMenu(store: AiStore, turn: AiTurn, last: Boolean, onClose: () ->
             ActionRow(Lucide.Lines, tr("Выделить", "Select text", "Мәтінді таңдау")) { select = true }
             ActionRow(Icons.Copy, tr("Скопировать", "Copy", "Көшіру")) { copyText(context, words); onClose() }
             ActionRow(Icons.Reply, tr("Ответить", "Reply", "Жауап беру")) { store.quote(turn); onClose() }
-            ActionRow(Icons.Share, tr("Поделиться", "Share", "Бөлісу")) { ChatFiles.shareText(context, words); onClose() }
+            ActionRow(Icons.Share, tr("Поделиться", "Share", "Бөлісу")) { if (sharer == null) ChatFiles.shareText(context, words) else sharer.show(ToShare(words.take(80), talkNote(), { sharer.talk(turn.id) }, { words })); onClose() }
         }
         if (turn.question && !store.running) ActionRow(Icons.Edit, tr("Изменить вопрос", "Edit the question", "Сұрақты өзгерту"), note = tr("Ответ и всё после него заменятся", "The answer and everything after it are replaced", "Жауап пен одан кейінгілері ауысады")) { store.edit(turn); onClose() }
         if (!store.running) ActionRow(Icons.Again, tr("Ответить заново", "Answer again", "Қайта жауап беру"), note = if (last) null else tr("Диалог продолжится с этого места", "The talk goes on from here", "Диалог осы жерден жалғасады")) { store.again(turn); onClose() }
@@ -490,11 +496,11 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add", "model" or
     if (stickers) StickerSheet({ stickers = false }, ai = true) { code, _ -> stickers = false; store.say("[[sticker:$code]]") }
 }
 
-private fun chatMenu(store: AiStore, row: AiChatRow, context: android.content.Context, onName: () -> Unit) = HoldMenu(row.title, row.preview, { BrandFace(48.dp) }, 3, listOfNotNull(
+private fun chatMenu(store: AiStore, row: AiChatRow, context: android.content.Context, onShare: () -> Unit, onName: () -> Unit) = HoldMenu(row.title, row.preview, { BrandFace(48.dp) }, 3, listOfNotNull(
     Deed(Lucide.Tack, if (row.pinned) tr("Открепить", "Unpin", "Босату") else tr("Закрепить", "Pin", "Бекіту")) { store.pin(row, !row.pinned) },
     if (row.unread) Deed(Icons.Check, tr("Прочитано", "Mark as read", "Оқылды")) { store.unread(row, false) } else Deed(Lucide.Bubble, tr("Непрочитано", "Mark as unread", "Оқылмаған")) { store.unread(row, true) },
     Deed(Icons.Edit, tr("Название", "Rename", "Атауы"), run = onName),
-    Deed(Icons.Share, tr("Поделиться текстом", "Share the text", "Мәтінімен бөлісу")) { store.share(row) },
+    Deed(Icons.Share, tr("Поделиться", "Share", "Бөлісу"), run = onShare),
     homeDeed(context, row.title, "$SITE/?chat=${row.id}"),
     Deed(Icons.Trash, tr("Удалить диалог", "Delete the chat", "Чатты өшіру"), true, tr("Точно? Нажмите ещё раз", "Sure? Tap again", "Шынымен бе? Тағы басыңыз"), tr("Исчезнет в приложении и на сайте", "It leaves the app and the site", "Қолданбадан да, сайттан да жоғалады")) { store.delete(row) },
 ))
@@ -502,6 +508,7 @@ private fun chatMenu(store: AiStore, row: AiChatRow, context: android.content.Co
 @Composable
 private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDoor>, onClose: () -> Unit) {
     val p = LocalPalette.current
+    var giving by remember { mutableStateOf<AiChatRow?>(null) }
     var query by remember { mutableStateOf("") }
     val context = LocalContext.current
     /** Whose name is being changed, and whose actions are open. */
@@ -518,7 +525,7 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDo
         val rows = store.chats.orEmpty().filter { query.isBlank() || query.trim().lowercase() in (it.title + " " + it.preview).lowercase() }
         Refreshable({ store.renew() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 16.dp)) {
             items(rows, key = { it.id }) { row ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (row.id == store.chatId) p.tint else Color.Transparent).holds({ chatMenu(store, row, context) { menu = row } }) { store.open(row.id); onClose() }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (row.id == store.chatId) p.tint else Color.Transparent).holds({ chatMenu(store, row, context, { giving = row }) { menu = row } }) { store.open(row.id); onClose() }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) { if (row.live) CircularProgressIndicator(Modifier.size(12.dp), p.accent, 1.5.dp) else if (row.unread) Box(Modifier.size(8.dp).clip(CircleShape).background(p.accent)); Text(row.title, Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (row.pinned) Glyph(Lucide.Tack, 13.dp, p.faint); Text(listTime(row.at), color = p.faint, fontSize = 12.sp, lineHeight = 16.sp) }
                         if (row.preview.isNotEmpty()) Text(row.preview, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -529,7 +536,8 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDo
             if (rows.isEmpty()) item { if (store.chats == null && store.problem == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { Spinner() } else Hint(null, store.problem.takeIf { store.chats == null } ?: if (query.isBlank()) tr("Здесь появятся ваши диалоги", "Your chats will appear here", "Чаттарыңыз осы жерде көрінеді") else tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады")) }
         } }
     }
-    acts?.let { row -> HoldSheet(chatMenu(store, row, context) { menu = row }) { acts = null } }
+    giving?.let { row -> ShareSheet(remember(row.id) { store.sharing(row) }) { giving = null } }
+    acts?.let { row -> HoldSheet(chatMenu(store, row, context, { giving = row }) { menu = row }) { acts = null } }
     menu?.let { row ->
         var name by remember(row.id) { mutableStateOf(row.title) }
         Sheet(tr("Переименовать диалог", "Rename the chat", "Чаттың атын өзгерту"), { menu = null }) {

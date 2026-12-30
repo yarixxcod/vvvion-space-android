@@ -43,7 +43,7 @@ internal fun PartHead(text: String, modifier: Modifier = Modifier, side: (@Compo
     side?.invoke()
 }
 @Composable
-internal fun Tag(text: String, ink: Color, modifier: Modifier = Modifier) = Text(text, modifier.clip(CircleShape).background(ink.copy(alpha = .15f)).padding(horizontal = 10.dp, vertical = 5.dp), color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun Tag(text: String, ink: Color, modifier: Modifier = Modifier) = CoinText(text, modifier.clip(CircleShape).background(ink.copy(alpha = .15f)).padding(horizontal = 10.dp, vertical = 5.dp), color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** A button with an icon before its words. */
 @Composable

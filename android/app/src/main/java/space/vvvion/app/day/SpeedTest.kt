@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -63,6 +63,8 @@ internal fun goodFor(speed: Speed): Map<String, Int> {
 internal class SpeedTest(private val origin: String = "https://speed.cloudflare.com") {
     // One request on a connection: several lines at once show what the network can do and not what one of them may.
     private val http = OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1)).connectionPool(ConnectionPool(8, 30, TimeUnit.SECONDS)).connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).writeTimeout(12, TimeUnit.SECONDS).build()
+    /** Threads of its own, below the ones that draw the screen: on a small phone a full line used to leave no time for the picture. */
+    private val work = java.util.concurrent.Executors.newCachedThreadPool { job -> Thread({ try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) } catch (_: RuntimeException) { }; job.run() }, "vv-speed").apply { isDaemon = true } }.asCoroutineDispatcher()
     private val calls = ConcurrentHashMap.newKeySet<Call>()
     private var place = ""
     private fun <T> ask(request: Request, read: (okhttp3.Response) -> T): T {
@@ -78,7 +80,7 @@ internal class SpeedTest(private val origin: String = "https://speed.cloudflare.
     fun stop() { for (call in calls) call.cancel() }
 
     /** [on] hears the phase ("ping", "down", "up"), what is known and the pace of this moment. */
-    suspend fun run(plan: SpeedPlan, on: (String, Speed, Double?) -> Unit): Speed = withContext(Dispatchers.IO) {
+    suspend fun run(plan: SpeedPlan, on: (String, Speed, Double?) -> Unit): Speed = withContext(work) {
         var now = Speed()
         try {
             val pings = mutableListOf<Double>()
@@ -129,7 +131,7 @@ internal class SpeedTest(private val origin: String = "https://speed.cloudflare.
         override fun contentType() = "application/octet-stream".toMediaType()
         override fun contentLength() = size
         override fun writeTo(sink: BufferedSink) {
-            val piece = ByteArray(32 * 1024).also { java.util.Random().nextBytes(it) }
+            val piece = ByteArray(64 * 1024).also { java.util.Random().nextBytes(it) }
             var left = size
             while (left > 0) { if (over.get()) throw IOException("enough"); val count = minOf(left, piece.size.toLong()).toInt(); sink.write(piece, 0, count); sink.flush(); left -= count; took(count.toLong()) }
         }
@@ -158,7 +160,10 @@ internal class SpeedStore(private val scope: CoroutineScope, private val context
         phase = "ping"; speed = Speed(); live = null; line = emptyList(); problem = null
         job = scope.launch {
             try {
-                speed = test.run(if (precise) PRECISE else QUICK) { now, next, pace -> scope.launch { if (busy) { phase = now; speed = next; live = pace; if (pace != null) line = line + (now to pace) } } }
+                // The numbers change five times a second and only the last ones matter: a slow phone skips the ones it had no time to show.
+                val news = kotlinx.coroutines.channels.Channel<Triple<String, Speed, Double?>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+                val show = launch { for ((now, next, pace) in news) if (busy) { phase = now; speed = next; live = pace; if (pace != null) line = line + (now to pace) } }
+                speed = try { test.run(if (precise) PRECISE else QUICK) { now, next, pace -> news.trySend(Triple(now, next, pace)) } } finally { news.close(); show.cancel() }
                 phase = "done"; live = null
                 past = (listOf(SpeedOnce(System.currentTimeMillis(), speed.down ?: 0.0, speed.up ?: 0.0, speed.ping ?: 0.0)) + past).take(12)
                 prefs.edit().putString("past", past.joinToString(";") { "${it.at},${it.down},${it.up},${it.ping}" }).apply()

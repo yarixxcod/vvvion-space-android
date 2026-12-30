@@ -194,7 +194,7 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
 // ---------- sheets of the menus ----------
 
 /** The screens of [AccountScreens] that open by themselves. */
-internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about")
+internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about", "lock")
 
 /** The sheets that open from the tabs. "more" and "account" stand in for "Сервисы" and "Профиль" when the native part is switched off or the server is too old for it. */
 @Composable
@@ -342,6 +342,6 @@ internal class SiteBars(private val activity: MainActivity, private val host: Fr
 
 internal fun sectionTitle(id: String) = when (id) {
     "feed" -> tr("Лента", "Feed", "Таспа"); "play" -> tr("Досуг", "Leisure", "Демалыс"); "services" -> tr("Сервисы", "Services", "Қызметтер"); "disk" -> tr("Хранилище", "Storage", "Қойма")
-    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "speed" -> tr("Скорость интернета", "Internet speed", "Интернет жылдамдығы"); "news" -> tr("Новости", "News", "Жаңалықтар"); "grab" -> tr("Загрузчик", "Downloader", "Жүктеуіш"); "api" -> "API"; "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
+    "bank" -> tr("Кошелёк", "Wallet", "Әмиян"); "shop" -> tr("Магазин", "Shop", "Дүкен"); "speed" -> tr("Скорость интернета", "Internet speed", "Интернет жылдамдығы"); "news" -> tr("Новости", "News", "Жаңалықтар"); "calendar" -> tr("Календарь", "Calendar", "Күнтізбе"); "grab" -> tr("Загрузчик", "Downloader", "Жүктеуіш"); "api" -> "API"; "weather" -> tr("Погода", "Weather", "Ауа райы"); "fx" -> tr("Курсы валют", "Exchange rates", "Валюта бағамы"); "admin" -> tr("Админ", "Admin", "Әкімші")
     "forge" -> "Forge"; "studio" -> "Video Studio"; "voice" -> "Voice Studio"; "projects", "artifacts" -> tr("Проекты", "Projects", "Жобалар"); "profile" -> tr("Профиль", "Profile", "Профиль"); else -> tr("Чаты", "Chats", "Чаттар")
 }

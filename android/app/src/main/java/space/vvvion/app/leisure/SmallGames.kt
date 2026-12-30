@@ -131,7 +131,7 @@ internal fun StallGame(games: GamesStore) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { for (order in table.orders) { val have = table.have(order)
             Column(Modifier.width(164.dp).plate(p, round = 22.dp).padding(12.dp), Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Text(WARES.getValue(order.ware.chain)[order.ware.level - 1], fontSize = 30.sp, lineHeight = 38.sp); Column { Text(wareName(order.ware), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold); Text("${minOf(have, order.count)}/${order.count}", color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) } }
-                MainButton("+" + vubles(order.pay.toLong()), Modifier.fillMaxWidth(), have >= order.count && busy.isEmpty()) { sell(order) }
+                MainButton("+" + coins(order.pay.toLong()), Modifier.fillMaxWidth(), have >= order.count && busy.isEmpty()) { sell(order) }
             } } }
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(24.dp)).padding(8.dp).pointerInput(Unit) { awaitEachGesture {
             val down = awaitFirstDown()

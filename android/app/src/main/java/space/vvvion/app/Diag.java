@@ -29,7 +29,15 @@ final class Diag {
     }
 
     /** Safe from any process entry point (Activity, FCM service, receiver). */
-    static void init(Context c) { if (app == null) app = c.getApplicationContext(); }
+    static void init(Context c) {
+        if (app != null) return;
+        app = c.getApplicationContext();
+        // The counters speak of the version that runs now: troubles of an older one only confuse the support.
+        SharedPreferences p = sp();
+        int now;
+        try { now = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; } catch (Exception e) { return; }
+        if (p != null && p.getInt("version", 0) != now) p.edit().clear().putInt("version", now).apply();
+    }
 
     private static SharedPreferences sp() { return app == null ? null : app.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 

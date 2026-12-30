@@ -95,7 +95,9 @@ look wallet bank false "YARO26"
 look wallet-light bank true "Top up\|Пополнить"
 look shop shop false "Premium"
 look shop-light shop true "Premium"
-adb shell input swipe 540 1700 540 900 200; sleep 1; adb exec-out screencap -p > shots/shop-food.png
+adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/shop-down.png
+look shop-food shop-food false "Суши с лососем\|Sushi"
+adb shell input swipe 540 1700 540 700 300; sleep 1; adb exec-out screencap -p > shots/shop-food-down.png
 look topup topup false "CryptoBot"
 look leisure-read leisure-read false "Маяк на краю карты"
 look leisure-read-light leisure-read true "Маяк на краю карты"
@@ -133,6 +135,26 @@ look weather weather false "Алматы"
 look weather-light weather true "Алматы"
 look rates fx false "USD"
 look speed speed false "Мбит\|Mbps"
+look calendar calendar false "Стоматолог"
+hit "Event|Событие"; sleep 1; adb exec-out screencap -p > shots/calendar-new.png
+look calendar-light calendar true "Стоматолог"
+hit "Free time|Свободное время"; sleep 2; adb exec-out screencap -p > shots/calendar-free.png
+look calendar-event calendar-event false "Абая 52"
+look lock lock false "Make up a code\|Придумать код"
+hit "Make up a code|Придумать код"; sleep 1; adb exec-out screencap -p > shots/lock-new.png
+look lock-on lock-on true "Turn the lock off\|Выключить защиту"
+look lock-screen lock-screen false "Enter the code\|Введите код"
+look lock-screen-light lock-screen true "Enter the code\|Введите код"
+look deck deck false "Слайд первый"
+# The lock for real: a code is set, the app starts anew, asks for it, refuses a wrong one and opens with the right one.
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-set >/dev/null; sleep 5
+look lock-live list false "Enter the code\|Введите код"
+if grep -q "Felmochka" shots/w.xml; then echo "The chats are read under the lock"; bad=1; fi
+for digit in 1 3 7 9; do hit "$digit"; done; sleep 1; adb exec-out screencap -p > shots/lock-wrong.png
+for digit in 2 5 8 0; do hit "$digit"; done; sleep 2; adb exec-out screencap -p > shots/lock-open.png
+adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml | grep -q "Felmochka" || { echo "The right code did not open the app"; bad=1; }
+adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell input keyevent KEYCODE_APP_SWITCH; sleep 2; adb exec-out screencap -p > shots/lock-recents.png; adb shell input keyevent KEYCODE_HOME
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-clear >/dev/null; sleep 2; hit "2"; for digit in 5 8 0; do hit "$digit"; done; sleep 1
 look speed-done speed-done false "Готово\|Done"
 look speed-light speed-done true "Готово\|Done"
 look news news false "Tengrinews"

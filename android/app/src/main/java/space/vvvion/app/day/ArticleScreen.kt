@@ -110,6 +110,7 @@ internal fun PaperPage(address: String, /** The page itself, for the way back th
     Column(Modifier.fillMaxSize()) {
         if (part in 0..99) Bar(part / 100f, p.accent)
         AndroidView({ context -> WebView(context).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
             settings.run { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setGeolocationEnabled(false); setSupportMultipleWindows(false); useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; mediaPlaybackRequiresUserGesture = true }
             webViewClient = object : WebViewClient() {
                 // Only pages: a link to an app or to a call does nothing here.

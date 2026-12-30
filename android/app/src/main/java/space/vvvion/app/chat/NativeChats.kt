@@ -55,6 +55,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val search = SearchStore(scope, wire, context)
     val day = DayStore(scope, wire, context)
     val news = NewsStore(scope, wire, context)
+    val calendar = CalendarStore(scope, wire, context)
     val meter = SpeedStore(scope, context)
     val grab = GrabStore(scope, wire, context)
     val api = ApiStore(scope, wire, context)
@@ -177,12 +178,13 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                                 "studio" -> StudioScreen(desk.studio, low)
                                 "voice" -> VoiceScreen(desk.voices, low)
                                 "bank" -> WalletScreen(desk.money, menus, low)
-                                "shop" -> ShopScreen(desk.money, desk.pet, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
+                                "shop" -> ShopScreen(desk.money, desk.pet, desk.ai.roles, menus, low, if (guest) ({ desk.sheet = "login" }) else null, { id -> desk.ai.roles.firstOrNull { it.id == id }?.let(desk.ai::play); menus.go("ai") }) { if (it.persona != null) desk.scope.launch { desk.ai.renew() } }
                                 "speed" -> SpeedScreen(desk.meter, low)
                                 "grab" -> GrabScreen(desk.grab, low)
                                 "api" -> ApiScreen(desk.api, low) { menus.go("shop") }
                                 "play" -> LeisureScreen(desk.leisure, low)
                                 "news" -> NewsScreen(desk.news, low, guest)
+                                "calendar" -> CalendarScreen(desk.calendar, low)
                                 "weather" -> WeatherScreen(desk.day, desk.account.account?.city.orEmpty(), low, guest)
                                 else -> RatesScreen(desk.day, low)
                             }
@@ -207,9 +209,9 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 }
 
 /** What needs an account: a guest sees what it is and the way in. */
-private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice", "grab", "api", "play")
+private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice", "grab", "api", "play", "calendar")
 /** The sections inside "Сервисы" that the app draws itself, besides the storage and the projects. */
-internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice", "speed", "news", "grab", "api", "play")
+internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice", "speed", "news", "grab", "api", "play", "calendar")
 /** Said once for the whole screen, so that nobody guesses why nothing changes. */
 @Composable
 private fun Offline() {
@@ -298,7 +300,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (sheet.isNotEmpty()) desk.sheet = sheet
     }
 
-    private val care = AppCare({ activity.updater?.currentLabel().orEmpty() }, { activity.wvVersion.orEmpty() }, { Diag.json(activity) }, { activity.updater?.checkNow() }, { activity.cache?.sizeBytes() ?: 0L }, { activity.cache?.clear() }, { AppSettings.onNotifications(activity) }, { AppSettings.openBattery(activity) }, { activity.vpnScreen.showLicenses() }, ::lastNews)
+    private val care = AppCare({ activity.updater?.currentLabel().orEmpty() }, { activity.wvVersion.orEmpty() }, { Diag.json(activity) }, { activity.updater?.checkNow() }, { activity.cache?.sizeBytes() ?: 0L }, { activity.cache?.clear() }, { activity.vpnScreen.showLicenses() })
     private val menus = Menus(::go, ::page, { activity.vpnScreen.show() }, { if (desk.ai.guest) desk.sheet = "login" else go("profile") }, ::ask, ::pageLook, ::tab, { activity.handleBack() }, { agent("support") }, { activity.startActivity(android.content.Intent(activity, DesktopQrActivity::class.java)) }, care)
 
     private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, ::settings, { activity.vpnScreen.show() }, ::edit, ::allowNotices, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) },
@@ -388,7 +390,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             // A server without the feed for the app: the page of the site has it.
             LaunchedEffect(desk.feed.missing) { if (desk.feed.missing && desk.place == "feed" && active()) { desk.lay("people"); travel("feed") } }
             LaunchedEffect(desk.works.missing) { if (desk.works.missing && desk.place == "projects" && active()) { desk.lay("services"); travel("projects") } }
-            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop, "studio" to desk.studio.missing, "voice" to desk.voices.missing, "play" to desk.leisure.missing)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
+            for ((section, gone) in listOf("bank" to desk.money.noPurse, "shop" to desk.money.noShop, "studio" to desk.studio.missing, "voice" to desk.voices.missing, "play" to desk.leisure.missing, "calendar" to desk.calendar.missing)) LaunchedEffect(section, gone) { if (gone && desk.place == section && active()) { desk.lay("services"); travel(section) } }
             LaunchedEffect(desk.search.missing) { if (desk.search.missing && finder.opened) { finder.close(); page("search") } }
             LaunchedEffect(desk.menu, desk.keyboard) { free() }
             ChatRoot(desk, doors, menus)
@@ -546,7 +548,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** A section of the site is on the screen: only its inner steps and dialogs belong to the page, the rest of the way back is known here. */
     fun overSection(): Boolean { val here = bars?.section.orEmpty(); return usable() && !active() && peek == 0 && here.isNotEmpty() && here != "ai" && here !in SiteBars.WORK }
     /** Whether the server has what this section needs. */
-    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section == "studio" && desk.studio.missing || section == "voice" && desk.voices.missing || section == "news" && desk.news.missing || section == "grab" && desk.grab.missing || section == "api" && desk.api.missing || section == "play" && desk.leisure.missing || section in setOf("weather", "fx") && desk.day.missing)
+    private fun inApp(section: String) = !(section == "bank" && desk.money.noPurse || section == "shop" && desk.money.noShop || section == "studio" && desk.studio.missing || section == "voice" && desk.voices.missing || section == "calendar" && desk.calendar.missing || section == "news" && desk.news.missing || section == "grab" && desk.grab.missing || section == "api" && desk.api.missing || section == "play" && desk.leisure.missing || section in setOf("weather", "fx") && desk.day.missing)
 
     /** A door to a section. The chats open here, everything else is a section of the page. */
     private fun go(where: String) {
@@ -574,7 +576,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk.order.visit(where)
         bars?.expect(where, sectionTitle(where))
         bars?.cover(active()) { it.tab == where && it.back != "service" }
-        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where in setOf("voice", "speed", "news", "grab", "api")) "/?place=services&svc=$where" else "/?place=$where")
+        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where in setOf("voice", "speed", "news", "grab", "api", "calendar")) "/?place=services&svc=$where" else "/?place=$where")
     }
     /** The page under the chats goes back to its own chat, so that its panels can open there. */
     private fun followPage(path: String) {
@@ -683,7 +685,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             is ChatPlace.Storage -> desk.place = "disk"
             is ChatPlace.Projects -> { desk.place = "projects"; desk.works.wanted = place.item }
             is ChatPlace.Services -> desk.place = "services"
-            is ChatPlace.Inner -> { desk.place = place.section; if (place.section == "play") { if (place.part.isNotEmpty()) desk.leisure.room = place.part; place.item?.let { desk.leisure.room = "read"; desk.leisure.wantedBook = it; desk.scope.launch { desk.leisure.loadBooks() } } } }
+            is ChatPlace.Inner -> { desk.place = place.section; if (place.section == "play") { if (place.part.isNotEmpty()) desk.leisure.room = place.part; place.item?.let { desk.leisure.room = "read"; desk.leisure.wantedBook = it; desk.scope.launch { desk.leisure.loadBooks() } } }; if (place.section == "calendar") place.item?.let { desk.calendar.wanted = it } }
             is ChatPlace.Profile -> desk.place = "profile"
             is ChatPlace.Feed -> { desk.place = "feed"; if (place.postId != null) desk.feed.open(place.postId) else desk.feed.close() }
             is ChatPlace.People -> { desk.place = "people"; desk.agent = place.roomId == AGENT_ROOM; place.roomId?.takeIf { it != AGENT_ROOM }?.let { AppNotifier.cancel(activity, "msg:$it"); desk.people.show(it) } }

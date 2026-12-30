@@ -116,10 +116,8 @@ final class NativeShellController {
     }
 
     void openCalendar() {
-        NativeScreen screen = registry.resolve(CALENDAR, true);
-        if (screen == null || !isSiteWebAvailable()) { openWebCalendar(); return; }
-        failedRoute = null;
-        if (!show(screen, CALENDAR, true)) openWebCalendar();
+        // The app draws the calendar itself; a server without it leaves the page of the site.
+        if (activity.nativeChats == null || !activity.nativeChats.open(Uri.parse(MainActivity.HOME + CALENDAR.substring(1)))) openWebCalendar();
     }
 
     private boolean isSiteWebAvailable() {

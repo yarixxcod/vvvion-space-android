@@ -307,7 +307,7 @@ private fun StoryCard(store: CareerStore, s: Career, story: String, onClose: () 
     val next = book.stages.getOrNull(s.stage)
     when {
         story == "up" && next != null -> CareerCard(next.title.now, s.stage + 1, next.room, onClose) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(next.name.now, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); if (next.vub > 0) Tag("+" + vubles(next.vub.toLong()), p.accentText) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(next.name.now, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); if (next.vub > 0) Tag("+" + coins(next.vub.toLong()), p.accentText) }
             Text(next.text.now, fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 26.sp)
             for ((pick, one) in listOf("a" to next.a, "b" to next.b)) if (one != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.soft).border(1.dp, p.edge, RoundedCornerShape(18.dp)).clickable(role = Role.Button) { onAct(CareerAct("up", pick = pick)) }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(2.dp)) {
                 Text(one.text.now, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)

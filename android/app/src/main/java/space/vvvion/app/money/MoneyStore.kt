@@ -67,6 +67,7 @@ internal class MoneyStore(private val wire: ChatWire, private val scope: Corouti
     var noShop by mutableStateOf(false); private set
     /** The sheet over the wallet or the shop: "topup", "send", "loan", "code" or none. */
     var sheet by mutableStateOf("")
+    /** The shelf the shop shows alone; empty: all of them. */ var shelf by mutableStateOf("")
     var busy by mutableStateOf(false); private set
     var bill by mutableStateOf<Bill?>(null)
 

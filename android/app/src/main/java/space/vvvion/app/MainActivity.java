@@ -87,7 +87,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     NativeShellController nativeShell;
     /** 4.1.0: the chats of people and of the models, drawn natively over the page. */
     NativeChats nativeChats;
-    private NativeCalendarScreen nativeCalendar;
     private boolean contentReported;
     private long navigateSequence;
     View customView;
@@ -182,8 +181,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         nativeShell.content().addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
         if (nativeChats != null) nativeChats.attach(nativeShell.content());
-        nativeCalendar = new NativeCalendarScreen(this, nativeShell::openWebCalendar);
-        nativeShell.register(nativeCalendar);
         ptr = new PullToRefresh(nativeShell.content(), web);
 
         WebSettings s = web.getSettings();
@@ -333,8 +330,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (!r.isForMainFrame()) return;   // sub-resource errors (and HTTP 4xx/5xx) never trigger the offline screen
                 String url = r.getUrl().toString();
-                Diag.count("loadError");
                 if (isNetworkError(e.getErrorCode())) { showOfflineScreen(url); return; }
+                Diag.count("loadError");   // no network is not a trouble of the app: the offline screen has its own counter
                 mainFailed = true; failedUrl = url; releaseSplash(false); showLoader(true, 0); ptr.done(); navEnd();
             }
         });
@@ -891,6 +888,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (callback != null) callback.onReceiveValue(uris);
     }
 
+    /** Another app opens for a photo, a file or a permission: coming back from it is not an entrance. */
+    @Override public void startActivityForResult(Intent intent, int code, Bundle options) { AppLock.errand(); super.startActivityForResult(intent, code, options); }
+
     private void takePhoto(int request) {
         try {
             startActivityForResult(new Intent(this, CameraActivity.class), request);
@@ -1066,7 +1066,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         HtmlPrefetch.drop();
         if (nativeChats != null) { nativeChats.close(); nativeChats = null; }
         if (nativeShell != null) nativeShell.close();
-        if (nativeCalendar != null) nativeCalendar.shutdown();
         if (netCb != null) { try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {} netCb = null; }
         if (inst == this) inst = null;
         trustedPage = false;

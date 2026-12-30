@@ -208,6 +208,8 @@ internal fun MadeFiles(files: List<ChatFile>, words: String = "") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pictures = LocalPictures.current
+    val sharer = LocalSharer.current
+    val from = LocalTurnId.current
     fun ext(file: ChatFile) = file.name.substringAfterLast('.', "").lowercase()
     val shots = files.filter { it.mime.startsWith("image/") || ext(it) in SHOTS && ext(it) != "svg" }
     var full by remember { mutableIntStateOf(-1) }
@@ -219,7 +221,11 @@ internal fun MadeFiles(files: List<ChatFile>, words: String = "") {
         val sound = file.mime.startsWith("audio/") || ext(file) in SOUNDS
         if (sound && (words.isNotEmpty() || spoken(file))) { VoiceCard(file, true, words.ifEmpty { null }, onSave = { scope.launch { save(context, wire, file) } }); continue }
         val (icon, tone) = fileFace(file.name, file.mime)
-        val look: (() -> Unit)? = if (docKind(file.name) != null && file.url != null) ({ host.look(wire.picture(file.url), file.name) }) else null
+        val hand: suspend () -> Unit = { ChatFiles.hand(context, ChatFiles.get(context, wire, file), file, true) }
+        val give = if (sharer != null && from.isNotEmpty()) ToShare(file.name, talkNote(), { sharer.talk(from) }, file = hand) else null
+        var opening by remember(file.id) { mutableStateOf(false) }
+        // A page of the assistant may use pictures and libraries of the web, exactly as a page written in the answer.
+        val look: (() -> Unit)? = if (docKind(file.name) != null && file.url != null) ({ if (!opening) scope.launch { opening = true; try { Viewer.open(context, file.name, listOf(file.name to ChatFiles.get(context, wire, file)), net = true, share = give) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { opening = false } } }) else null
         val voice = LocalVoice.current
         var ready by remember(file.id) { mutableStateOf<File?>(null) }
         var loading by remember(file.id) { mutableStateOf<Float?>(null) }
@@ -233,7 +239,7 @@ internal fun MadeFiles(files: List<ChatFile>, words: String = "") {
             Row(Modifier.padding(start = 11.dp, end = 5.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(tone.copy(alpha = if (p.light) .26f else .17f)), Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     val ink = if (p.light) androidx.compose.ui.graphics.lerp(tone, Color.Black, .52f) else tone
-                    if (loading != null) Spinner(24.dp, ink) else Glyph(if (sound) (if (on && !voice.paused) Icons.Pause else Icons.Play) else icon, if (sound) 24.dp else 22.dp, ink)
+                    if (loading != null || opening) Spinner(24.dp, ink) else Glyph(if (sound) (if (on && !voice.paused) Icons.Pause else Icons.Play) else icon, if (sound) 24.dp else 22.dp, ink)
                     if (!sound) Text(ext(file).take(4).uppercase(), color = ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
@@ -242,6 +248,9 @@ internal fun MadeFiles(files: List<ChatFile>, words: String = "") {
                     val note = if (sound && on) "${duration(voice.at.toInt())} / ${duration(voice.total.toInt())}" else listOf(when { sound -> tr("Аудио", "Audio", "Аудио"); look != null -> tr("Нажмите, чтобы посмотреть", "Tap to view", "Көру үшін басыңыз"); else -> tr("Нажмите, чтобы скачать", "Tap to download", "Жүктеу үшін басыңыз") }, if (file.size > 0) sizeText(file.size) else "").filter { it.isNotEmpty() }.joinToString(" · ")
                     Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 16.sp)
                 }
+                RoundButton(Icons.Share, tr("Поделиться", "Share", "Бөлісу") + ": " + file.name, {
+                    if (sharer != null && give != null) sharer.show(give) else scope.launch { try { hand() } catch (error: WireError) { context.toast(error.message.orEmpty()) } }
+                })
                 RoundButton(Lucide.Fetch, tr("Скачать", "Download", "Жүктеу") + ": " + file.name, { scope.launch { save(context, wire, file) } })
             }
         }

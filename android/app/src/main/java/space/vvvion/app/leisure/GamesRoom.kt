@@ -184,7 +184,7 @@ private fun RunGame(games: GamesStore, id: String, onClose: () -> Unit) {
         Row(Modifier.widthIn(max = 460.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column { Text(note.unit, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp); Text("$score", fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold) }
             if (live) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (ticket.isNotEmpty() && aim != null) Column(horizontalAlignment = Alignment.End) { Text(if (prize.win) tr("За победу", "For a win", "Жеңіс үшін") else tr("До награды: ", "To the prize: ", "Сыйақыға дейін: ") + (aim.first - score), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp); Text("+" + vubles(aim.second.toLong()), color = p.accentText, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold) }
+                if (ticket.isNotEmpty() && aim != null) Column(horizontalAlignment = Alignment.End) { Text(if (prize.win) tr("За победу", "For a win", "Жеңіс үшін") else tr("До награды: ", "To the prize: ", "Сыйақыға дейін: ") + (aim.first - score), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp); CoinText("+" + coins(aim.second.toLong()), color = p.accentText, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold) }
                 RoundButton(Icons.Stop, tr("Завершить", "Finish", "Аяқтау"), ::finish)
             } else if (daily) Text(tr("Осталось попыток: ", "Tries left: ", "Қалған әрекет: ") + tries, color = p.muted, fontSize = 14.sp)
         }

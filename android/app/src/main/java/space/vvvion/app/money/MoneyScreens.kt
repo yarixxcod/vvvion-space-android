@@ -37,7 +37,7 @@ import java.util.Date
 import java.util.Locale
 
 private fun trimmed(value: Double) = sumText(value).removeSuffix(",00").removeSuffix(".00")
-private fun dateWord(at: Long) = SimpleDateFormat("d MMMM", Locale(chatLang())).format(Date(at))
+internal fun dateWord(at: Long) = SimpleDateFormat("d MMMM", Locale(chatLang())).format(Date(at))
 
 /** The wallet: how much there is, what came and went, the code for friends and the field for a code. */
 @Composable
@@ -62,7 +62,7 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
                     Text(tr("Баланс", "Balance", "Баланс"), Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
                     if (purse.number.isNotEmpty()) Text("№ " + purse.number.chunked(4).joinToString(" "), Modifier.clip(CircleShape).clickable(role = Role.Button) { copyText(context, purse.number) }.semantics { contentDescription = tr("Номер кошелька, скопировать", "The number of the wallet, copy", "Әмиян нөмірі, көшіру") }.padding(horizontal = 8.dp, vertical = 4.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
                 }
-                Text(vubles(purse.balance), fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Coin(30.dp); Text(vubles(purse.balance), fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold) }
                 if (purse.rate > 0) Text("≈ " + sumText(purse.balance / purse.rate) + " ₽ · 1 ₽ = " + trimmed(purse.rate) + tr(" вуб.", " vub.", " вуб."), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
                 Row(Modifier.padding(top = 14.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                     IconButton(Icons.Plus, tr("Пополнить", "Top up", "Толтыру"), Modifier.weight(1f)) { store.sheet = "topup" }
@@ -80,7 +80,7 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
                 PlateRow(Lucide.Undo, if (loan == null) tr("Взять в долг", "Borrow", "Қарызға алу") else tr("Долг: ", "Debt: ", "Қарыз: ") + vubles(loan.left), if (loan == null) tr("500, 1000 или 2000 вублей", "500, 1000 or 2000 vubles", "500, 1000 немесе 2000 вубль") else tr("Вернуть до ", "Return by ", "Қайтару мерзімі: ") + dateWord(loan.due), if (loan != null && loan.due < System.currentTimeMillis()) p.danger else p.accentText) { store.sheet = "loan" }
             } } }
             item(key = "history") {
-                Column { PartHead(tr("Операции за 30 дней", "The last 30 days", "Соңғы 30 күн")) { Tag("+" + grouped(purse.history.filter { !it.out }.sumOf { it.amount }), p.ok); Tag("−" + grouped(purse.history.filter { it.out }.sumOf { it.amount }), p.danger) }
+                Column { PartHead(tr("Операции за 30 дней", "The last 30 days", "Соңғы 30 күн")) { Tag("+" + coins(purse.history.filter { !it.out }.sumOf { it.amount }), p.ok); Tag("−" + coins(purse.history.filter { it.out }.sumOf { it.amount }), p.danger) }
                     SlidingTabs(listOf("all" to tr("Все", "All", "Барлығы"), "in" to tr("Поступления", "Received", "Түсімдер"), "out" to tr("Списания", "Spent", "Шығындар")), way, Modifier.fillMaxWidth().padding(top = 8.dp)) { way = it } }
             }
             if (days.isEmpty()) item(key = "none") { Hint(null, tr("Операций пока нет", "Nothing here yet", "Әзірге операция жоқ")) }
@@ -89,7 +89,7 @@ internal fun WalletScreen(store: MoneyStore, menus: Menus, low: Dp) {
                 item(key = "c$key") { Column(Modifier.fillMaxWidth().plate(p, round = 24.dp).padding(horizontal = 14.dp, vertical = 6.dp)) { for (row in rows) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp).semantics(true) { }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Mark(if (row.out) Lucide.Away else Lucide.Fetch, if (row.out) p.danger else p.ok, 42.dp, round = true)
                     Column(Modifier.weight(1f)) { Text(row.title.ifEmpty { if (row.out) tr("Списание", "Payment", "Шығын") else tr("Поступление", "Income", "Түсім") }, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(clock(row.at), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp) }
-                    Text((if (row.out) "−" else "+") + grouped(row.amount), color = if (row.out) p.fg else p.ok, fontWeight = FontWeight.SemiBold)
+                    CoinText((if (row.out) "−" else "+") + coins(row.amount), color = if (row.out) p.fg else p.ok, fontWeight = FontWeight.SemiBold)
                 } } }
             }
         }
@@ -117,7 +117,7 @@ internal fun CodeField(store: MoneyStore, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BillCard(store: MoneyStore, bill: Bill) {
+internal fun BillCard(store: MoneyStore, bill: Bill) {
     val p = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val live = LocalShown.current
@@ -165,7 +165,7 @@ private fun TopUpSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("По�
             for (pack in pair) { val on = own.isEmpty() && picked == pack.rub
                 Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(if (on) p.tint else p.soft).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(20.dp)).clickable(role = Role.RadioButton) { picked = pack.rub; own = "" }.semantics { selected = on }.padding(14.dp), Arrangement.spacedBy(3.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("${grouped(pack.rub.toLong())} ₽", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold); if (pack.bonus > 0) Text("+${pack.bonus}%", color = p.ok, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    Text(vubles(pack.vubli), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
+                    CoinText(coins(pack.vubli), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
                 } }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
@@ -175,7 +175,7 @@ private fun TopUpSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("По�
         val gives = if (own.isEmpty()) top.packs.firstOrNull { it.rub == rub }?.vubli ?: 0 else top.vubli(rub)
         val bonus = purse.bonus?.takeIf { rub >= it.minRub }
         purse.bonus?.let { Tag(tr("Промокод ", "Promo code ", "Промокод ") + "${it.code}: +${it.percent}%" + if (bonus == null) tr(" от ${it.minRub} ₽", " from ${it.minRub} ₽", ", ${it.minRub} ₽ бастап") else "", if (bonus != null) p.ok else p.muted) }
-        MainButton(if (store.busy) tr("Готовлю счёт…", "Preparing the bill…", "Шот дайындалуда…") else if (!good) tr("Выберите сумму", "Choose a sum", "Соманы таңдаңыз") else tr("Получить ", "Get ", "Алу: ") + vubles(gives + if (bonus == null) 0 else gives * bonus.percent / 100), Modifier.fillMaxWidth(), enabled = good && !store.busy) { store.topUp(rub) }
+        MainButton(if (store.busy) tr("Готовлю счёт…", "Preparing the bill…", "Шот дайындалуда…") else if (!good) tr("Выберите сумму", "Choose a sum", "Соманы таңдаңыз") else tr("Получить ", "Get ", "Алу: ") + coins(gives + if (bonus == null) 0 else gives * bonus.percent / 100), Modifier.fillMaxWidth(), enabled = good && !store.busy) { store.topUp(rub) }
         Text(tr("Оплата откроется в CryptoBot. Когда деньги придут, баланс обновится сам.", "The payment opens in CryptoBot. The balance changes by itself once the money comes.", "Төлем CryptoBot ішінде ашылады. Ақша түскенде баланс өзі жаңарады."), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
         CodeField(store)
     }
@@ -221,7 +221,7 @@ private fun SendSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("Пер
         Line(tr("Сколько вублей", "How many vubles", "Қанша вубль"), sum, kind = KeyboardType.Number) { sum = it.filter(Char::isDigit).take(6) }
         Line(tr("Сообщение", "Message", "Хабарлама"), note, tr("Необязательно", "Optional", "Міндетті емес")) { note = it.take(120) }
         Text(if (amount > free) tr("Можно перевести не больше ", "You can send up to ", "Ең көбі ") + vubles(free) else tr("Доступно: ", "Available: ", "Қолжетімді: ") + vubles(free), Modifier.padding(horizontal = 12.dp), color = if (amount > free) p.danger else p.muted, fontSize = 14.sp, lineHeight = 19.sp)
-        MainButton(if (amount > 0) tr("Перевести ", "Send ", "Аудару: ") + vubles(amount) else tr("Перевести", "Send", "Аудару"), Modifier.padding(top = 10.dp).fillMaxWidth(), enabled = !store.busy && amount in 1..free) { store.act("send", "toId" to chosen.id, "amount" to amount, "note" to note.trim(), said = tr("Переведено", "Sent", "Аударылды")) { onClose() } }
+        MainButton(if (amount > 0) tr("Перевести ", "Send ", "Аудару: ") + coins(amount) else tr("Перевести", "Send", "Аудару"), Modifier.padding(top = 10.dp).fillMaxWidth(), enabled = !store.busy && amount in 1..free) { store.act("send", "toId" to chosen.id, "amount" to amount, "note" to note.trim(), said = tr("Переведено", "Sent", "Аударылды")) { onClose() } }
     }
 }
 @Composable
@@ -232,7 +232,7 @@ private fun LoanSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("В д�
     var part by remember { mutableStateOf("") }
     if (loan == null) {
         Text(tr("Долг без процентов. Вернуть его нужно за 7 дней, а занятые вубли нельзя перевести другим.", "There is no interest. Return it within 7 days; borrowed vubles cannot be sent to others.", "Пайызсыз. 7 күнде қайтару керек, қарызға алынған вубльді басқаға аударуға болмайды."), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
-        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (sum in listOf(500, 1000, 2000)) MainButton(grouped(sum.toLong()), Modifier.weight(1f), enabled = !store.busy) { store.act("loan", "amount" to sum, said = tr("Вубли в кошельке", "The vubles are in the wallet", "Вубль әмиянда")) { onClose() } } }
+        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (sum in listOf(500, 1000, 2000)) MainButton(coins(sum.toLong()), Modifier.weight(1f), enabled = !store.busy) { store.act("loan", "amount" to sum, said = tr("Вубли в кошельке", "The vubles are in the wallet", "Вубль әмиянда")) { onClose() } } }
         return@Sheet
     }
     Text(vubles(loan.left), fontSize = 26.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
@@ -243,136 +243,5 @@ private fun LoanSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("В д�
     Row(Modifier.padding(top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         MainButton(tr("Вернуть часть", "Return a part", "Бөлігін қайтару"), Modifier.weight(1f), enabled = !store.busy && sum in 1..minOf(loan.left, purse.balance), quiet = true) { store.act("repay", "amount" to sum) { part = "" } }
         MainButton(tr("Вернуть всё", "Return all", "Бәрін қайтару"), Modifier.weight(1f), enabled = !store.busy && purse.balance >= loan.left) { store.act("settle", said = tr("Долг закрыт", "The debt is closed", "Қарыз жабылды")) { onClose() } }
-    }
-}
-
-// ---------- the shop ----------
-
-private fun wareName(ware: Ware) = when (ware.sku) { "mega" -> tr("Мегадиск", "Megadisk", "Мегадиск"); "boost" -> tr("Дополнительный лимит ИИ", "Extra AI limit", "ЖИ қосымша лимиті"); "disk" -> tr("Место на диске", "Disk space", "Дискідегі орын"); else -> ware.title }
-/** The server writes the notes in Russian; the units are few. */
-internal fun wareNote(note: String): String = if (chatLang() == "ru") note else listOf("запросов и" to tr("", "requests and", "сұрау және"), "тыс. токенов на 24 часа" to tr("", "K tokens for 24 hours", "мың токен, 24 сағатқа"), "дней" to tr("", "days", "күн"), "ГБ" to tr("", "GB", "ГБ"), "МБ" to tr("", "MB", "МБ")).fold(note) { text, (from, to) -> text.replace(from, to) }
-private fun wareIcon(ware: Ware) = when (ware.sku) { "premium" -> Icons.Spark; "vpn" -> Lucide.Shield; "mega", "disk" -> Lucide.Drive; "boost" -> Lucide.Brain; else -> if (ware.persona != null) Lucide.Person else Lucide.Bag }
-private fun wareHue(ware: Ware) = when (ware.sku) { "premium" -> Hue.Violet; "vpn" -> Hue.Green; "mega" -> Hue.Blue; "disk" -> Hue.Amber; "boost" -> Hue.Rose; else -> Hue.Violet }
-private fun shelfName(shelf: String) = when (shelf) { "subs" -> tr("Подписки", "Subscriptions", "Жазылымдар"); "storage" -> tr("Место для файлов", "Space for files", "Файлдарға орын"); "ai" -> tr("Для ИИ", "For the AI", "ЖИ үшін"); "food" -> tr("Еда для виона", "Food for the vion", "Вионға тағам"); "look" -> tr("Персонажи ИИ", "AI characters", "ЖИ кейіпкерлері"); else -> tr("Другое", "Other", "Басқа") }
-/** What the thing gives, for the sheet of the purchase. */
-private fun gives(ware: Ware): List<String> = when (ware.sku) {
-    "premium" -> listOf(tr("Все модели ИИ, включая самые сильные", "Every AI model, the strongest included", "Ең күштілерін қоса, барлық ЖИ модельдері"), tr("Больше запросов в сутки", "More requests a day", "Тәулігіне көбірек сұрау"), tr("Доступ к API для своих программ", "The API for your own programs", "Өз бағдарламаларыңызға API"))
-    "vpn" -> listOf(tr("VVVion Connect на телефоне и компьютере", "VVVion Connect on the phone and the computer", "Телефон мен компьютердегі VVVion Connect"), tr("Подписка появится в Connect сама", "The subscription appears in Connect by itself", "Жазылым Connect ішінде өзі пайда болады"))
-    "mega" -> listOf(tr("2 ГБ для любых файлов", "2 GB for any files", "Кез келген файлға 2 ГБ"), tr("Своя музыка в Слушальне", "Your own music in the player", "Тыңдауда өз музыкаңыз"))
-    "disk" -> listOf(tr("Место прибавится навсегда", "The space is added for good", "Орын біржола қосылады"))
-    "boost" -> listOf(tr("Начнёт действовать сразу", "Works at once", "Бірден іске қосылады"), tr("Работает и у моделей Premium, если подписка есть", "Counts for Premium models too, with the subscription", "Жазылым болса, Premium модельдеріне де жарайды"))
-    else -> if (ware.persona != null) listOf(tr("Персонаж останется у вас навсегда", "The character stays with you for good", "Кейіпкер сізде біржола қалады"), tr("Выбирается в ИИ-чате, в меню модели", "Chosen in the AI chat, in the menu of the model", "ЖИ чатында, модель мәзірінде таңдалады")) else emptyList()
-}
-
-@Composable
-internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, menus: Menus, low: Dp, /** Null: signed in. */ onSignIn: (() -> Unit)?, /** Something was bought. */ onBought: (Ware) -> Unit = { }) {
-    val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
-    val shown = LocalShown.current
-    var open by remember { mutableStateOf<Ware?>(null) }
-    var done by remember { mutableStateOf<Ware?>(null) }
-    LaunchedEffect(shown) { if (shown) { store.loadShop(); if (onSignIn == null) pet.load() } }
-    var eat by remember { mutableStateOf<Ware?>(null) }
-    fun owned(ware: Ware) = ware.price == 0L || ware.persona != null && roles.any { it.id == ware.persona && it.open }
-    fun until(ware: Ware) = store.mine[ware.sku]
-    @Composable fun face(ware: Ware, size: Dp) {
-        val role = roles.firstOrNull { it.id == ware.persona && it.face.isNotEmpty() }
-        val loader = LocalPictures.current
-        if (role != null && loader != null) AsyncImage(LocalWire.current.picture(role.face), null, loader, Modifier.size(size).clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop) else Mark(wareIcon(ware), wareHue(ware).ink(p), size, round = ware.persona != null)
-    }
-    Refreshable({ store.loadShop() }, Modifier.fillMaxSize()) {
-        val wares = store.wares
-        if (wares == null) {
-            if (store.waresProblem != null) Hint(tr("Магазин не загрузился", "The shop did not load", "Дүкен жүктелмеді"), store.waresProblem, Modifier.align(Alignment.Center), tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.loadShop() } }
-            else Box(Modifier.align(Alignment.Center)) { Spinner(30.dp) }
-            return@Refreshable
-        }
-        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-        val shelves = remember(wares) { wares.groupBy { it.shelf }.toList().sortedBy { (shelf, _) -> listOf("subs", "food", "storage", "ai", "look").indexOf(shelf).let { if (it < 0) 9 else it } } }
-        LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            store.balance?.let { sum -> item(key = "sum") { Row(Modifier.fillMaxWidth().plate(p, p.accent, 24.dp).clickable(role = Role.Button) { menus.go("bank") }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Mark(Lucide.Bank, p.accentText)
-                Column(Modifier.weight(1f)) { Text(vubles(sum), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(tr("В кошельке", "In the wallet", "Әмиянда"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
-                IconButton(Icons.Plus, tr("Пополнить", "Top up", "Толтыру")) { store.sheet = "topup" }
-            } } }
-            store.bill?.let { bill -> item(key = "bill") { BillCard(store, bill) } }
-            for ((shelf, some) in shelves) {
-                item(key = "h-$shelf") { PartHead(shelfName(shelf)) }
-                if (shelf == "subs" || shelf == "storage") items(some.chunked(if (wide) 4 else 2), key = { it.first().sku }) { pair -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
-                    for (ware in pair) WareCard(ware, until(ware), { face(ware, 44.dp) }, Modifier.weight(1f)) { open = ware }
-                    repeat((if (wide) minOf(4, some.size) else 2) - pair.size) { Spacer(Modifier.weight(1f)) }
-                } }
-                else if (shelf == "food") items(some.chunked(if (wide) 6 else 3), key = { it.first().sku }) { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                    for (ware in row) FoodCard(ware, pet.now?.foods?.firstOrNull { "food:${it.id}" == ware.sku }?.count ?: 0, Modifier.weight(1f)) { if (onSignIn != null) onSignIn() else eat = ware }
-                    repeat((if (wide) 6 else 3) - row.size) { Spacer(Modifier.weight(1f)) }
-                } }
-                else if (shelf == "ai") items(some, key = { it.sku }) { ware -> Column(Modifier.fillMaxWidth().plate(p, wareHue(ware).ink(p), 24.dp).clickable(role = Role.Button) { open = ware }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { face(ware, 44.dp); Text(wareName(ware), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Price(ware.price) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (part in boostParts(ware.note)) Tag(part, p.muted) }
-                } }
-                else item(key = "l-$shelf") { Column(Modifier.fillMaxWidth().plate(p, round = 24.dp).padding(horizontal = 6.dp, vertical = 6.dp)) { for (ware in some) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { open = ware }.padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        face(ware, 46.dp)
-                        Column(Modifier.weight(1f)) { Text(wareName(ware), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (ware.note.isNotEmpty()) Text(wareNote(ware.note), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        if (owned(ware)) Row(Modifier, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(Icons.Check, 16.dp, p.ok); Text(tr("Есть", "Yours", "Бар"), color = p.ok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } else Price(ware.price)
-                    }
-                } } }
-            }
-
-        }
-    }
-    open?.let { ware -> Sheet(null, { open = null }) {
-        val sum = store.balance
-        val short = if (sum == null) 0L else ware.price - sum
-        val paid = until(ware)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { face(ware, 64.dp); Column(Modifier.weight(1f)) { Text(wareName(ware), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold); Text(wareNote(ware.note), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp) } }
-        Column(Modifier.padding(top = 14.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (line in gives(ware)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Glyph(Icons.Check, 18.dp, p.ok, Modifier.padding(top = 2.dp)); Text(line, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 21.sp) } }
-        if (paid != null) Tag(tr("Оплачено до ", "Paid until ", "Төленген мерзімі ") + dateWord(paid), p.ok, Modifier.padding(top = 12.dp))
-        if (owned(ware)) { MainButton(tr("Уже у вас", "Already yours", "Сізде бар"), Modifier.padding(top = 16.dp).fillMaxWidth(), enabled = false) { }; return@Sheet }
-        val needsMail = !store.verified && ware.sku in setOf("premium", "vpn", "mega")
-        Text(when { onSignIn != null -> tr("Для покупки нужен аккаунт.", "Buying needs an account.", "Сатып алу үшін аккаунт керек."); needsMail -> tr("Сначала подтвердите почту: Профиль, Данные и безопасность.", "Confirm the email first: Profile, Details and security.", "Алдымен поштаны растаңыз: Профиль, Деректер және қауіпсіздік."); short > 0 -> tr("Не хватает: ", "You are short of ", "Жетпейді: ") + vubles(short); else -> tr("После покупки останется ", "After the purchase you will have ", "Сатып алған соң қалады: ") + vubles((sum ?: 0) - ware.price) }, Modifier.padding(top = 14.dp), color = if (short > 0 || needsMail) p.danger else p.muted, fontSize = 15.sp, lineHeight = 21.sp)
-        MainButton(when { onSignIn != null -> tr("Войти", "Sign in", "Кіру"); short > 0 -> tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"); store.busy -> tr("Покупаю…", "Buying…", "Сатып алынуда…"); paid != null -> tr("Продлить за ", "Renew for ", "Ұзарту: ") + vubles(ware.price); else -> tr("Купить за ", "Buy for ", "Сатып алу: ") + vubles(ware.price) }, Modifier.padding(top = 16.dp).fillMaxWidth(), enabled = !store.busy && !needsMail) {
-            when { onSignIn != null -> { open = null; onSignIn() }; short > 0 -> { open = null; store.sheet = "topup" }; else -> store.buy(ware) { open = null; done = ware; onBought(ware) } }
-        }
-    } }
-    done?.let { ware -> Sheet(null, { done = null }) { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Mark(Icons.Check, p.ok, 72.dp, round = true)
-        Text(tr("Готово: ", "Done: ", "Дайын: ") + wareName(ware), Modifier.padding(top = 6.dp), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-        until(ware)?.let { Text(tr("Действует до ", "Works until ", "Мерзімі: ") + dateWord(it), color = p.muted) }
-        MainButton(when (ware.sku) { "vpn" -> tr("Открыть Connect", "Open Connect", "Connect ашу"); "mega", "disk" -> tr("Открыть Хранилище", "Open the storage", "Қойманы ашу"); else -> tr("Открыть ИИ-чат", "Open the AI chat", "ЖИ чатын ашу") }, Modifier.padding(top = 10.dp).fillMaxWidth()) { done = null; when (ware.sku) { "vpn" -> menus.connect(); "mega", "disk" -> menus.go("disk"); else -> menus.go("ai") } }
-        MainButton(tr("Остаться в магазине", "Stay in the shop", "Дүкенде қалу"), Modifier.fillMaxWidth(), quiet = true) { done = null }
-    } } }
-    eat?.let { ware ->
-        val id = ware.sku.removePrefix("food:"); val own = pet.now?.foods?.firstOrNull { it.id == id }
-        FoodSheet(store, Food(id, ware.price, own?.joy ?: Regex("\\d+").find(ware.note)?.value?.toIntOrNull() ?: 0, own?.count ?: 0), pet.now?.favorite == id, store.balance ?: 0, { eat = null; store.sheet = "topup" }, { pet.refresh() }) { eat = null }
-    }
-    MoneySheets(store, menus)
-}
-@Composable
-private fun FoodCard(ware: Ware, count: Int, modifier: Modifier, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val id = ware.sku.removePrefix("food:")
-    Box(modifier.plate(p, round = 24.dp).clickable(role = Role.Button, onClick = onClick)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-            FoodPicture(id, 74.dp)
-            Text(foodTitle(id), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Price(ware.price)
-        }
-        if (count > 0) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Tag("$count", p.accentText) }
-    }
-}
-/** "+100 запросов и +400 тыс. токенов на 24 часа" as two chips. */
-internal fun boostParts(note: String): List<String> = wareNote(note).split(" и +", " and +", " және +").mapIndexed { index, part -> if (index == 0) part else "+$part" }.filter { it.isNotBlank() }
-@Composable
-private fun Price(value: Long) = Text(grouped(value), color = LocalPalette.current.accentText, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-@Composable
-private fun WareCard(ware: Ware, until: Long?, face: @Composable () -> Unit, modifier: Modifier, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val ink = wareHue(ware).ink(p)
-    val shape = RoundedCornerShape(24.dp)
-    Column(modifier.fillMaxHeight().clip(shape).background(Brush.linearGradient(listOf(lerp(p.elev, ink, if (ware.sku == "premium") .22f else .1f), p.elev))).border(1.dp, if (ware.sku == "premium") ink.copy(alpha = .4f) else p.hair, shape).clickable(role = Role.Button, onClick = onClick).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) { face(); if (until != null) Tag(tr("Есть", "Yours", "Бар"), p.ok) else if (ware.sku == "premium") Tag(tr("Хит", "Hit", "Хит"), ink) }
-        Column(Modifier.weight(1f)) { Text(wareName(ware), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(if (until != null) tr("до ", "until ", "мерзімі ") + dateWord(until) else wareNote(ware.note), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        Price(ware.price)
     }
 }

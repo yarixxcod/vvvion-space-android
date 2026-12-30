@@ -68,15 +68,19 @@ internal object Viewer {
         android.app.ActivityOptions.makeCustomAnimation(context, R.anim.vv_rise, R.anim.vv_stay).toBundle())
 
     /** One file, with its neighbours when it is a page: styles, scripts and pictures sent together with it. */
-    suspend fun open(context: Context, name: String, files: List<Pair<String, File>>, entry: String? = name) {
+    suspend fun open(context: Context, name: String, files: List<Pair<String, File>>, entry: String? = name, net: Boolean = false, share: ToShare? = null) {
         val folder = withContext(Dispatchers.IO) { room(context).also { folder -> for ((path, file) in files) file.copyTo(File(folder, innerPath(path) ?: file.name).apply { parentFile?.mkdirs() }, true) } }
-        start(context, folder, name, entry?.let(::innerPath))
+        given = folder.name to share
+        start(context, folder, name, entry?.let(::innerPath), net)
     }
     /** Text a model has just written, as if it were files. [net]: a page may take pictures, fonts and well-known libraries from the internet. */
-    suspend fun openText(context: Context, title: String, files: List<Pair<String, String>>, entry: String) {
+    suspend fun openText(context: Context, title: String, files: List<Pair<String, String>>, entry: String, /** Gives the page out by a link. */ share: ToShare? = null) {
         val folder = withContext(Dispatchers.IO) { room(context).also { folder -> for ((path, text) in files) File(folder, innerPath(path) ?: continue).apply { parentFile?.mkdirs() }.writeText(text) } }
+        given = folder.name to share
         start(context, folder, title.ifEmpty { entry }, entry, true)
     }
+    /** What was opened last and how it is given out. It lives in memory only: after a restart the file itself is shared. */
+    var given: Pair<String, ToShare?>? = null; private set
     fun folder(context: Context, name: String) = File(File(context.cacheDir, ROOT), name.filter(Char::isDigit))
 }
 
@@ -128,6 +132,8 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
     var code by remember(open) { mutableStateOf(false) }
     var list by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    var giving by remember { mutableStateOf<ToShare?>(null) }
+    giving?.let { ShareSheet(it) { giving = null } }
     LaunchedEffect(folder) {
         val here = folder
         val found = withContext(Dispatchers.IO) { here.walkTopDown().filter { it.isFile }.map { it.relativeTo(here).path }.sorted().toList() }
@@ -161,7 +167,10 @@ private fun Look(top: File, title: String, entry: String?, light: Boolean, back:
             if (!list && kind == DocKind.SITE) IsleButton(Icons.Code, if (code) tr("Показать страницу", "Show the page", "Бетті көрсету") else tr("Показать код", "Show the code", "Кодты көрсету"), { code = !code }, on = code)
             if (many) IsleButton(Icons.Menu, tr("Файлы", "Files", "Файлдар"), { list = !list }, on = list)
             if (!list && shown != null) IsleButton(Icons.Save, tr("Сохранить в «Загрузки»", "Save to Downloads", "«Жүктеулерге» сақтау"), { scope.launch { ChatFiles.keepFile(context, shown, keptName(title, shown.name)) } })
-            if (!list && shown != null) IsleButton(Icons.Share, tr("Поделиться или открыть в другом приложении", "Share or open in another app", "Бөлісу не басқа қолданбада ашу"), { scope.launch { ChatFiles.hand(context, shown, ChatFile("", shown.name, webMime(shown.name), shown.length()), true) } })
+            if (!list && shown != null) IsleButton(Icons.Share, tr("Поделиться или открыть в другом приложении", "Share or open in another app", "Бөлісу не басқа қолданбада ашу"), {
+                val link = Viewer.given?.takeIf { it.first == top.name && shown.name == entry }?.second
+                if (link != null) giving = link else scope.launch { ChatFiles.hand(context, shown, ChatFile("", shown.name, webMime(shown.name), shown.length()), true) }
+            })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -233,11 +242,14 @@ private fun outside(url: Uri, request: WebResourceRequest) = request.method == "
 private fun SiteView(root: File, entry: String, scripts: Boolean, net: Boolean, onWeb: (WebView?) -> Unit, onPage: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val web = remember { WebView(context).apply {
+        // Without a size of its own the page believes that its window is of zero height, and everything of "100vh" is invisible: slides, first screens, whole decks.
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
         settings.run {
             javaScriptEnabled = scripts
             allowFileAccess = false
             allowContentAccess = false
-            domStorageEnabled = net
+            // A page that remembers the slide stops with an error where there is no storage.
+            domStorageEnabled = scripts
             @Suppress("DEPRECATION") run { databaseEnabled = false; saveFormData = false }
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)

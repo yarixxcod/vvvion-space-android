@@ -55,7 +55,7 @@ internal fun GiftSheet(store: MoneyStore, to: String, onTopUp: () -> Unit, onClo
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if (on) p.tint else Color.Transparent).border(if (on) 2.dp else 1.dp, if (on) p.accent else p.hair, RoundedCornerShape(20.dp)).clickable(role = Role.RadioButton) { chosen = gift }.semantics { selected = on }.padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     GiftArt(gift.sku, Modifier.fillMaxWidth().aspectRatio(1f))
                     Text(gift.title, Modifier.padding(top = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(grouped(gift.price), color = p.accentText, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                    CoinText(coins(gift.price), color = p.accentText, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
                 }
             }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -67,7 +67,7 @@ internal fun GiftSheet(store: MoneyStore, to: String, onTopUp: () -> Unit, onClo
         val sum = store.balance
         val short = sum != null && price > sum
         if (short) Text(tr("Не хватает: ", "You are short of ", "Жетпейді: ") + vubles(price - (sum ?: 0)), color = p.danger, fontSize = 15.sp)
-        MainButton(when { store.busy -> tr("Отправляю…", "Sending…", "Жіберудемін…"); chosen == null -> tr("Выберите подарок", "Choose a gift", "Сыйлықты таңдаңыз"); short -> tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"); else -> tr("Подарить за ", "Send for ", "Сыйлау: ") + vubles(price) }, Modifier.fillMaxWidth(), !store.busy && chosen != null && (short || handle.length >= 3)) {
+        MainButton(when { store.busy -> tr("Отправляю…", "Sending…", "Жіберудемін…"); chosen == null -> tr("Выберите подарок", "Choose a gift", "Сыйлықты таңдаңыз"); short -> tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"); else -> tr("Подарить за ", "Send for ", "Сыйлау: ") + coins(price) }, Modifier.fillMaxWidth(), !store.busy && chosen != null && (short || handle.length >= 3)) {
             if (short) onTopUp() else chosen?.let { gift -> store.act("gift", "sku" to gift.sku, "to" to handle, "note" to note.trim(), "order" to order, path = "/shop", said = tr("Подарок отправлен", "The gift is sent", "Сыйлық жіберілді"), key = order) { onClose() } }
         }
     }
