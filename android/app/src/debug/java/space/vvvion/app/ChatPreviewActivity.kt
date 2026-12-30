@@ -70,8 +70,8 @@ class ChatPreviewActivity : ComponentActivity() {
             "grab-found", "grab-done" -> { desk.place = "grab"; desk.grab.lay(readFound(org.json.JSONObject(FOUND)), if (screen == "grab-found") GrabTask("t", "load", 42, 22_400_000, 53_000_000, 3_100_000, "", "", emptyList()) else GrabTask("t", "done", 100, 0, 0, 0, "", "", listOf(GrabFile("Как устроен маяк.mp4", 53_000_000, "video/mp4", "video", "/api/grab?file=t&n=0")))) }
             "article" -> { desk.place = "news"; desk.news.reading = NewsRow("n1", "В Алматы открыли новую линию метро до аэропорта", "https://news.example/1", "Tengrinews", "KZ", System.currentTimeMillis() - 3_600_000, "", "") }
             "pet", "pet-gift", "pet-look" -> { desk.place = "profile"; desk.sheet = "pet" }
-            "ai-settings" -> { desk.place = "ai"; desk.sheet = "rules" }
-            "face-stage", "face-joy" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { FaceStage(if (screen == "face-joy") AiFaceKind.Visor else AiFaceKind.Spark, AiFaceKind.Pebble, { }) { } } } })
+            "ai-settings", "ai-settings-look" -> { desk.place = "ai"; desk.sheet = "rules" }
+            "face-stage", "face-look" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { androidx.compose.runtime.LaunchedEffect(Unit) { desk.ai.setup.load() }; if (desk.ai.setup.now != null) FaceStage(desk.ai.setup, true) { } } } })
             "speed-done" -> { desk.place = "speed"; desk.meter.lay(Speed(184.3, 47.9, 23.0, 3.4, 61.0, 41_000_000, "Almaty, ALA"), List(26) { "down" to 120 + 70 * kotlin.math.sin(it / 4.0) } + List(22) { "up" to 40 + 9 * kotlin.math.cos(it / 3.0) }) }
             "voice-clone", "voice-talk", "voice-sound" -> { desk.place = "voice"; desk.voices.deed = screen.removePrefix("voice-") }
             "login-second" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { LoginScreen(desk, menus, Held("t", listOf("app", "mail", "spare"))) { } } } })
@@ -117,7 +117,7 @@ class ChatPreviewActivity : ComponentActivity() {
             "list" -> desk.place = "people"
             "room" -> { desk.place = "people"; desk.people.show("room-felmochka") }
             "digest" -> { desk.place = "people"; desk.scope.launch { desk.people.show("room-felmochka").join(); delay(400); desk.people.open?.ask("") } }
-            "ai" -> desk.ai.open("chat-sample-1")
+            "ai", "ai-look" -> desk.ai.open("chat-sample-1")
             "ask" -> { desk.ai.draft = "Что решили?"; desk.ai.submit() }
         }
     }
@@ -279,21 +279,21 @@ internal class SampleWire(private val context: android.content.Context, private 
             if (ready) worn = 2; JSONObject().put("id", "l2").put("state", if (ready) "ready" else "drawing").put("code", some) }
         path == "/ai/settings" -> JSONObject("""{"name":"Искорка","usualName":"VVVion","face":"spark","prompt":"Отвечай коротко и с примером.","voice":true,"voiceReady":true,"memory":{"ok":true,"on":true,"rows":[{"id":"f1","text":"город: Алматы","at":"2026-12-20T10:00:00Z"},{"id":"f2","text":"проект: VVVion Space","at":"2026-12-19T10:00:00Z"}]},
             "mcp":{"max":8,"rows":[{"id":"m1","name":"DeepWiki","endpoint":"https://mcp.deepwiki.com/mcp","about":"Вопросы по любому открытому репозиторию GitHub","on":true,"always":false,"ok":true,"secret":false,"revision":1,"tools":[{"name":"ask_question","on":true,"reads":true}],"blocked":0}],"cards":[{"id":"exa","name":"Exa","endpoint":"https://mcp.exa.ai/mcp","about":"Поиск в интернете"}]},
-            "interests":{"topics":["code","music"],"tone":"short","allTopics":[{"id":"code","label":"Код"},{"id":"science","label":"Наука"},{"id":"music","label":"Музыка"},{"id":"cinema","label":"Кино"}],"allTones":[{"id":"short","label":"Коротко"},{"id":"clear","label":"По делу"}]}}""")
+            "interests":{"topics":["code","music"],"tone":"short","allTopics":[{"id":"code","label":"Код"},{"id":"science","label":"Наука"},{"id":"music","label":"Музыка"},{"id":"cinema","label":"Кино"}],"allTones":[{"id":"short","label":"Коротко"},{"id":"clear","label":"По делу"}]}}""").put("look", if (worn >= 0) sampleLook(worn) else JSONObject.NULL)
         path.startsWith("/article?") -> JSONObject("""{"url":"https://news.example/1","article":{"title":"В Алматы открыли новую линию метро до аэропорта","author":"Айжан Серикова","image":"","site":"news.example","url":"https://news.example/1","blocks":[{"kind":"p","text":"Первый поезд отправился со станции «Жибек Жолы» в шесть утра. Дорога до терминала занимает двадцать семь минут, поезда идут каждые восемь минут."},{"kind":"h","text":"Сколько стоит проезд"},{"kind":"p","text":"Билет стоит столько же, сколько в городе. Пересадка на автобус в течение часа бесплатная."},{"kind":"q","text":"«Мы ждали этого дня одиннадцать лет», сказал главный инженер проекта."},{"kind":"li","text":"Пять новых станций"},{"kind":"li","text":"Лифты на каждой платформе"}]}}""")
         else -> JSONObject()
     }
     private var joy = if (screen == "pet-gift") 74 else 41
     private var apples = 12
     private val looks by lazy { JSONArray(context.assets.open("looks.json").use { String(it.readBytes()) }) }
-    private var worn = if (screen == "pet-look") 1 else -1
+    private var worn = if (screen.endsWith("-look")) 1 else -1
     private var drawn = 0
     private fun sampleLook(at: Int) = JSONObject().put("id", "l$at").put("title", listOf("Лис в шарфе", "Кот учёный", "Дракончик", "Сова-пилот")[at]).put("code", looks.getJSONArray(at))
     /** A pet that really eats, so that the whole meal can be looked at. */
     private fun pet(gained: Int = 0) = JSONObject("""{"face":"spark","name":"${if (screen == "pet-gift") "Рыжик" else ""}","joy":$joy,"mood":"${if (joy >= 80) "glad" else "calm"}","good":80,"full":false,"favorite":"sushi","strokes":3,"treat":"banana","caredToday":${joy >= 80},
         "path":{"day":${if (joy >= 80) 7 else 6},"days":30,"streak":6,"best":9,"rests":1,"marks":[{"day":3,"vubli":20,"premiumDays":0,"badge":null,"done":true},{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week","done":${joy >= 80}},{"day":14,"vubli":100,"premiumDays":0,"badge":null,"done":false},{"day":21,"vubli":150,"premiumDays":0,"badge":null,"done":false},{"day":30,"vubli":0,"premiumDays":14,"badge":"pet-month","done":false}]},
         "foods":[{"id":"apple","price":5,"joy":8,"count":$apples},{"id":"banana","price":7,"joy":10,"count":0},{"id":"sushi","price":28,"joy":51,"count":2},{"id":"donut","price":12,"joy":16,"count":40},{"id":"pizza","price":20,"joy":25,"count":0},{"id":"ice-cream","price":15,"joy":19,"count":100}],
-        "remind":true,"verified":true,"balance":12480,"gained":$gained${if (gained > 0 && joy >= 80) ""","gifts":[{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week"}]""" else ""}}""").apply { if (worn >= 0) put("look", sampleLook(worn)) }
+        "remind":true,"verified":true,"balance":12480,"gained":$gained${if (gained > 0 && joy >= 80) ""","gifts":[{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week"}]""" else ""}}""").apply { put("look", if (worn >= 0) sampleLook(worn) else JSONObject.NULL) }
     override suspend fun post(path: String, body: JSONObject, key: String): JSONObject { delay(150); return if (path == "/leisure") (if (body.optString("action") == "run-open") JSONObject().put("id", "r1").put("game", body.optString("game").ifEmpty { "garden" }).put("seed", 77) else JSONObject().put("ok", true)) else if (path == "/pet" && body.optString("action") == "look-draw") { drawn = 0; JSONObject().put("id", "l2") } else if (path == "/pet") { if (body.optString("action") == "look-wear") worn = body.optString("id").removePrefix("l").toIntOrNull() ?: -1;  val eats = body.optString("action") == "feed"; if (eats) { joy += 8; apples-- }; pet(if (eats) 8 else 0) } else if (path == "/circle/ask") JSONObject().put("model", "GPT-5").put("text", "- Обсудили вакансию на **hh.kz**.\n- Передан файл **ssh-fix-commands.txt**.\n- Созвон **завтра в 11:00**, ответа ещё нет.") else JSONObject().put("id", "x-${System.nanoTime()}") }
     override fun events(path: String, body: JSONObject?, key: String, after: String): Flow<ServerEvent> = flow {
         if (path != "/chat") { delay(60_000); return@flow }

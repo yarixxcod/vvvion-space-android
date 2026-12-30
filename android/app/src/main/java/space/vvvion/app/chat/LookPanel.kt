@@ -50,7 +50,7 @@ private class Pattern(val data: String, val view: ImageBitmap)
 
 /** Under the pet, in place of the tray: a picture, words, and the looks it already has. The pet above changes while the model draws. */
 @Composable
-internal fun LookPanel(store: PetStore, kind: AiFaceKind, onFaces: () -> Unit, onClose: () -> Unit) = Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
+internal fun LookPanel(store: PetStore, kind: AiFaceKind, onFace: (AiFaceKind) -> Unit, onClose: () -> Unit) = Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
     val context = LocalContext.current
     val host = LocalHost.current
     val focus = LocalFocusManager.current
@@ -95,8 +95,12 @@ internal fun LookPanel(store: PetStore, kind: AiFaceKind, onFaces: () -> Unit, o
             else tr("Картинка, описание или всё вместе.", "A picture, words or both.", "Сурет, сипаттама немесе екеуі де.") + if (shelf != null) tr(" Сегодня осталось ", " Left today: ", " Бүгін қалды: ") + shelf.left else "", Modifier.padding(horizontal = 18.dp).fillMaxWidth(), color = Color.White.copy(alpha = .76f), fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
     }
     val worn = store.now?.lookId.orEmpty()
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-        LookTile(remember(kind) { Skin(kind) }, if (worn.isEmpty()) tr("Другой", "Another", "Басқа") else tr("Обычный", "Usual", "Әдеттегі"), worn.isEmpty(), drawing == null) { if (worn.isEmpty()) onFaces() else store.change("action" to "look-wear", "id" to "") }
+    // The ready figures are all here, one touch away; the ones made by the person are in a row of their own.
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp)) { for (one in AiFaceKind.entries) {
+        val on = worn.isEmpty() && one == kind
+        Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(19.dp)).background(Color.White.copy(alpha = if (on) .24f else .09f)).border(2.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape(19.dp)).clickable(drawing == null && !store.busy, role = Role.RadioButton) { if (!on) onFace(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(one, FaceMood.CALM, 42.dp) }
+    } }
+    if (!shelf?.looks.isNullOrEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         for (one in shelf?.looks.orEmpty()) key(one.id) {
             Box {
                 LookTile(remember(one) { Skin(kind, one.code) }, one.title.ifEmpty { tr("Без имени", "No name", "Атаусыз") }, worn == one.id, drawing == null) { if (worn != one.id) store.change("action" to "look-wear", "id" to one.id) }

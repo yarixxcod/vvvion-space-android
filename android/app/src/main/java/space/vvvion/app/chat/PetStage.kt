@@ -109,7 +109,6 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
     var gift by remember { mutableStateOf<PetGift?>(null) }
     var pick by remember { mutableStateOf<String?>(null) }
     var way by remember { mutableStateOf(false) }
-    var faces by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Pair<String, Offset>?>(null) }
     var body by remember { mutableStateOf(Rect.Zero) }
     var trayTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
@@ -185,7 +184,7 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
                 }
                 key(plus.second) { if (plus.first > 0) Gained(plus.first, Modifier.align(Alignment.TopCenter)) }
             }
-            if (looks) { LookPanel(store, kind, { faces = true }) { looks = false }; return@Column }
+            if (looks) { LookPanel(store, kind, onWear) { looks = false }; return@Column }
             Row(Modifier.fillMaxWidth().onGloballyPositioned { trayTop = it.boundsInRoot().top }.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
                 pet.treat?.let { id -> Tile(id, tr("Подарок", "Gift", "Сыйлық"), 0, false, true, tr("Бесплатное угощение на сегодня: ", "The free treat of today: ", "Бүгінгі тегін тағам: ") + foodTitle(id), Modifier.clickable(role = Role.Button) { store.change("action" to "treat") }) }
                 for (food in pet.tray) key(food.id) {
@@ -215,7 +214,6 @@ private fun PetRoom(store: PetStore, money: MoneyStore, kind: AiFaceKind, panel:
     }
     if (pet != null && way) WaySheet(store, pet) { way = false }
     pet?.foods?.firstOrNull { it.id == pick && it.price != null }?.let { food -> FoodSheet(money, food, pet.favorite == food.id, pet.balance, { pick = null; onTopUp() }, { store.refresh() }) { pick = null } }
-    if (faces) FaceStage(kind, kind, { onWear(it); scope.launch { delay(900); if (store.now?.look != null) store.act(false, "action" to "look-wear", "id" to "") else store.load() } }) { faces = false }
 }
 
 @Composable

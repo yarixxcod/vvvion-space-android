@@ -143,11 +143,13 @@ adb shell settings put global animator_duration_scale 0
 # The look of the pet: worn, the panel, and a drawing part by part.
 look pet-look pet-look false "Внешность\|Look"; hit "Внешность|Look"; sleep 1; adb exec-out screencap -p > shots/pet-look-panel.png
 adb shell settings put global animator_duration_scale 1
-adb shell input tap 640 1560; sleep 1; adb shell input text "dragon"; adb shell input keyevent 4; sleep 1; hit "Преобразить|Transform"; sleep 4; adb exec-out screencap -p > shots/pet-look-drawing.png; sleep 9; adb exec-out screencap -p > shots/pet-look-ready.png
+hit "Каким он должен быть|What it should be like"; sleep 1; adb shell input text "dragon"; adb shell input keyevent 4; sleep 1; hit "Преобразить|Transform"; sleep 4; adb exec-out screencap -p > shots/pet-look-drawing.png; sleep 9; adb exec-out screencap -p > shots/pet-look-ready.png
 adb shell settings put global animator_duration_scale 0
 look pet-more pet-gift false "Рыжик"; adb shell input swipe 1000 1800 100 1800 200; sleep 1; adb shell input swipe 1000 1800 100 1800 200; sleep 1; hit "Пицца, |Pizza, "; adb exec-out screencap -p > shots/pet-buy.png
 look face-stage face-stage false "Искра\|Spark"
-look face-joy face-joy false "Визор\|Visor"
+look face-look face-look false "Кот учёный"
+look ai-look ai-look false "martinfowler"
+look ai-settings-look ai-settings-look true "Кот учёный"
 look news-light news true "Tengrinews"
 look voice-clone voice-clone false "Образец\|sample"
 look voice-talk voice-talk true "Ещё реплика\|One more line"

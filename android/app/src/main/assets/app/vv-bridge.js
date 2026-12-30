@@ -97,7 +97,7 @@
     document.addEventListener('touchstart', probe, { passive: true, capture: true });
   })();
 
-  var VERSION = '4.19.0';
+  var VERSION = '4.19.1';
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
 
   /* 3.0.5: best-effort text of the answer that was just rendered (the site's markdown container .prose-y), for notifications that come without a preview. */

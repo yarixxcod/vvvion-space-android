@@ -31,9 +31,10 @@ internal fun readPet(row: JSONObject): Pet {
         readLook(row.optJSONObject("look")?.optJSONArray("code")), row.optJSONObject("look")?.optString("id").orEmpty(), row.text("drawing"))
 }
 internal data class LookCard(val id: String, val title: String, val code: LookCode)
+internal fun readLookCard(row: JSONObject?): LookCard? { if (row == null) return null; return LookCard(row.optString("id"), row.optString("title"), readLook(row.optJSONArray("code")) ?: return null) }
 /** The looks a person has, and how many more can be drawn today. */
 internal data class LookShelf(val looks: List<LookCard>, val left: Int, val limit: Int)
-internal fun readLookShelf(row: JSONObject): LookShelf? = if (!row.has("limit")) null else LookShelf(row.optJSONArray("looks").each { one -> readLook(one.optJSONArray("code"))?.let { LookCard(one.optString("id"), one.optString("title"), it) } }, row.optInt("left"), row.optInt("limit"))
+internal fun readLookShelf(row: JSONObject): LookShelf? = if (!row.has("limit")) null else LookShelf(row.optJSONArray("looks").each { one -> readLookCard(one) }, row.optInt("left"), row.optInt("limit"))
 internal fun foodTitle(id: String) = when (id) {
     "apple" -> tr("Яблоко", "Apple", "Алма"); "strawberry" -> tr("Клубника", "Strawberry", "Құлпынай"); "banana" -> tr("Банан", "Banana", "Банан"); "watermelon" -> tr("Арбуз", "Watermelon", "Қарбыз")
     "cookie" -> tr("Печенье", "Cookie", "Печенье"); "milk" -> tr("Молоко", "Milk", "Сүт"); "cheese" -> tr("Сыр", "Cheese", "Ірімшік"); "donut" -> tr("Пончик", "Donut", "Донат"); "cupcake" -> tr("Капкейк", "Cupcake", "Капкейк")
@@ -58,9 +59,14 @@ internal class PetStore(private val scope: CoroutineScope, private val wire: Cha
     var missing by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
 
+    /** Told whenever the server says what it wears: the same figure stands beside the answers of the assistant. */ var onLook: (JSONObject?) -> Unit = { }
+    /** The look was changed somewhere else in the app. */
+    fun dress(card: LookCard?) { val pet = now ?: return; if (pet.lookId != card?.id.orEmpty()) now = pet.copy(look = card?.code, lookId = card?.id.orEmpty()) }
+    private fun put(row: JSONObject): Pet { val next = readPet(row); now = next; if (row.has("look")) onLook(row.optJSONObject("look")); return next }
+
     suspend fun load() {
         if (!wire.signedIn()) return
-        try { now = readPet(wire.get("/pet")); problem = null; missing = false } catch (error: WireError) { if (error.status == 404) missing = true; problem = error.message }
+        try { put(wire.get("/pet")); problem = null; missing = false } catch (error: WireError) { if (error.status == 404) missing = true; problem = error.message }
     }
     fun refresh() { scope.launch { load() } }
 
@@ -91,7 +97,7 @@ internal class PetStore(private val scope: CoroutineScope, private val wire: Cha
             val code = readLook(row.optJSONArray("code"))
             when (row.optString("state")) {
                 "drawing" -> if (code != null && (sketch == null || code.size >= (sketch?.size ?: 0))) sketch = code
-                "ready" -> { now = now?.copy(look = code, lookId = id, drawing = null); Buzz.done(context); turned++; break }
+                "ready" -> { now = now?.copy(look = code, lookId = id, drawing = null); onLook(row); Buzz.done(context); turned++; break }
                 else -> { Buzz.fail(context); context.toast(row.optString("error").ifEmpty { tr("Не получилось. Попробуйте ещё раз", "It did not work. Try again", "Болмады. Қайталап көріңіз") }); break }
             }
         }
@@ -101,7 +107,7 @@ internal class PetStore(private val scope: CoroutineScope, private val wire: Cha
     suspend fun act(quiet: Boolean = false, vararg pairs: Pair<String, Any?>): Pet? {
         if (busy) return null
         busy = true
-        return try { readPet(wire.post("/pet", body(*pairs))).also { now = it } }
+        return try { put(wire.post("/pet", body(*pairs))) }
         catch (error: WireError) { if (!quiet) { Buzz.fail(context); context.toast(error.message.orEmpty()); if (!error.offline) load() }; null } finally { busy = false }
     }
     fun change(vararg pairs: Pair<String, Any?>) { scope.launch { if (act(false, *pairs) != null) Buzz.done(context) } }

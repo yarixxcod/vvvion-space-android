@@ -97,10 +97,15 @@ internal fun FaceFloor(kind: Skin, modifier: Modifier, lift: () -> Float) = Canv
 
 /** An assistant on the whole screen. Its finger turns it, a touch makes it glad, the words below show every emotion. */
 @Composable
-internal fun FaceStage(first: AiFaceKind, chosen: AiFaceKind, onChoose: ((AiFaceKind) -> Unit)?, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+internal fun FaceStage(setup: SetupStore, /** False for a guest: only to look. */ choose: Boolean, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    /** A ready face, or one of the looks of the account. */
+    val first = remember { setup.skin }
     var kind by remember { mutableStateOf(first) }
+    var card by remember { mutableStateOf(setup.look.takeIf { first.look != null }) }
+    LaunchedEffect(Unit) { if (choose) setup.loadLooks() }
+    val title = if (kind.look != null) card?.title.orEmpty().ifEmpty { tr("Мой облик", "My look", "Менің келбетім") } else kind.kind.title
     var mood by remember { mutableStateOf(FaceMood.CALM) }
     val clock = rememberClock(true)
     val turnX = remember { Animatable(0f) }; val turnY = remember { Animatable(0f) }
@@ -128,24 +133,28 @@ internal fun FaceStage(first: AiFaceKind, chosen: AiFaceKind, onChoose: ((AiFace
                 Box(Modifier.padding(top = side * .72f).size(side).graphicsLayer { alpha = .26f; compositingStrategy = CompositingStrategy.Offscreen; translationY = lift() * size.height }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black, .42f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
                     FaceFigure(kind, mood, clock, { turnX.value }, { -turnY.value }, Modifier.fillMaxSize().graphicsLayer { scaleY = -1f })
                 }
-                Box(Modifier.size(side).graphicsLayer { val part = rise.value; scaleX = .7f + .3f * part; scaleY = scaleX; alpha = part.coerceIn(0f, 1f); transformOrigin = TransformOrigin(.5f, .86f) }.semantics { contentDescription = kind.title }) {
+                Box(Modifier.size(side).graphicsLayer { val part = rise.value; scaleX = .7f + .3f * part; scaleY = scaleX; alpha = part.coerceIn(0f, 1f); transformOrigin = TransformOrigin(.5f, .86f) }.semantics { contentDescription = title }) {
                     FaceFigure(kind, mood, clock, { turnX.value }, { turnY.value }, Modifier.fillMaxSize())
                     if (mood == FaceMood.JOY) Sparks(kind, clock)
                 }
             }
         }
-        Text(kind.title, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = Color.White, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (one in FaceMood.entries) {
             val on = mood == one
             Box(Modifier.heightIn(min = 46.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else .12f)).clickable(role = Role.Tab) { mood = one }.semantics { selected = on }.padding(horizontal = 17.dp), Alignment.Center) { Text(one.title, color = if (on) Color(0xFF14151A) else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         } }
-        if (onChoose != null) {
-            Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (one in AiFaceKind.entries) {
-                val on = kind == one
-                Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = if (on) .26f else .09f)).clickable(role = Role.Tab) { mood = FaceMood.CALM; kind = one }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(one, FaceMood.CALM, 44.dp) }
+        if (choose) {
+            Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (one in setup.looks) key(one.id) {
+                val on = kind.look != null && card?.id == one.id; val look = remember(one) { Skin(setup.face, one.code) }
+                Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = if (on) .26f else .09f)).clickable(role = Role.Tab) { mood = FaceMood.CALM; card = one; kind = look }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(look, FaceMood.CALM, 44.dp) }
+            }
+            for (one in AiFaceKind.entries) {
+                val on = kind.look == null && kind.kind == one
+                Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = if (on) .26f else .09f)).clickable(role = Role.Tab) { mood = FaceMood.CALM; kind = Skin(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(one, FaceMood.CALM, 44.dp) }
             } }
-            val mine = kind == chosen
-            Box(Modifier.padding(16.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = if (mine) .14f else 1f)).clickable(!mine, role = Role.Button) { onChoose(kind); Buzz.done(context); onClose() }, Alignment.Center) { Text(if (mine) tr("Это лицо выбрано", "This face is chosen", "Бұл бет таңдалған") else tr("Выбрать", "Choose", "Таңдау"), color = if (mine) Color.White else Color(0xFF14151A), fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+            val mine = if (kind.look != null) card?.id == setup.look?.id else setup.look == null && kind.kind == setup.face
+            Box(Modifier.padding(16.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = if (mine) .14f else 1f)).clickable(!mine, role = Role.Button) { val picked = card; if (kind.look != null && picked != null) setup.wear(picked) else setup.wear(kind.kind); Buzz.done(context); onClose() }, Alignment.Center) { Text(if (mine) tr("Это лицо выбрано", "This face is chosen", "Бұл бет таңдалған") else tr("Выбрать", "Choose", "Таңдау"), color = if (mine) Color.White else Color(0xFF14151A), fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
         } else Spacer(Modifier.height(24.dp))
     }
 }

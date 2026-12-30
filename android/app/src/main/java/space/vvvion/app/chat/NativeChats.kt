@@ -60,6 +60,7 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     val api = ApiStore(scope, wire, context)
     val money = MoneyStore(wire, scope, context)
     val pet = PetStore(scope, wire, context)
+    init { pet.onLook = ai.setup::dressed; ai.setup.onLook = pet::dress }
     val leisure = LeisureStore(scope, wire, context).apply { games.paid = { scope.launch { money.loadPurse() } } }
     /** The player of the app, once there is one. */
     var music by mutableStateOf<MusicStore?>(null)

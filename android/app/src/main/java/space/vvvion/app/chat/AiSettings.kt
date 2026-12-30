@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,7 +68,30 @@ internal class SetupStore(private val scope: CoroutineScope, private val wire: C
     var busy by mutableStateOf(""); private set
     private var askedAt = 0L
 
-    private fun lay(row: JSONObject) { val next = readSetup(row); now = next; keep(next.face); problem = null; missing = false }
+    /** The look made for the account; while it is worn it stands wherever the face would. */
+    var look by mutableStateOf(try { prefs.getString("aiLook", null)?.let { readLookCard(JSONObject(it)) } } catch (_: org.json.JSONException) { null }); private set
+    var onLook: (LookCard?) -> Unit = { }
+    /** All looks of the account, for the places where a face is chosen. */
+    var looks by mutableStateOf<List<LookCard>>(emptyList()); private set
+    private var kept: Triple<AiFaceKind, LookCard?, Skin>? = null
+    /** Who the assistant is now: the face, or the look over it. */
+    val skin: Skin get() { val worn = look.takeIf { wire.signedIn() }; val one = kept; if (one != null && one.first == face && one.second === worn) return one.third; return Skin(face, worn?.code).also { kept = Triple(face, worn, it) } }
+    val title: String get() = look.takeIf { wire.signedIn() }?.let { it.title.ifEmpty { tr("Мой облик", "My look", "Менің келбетім") } } ?: face.title
+    /** What the server says is worn. */
+    fun dressed(row: JSONObject?) {
+        val next = readLookCard(row)
+        prefs.edit().apply { if (next == null) remove("aiLook") else putString("aiLook", JSONObject().put("id", next.id).put("title", next.title).put("code", row!!.optJSONArray("code")).toString()) }.apply()
+        if (next?.id != look?.id) look = next
+    }
+    suspend fun loadLooks() { if (!wire.signedIn()) return; try { looks = readLookShelf(wire.get("/pet?look=all"))?.looks.orEmpty() } catch (_: WireError) { /* the ready faces are here anyway */ } }
+    fun wear(card: LookCard) {
+        if (busy.isNotEmpty() || look?.id == card.id) return
+        val before = look
+        look = card; onLook(card); busy = "face"
+        scope.launch { try { dressed(wire.post("/pet", body("action" to "look-wear", "id" to card.id)).optJSONObject("look")) } catch (error: WireError) { look = before; onLook(before); context.toast(error.message.orEmpty()) } finally { busy = "" } }
+    }
+
+    private fun lay(row: JSONObject) { val next = readSetup(row); now = next; keep(next.face); if (row.has("look")) { dressed(row.optJSONObject("look")); onLook(look) }; problem = null; missing = false }
     private fun keep(next: AiFaceKind) { face = next; prefs.edit().putString("aiFace", next.id).apply() }
     fun wake(rest: Long = 60_000) { val at = android.os.SystemClock.elapsedRealtime(); if (!wire.signedIn() || askedAt > 0 && at - askedAt < rest) return; askedAt = at; scope.launch { load() } }
     suspend fun load() { try { lay(wire.get("/ai/settings")) } catch (error: WireError) { askedAt = 0; if (error.status == 404) missing = true else problem = error.message } }
@@ -78,7 +102,12 @@ internal class SetupStore(private val scope: CoroutineScope, private val wire: C
             try { lay(wire.post("/ai/settings", row)); done() } catch (error: WireError) { undo(); context.toast(error.message.orEmpty()) } finally { busy = "" }
         }
     }
-    fun wear(next: AiFaceKind) { val before = face; keep(next); act("face", body("action" to "save", "face" to next.id), { keep(before) }) }
+    fun wear(next: AiFaceKind) {
+        if (busy.isNotEmpty()) return
+        val before = face; val worn = look
+        keep(next); look = null; onLook(null)
+        act("face", body("action" to "save", "face" to next.id), { keep(before); look = worn; onLook(worn) }) { if (look == null) prefs.edit().remove("aiLook").apply() }
+    }
     fun speak(on: Boolean) { val before = now ?: return; now = before.copy(voice = on); act("voice", body("action" to "save", "voice" to on), { now = before }) }
     fun rename(name: String, done: () -> Unit) = act("name", body("action" to "name", "name" to name.trim()), done = done)
     fun teach(text: String, done: () -> Unit) = act("prompt", body("action" to "save", "prompt" to text.trim()), done = done)
@@ -163,7 +192,7 @@ internal fun AiSettingsScreen(store: AiStore, onPet: () -> Unit, onClose: () -> 
             MainButton(tr("Сбросить поиск и агента", "Reset search and agent", "Іздеу мен агентті қалпына келтіру"), Modifier.fillMaxWidth(), quiet = true) { store.rule(AiRules()) }
         }
     }
-    if (stage) FaceStage(setup.face, setup.face, { setup.wear(it) }) { stage = false }
+    if (stage) FaceStage(setup, true) { stage = false }
     val now = setup.now
     plug?.let { id -> now?.plugs?.firstOrNull { it.id == id }?.let { PlugSheet(setup, it) { plug = null } } }
     if (joining && now != null) JoinSheet(setup, now) { joining = false }
@@ -181,17 +210,22 @@ private fun Flow(content: @Composable () -> Unit) = FlowRow(horizontalArrangemen
 @Composable
 private fun Portrait(setup: SetupStore, onOpen: () -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().plate(p, setup.face.light, 30.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().plate(p, setup.skin.light, 30.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val clock = rememberClock(true)
-        Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.verticalGradient(listOf(setup.face.middle.copy(alpha = .28f), setup.face.shade.copy(alpha = .06f)))).clickable(role = Role.Button, onClick = onOpen).semantics { contentDescription = tr("Открыть на весь экран", "Open full screen", "Толық экранда ашу") }, Alignment.TopCenter) {
-            FaceFloor(setup.face, Modifier.padding(top = 108.dp).fillMaxWidth().height(150.dp)) { 0f }
-            FaceFigure(setup.face, FaceMood.CALM, clock, { 9f * kotlin.math.sin(clock.value * .7f) }, { 0f }, Modifier.padding(top = 16.dp).size(150.dp))
+        Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.verticalGradient(listOf(setup.skin.middle.copy(alpha = .28f), setup.skin.shade.copy(alpha = .06f)))).clickable(role = Role.Button, onClick = onOpen).semantics { contentDescription = tr("Открыть на весь экран", "Open full screen", "Толық экранда ашу") }, Alignment.TopCenter) {
+            FaceFloor(setup.skin, Modifier.padding(top = 108.dp).fillMaxWidth().height(150.dp)) { 0f }
+            FaceFigure(setup.skin, FaceMood.CALM, clock, { 9f * kotlin.math.sin(clock.value * .7f) }, { 0f }, Modifier.padding(top = 16.dp).size(150.dp))
             Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(40.dp).clip(CircleShape).background(p.bg.copy(alpha = .5f)), Alignment.Center) { Glyph(Icons.More, 18.dp, p.fg) }
         }
-        Text(setup.face.title, Modifier.padding(top = 10.dp), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+        Text(setup.title, Modifier.padding(top = 10.dp), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
         Text(tr("Нажмите, чтобы увидеть эмоции", "Tap to see the emotions", "Эмоцияларды көру үшін басыңыз"), color = p.muted, fontSize = 14.sp)
+        LaunchedEffect(setup.look?.id) { setup.loadLooks() }
+        if (setup.looks.isNotEmpty()) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) { for (one in setup.looks) key(one.id) {
+            val on = one.id == setup.look?.id
+            Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.accent.copy(alpha = .2f) else p.bg.copy(alpha = 0f)).clickable(role = Role.Tab) { setup.wear(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(remember(one) { Skin(setup.face, one.code) }, if (on) FaceMood.JOY else FaceMood.CALM, 46.dp) }
+        } }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 10.dp, end = 10.dp), Arrangement.SpaceBetween) { for (one in AiFaceKind.entries) {
-            val on = one == setup.face
+            val on = one == setup.face && setup.look == null
             Box(Modifier.weight(1f).height(56.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.accent.copy(alpha = .2f) else p.bg.copy(alpha = 0f)).clickable(role = Role.Tab) { if (!on) setup.wear(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(one, if (on) FaceMood.JOY else FaceMood.CALM, 40.dp) }
         } }
     }

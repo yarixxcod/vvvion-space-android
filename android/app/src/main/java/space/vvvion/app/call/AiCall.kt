@@ -273,6 +273,8 @@ internal fun AiCallScreen(store: AiStore, onClose: () -> Unit) {
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 Orb(call.phase, loud)
+                // Without a character it is the assistant itself that listens, thinks and speaks.
+                if (role == null) space.vvvion.app.AiFace(store.setup.skin, when (call.phase) { TalkPhase.SPEAKING -> space.vvvion.app.FaceMood.TALK; TalkPhase.THINKING, TalkPhase.HEARING -> space.vvvion.app.FaceMood.THINK; TalkPhase.FAILED -> space.vvvion.app.FaceMood.OOPS; else -> space.vvvion.app.FaceMood.CALM }, 132.dp, Modifier.graphicsLayer { val k = 1f + loud * .06f; scaleX = k; scaleY = k }, alive = true)
                 if (role != null && pictures != null) AsyncImage(wire.picture(role.face), null, pictures, Modifier.size(132.dp).graphicsLayer { val k = 1f + loud * .06f; scaleX = k; scaleY = k }.clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop)
             }
             Text(when (call.phase) {
