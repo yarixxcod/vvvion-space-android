@@ -359,7 +359,7 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, draft: Profi
         if (taken == null || !editable(taken.mime)) { taken?.file?.delete(); context.toast(tr("Нужна фотография", "Choose a photo", "Фото таңдаңыз")) } else host.edit(taken.file, true) { ready -> taken.file.delete(); if (ready != null) store.face(ready) }
     } } }
     Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.clip(RoundedCornerShape(70.dp)).clickable(store.busy.isEmpty(), role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { if (account.image != null) pick = "photo" else choose() }.padding(4.dp)) {
+        Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, store.busy.isEmpty(), role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { if (account.image != null) pick = "photo" else choose() }.padding(4.dp)) {
             Portrait(account, 128.dp, store.busy == "face" || store.busy == "avatar-clear", check = false)
             Box(Modifier.align(Alignment.BottomEnd).size(46.dp).clip(CircleShape).background(p.bg).padding(3.dp).clip(CircleShape).background(p.isle), Alignment.Center) { Glyph(Lucide.Cam, 21.dp, p.accentText) }
         }
