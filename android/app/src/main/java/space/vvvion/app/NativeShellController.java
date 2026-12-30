@@ -1,7 +1,5 @@
 package space.vvvion.app;
 
-import android.content.Context;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.View;
 import android.webkit.WebView;
@@ -11,8 +9,7 @@ import java.util.ArrayDeque;
 /** Owns native visibility only; WebView/navigation and its session stay with MainActivity. */
 final class NativeShellController {
     static final String CALENDAR = "/?place=services&svc=calendar";
-    private static final String PREF = "nativeInterface";
-    private static final String PREF_CALENDAR = "nativeCalendar";
+
     // Web v1 declares readiness via its navigation method and its own HTML shell marker.
     static final String CHECK =
         "(function(){try{var root=document.documentElement;var a=window.VvvionApp;"
@@ -26,13 +23,10 @@ final class NativeShellController {
         + "if(visible){root.classList.remove('vv-android-shell');return null}"
         + "['top','bottom','left','right'].forEach(function(edge){root.style.setProperty('--vv-shell-inset-'+edge,'0px')});"
         + "return location.pathname+location.search+location.hash}catch(e){return null}})()";
-    private static final String RESTORE =
-        "(function(){var r=document.documentElement;if(!r||location.origin!=='https://vvvion.space')return;"
-        + "if(r.classList.contains('vv-android-shell'))r.dataset.vvShellSeen='1';"
-        + "r.classList.remove('vv-android-shell')})()";
+
     private static final int PROBE_ATTEMPTS = 8;
     private final MainActivity activity;
-    private final SharedPreferences prefs;
+
     private final ScreenRegistry registry = new ScreenRegistry();
     private final ArrayDeque<Entry> stack = new ArrayDeque<>();
     final NativeShellView view;
@@ -49,7 +43,7 @@ final class NativeShellController {
 
     NativeShellController(MainActivity activity) {
         this.activity = activity;
-        prefs = activity.getSharedPreferences("app", Context.MODE_PRIVATE);
+
         view = new NativeShellView(activity, this::selectTab, activity::handleBack);
         view.setTheme(activity.themeLight);
         renderChrome();
@@ -59,26 +53,6 @@ final class NativeShellController {
 
     void register(NativeScreen screen) { registry.register(screen); }
 
-    boolean enabled() { return prefs.getBoolean(PREF, true); }
-    boolean calendarEnabled() { return prefs.getBoolean(PREF_CALENDAR, true); }
-    void setCalendarEnabled(boolean enabled) {
-        prefs.edit().putBoolean(PREF_CALENDAR, enabled).apply();
-        if (!enabled && NativeRoute.calendar(activeRoute)) openWebCalendar();
-        else if (enabled) failedRoute = null;
-    }
-
-    void setEnabled(boolean enabled) {
-        prefs.edit().putBoolean(PREF, enabled).apply();
-        pendingProbes = PROBE_ATTEMPTS;
-        activity.syncShellUserAgent(enabled);
-        if (!enabled) {
-            negotiated = false;
-            stack.clear();
-            closeScreen();
-        }
-        observe();
-        renderChrome();
-    }
 
     void pageStarted() {
         observation++;
@@ -107,8 +81,7 @@ final class NativeShellController {
         activity.ui.removeCallbacks(poll);
         if (closed) return;
         WebView web = activity.web;
-        if (!enabled() && web != null && NativeUrlPolicy.isTrusted(web.getUrl())) web.evaluateJavascript(RESTORE, null);
-        if (!enabled() || !activity.resumed || web == null || !NativeUrlPolicy.isTrusted(web.getUrl())
+        if (!activity.resumed || web == null || !NativeUrlPolicy.isTrusted(web.getUrl())
                 || activity.loaderVisible || activity.offlineVisible || activity.customView != null) {
             negotiated = false;
             renderChrome();
@@ -122,12 +95,12 @@ final class NativeShellController {
                 Object decoded = new org.json.JSONTokener(result == null ? "null" : result).nextValue();
                 if (decoded instanceof String) route = NativeRoute.shellReportedRoute((String) decoded);
             } catch (org.json.JSONException ignored) {}
-            negotiated = NativeRoute.negotiated(enabled(), NativeUrlPolicy.isTrusted(web.getUrl()),
+            negotiated = NativeRoute.negotiated(true, NativeUrlPolicy.isTrusted(web.getUrl()),
                     1, route != null, false);
             if (negotiated) webRoute = route;
-            else if (route == null && !enabled()) web.evaluateJavascript(RESTORE, null);
+
             if (active == null && negotiated && !NativeRoute.sameDestination(failedRoute, webRoute)) {
-                NativeScreen screen = registry.resolve(webRoute, !NativeRoute.calendar(webRoute) || calendarEnabled());
+                NativeScreen screen = registry.resolve(webRoute, true);
                 if (screen != null) show(screen, webRoute, false);
             }
             renderChrome();
@@ -143,7 +116,7 @@ final class NativeShellController {
     }
 
     void openCalendar() {
-        NativeScreen screen = registry.resolve(CALENDAR, enabled() && calendarEnabled());
+        NativeScreen screen = registry.resolve(CALENDAR, true);
         if (screen == null || !isSiteWebAvailable()) { openWebCalendar(); return; }
         failedRoute = null;
         if (!show(screen, CALENDAR, true)) openWebCalendar();
@@ -211,15 +184,11 @@ final class NativeShellController {
         activity.navigateTo(Uri.parse(MainActivity.HOME + CALENDAR.substring(1)));
     }
 
-    void openWebChat() {
-        beforeWebNavigation();
-        activity.navigateTo(Uri.parse(MainActivity.HOME));
-    }
 
     private void selectTab(String id) {
-        if (!negotiated || !enabled()) return;
+        if (!negotiated) return;
         if ("app:calendar".equals(id)) { openCalendar(); return; }
-        if ("app:settings".equals(id)) { AppSettings.show(activity); return; }
+        if ("app:settings".equals(id)) { if (activity.nativeChats != null) activity.nativeChats.settings(); return; }
         String path = NativeRoute.tabDestination(id);
         if (path == null) return;
         Uri uri = Uri.parse(MainActivity.HOME + path.substring(1));
@@ -232,7 +201,7 @@ final class NativeShellController {
         boolean nativeContent = active != null;
         String selected = nativeContent ? NativeRoute.selectedTab(activeRoute) : NativeRoute.selectedTab(webRoute);
         CharSequence title = nativeContent ? active.title() : null;
-        view.bind(selected, title, negotiated && enabled());
+        view.bind(selected, title, negotiated);
         view.setNativeContent(nativeContent);
     }
 

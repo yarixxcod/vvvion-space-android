@@ -42,7 +42,10 @@ internal fun ColumnScope.ProfileBody(desk: ChatDesk, menus: Menus, then: (() -> 
     val p = LocalPalette.current
     if (desk.ai.guest) {
         SignInFirst(Lucide.Person, tr("Ваш профиль", "Your profile", "Профиліңіз"), tr("Со входом появятся история диалогов, чаты с людьми, файлы и настройки аккаунта.", "Sign in for the history of your chats, talks with people, files and account settings.", "Кірсеңіз, диалогтар тарихы, адамдармен чаттар, файлдар және аккаунт баптаулары ашылады.")) { then { desk.sheet = "login" } }
-        Card { ActionRow(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), note = tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { then(menus.app) } }
+        Card {
+            PlateRow(Lucide.Sliders, tr("Настройки", "Settings", "Баптаулар"), tr("Оформление, язык, приложение", "Appearance, language, the app", "Көрініс, тіл, қолданба")) { desk.sheet = "settings" }
+            PlateRow(Lucide.Info, tr("О сервисе", "About the service", "Қызмет туралы"), tr("Что умеет VVVion, вопросы и правила", "What VVVion can do, questions and terms", "VVVion не істей алады, сұрақтар мен ережелер"), Hue.Blue.ink(p)) { desk.sheet = "about" }
+        }
         return
     }
     ProfileHead(desk, menus, then)

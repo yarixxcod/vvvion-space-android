@@ -230,7 +230,7 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, /** Already waits for the
         Column(Modifier.fillMaxSize().background(p.bg).background(Brush.verticalGradient(listOf(p.accent.copy(alpha = .16f), Color.Transparent), 0f, 900f)).tapBuzz(context).safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 IsleButton(if (way == Way.IN) Icons.Close else Icons.Back, if (way == Way.IN) tr("Закрыть", "Close", "Жабу") else tr("Назад", "Back", "Артқа"), ::back)
-                IsleButton(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), { onClose(); menus.app() })
+                IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { onClose(); desk.sheet = "settings" })
             }
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), Arrangement.spacedBy(14.dp)) {
                 androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_stat_logo), null, Modifier.padding(top = 10.dp).size(46.dp), p.accentText)

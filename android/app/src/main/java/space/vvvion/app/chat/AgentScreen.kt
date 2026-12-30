@@ -55,6 +55,8 @@ internal class AgentStore(private val scope: CoroutineScope, private val wire: C
     var words by mutableStateOf<List<TicketWord>?>(null); private set
     var busy by mutableStateOf(false); private set
     var tab by mutableStateOf("news")
+    /** The data of the app that goes along with the next question. Not empty: the question opens by itself. */
+    var facts by mutableStateOf("")
 
     fun refresh() = scope.launch {
         try {
@@ -88,6 +90,7 @@ private fun statusName(status: String) = when (status) { "new" -> tr("Новое
 internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
     val p = LocalPalette.current
     var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(store.facts) { if (store.facts.isNotEmpty()) asking = true }
     val shown = LocalShown.current
     LaunchedEffect(shown, store.open?.id) { if (shown) { val id = store.open?.id; if (id == null) store.refresh() else while (true) { delay(9_000); store.load(id) } } }
     val talk = store.open
@@ -132,7 +135,7 @@ internal fun AgentScreen(store: AgentStore, onBack: () -> Unit) {
             }
         }
     }
-    if (asking) AskSupport(store) { asking = false }
+    if (asking) AskSupport(store) { asking = false; store.facts = "" }
 }
 @Composable
 internal fun AgentFace(image: String?, size: androidx.compose.ui.unit.Dp) {
@@ -199,8 +202,15 @@ private fun AskSupport(store: AgentStore, onClose: () -> Unit) = Sheet(tr("Об�
     Spacer(Modifier.height(8.dp))
     Box(box.heightIn(min = 110.dp)) { Field(text, { text = it.take(4_000) }, tr("Подробности: что делали и что увидели", "Details: what you did and what you saw", "Толығырақ: не істедіңіз, не көрдіңіз"), Modifier.fillMaxWidth(), lines = 10) }
     Spacer(Modifier.height(8.dp))
+    if (store.facts.isNotEmpty()) { var whole by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tint).border(1.dp, p.edge, RoundedCornerShape(16.dp)).clickable(role = Role.Button) { whole = !whole }.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Glyph(Lucide.Device, 18.dp, p.accentText); Text(tr("Данные приложения приложены", "The data of the app is attached", "Қолданба деректері тіркелді"), Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp); RoundButton(Icons.Close, tr("Не прикладывать", "Do not attach", "Тіркемеу"), { store.facts = "" }) }
+            if (whole) Text(store.facts, Modifier.padding(end = 10.dp, bottom = 8.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
     PickedRow(files, { old, new -> files = files.map { if (it == old) new else it } }) { files = files - it }
     ActionRow(Lucide.Photo, tr("Приложить скриншоты", "Attach screenshots", "Скриншоттар тіркеу")) { host.pickPhotos { uris: List<Uri> -> scope.launch { files = (files + uris.mapNotNull { ChatFiles.take(context, it) }.filter { it.mime.startsWith("image/") }).take(5) } } }
     Spacer(Modifier.height(8.dp))
-    MainButton(if (store.busy) tr("Отправляю…", "Sending…", "Жіберудемін…") else tr("Отправить", "Send", "Жіберу"), Modifier.fillMaxWidth(), !store.busy && subject.trim().length >= 3 && text.trim().length >= 2) { store.ask(kind, subject.trim(), text.trim(), files, onClose) }
+    MainButton(if (store.busy) tr("Отправляю…", "Sending…", "Жіберудемін…") else tr("Отправить", "Send", "Жіберу"), Modifier.fillMaxWidth(), !store.busy && subject.trim().length >= 3 && text.trim().length >= 2) { store.ask(kind, subject.trim(), withFacts(text.trim(), store.facts), files, onClose) }
 }

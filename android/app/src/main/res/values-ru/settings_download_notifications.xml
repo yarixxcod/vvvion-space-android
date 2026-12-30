@@ -1,24 +1,5 @@
 <resources>
     <string name="settings_title">Настройки</string>
-    <string name="settings_desktop_signin">Вход на компьютере</string>
-    <string name="settings_desktop_signin_description">Подтвердите вход в свой аккаунт по QR-коду</string>
-    <string name="settings_version">Версия приложения</string>
-    <string name="settings_notifications">Уведомления</string>
-    <string name="settings_notification_channels">Каналы уведомлений</string>
-    <string name="settings_notification_channels_description">Сообщения, платежи, плеер, загрузки: звук и важность для каждого — в настройках Android</string>
-    <string name="settings_background">Фон и батарея</string>
-    <string name="settings_background_description">Если музыка замолкает в фоне, в списке Android отключите оптимизацию батареи для VVVion Space</string>
-    <string name="settings_cache">Кэш приложения</string>
-    <string name="settings_cache_cleared">Кэш очищен. Файлы сайта загрузятся заново при необходимости</string>
-    <string name="settings_copy_diagnostics">Скопировать диагностику</string>
-    <string name="settings_copy_diagnostics_description">Счётчики сбоев, время запуска, память. Без паролей, ссылок и сообщений</string>
-    <string name="settings_diagnostics_copied">Диагностика скопирована</string>
-    <string name="settings_close">Закрыть</string>
-    <string name="settings_notifications_enabled">Включены. Нажмите, чтобы изменить в настройках Android</string>
-    <string name="settings_notifications_permission">Выключены: нужно разрешение. Нажмите, чтобы разрешить</string>
-    <string name="settings_notifications_disabled">Выключены в настройках Android. Нажмите, чтобы включить</string>
-    <string name="settings_version_description">%1$s\nНажмите, чтобы проверить обновления</string>
-    <string name="settings_cache_description">Файлы сайта на устройстве: %1$s. Нажмите, чтобы очистить</string>
     <string name="dl_busy">Слишком много загрузок одновременно. Подождите или отмените одну.</string>
     <string name="dl_share_too_big">Файл больше 50 МБ — слишком большой для отправки из приложения</string>
     <string name="dl_cancelled">Загрузка отменена</string>
@@ -49,6 +30,4 @@
         <item quantity="many">%1$d уведомлений</item>
         <item quantity="other">%1$d уведомления</item>
     </plurals>
-    <string name="settings_sounds">Звуки и вибрация</string>
-    <string name="settings_sounds_description">Мелодии и вибрация для каждого вида уведомлений</string>
 </resources>

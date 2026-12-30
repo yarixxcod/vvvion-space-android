@@ -47,8 +47,14 @@ internal fun readAccount(row: JSONObject): Account {
 }
 /** 25.07.2003 as the person writes it, and 2003-07-25 as the server keeps it. */
 internal fun birthShown(iso: String) = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$").matchEntire(iso)?.destructured?.let { (y, m, d) -> "$d.$m.$y" }.orEmpty()
-internal fun birthTyped(text: String): String { val d = text.filter(Char::isDigit).take(8); return listOf(d.take(2), d.drop(2).take(2), d.drop(4)).filter { it.isNotEmpty() }.joinToString(".") }
-internal fun birthKept(text: String): String? = if (text.isBlank()) "" else Regex("^(\\d{2})\\.(\\d{2})\\.(\\d{4})$").matchEntire(text)?.destructured?.let { (d, m, y) -> "$y-$m-$d" }
+/** The calendar speaks in midnights of Greenwich. */
+private fun birthFormat() = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC"); isLenient = false }
+internal fun birthMillis(iso: String): Long? = try { if (iso.isEmpty()) null else birthFormat().parse(iso)?.time } catch (_: java.text.ParseException) { null }
+internal fun birthOf(millis: Long): String = birthFormat().format(java.util.Date(millis))
+/** "25 июля 2003 г." in the language of the app. */
+internal fun birthLong(iso: String): String = birthMillis(iso)?.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, java.util.Locale(chatLang())).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(it)) }.orEmpty()
+/** What goes to other apps when a person shares themselves. */
+internal fun shareLine(name: String, handle: String) = name + (if (handle.isEmpty()) "" else " (@$handle)") + tr(" в VVVion", " in VVVion", " VVVion-да") + "\nhttps://vvvion.space"
 
 /** The profile and the settings of the account, read in one go and changed piece by piece. */
 internal class AccountStore(private val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
@@ -77,6 +83,18 @@ internal class AccountStore(private val scope: CoroutineScope, private val wire:
                 if (action == "name" || action == "handle") tell("refresh")
                 if (action == "password" || action == "delete" || action == "session-all" || action == "session-drop" && answer.optBoolean("current")) tell("signed-out") else refresh().join()
             } catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()) } finally { busy = "" }
+        }
+    }
+    /** Several changes made at once, one after another. What the server did not take stays in the form. */
+    fun save(steps: List<Array<Pair<String, Any?>>>, said: String, done: () -> Unit) {
+        if (busy.isNotEmpty()) return
+        busy = "save"
+        scope.launch {
+            try {
+                for (step in steps) wire.post("/account", body(*step))
+                tell("refresh"); refresh().join()
+                Buzz.done(context); context.toast(said); done()
+            } catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()); if (steps.size > 1) refresh().join() } finally { busy = "" }
         }
     }
     fun face(photo: File) {

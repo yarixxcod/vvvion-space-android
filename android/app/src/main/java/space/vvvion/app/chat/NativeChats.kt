@@ -87,6 +87,8 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     var shown by mutableStateOf(false)
     /** The sheet over everything that is open: "me", "edit", "settings", "sounds", "rules", "login" or none. */
     var sheet by mutableStateOf("")
+    /** Who gets the gift that is being chosen; empty: the username is typed. */
+    var giftTo = ""
     var admin by mutableStateOf(false)
     /** The room the small player takes over the lists. */
     var dock by mutableStateOf(0.dp)
@@ -279,7 +281,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!active() || !backend.signedIn()) return@apply
         putString("place", desk.place)
         putString("item", when { desk.place == "ai" -> desk.ai.chatId; desk.place != "people" -> null; desk.agent -> AGENT_ROOM; else -> desk.people.open?.room?.id })
-        putString("sheet", desk.sheet.takeIf { it in setOf("pet", "me", "edit", "settings") }.orEmpty())
+        putString("sheet", desk.sheet.takeIf { it in ACCOUNT_SHEETS + "pet" }.orEmpty())
         putBoolean("panel", desk.sheet == "pet" && desk.pet.panel)
         putString("words", desk.pet.words)
     }
@@ -296,10 +298,11 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (sheet.isNotEmpty()) desk.sheet = sheet
     }
 
-    private val menus = Menus(::go, ::page, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, { if (desk.ai.guest) desk.sheet = "login" else go("profile") }, ::ask, ::pageLook, ::tab, { activity.handleBack() }, { agent("support") }, { activity.startActivity(android.content.Intent(activity, DesktopQrActivity::class.java)) })
+    private val care = AppCare({ activity.updater?.currentLabel().orEmpty() }, { activity.wvVersion.orEmpty() }, { Diag.json(activity) }, { activity.updater?.checkNow() }, { activity.cache?.sizeBytes() ?: 0L }, { activity.cache?.clear() }, { AppSettings.onNotifications(activity) }, { AppSettings.openBattery(activity) }, { activity.vpnScreen.showLicenses() }, ::lastNews)
+    private val menus = Menus(::go, ::page, { activity.vpnScreen.show() }, { if (desk.ai.guest) desk.sheet = "login" else go("profile") }, ::ask, ::pageLook, ::tab, { activity.handleBack() }, { agent("support") }, { activity.startActivity(android.content.Intent(activity, DesktopQrActivity::class.java)) }, care)
 
-    private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, { AppSettings.show(activity) }, { activity.vpnScreen.show() }, ::edit, ::allowNotices, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) },
-        play = { songs, at -> music.store.play(songs, at.coerceAtLeast(0)) }, download = ::download, askAi = { files -> show(ChatPlace.Ai()); desk.ai.freshIfKept(); desk.ai.picked = emptyList(); desk.ai.add(files) }, talk = { chat, text, files -> show(ChatPlace.Ai(chat.ifEmpty { null })); if (chat.isEmpty()) desk.ai.freshIfKept(); desk.ai.draft = text; desk.ai.picked = emptyList(); desk.ai.add(files) })
+    private val doors = ChatHost(::open, { back -> picked = back; launchPicker { files.launch(arrayOf("*/*")) } }, { back -> picked = back; launchPicker { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, ::askMicrophone, ::askCamera, ::look, ::settings, { activity.vpnScreen.show() }, ::edit, ::allowNotices, { room, video -> CallCenter.dial(activity, room.id, room.peerId.orEmpty(), room.title, room.image, video) },
+        play = { songs, at -> music.store.play(songs, at.coerceAtLeast(0)) }, download = ::download, askAi = { files -> show(ChatPlace.Ai()); desk.ai.freshIfKept(); desk.ai.picked = emptyList(); desk.ai.add(files) }, talk = { chat, text, files -> show(ChatPlace.Ai(chat.ifEmpty { null })); if (chat.isEmpty()) desk.ai.freshIfKept(); desk.ai.draft = text; desk.ai.picked = emptyList(); desk.ai.add(files) }, gift = { handle -> desk.giftTo = handle; desk.sheet = "gift" })
     /** A file of the site goes to the phone with a notification of its progress; the account goes only to the site itself. */
     private fun download(address: String, name: String, mime: String) { if (!closed) Downloads.current?.onDownloadStart(address, activity.web?.settings?.userAgentString, "attachment; filename*=UTF-8''" + Uri.encode(name), mime, 0) }
     /** The question of Android, or its settings when it does not ask any more. */
@@ -369,6 +372,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
 
     private val connected: () -> Unit = { if (!closed) { desk.people.connected(); desk.ai.start() } }
     init {
+        // The switches of the first versions are gone: nobody stays with an app that is half switched off.
+        prefs.edit().remove("nativeChats").remove("nativeInterface").remove("nativeCalendar").apply()
         activity.savedStateRegistry.registerSavedStateProvider(KEPT, ::keep)
         Net.start(activity)
         Net.hear(connected)
@@ -441,9 +446,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         }
     }
 
-    fun enabled() = prefs.getBoolean(PREF, true)
-    fun setEnabled(on: Boolean) { prefs.edit().putBoolean(PREF, on).apply(); if (!on) hide() else { pageWanted = false; route(activity.web?.url) } }
-    private fun usable() = !closed && enabled() && !desk.people.missing
+    private fun usable() = !closed && !desk.people.missing
     fun active() = view.visibility == View.VISIBLE && !leaving
     /** The native part fades away over the page. */
     private var leaving = false
@@ -481,7 +484,15 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         settleMusic()
         if (on && desk.people.me == null && backend.signedIn()) desk.scope.launch { desk.people.refresh() }
     }
-    fun sounds() { desk.sheet = "sounds" }
+    /** The settings over whatever is open: from the icon of the app, the settings of Android or the page. */
+    fun settings() { if (closed) return; music.fold(); finder.close(); over("settings") }
+    private fun over(sheet: String) {
+        // Nothing of ours is on the screen that could hold the sheet.
+        if (!active() && bars?.sheets != true && usable()) { pageWanted = false; endPeekNow(); wake() }
+        desk.sheet = sheet
+    }
+    /** The page is about to show something that must be seen. */
+    fun dropSheet() { desk.sheet = "" }
     /** Called when the loader, the offline screen or a full-screen video comes or goes. */
     fun refreshBars() = free()
 
@@ -510,20 +521,25 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private fun stayCalm() { desk.calm = true; activity.ui.postDelayed({ desk.calm = false }, 320) }
     /** The step back of the phone over a page of the site, when the page itself has nothing to close. True: made here. */
     fun pageBack(): Boolean {
-        if (!usable() || active() || peek > 0) return false
-        val now = bars?.now ?: return false
+        if (!usable() || active()) return false
+        // A panel of the page stood over a native screen: back to that screen, not into the chat of the page behind the panel.
+        if (peek > 0) return comeBack()
+        val now = bars?.now
         val here = bars?.section.orEmpty()
-        if (here.isEmpty() || here == "ai") return false
+        val all = activity.web?.copyBackForwardList()
+        val before = all?.takeIf { it.currentIndex > 0 }?.getItemAtIndex(all.currentIndex - 1)?.url
+        // Below this page there is only what the app draws itself: the page would load its own heavy chat for nothing.
+        if (now == null || here.isEmpty() || here == "ai") return if (before == null || placeOf(before) != null) comeBack() else false
         // The page was opened from a screen of the app that shows the same: back to that screen.
         val twin = placeOf(activity.web?.url)
         if (twin is ChatPlace.Inner) { if (now.back == "service") act("back"); pageWanted = false; show(twin); return true }
         if (now.back == "service") { go("service"); return true }
         // Steps inside the section (an item of the shop, a book) belong to the page.
-        val all = activity.web?.copyBackForwardList()
-        val before = all?.takeIf { it.currentIndex > 0 }?.getItemAtIndex(all.currentIndex - 1)?.url
         if (before != null && before != all.currentItem?.url && sectionOf(before) == sectionOf(all.currentItem?.url)) return false
         return desk.leave(here)
     }
+
+    private fun comeBack(): Boolean { endPeekNow(); pageWanted = false; webLogin = false; wake(); return true }
 
     /** A section of the site is on the screen: only its inner steps and dialogs belong to the page, the rest of the way back is known here. */
     fun overSection(): Boolean { val here = bars?.section.orEmpty(); return usable() && !active() && peek == 0 && here.isNotEmpty() && here != "ai" && here !in SiteBars.WORK }
@@ -574,6 +590,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         val name = wanted.substringBefore(':')
         // The loupe is the same on every screen; from the files and the projects it begins with them.
         if (name == "search" && usable() && !desk.search.missing) { finder.open(wanted.substringAfter(':', "")); return }
+        if (name == "about") { over("about"); return }
         if (!active()) { act(name); return }
         val url = Uri.parse(activity.web?.url ?: "")
         // The search, a call and the jobs belong to the page with the models; the account panels are everywhere.
@@ -628,7 +645,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** The page moved to an address. The chats take the ones they can show. */
     fun route(address: String?) {
         syncWho()
-        if (!backend.signedIn() && !webLogin && enabled() && address?.removePrefix("https://vvvion.space")?.substringBefore('?') == "/login") { show(ChatPlace.Ai()); desk.sheet = "login"; return }
+        if (!backend.signedIn() && !webLogin && address?.removePrefix("https://vvvion.space")?.substringBefore('?') == "/login") { show(ChatPlace.Ai()); desk.sheet = "login"; return }
         if (active() && System.currentTimeMillis() < heldUntil) return
         val place = placeOf(address)
         if (peek > 0) { if (address == peekFrom || place == null || !usable()) return; endPeekNow(); show(place); return }
@@ -640,6 +657,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** A notification, a widget or a link. True: shown here, the page is left alone. */
     fun open(address: Uri?): Boolean {
         if (passing) return false
+        if (usable() && address?.host == BackendWire.SITE_HOST && address.path?.trimEnd('/') in ABOUT) { over("about"); return true }
         val place = placeOf(address?.toString()) ?: run { hide(); return false }
         if (!usable()) return false
         pageWanted = false
@@ -813,5 +831,5 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     }
     fun close() { closed = true; Net.forget(connected); endPeekNow(); bars?.close(); bars = null; Banners.detach(activity); music.close(); desk.close(); finder.dispose(); view.disposeComposition(); root.removeView(view); rail.disposeComposition(); root.removeView(rail) }
 
-    companion object { fun viewable(name: String) = Viewer.can(name); private const val PREF = "nativeChats"; private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin"; private const val LANG = "appLang" }
+    companion object { fun viewable(name: String) = Viewer.can(name); /** What the app tells about the service itself, without the page. */ private val ABOUT = setOf("/about", "/updates", "/legal"); private const val TOKENS = "chatTokens"; private const val ADMIN = "circleAdmin"; private const val LANG = "appLang" }
 }

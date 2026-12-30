@@ -120,7 +120,7 @@ final class Bridge {
     @JavascriptInterface public String debugLog(String capability) { return ok(capability) ? MainActivity.consoleLogJson() : "[]"; }
 
     /** 3.0.3: opens the native «Настройки» sheet (notifications, update check, cache, diagnostics). The site can call it from its own settings page. */
-    @JavascriptInterface public void openAppSettings(String capability) { if (ok(capability)) a.ui.post(() -> AppSettings.show(a)); }
+    @JavascriptInterface public void openAppSettings(String capability) { if (ok(capability)) a.ui.post(() -> { if (a.nativeChats != null) a.nativeChats.settings(); }); }
     /** 3.0.3: manual update check (always answers with a dialog). */
     @JavascriptInterface public void checkForUpdates(String capability) { if (ok(capability)) a.ui.post(() -> { if (a.updater != null) a.updater.checkNow(); }); }
     /** 3.0.3: anonymous counters and memory figures (no URLs, tokens or messages) as JSON. */

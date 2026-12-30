@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_response_haptics">Вибрация при ответе ИИ</string>
-    <string name="settings_response_haptics_on">Включена · лёгкие импульсы при наборе</string>
-    <string name="settings_response_haptics_off">Выключена</string>
-</resources>

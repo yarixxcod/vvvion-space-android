@@ -33,6 +33,8 @@ class Updater {
 
     Updater(Activity a) { this.a = a; }
 
+    private static String tr(String ru, String en, String kk) { return ChatKitKt.tr(ru, en, kk); }
+
     long currentCode() {
         try {
             PackageInfo p = a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
@@ -77,12 +79,12 @@ class Updater {
                 busy = false;
                 if (a.isFinishing() || a.isDestroyed()) return;
                 SharedPreferences sp = a.getSharedPreferences("upd", Context.MODE_PRIVATE);
-                if (fb == null) { if (manual) showResult(nf ? "Нет соединения" : "Не удалось проверить", nf ? "Проверьте интернет и повторите проверку обновлений." : "Сервер не ответил. Попробуйте позже.", true); return; }
+                if (fb == null) { if (manual) showResult(nf ? tr("Нет соединения", "No connection", "Байланыс жоқ") : tr("Не удалось проверить", "Could not check", "Тексеру мүмкін болмады"), nf ? tr("Проверьте интернет и повторите проверку обновлений.", "Check the internet and try again.", "Интернетті тексеріп, қайталаңыз.") : tr("Сервер не ответил. Попробуйте позже.", "The server did not answer. Try again later.", "Сервер жауап бермеді. Кейінірек көріңіз."), true); return; }
                 sp.edit().putLong("last", now).apply();
                 UpdateInfo u = UpdateInfo.parse(fb, currentCode());
-                if (u.status == UpdateInfo.Status.INVALID) { if (manual) showResult("Не удалось проверить", "Файл версии на сервере повреждён. Попробуйте позже.", true); return; }
+                if (u.status == UpdateInfo.Status.INVALID) { if (manual) showResult(tr("Не удалось проверить", "Could not check", "Тексеру мүмкін болмады"), tr("Файл версии на сервере повреждён. Попробуйте позже.", "The version file on the server is broken. Try again later.", "Сервердегі нұсқа файлы бүлінген. Кейінірек көріңіз."), true); return; }
                 sp.edit().putLong("seen", u.code).putString("seenName", u.name).apply();
-                if (u.status == UpdateInfo.Status.CURRENT) { if (manual) showResult("Обновлений нет", "Установлена последняя версия " + currentLabel() + ".", false); return; }
+                if (u.status == UpdateInfo.Status.CURRENT) { if (manual) showResult(tr("Обновлений нет", "No updates", "Жаңарту жоқ"), tr("Установлена последняя версия ", "You have the latest version ", "Соңғы нұсқа орнатылған: ") + currentLabel() + ".", false); return; }
                 if (!manual && !u.mandatory && sp.getLong("skip", 0) == u.code) return;   // «Не напоминать об этой версии»
                 showDialog(u, manual);
             });
@@ -119,19 +121,19 @@ class Updater {
         dialogOpen = true;
         final String page = u.page; final long code = u.code;
         VvDialog d = new VvDialog(a)
-                .title("Доступно обновление")
+                .title(tr("Доступно обновление", "An update is available", "Жаңарту бар"))
                 .chip(u.name)
-                .sub("Сейчас установлена " + currentLabel())
+                .sub(tr("Сейчас установлена ", "Installed now: ", "Қазір орнатылған: ") + currentLabel())
                 .lines(u.changes)
                 .cancelable(!u.mandatory)
-                .primary("Обновить", () -> open(page))
+                .primary(tr("Обновить", "Update", "Жаңарту"), () -> open(page))
                 .onDismiss(() -> dialogOpen = false);
         if (u.changes.isEmpty()) d.message(u.mandatory
-                ? "Эта версия обязательна. Откройте страницу загрузки, чтобы обновить VVVion Space."
-                : "Откройте страницу загрузки, чтобы обновить VVVion Space.");
+                ? tr("Эта версия обязательна. Откройте страницу загрузки, чтобы обновить VVVion Space.", "This version is required. Open the download page to update VVVion Space.", "Бұл нұсқа міндетті. VVVion Space жаңарту үшін жүктеу бетін ашыңыз.")
+                : tr("Откройте страницу загрузки, чтобы обновить VVVion Space.", "Open the download page to update VVVion Space.", "VVVion Space жаңарту үшін жүктеу бетін ашыңыз."));
         if (!u.mandatory) {
-            d.secondary("Позже", null);
-            d.tertiary("Не напоминать об этой версии", () -> a.getSharedPreferences("upd", Context.MODE_PRIVATE).edit().putLong("skip", code).apply());
+            d.secondary(tr("Позже", "Later", "Кейін"), null);
+            d.tertiary(tr("Не напоминать об этой версии", "Do not remind about this version", "Бұл нұсқаны еске салмау"), () -> a.getSharedPreferences("upd", Context.MODE_PRIVATE).edit().putLong("skip", code).apply());
         }
         d.show();
     }
@@ -140,14 +142,14 @@ class Updater {
         if (VvDialog.showing() || dialogOpen) return;
         dialogOpen = true;
         VvDialog d = new VvDialog(a).title(title).chip(currentName()).message(msg).onDismiss(() -> dialogOpen = false);
-        if (retry) { d.primary("Повторить", this::checkNow); d.secondary("Закрыть", null); } else d.primary("Хорошо", null);
+        if (retry) { d.primary(tr("Повторить", "Try again", "Қайталау"), this::checkNow); d.secondary(tr("Закрыть", "Close", "Жабу"), null); } else d.primary(tr("Хорошо", "OK", "Жарайды"), null);
         d.show();
     }
 
     void open(String page) {
         // Show the download page in the app's own WebView; its download link hands the APK to the downloader, so the user installs it manually.
         if (!NativeUrlPolicy.isTrustedDownloadUrl(page)) page = UpdateInfo.DEFAULT_PAGE;
-        try { MainActivity m = (MainActivity) a; if (m.web != null) { m.web.loadUrl(page); return; } } catch (Exception ignored) {}
+        try { MainActivity m = (MainActivity) a; if (m.web != null) { if (m.nativeChats != null) m.nativeChats.dropSheet(); m.web.loadUrl(page); return; } } catch (Exception ignored) {}
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(page));
             i.addCategory(Intent.CATEGORY_BROWSABLE);

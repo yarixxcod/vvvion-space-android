@@ -65,13 +65,14 @@ internal data class PageBars(
 internal class Menus(
     /** A section of Circle ("feed"), a workspace ("forge") or a step back ("home", "service"). */ val go: (String) -> Unit,
     /** A panel or an action of the page: search ("search:files" begins with the files), account, settings, call… */ val page: (String) -> Unit,
-    val app: () -> Unit, val connect: () -> Unit,
+    val connect: () -> Unit,
     val account: () -> Unit,
     /** Something the page itself has to do: the theme, the language, signing out. */ val act: (String, String) -> Unit = { _, _ -> },
     /** Reads the theme of the page. */ val look: ((PageLook) -> Unit) -> Unit = { },
     /** A tab of the menu. */ val tab: (String) -> Unit = { },
     /** The same step back as the one of the phone. */ val back: () -> Unit = { },
     val support: () -> Unit = { }, /** The camera reads the code of a sign-in page on a computer. */ val computer: () -> Unit = { },
+    /** The app on this phone: its version, data for the support, cache. */ val care: AppCare? = null,
 )
 
 // ---------- islands ----------
@@ -192,20 +193,24 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
 
 // ---------- sheets of the menus ----------
 
+/** The screens of [AccountScreens] that open by themselves. */
+internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about")
+
 /** The sheets that open from the tabs. "more" and "account" stand in for "Сервисы" and "Профиль" when the native part is switched off or the server is too old for it. */
 @Composable
 internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     fun close() { desk.sheet = "" }
     fun then(run: () -> Unit): () -> Unit = { close(); run() }
     // Without an account there is nothing to set up yet: the way in opens.
-    if (desk.sheet in setOf("login", "me", "edit", "settings", "account", "pet") && desk.ai.guest) { LoginScreen(desk, menus, onClose = ::close); return }
+    if (desk.sheet in setOf("login", "me", "edit", "account", "pet", "gift") && desk.ai.guest) { LoginScreen(desk, menus, onClose = ::close); return }
     if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
         for (door in serviceDoors(menus)) ActionRow(door.icon, door.title, onClick = then(door.run))
     }
     if (desk.sheet == "rules") AiSettingsScreen(desk.ai, { menus.go("pet") }, ::close)
     if (desk.sheet == "pet") PetHome(desk.pet, desk.money, desk.ai.setup.face, { desk.ai.setup.wear(it) }, then { menus.go("shop") }, then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
-    if (desk.sheet in setOf("me", "edit", "settings")) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
+    if (desk.sheet == "gift") GiftSheet(desk.money, desk.giftTo, then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
+    if (desk.sheet in ACCOUNT_SHEETS) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
     if (desk.sheet == "account") Sheet(null, ::close) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { run -> close(); run() } } }
 }
 

@@ -47,10 +47,10 @@ internal fun Tag(text: String, ink: Color, modifier: Modifier = Modifier) = Text
 
 /** A button with an icon before its words. */
 @Composable
-internal fun IconButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, quiet: Boolean = false, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+internal fun IconButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, quiet: Boolean = false, enabled: Boolean = true, busy: Boolean = false, round: Dp = 18.dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(round)
     val ink = if (quiet) p.fg else p.accentFg
     Row(modifier.heightIn(min = 48.dp).springy(touch, .96f).clip(shape).background(if (quiet) Color.Transparent else if (enabled) p.accent else p.accent.copy(alpha = .4f)).then(if (quiet) Modifier.border(1.dp, p.line, shape) else Modifier)
         .clickable(touch, androidx.compose.material3.ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {

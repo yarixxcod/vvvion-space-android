@@ -56,13 +56,14 @@ internal fun markSize(face: Dp): Dp = max(face * if (face > 80.dp) .27f else .38
 
 /** The marks lie over the edge of the face and hang a little outside of it, so nothing above may cut the face to a circle. */
 @Composable
-internal fun BoxScope.FaceBadges(admin: Boolean, premium: Boolean, face: Dp, back: Color = LocalPalette.current.bg) {
+internal fun BoxScope.FaceBadges(admin: Boolean, premium: Boolean, face: Dp, back: Color = LocalPalette.current.bg, check: Boolean = true) {
     if (face < 24.dp) return
     val mark = markSize(face)
     val out = mark * .16f
     val edge = if (face > 80.dp) 2.5.dp else 1.5.dp
-    if (premium) Box(Modifier.align(if (admin) Alignment.TopStart else Alignment.BottomEnd).offset(if (admin) -out else out, if (admin) -out else out).rotate(12f).size(mark).clip(RoundedCornerShape(mark * .28f)).background(back).padding(edge)
+    val high = admin || !check
+    if (premium) Box(Modifier.align(if (high) Alignment.TopStart else Alignment.BottomEnd).offset(if (high) -out else out, if (high) -out else out).rotate(12f).size(mark).clip(RoundedCornerShape(mark * .28f)).background(back).padding(edge)
         .clip(RoundedCornerShape(mark * .2f)).background(Brush.verticalGradient(listOf(Color(0xFFF3EEFF), Color(0xFF9B87EE), Violet))).semantics { contentDescription = "Premium" }, Alignment.Center) { Glyph(Icons.Spark, mark * .56f, Color.White) }
-    if (admin) Box(Modifier.align(Alignment.BottomEnd).offset(out, out).size(mark).clip(CircleShape).background(back).padding(edge)
+    if (admin && check) Box(Modifier.align(Alignment.BottomEnd).offset(out, out).size(mark).clip(CircleShape).background(back).padding(edge)
         .clip(CircleShape).background(Brush.verticalGradient(listOf(GoldLight, Gold))).semantics { contentDescription = tr("Администратор", "Administrator", "Әкімші") }, Alignment.Center) { Glyph(Icons.Check, mark * .58f, Color(0xFF3B2A00)) }
 }

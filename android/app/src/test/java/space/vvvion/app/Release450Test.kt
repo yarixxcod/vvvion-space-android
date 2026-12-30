@@ -53,8 +53,8 @@ class Release450Test {
         assertTrue(twoPanes(true, 712f)); assertFalse(twoPanes(true, 540f)); assertFalse(twoPanes(false, 900f))
     }
     @Test fun aBirthdayIsTypedAndKept() {
-        assertEquals("25.07.2003", birthTyped("25072003")); assertEquals("2003-07-25", birthKept("25.07.2003")); assertEquals("25.07.2003", birthShown("2003-07-25"))
-        assertNull(birthKept("25.07")); assertEquals("", birthKept(""))
+        assertEquals("25.07.2003", birthShown("2003-07-25")); assertEquals("2003-07-25", birthOf(birthMillis("2003-07-25")!!))
+        assertNull(birthMillis("25.07")); assertNull(birthMillis(""))
     }
     @Test fun anAccountIsRead() {
         val account = readAccount(org.json.JSONObject("""{"person":{"id":"u","name":"Анна","image":null,"handle":null,"gifts":[]},"facts":{"city":"Алматы"},"mail":{"email":"a@b.c","verified":false},"telegram":{"configured":true,"linked":false,"username":"bot"},"push":null,"sessions":null}"""))

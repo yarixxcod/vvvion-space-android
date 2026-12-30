@@ -1,24 +1,5 @@
 <resources>
     <string name="settings_title">Баптаулар</string>
-    <string name="settings_desktop_signin">Компьютерде кіру</string>
-    <string name="settings_desktop_signin_description">QR код арқылы аккаунтыңызға кіруді растаңыз</string>
-    <string name="settings_version">Қолданба нұсқасы</string>
-    <string name="settings_notifications">Хабарландырулар</string>
-    <string name="settings_notification_channels">Хабарландыру арналары</string>
-    <string name="settings_notification_channels_description">Хабарламалар, төлемдер, ойнатқыш пен жүктеулердің дыбысы мен маңызын Android баптауларында өзгертіңіз</string>
-    <string name="settings_background">Фондық жұмыс және батарея</string>
-    <string name="settings_background_description">Музыка фондық режимде тоқтаса, Android баптауларында VVVion Space үшін батареяны оңтайландыруды өшіріңіз</string>
-    <string name="settings_cache">Қолданба кэші</string>
-    <string name="settings_cache_cleared">Кэш тазартылды. Сайт файлдары қажет кезде қайта жүктеледі</string>
-    <string name="settings_copy_diagnostics">Диагностиканы көшіру</string>
-    <string name="settings_copy_diagnostics_description">Қателер саны, іске қосылу уақыты және жад. Құпиясөздер, сілтемелер мен хабарламалар жоқ</string>
-    <string name="settings_diagnostics_copied">Диагностика көшірілді</string>
-    <string name="settings_close">Жабу</string>
-    <string name="settings_notifications_enabled">Қосулы. Android баптауларында өзгерту үшін түртіңіз</string>
-    <string name="settings_notifications_permission">Өшірулі. Рұқсат беру үшін түртіңіз</string>
-    <string name="settings_notifications_disabled">Android баптауларында өшірулі. Қосу үшін түртіңіз</string>
-    <string name="settings_version_description">%1$s\nЖаңартуларды тексеру үшін түртіңіз</string>
-    <string name="settings_cache_description">Құрылғыдағы сайт файлдары: %1$s. Тазарту үшін түртіңіз</string>
     <string name="dl_busy">Бір уақытта тым көп файл жүктеліп жатыр. Күтіңіз немесе біреуін тоқтатыңыз.</string>
     <string name="dl_share_too_big">Файл 50 МБ-тан асады, оны қолданбадан жіберу мүмкін емес</string>
     <string name="dl_cancelled">Жүктеу тоқтатылды</string>
@@ -47,6 +28,4 @@
         <item quantity="one">%1$d хабарландыру</item>
         <item quantity="other">%1$d хабарландыру</item>
     </plurals>
-    <string name="settings_sounds">Дыбыс және діріл</string>
-    <string name="settings_sounds_description">Әр хабарландыру түрінің әуені мен дірілі</string>
 </resources>

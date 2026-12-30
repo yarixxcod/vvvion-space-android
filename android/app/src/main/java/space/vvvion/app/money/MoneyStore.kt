@@ -54,6 +54,8 @@ internal class MoneyStore(private val wire: ChatWire, private val scope: Corouti
     var purse by mutableStateOf<Purse?>(null); private set
     var purseProblem by mutableStateOf<String?>(null); private set
     var wares by mutableStateOf<List<Ware>?>(null); private set
+    /** What can be sent to another person. */
+    var gifts by mutableStateOf<List<Ware>>(emptyList()); private set
     /** What the shop says about the wallet. Null: a guest. */
     var balance by mutableStateOf<Long?>(null); private set
     /** Until when the subscriptions of this person are paid: "premium", "vpn", "mega". */
@@ -76,6 +78,7 @@ internal class MoneyStore(private val wire: ChatWire, private val scope: Corouti
         try {
             val row = wire.get("/shop")
             wares = readWares(row)
+            gifts = readWares(JSONObject().put("items", row.optJSONArray("gifts")))
             balance = row.optJSONObject("wallet")?.takeIf { !it.isNull("balance") }?.optLong("balance")
             verified = row.optBoolean("verified", true)
             val until = row.optJSONObject("mine")

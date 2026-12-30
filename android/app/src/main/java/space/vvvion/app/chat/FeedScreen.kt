@@ -399,6 +399,7 @@ internal fun PersonSheet(people: PeopleStore, author: Author, onClose: () -> Uni
         if (!me) Row(Modifier.padding(top = 18.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (friend) MainButton(tr("Написать", "Message", "Жазу"), Modifier.weight(1f)) { onClose(); people.openWith(author.who); host.open("https://vvvion.space/?place=chat") }
             else MainButton(if (asked) tr("Заявка отправлена", "Request sent", "Өтінім жіберілді") else tr("Добавить в друзья", "Add as a friend", "Достарға қосу"), Modifier.weight(1f), !asked && !people.busy) { people.act("action" to "friend", "personId" to author.who.id) { asked = true } }
+            card?.text("handle")?.let { handle -> MainButton(tr("Подарить", "Send a gift", "Сыйлау"), quiet = true) { onClose(); host.gift(handle) } }
         }
     }
 }

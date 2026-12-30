@@ -90,6 +90,7 @@ internal class ChatHost(
     /** Saves a file of the site with a notification of its progress, however big it is. */ val download: (String, String, String) -> Unit = { _, _, _ -> },
     /** Files go into a new question to a model. */ val askAi: (List<Picked>) -> Unit = { },
     /** Words for a model wait in the field of a chat: of this one, or of a new one. */ val talk: (String, String, List<Picked>) -> Unit = { _, _, _ -> },
+    /** Chooses a gift for the person with this username. */ val gift: (String) -> Unit = { },
 )
 internal val LocalHost = staticCompositionLocalOf<ChatHost> { error("no host") }
 internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no voice") }

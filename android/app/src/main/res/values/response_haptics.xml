@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_response_haptics">AI response vibration</string>
-    <string name="settings_response_haptics_on">On · gentle pulses while text appears</string>
-    <string name="settings_response_haptics_off">Off</string>
-</resources>

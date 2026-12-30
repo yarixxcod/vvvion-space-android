@@ -1,24 +1,5 @@
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_desktop_signin">Sign in on a computer</string>
-    <string name="settings_desktop_signin_description">Confirm sign-in to your account using a QR code</string>
-    <string name="settings_version">App version</string>
-    <string name="settings_notifications">Notifications</string>
-    <string name="settings_notification_channels">Notification channels</string>
-    <string name="settings_notification_channels_description">Adjust sound and importance for messages, payments, playback and downloads in Android settings</string>
-    <string name="settings_background">Background and battery</string>
-    <string name="settings_background_description">If music stops in the background, turn off battery optimization for VVVion Space in Android settings</string>
-    <string name="settings_cache">App cache</string>
-    <string name="settings_cache_cleared">Cache cleared. Site files will download again as needed</string>
-    <string name="settings_copy_diagnostics">Copy diagnostics</string>
-    <string name="settings_copy_diagnostics_description">Error counts, startup timing, and memory usage. No passwords, links, or messages</string>
-    <string name="settings_diagnostics_copied">Diagnostics copied</string>
-    <string name="settings_close">Close</string>
-    <string name="settings_notifications_enabled">On. Tap to change in Android settings</string>
-    <string name="settings_notifications_permission">Off. Tap to grant permission</string>
-    <string name="settings_notifications_disabled">Off in Android settings. Tap to turn on</string>
-    <string name="settings_version_description">%1$s\nTap to check for updates</string>
-    <string name="settings_cache_description">Site files on this device: %1$s. Tap to clear</string>
     <string name="dl_busy">Too many downloads are running. Wait or cancel one.</string>
     <string name="dl_share_too_big">This file is too large to share from the app (limit: 50 MB)</string>
     <string name="dl_cancelled">Download cancelled</string>
@@ -47,6 +28,4 @@
         <item quantity="one">%1$d notification</item>
         <item quantity="other">%1$d notifications</item>
     </plurals>
-    <string name="settings_sounds">Sounds and vibration</string>
-    <string name="settings_sounds_description">Melodies and vibration of every kind of notification</string>
 </resources>

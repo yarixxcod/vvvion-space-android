@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,12 +25,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import coil.compose.AsyncImage
+
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,6 +74,9 @@ private fun paperName(id: String) = when (id) {
     "ocean" -> tr("Океан", "Ocean", "Мұхит"); "dusk" -> tr("Закат", "Sunset", "Күн батуы"); "graphite" -> tr("Графит", "Graphite", "Графит"); else -> tr("Ровный", "Plain", "Біркелкі")
 }
 
+/** These need no account: a guest has them too. */
+private val FREE = setOf("settings", "look", "app", "about")
+
 /** The profile, its editing and the settings: one window with its own steps back, over the chats and over any page. */
 @Composable
 internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose: () -> Unit) {
@@ -75,37 +84,49 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
     val context = LocalContext.current
     val store = desk.account
     var path by remember { mutableStateOf(listOf(first)) }
+    val draft = remember(store.account?.id) { store.account?.let(::ProfileDraft) }
+    var unsaved by remember { mutableStateOf(false) }
     fun go(next: String) { path = path + next }
-    fun back() { if (path.size > 1) path = path.dropLast(1) else onClose() }
-    LaunchedEffect(Unit) { store.refresh() }
-    // An older server has no such answers: its own pages do.
-    LaunchedEffect(store.missing) { if (store.missing) { onClose(); menus.page(if (first == "settings") "settings" else "account") } }
+    fun leaveStep() { if (path.size > 1) path = path.dropLast(1) else onClose() }
+    fun back() { val now = store.account; if (path.last() == "edit" && draft != null && now != null && draft.steps(now).isNotEmpty()) unsaved = true else leaveStep() }
+    fun save() {
+        val now = store.account ?: return
+        val steps = draft?.steps(now).orEmpty()
+        val wrong = draft?.wrong()
+        when { wrong != null -> { Buzz.fail(context); context.toast(wrong) }; steps.isEmpty() -> leaveStep(); else -> store.save(steps, tr("Профиль сохранён", "The profile is saved", "Профиль сақталды")) { leaveStep() } }
+    }
+    LaunchedEffect(Unit) { if (!desk.ai.guest) store.refresh() }
+    // An older server has no such answers: its own page does.
+    LaunchedEffect(store.missing, path) { if (store.missing && path.last() !in FREE) { onClose(); menus.page("account") } }
     fun leave(run: () -> Unit) { onClose(); run() }
     Dialog(::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(window, p.light) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = p.light; isAppearanceLightNavigationBars = p.light } }
         Box(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).safeDrawingPadding().imePadding()) {
             Stages(Stage(path.last(), path.size - 1)) { stage ->
-                Box(Modifier.fillMaxSize().background(p.bg), Alignment.TopCenter) { Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                Box(Modifier.fillMaxSize().background(p.bg).then(if (stage.key == "me") Modifier.drawBehind { drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.light) .26f else .22f), Color.Transparent), Offset(size.width / 2, size.height * .12f), size.width.coerceAtMost(900f) * .85f)) } else Modifier), Alignment.TopCenter) { Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                        IsleButton(if (path.size > 1) Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
+                        IsleButton(if (path.size > 1 && stage.key != "edit") Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
                         Text(when (stage.key) {
-                            "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "mail" -> tr("Почта", "Email", "Пошта")
+                            "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "app" -> tr("О приложении", "About the app", "Қолданба туралы"); "about" -> tr("О сервисе", "About the service", "Қызмет туралы"); "mail" -> tr("Почта", "Email", "Пошта")
                             "password" -> tr("Пароль", "Password", "Құпиясөз"); "second" -> tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
                         }, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (stage.key == "me") IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { go("settings") })
+                        if (stage.key == "edit" && store.account != null) Box(Modifier.heightIn(min = 46.dp).clip(CircleShape).background(p.accent).clickable(store.busy.isEmpty(), role = Role.Button) { save() }.padding(horizontal = 22.dp), Alignment.Center) { if (store.busy == "save") Spinner(22.dp, p.accentFg) else Text(tr("Готово", "Done", "Дайын"), color = p.accentFg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                     }
                     val now = store.account
                     Column(Modifier.weight(1f).fillMaxWidth().softTop().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 28.dp), Arrangement.spacedBy(14.dp)) {
-                        if (now == null && stage.key != "settings" && stage.key != "look") {
+                        if (now == null && stage.key !in FREE) {
                             if (store.problem != null) Hint(tr("Профиль не загрузился", "The profile did not load", "Профиль жүктелмеді"), store.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.refresh() }
                             else Box(Modifier.fillMaxWidth().height(320.dp), Alignment.Center) { Spinner(40.dp) }
                         } else when (stage.key) {
-                            "me" -> Me(now!!, ::go)
-                            "edit" -> Edit(store, now!!, ::go, { leave { menus.go("shop") } })
+                            "me" -> Me(now!!, ::go) { leave { desk.giftTo = ""; desk.sheet = "gift" } }
+                            "edit" -> draft?.let { Edit(store, now!!, it, ::go) { leave { menus.go("shop") } } }
                             "settings" -> Settings(desk, now, menus, ::go, ::leave)
                             "push" -> Push(store, now!!) { leave { desk.sheet = "sounds" } }
                             "look" -> Look(desk, menus)
+                            "app" -> menus.care?.let { care -> AppScreen(desk, care, if (desk.ai.guest) null else { facts -> leave { desk.agentTalk.facts = facts; menus.support() } }) }
+                            "about" -> AboutScreen(desk.wire)
                             "mail" -> Mail(store, now!!)
                             "password" -> Password(store, now!!) { go("mail") }
                             "second" -> now!!.second?.let { SecondStepScreen(store, it) }
@@ -119,6 +140,11 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                 }
                 }
             }
+        }
+        if (unsaved) Sheet(tr("Сохранить изменения?", "Save the changes?", "Өзгерістерді сақтау керек пе?"), { unsaved = false }) {
+            MainButton(tr("Сохранить", "Save", "Сақтау"), Modifier.fillMaxWidth()) { unsaved = false; save() }
+            Spacer(Modifier.height(8.dp))
+            MainButton(tr("Выйти без сохранения", "Leave without saving", "Сақтамай шығу"), Modifier.fillMaxWidth(), quiet = true) { unsaved = false; store.account?.let { draft?.reset(it) }; leaveStep() }
         }
     }
 }
@@ -151,8 +177,6 @@ internal fun SwitchRow(icon: ImageVector, title: String, note: String, on: Boole
 @Composable
 private fun SwitchEntry(icon: ImageVector, title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) = Box(Modifier.semantics(true) { stateDescription = if (on) tr("Включено", "On", "Қосулы") else tr("Выключено", "Off", "Өшірулі") }) { Entry(icon, title, note, trailing = { Toggle(on) }, role = Role.Switch) { onChange(!on) } }
 @Composable
-private fun Label(text: String) = Text(text, Modifier.padding(start = 12.dp, top = 6.dp).semantics { heading() }, color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-@Composable
 private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 12.dp), color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 19.sp)
 
 /** A field with its name above, as big as a finger. */
@@ -182,53 +206,88 @@ private fun Save(store: AccountStore, name: String, text: String, enabled: Boole
 
 /** The face with everything that belongs to it: the rings of Premium and of the administrator, the gem and the tick. */
 @Composable
-private fun Portrait(account: Account, size: Dp, busy: Boolean = false) {
+private fun Portrait(account: Account, size: Dp, busy: Boolean = false, /** Off where something else stands in the place of the tick. */ check: Boolean = true) {
     val p = LocalPalette.current
     Box(Modifier.size(size + 16.dp), Alignment.Center) {
         if (account.premium || account.admin) Box(Modifier.size(size + 14.dp).border(3.dp, if (account.premium) Violet else Gold, CircleShape))
         if (account.admin) Box(Modifier.size(size + 7.dp).border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFE9A8), Gold)), CircleShape))
         Face(account.name, account.image, size)
         if (busy) Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Spinner(34.dp, Color.White) }
-        Box(Modifier.size(size + 6.dp)) { FaceBadges(account.admin, account.premium, size) }
+        Box(Modifier.size(size + 6.dp)) { FaceBadges(account.admin, account.premium, size, check = check) }
     }
 }
+/** A thin line between the rows of one card. */
 @Composable
-private fun GiftArt(sku: String, modifier: Modifier) {
-    val pictures = LocalPictures.current
-    val id = sku.removePrefix("gift:")
-    Box(modifier.clip(RoundedCornerShape(16.dp)).background(LocalPalette.current.soft), Alignment.Center) { Glyph(Lucide.Gift, 26.dp, LocalPalette.current.faint); if (pictures != null && Regex("[a-z0-9-]+").matches(id)) AsyncImage(LocalWire.current.picture("/gifts/$id-v2-384.webp"), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-}
+private fun Rule() = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(LocalPalette.current.hair))
 private fun date(at: Long) = if (at <= 0) "" else java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, Locale(chatLang())).format(java.util.Date(at))
 
 // ---------- the profile ----------
 
 @Composable
-private fun ColumnScope.Me(account: Account, go: (String) -> Unit) {
+private fun ColumnScope.Me(account: Account, go: (String) -> Unit, onGift: () -> Unit) {
     val p = LocalPalette.current
+    val context = LocalContext.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Portrait(account, 128.dp)
         Text(account.name, Modifier.padding(top = 12.dp), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (account.handle.isNotEmpty()) Text("@" + account.handle, color = p.muted, fontSize = 16.sp)
-        if (account.admin || account.premium || account.care >= 7) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { for (mark in listOfNotNull(if (account.admin) tr("Администратор", "Administrator", "Әкімші") else null, if (account.premium) "Premium" else null, careTitle(account.care))) Text(mark, Modifier.clip(CircleShape).background(p.tint).padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 14.sp, lineHeight = 18.sp) }
+        val cool = if (p.light) Color(0xFF4A5FA8) else Color(0xFFA9B8F5)
+        val warm = if (p.light) Color(0xFF8A6200) else Color(0xFFE9C46A)
+        val marks = listOfNotNull(if (account.admin) Triple(Lucide.Shield, tr("Администратор", "Administrator", "Әкімші"), cool) else null, if (account.premium) Triple(Icons.Spark, "Premium", warm) else null, careTitle(account.care)?.let { Triple(Lucide.Heart, it, p.accentText) })
+        if (marks.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) { for ((icon, name, ink) in marks) Row(Modifier.clip(CircleShape).background(ink.copy(alpha = .1f)).border(1.dp, ink.copy(alpha = .55f), CircleShape).padding(horizontal = 13.dp, vertical = 7.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(icon, 16.dp, ink); Text(name, color = ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium) } }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MainButton(tr("Редактировать", "Edit", "Өңдеу"), Modifier.weight(1f)) { go("edit") }
-        MainButton(tr("Настройки", "Settings", "Баптаулар"), Modifier.weight(1f), quiet = true) { go("settings") }
+    Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
+        IconButton(Icons.Edit, tr("Редактировать", "Edit", "Өңдеу"), Modifier.weight(1f), round = 26.dp) { go("edit") }
+        IconButton(Icons.Share, tr("Поделиться", "Share", "Бөлісу"), Modifier.weight(1f), quiet = true, round = 26.dp) { ChatFiles.shareText(context, shareLine(account.name, account.handle)) }
     }
-    val place = listOf(account.city, account.country).filter { it.isNotEmpty() }.joinToString(", ")
-    Card {
-        if (place.isNotEmpty()) Entry(Lucide.Pin, place, onClick = null)
-        if (account.birth.isNotEmpty()) Entry(Icons.Spark, birthShown(account.birth), tr("День рождения", "Birthday", "Туған күні"), onClick = null)
-        if (account.joined > 0) Entry(Lucide.Person, tr("В VVVion с ", "In VVVion since ", "VVVion-да ") + date(account.joined), onClick = null)
+    val rows = listOfNotNull(
+        listOf(account.city, account.country).filter { it.isNotEmpty() }.joinToString(", ").takeIf { it.isNotEmpty() }?.let { Triple(Lucide.Pin, it, "") },
+        birthLong(account.birth).takeIf { it.isNotEmpty() }?.let { Triple(Lucide.Days, it, tr("День рождения", "Birthday", "Туған күні")) },
+        if (account.joined > 0) Triple(Lucide.Person, tr("В VVVion с ", "In VVVion since ", "VVVion-да: ") + date(account.joined), "") else null,
+    )
+    if (rows.isNotEmpty()) Card { rows.forEachIndexed { at, (icon, title, note) ->
+        if (at > 0) Rule()
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Glyph(icon, 23.dp, p.accentText)
+            Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp) }
+        }
+    } }
+    val gifts = account.gifts
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Подарки", "Gifts", "Сыйлықтар"), Modifier.padding(start = 4.dp).semantics { heading() }, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+        Text("${gifts.sumOf { it.count }}", Modifier.padding(start = 10.dp).weight(1f), color = p.muted, fontSize = 18.sp, lineHeight = 24.sp)
+        if (gifts.isNotEmpty()) Row(Modifier.clip(CircleShape).clickable(role = Role.Button) { go("gifts") }.heightIn(min = 44.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Text(tr("Все", "All", "Бәрі"), color = p.accentText, fontSize = 16.sp); Glyph(Lucide.Next, 15.dp, p.accentText) }
     }
-    if (account.gifts.isNotEmpty()) {
-        Label(tr("Подарки", "Gifts", "Сыйлықтар"))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { for (gift in account.gifts) Column(Modifier.width(122.dp).clip(RoundedCornerShape(22.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(22.dp)).clickable(role = Role.Button) { go("gifts") }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            GiftArt(gift.sku, Modifier.fillMaxWidth().aspectRatio(1f))
-            Text(gift.title + if (gift.count > 1) " ×${gift.count}" else "", Modifier.padding(top = 8.dp, bottom = 2.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } }
+    val tile = RoundedCornerShape(22.dp)
+    // Three places stand side by side; more gifts than that are looked through by a swipe.
+    if (gifts.size > 3) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { for (gift in gifts) GiftTile(gift, Modifier.width(118.dp)) { go("gifts") } }
+    else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+        for (gift in gifts) GiftTile(gift, Modifier.weight(1f)) { go("gifts") }
+        for (at in gifts.size until 3) Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 118.dp).clip(tile).background(p.elev.copy(alpha = .5f)).drawBehind { drawRoundRect(p.muted.copy(alpha = .55f), cornerRadius = CornerRadius(22.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx())))) }.clickable(role = Role.Button, onClickLabel = tr("Подарить", "Send a gift", "Сыйлау"), onClick = onGift).padding(6.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Glyph(Icons.Plus, 24.dp, p.muted)
+            if (at == gifts.size) Text(tr("Подарить", "Send", "Сыйлау"), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1)
+        }
     }
-    if (account.awards.isNotEmpty()) Card { Entry(Lucide.Cup, tr("Достижения", "Achievements", "Жетістіктер"), "${account.awards.count { it.done }} / ${account.awards.size}") { go("awards") }; Progress(account.awards.count { it.done }.toFloat() / account.awards.size) }
+    if (account.awards.isNotEmpty()) {
+        val done = account.awards.count { it.done }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.elev).border(1.dp, p.hair, RoundedCornerShape(24.dp)).clickable(role = Role.Button) { go("awards") }.padding(horizontal = 18.dp, vertical = 15.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Glyph(Lucide.Trophy, 26.dp, p.accentText)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(tr("Достижения", "Achievements", "Жетістіктер"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp); Text("$done / ${account.awards.size}", color = p.accentText, fontSize = 16.sp); Glyph(Lucide.Next, 15.dp, p.muted) }
+                val part by animateFloatAsState(done.toFloat() / account.awards.size, Motion.firm(), label = "awards")
+                Bar(part, p.accent)
+            }
+        }
+    }
+}
+@Composable
+private fun GiftTile(gift: Gift, modifier: Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(modifier.clip(shape).background(Brush.radialGradient(listOf(p.accent.copy(alpha = .2f), p.elev))).border(1.dp, p.accent.copy(alpha = .4f), shape).clickable(role = Role.Button, onClick = onClick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        GiftArt(gift.sku, Modifier.fillMaxWidth().aspectRatio(1f))
+        Text(gift.title + if (gift.count > 1) " ×${gift.count}" else "", Modifier.padding(top = 7.dp, bottom = 1.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 @Composable
 private fun Progress(part: Float) {
@@ -239,77 +298,155 @@ private fun Progress(part: Float) {
 
 // ---------- editing ----------
 
+/** What is being changed on the screen of editing. "Готово" sends only what really differs. */
+internal class ProfileDraft(from: Account) {
+    var name by mutableStateOf(from.name)
+    var handle by mutableStateOf(from.handle)
+    var country by mutableStateOf(from.country)
+    var city by mutableStateOf(from.city)
+    var birth by mutableStateOf(from.birth)
+    fun reset(from: Account) { name = from.name; handle = from.handle; country = from.country; city = from.city; birth = from.birth }
+    fun wrong(): String? = when {
+        name.isBlank() -> tr("Впишите имя", "Enter a name", "Атыңызды жазыңыз")
+        handle.isNotEmpty() && (handle.length < 3 || !handle[0].isLetter()) -> tr("Юзернейм: не короче 3 знаков, первая — буква", "Username: at least 3 characters, the first is a letter", "Пайдаланушы аты: кемінде 3 таңба, біріншісі әріп")
+        else -> null
+    }
+    fun steps(now: Account): List<Array<Pair<String, Any?>>> = listOfNotNull(
+        if (name.trim() != now.name) arrayOf<Pair<String, Any?>>("action" to "name", "name" to name.trim()) else null,
+        if (handle != now.handle) arrayOf<Pair<String, Any?>>("action" to "handle", "handle" to handle) else null,
+        if (country != now.country || city.trim() != now.city || birth != now.birth) arrayOf<Pair<String, Any?>>("action" to "facts", "country" to country, "city" to city.trim(), "birthDate" to birth) else null,
+    )
+}
+/** A country is kept by its Russian name; the person sees and types the one of the chosen language. */
+private class Lands(lang: String) {
+    private val collator = java.text.Collator.getInstance(Locale(lang))
+    val all = Locale.getISOCountries().map { Triple(it, Locale("", it).getDisplayCountry(Locale(lang)), Locale("", it).getDisplayCountry(Locale("ru"))) }.sortedWith(compareBy<Triple<String, String, String>, String>({ a, b -> collator.compare(a, b) }) { it.second })
+    fun shown(kept: String) = all.firstOrNull { it.third.equals(kept, true) }?.second ?: kept
+    fun iso(kept: String) = all.firstOrNull { it.third.equals(kept, true) || it.second.equals(kept, true) }?.first
+}
+/** A row of the form: the small name over the value, without a frame of its own. */
 @Composable
-private fun ColumnScope.Edit(store: AccountStore, account: Account, go: (String) -> Unit, onShop: () -> Unit) {
+private fun FormRow(name: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null, note: String = "", content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text(name, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp); content(); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
+        if (icon != null) Glyph(icon, 18.dp, p.muted)
+    }
+}
+@Composable
+private fun FormText(name: String, value: String, prefix: String = "", kind: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (prefix.isNotEmpty()) Text(prefix, fontSize = 18.sp, lineHeight = 24.sp)
+        BasicTextField(value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = name }, textStyle = TextStyle(color = p.fg, fontSize = 18.sp, lineHeight = 24.sp), cursorBrush = SolidColor(p.accent), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = kind, autoCorrectEnabled = false, imeAction = ImeAction.Done))
+    }
+}
+@Composable
+private fun FormValue(value: String) { val p = LocalPalette.current; Text(value.ifEmpty { tr("Не указано", "Not set", "Көрсетілмеген") }, color = if (value.isEmpty()) p.faint else p.fg, fontSize = 18.sp, lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+
+@Composable
+private fun ColumnScope.Edit(store: AccountStore, account: Account, draft: ProfileDraft, go: (String) -> Unit, onShop: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
     val scope = rememberCoroutineScope()
-    var name by remember(account.name) { mutableStateOf(account.name) }
-    var handle by remember(account.handle) { mutableStateOf(account.handle) }
+    val lang = chatLang()
+    val lands = remember(lang) { Lands(lang) }
+    /** What is being chosen in a sheet: "photo", "country", "city", "birth". */
+    var pick by remember { mutableStateOf("") }
     fun choose() = host.pickPhotos { uris -> uris.firstOrNull()?.let { uri -> scope.launch {
         val taken = ChatFiles.take(context, uri)
         if (taken == null || !editable(taken.mime)) { taken?.file?.delete(); context.toast(tr("Нужна фотография", "Choose a photo", "Фото таңдаңыз")) } else host.edit(taken.file, true) { ready -> taken.file.delete(); if (ready != null) store.face(ready) }
     } } }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { choose() }) { Portrait(account, 112.dp, store.busy == "face" || store.busy == "avatar-clear") }
-        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(9.dp)) {
-            MainButton(tr("Сменить фото", "Change photo", "Фотоны ауыстыру"), enabled = store.busy.isEmpty()) { choose() }
-            if (account.image != null) MainButton(tr("Убрать", "Remove", "Алып тастау"), enabled = store.busy.isEmpty(), quiet = true) { store.act("avatar-clear") { store.tell("refresh") } }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.clip(RoundedCornerShape(70.dp)).clickable(store.busy.isEmpty(), role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { if (account.image != null) pick = "photo" else choose() }.padding(4.dp)) {
+            Portrait(account, 128.dp, store.busy == "face" || store.busy == "avatar-clear", check = false)
+            Box(Modifier.align(Alignment.BottomEnd).size(46.dp).clip(CircleShape).background(p.bg).padding(3.dp).clip(CircleShape).background(p.isle), Alignment.Center) { Glyph(Lucide.Cam, 21.dp, p.accentText) }
         }
     }
+    Caps(tr("Публичный профиль", "Public profile", "Жария профиль"))
     Card {
-        Line(tr("Имя, его видят другие", "Display name, others see it", "Атыңыз, оны басқалар көреді"), name) { name = it.take(48) }
-        AnimatedVisibility(name.trim() != account.name) { Save(store, "name", tr("Сохранить имя", "Save the name", "Атты сақтау"), name.isNotBlank()) { store.act("name", "name" to name.trim(), said = tr("Имя сохранено", "Name saved", "Ат сақталды")) } }
-        Line(tr("Юзернейм, по нему присылают подарки", "Username, gifts are sent to it", "Пайдаланушы аты, сыйлық осыған жіберіледі"), handle, "username", KeyboardType.Ascii, prefix = "@") { text -> handle = text.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(20) }
-        AnimatedVisibility(handle != account.handle) { Column {
-            if (handle.isNotEmpty() && handle.length < 3) Note(tr("Не короче 3 знаков, первая — буква.", "At least 3 characters, the first is a letter.", "Кемінде 3 таңба, біріншісі әріп."))
-            Save(store, "handle", if (handle.isEmpty()) tr("Убрать юзернейм", "Remove the username", "Пайдаланушы атын алып тастау") else tr("Сохранить юзернейм", "Save the username", "Пайдаланушы атын сақтау"), handle.isEmpty() || handle.length >= 3) { store.act("handle", "handle" to handle, said = if (handle.isEmpty()) tr("Юзернейм снят", "Username removed", "Пайдаланушы аты алынды") else tr("Теперь вы ", "Now you are ", "Енді сіз ") + "@" + handle) }
-        } }
+        val title = tr("Имя", "Name", "Аты")
+        FormRow(title) { FormText(title, draft.name) { draft.name = it.take(48) } }
+        Rule()
+        val user = tr("Юзернейм", "Username", "Пайдаланушы аты")
+        FormRow(user, note = tr("По нему присылают подарки", "Gifts are sent to it", "Сыйлық осыған жіберіледі")) { FormText(user, draft.handle, "@", KeyboardType.Ascii) { draft.handle = handleTyped(it) } }
     }
-    About(store, account)
+    Caps(tr("О себе", "About you", "Өзіңіз туралы"))
     Card {
-        Entry(Lucide.Gift, tr("Мои подарки", "My gifts", "Сыйлықтарым"), if (account.inbox.isEmpty()) tr("Пока нет", "None yet", "Әзірге жоқ") else "${account.inbox.size}") { go("gifts") }
-        Entry(Lucide.Cup, tr("Достижения", "Achievements", "Жетістіктер"), "${account.awards.count { it.done }} / ${account.awards.size}") { go("awards") }
+        FormRow(tr("Страна", "Country", "Ел"), Lucide.Next, { pick = "country" }) { FormValue(lands.shown(draft.country)) }
+        Rule()
+        FormRow(tr("Город", "City", "Қала"), Lucide.Next, { pick = "city" }) { FormValue(draft.city) }
+        Rule()
+        FormRow(tr("Дата рождения", "Date of birth", "Туған күні"), Lucide.Days, { pick = "birth" }) { FormValue(birthShown(draft.birth)) }
+    }
+    if (pick == "photo") Sheet(tr("Фото профиля", "Profile photo", "Профиль фотосы"), { pick = "" }) {
+        ActionRow(Lucide.Photo, tr("Выбрать другое", "Choose another", "Басқасын таңдау")) { pick = ""; choose() }
+        ActionRow(Icons.Trash, tr("Убрать фото", "Remove the photo", "Фотоны алып тастау"), danger = true) { pick = ""; store.act("avatar-clear") { store.tell("refresh") } }
+    }
+    if (pick == "country") CountrySheet(lands, draft.country, { pick = "" }) { if (it != draft.country) draft.city = ""; draft.country = it; pick = "" }
+    if (pick == "city") CitySheet(store, lands.iso(draft.country), draft.city, { pick = "" }) { draft.city = it; pick = "" }
+    if (pick == "birth") BirthPicker(draft.birth, { pick = "" }) { draft.birth = it; pick = "" }
+    Caps(tr("Активность и подписка", "Activity and subscription", "Белсенділік және жазылым"))
+    Card {
         Entry(Icons.Spark, "Premium", if (account.premium) tr("Действует до ", "Active until ", "Дейін жарамды: ") + date(account.premiumUntil) else tr("Выше лимиты ИИ и больше моделей", "Higher AI limits and more models", "ЖИ лимиттері жоғары, модельдер көп")) { onShop() }
+        Entry(Lucide.Gift, tr("Мои подарки", "My gifts", "Сыйлықтарым"), if (account.inbox.isEmpty()) tr("Пока нет", "None yet", "Әзірге жоқ") else "${account.inbox.size}") { go("gifts") }
+        Entry(Lucide.Trophy, tr("Достижения", "Achievements", "Жетістіктер"), "${account.awards.count { it.done }} / ${account.awards.size}") { go("awards") }
     }
-    Label(tr("Вход и безопасность", "Sign-in and security", "Кіру және қауіпсіздік"))
+    Caps(tr("Вход и безопасность", "Sign-in and security", "Кіру және қауіпсіздік"))
     Card {
         Entry(Lucide.Mail, tr("Почта", "Email", "Пошта"), account.mail + if (account.verified == false) ", " + tr("не подтверждена", "not verified", "расталмаған") else "", danger = account.verified == false) { go("mail") }
         Entry(Lucide.Key, tr("Пароль", "Password", "Құпиясөз"), tr("После смены все устройства выйдут", "A change signs out every device", "Өзгерткеннен кейін барлық құрылғы шығады")) { go("password") }
         account.second?.let { second -> Entry(Lucide.Shield, tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"), if (second.on) tr("Включена", "On", "Қосулы") else tr("Выключена. Код вместе с паролем", "Off. A code along with the password", "Өшірулі. Құпиясөзбен бірге код"), tint = if (second.on) LocalPalette.current.ok else null) { go("second") } }
         Entry(Lucide.Plane, "Telegram", if (account.telegram == null) tr("Не привязан", "Not linked", "Байланыстырылмаған") else account.telegram.ifEmpty { tr("Привязан", "Linked", "Байланыстырылған") }.let { if (it.startsWith("@") || it.contains(' ') || account.telegram.isEmpty()) it else "@$it" }) { go("telegram") }
         Entry(Lucide.Device, tr("Входы", "Sessions", "Сеанстар"), account.devices?.let { "${it.size}" }.orEmpty()) { go("devices") }
-        Entry(Icons.Trash, tr("Удалить аккаунт", "Delete the account", "Аккаунтты жою"), danger = true) { go("farewell") }
+    }
+    Card { Entry(Icons.Trash, tr("Удалить аккаунт", "Delete the account", "Аккаунтты жою"), danger = true) { go("farewell") } }
+}
+/** One line of a list to choose from, with a tick at the chosen one. */
+@Composable
+private fun ChoiceRow(name: String, note: String, on: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) p.tint else Color.Transparent).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(name, fontSize = 16.sp, lineHeight = 21.sp); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (on) Glyph(Icons.Check, 18.dp, p.accentText)
     }
 }
-/** The country by its list, the city by its first letters. */
 @Composable
-private fun About(store: AccountStore, account: Account) {
-    val p = LocalPalette.current
-    val lang = chatLang()
-    // The account keeps the Russian name, the person sees the one of the chosen language.
-    val countries = remember(lang) { Locale.getISOCountries().map { Triple(it, Locale("", it).getDisplayCountry(Locale(lang)), Locale("", it).getDisplayCountry(Locale("ru"))) }.sortedBy { it.second } }
-    fun shown(kept: String) = countries.firstOrNull { it.third.equals(kept, true) }?.second ?: kept
-    fun kept(typed: String) = typed.trim().let { name -> countries.firstOrNull { it.second.equals(name, true) || it.third.equals(name, true) }?.third ?: name }
-    var country by remember(account.country, lang) { mutableStateOf(shown(account.country)) }
-    var city by remember(account.city) { mutableStateOf(account.city) }
-    var birth by remember(account.birth) { mutableStateOf(birthShown(account.birth)) }
-    var found by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    val iso = countries.firstOrNull { it.second.equals(country.trim(), true) || it.third.equals(country.trim(), true) }?.first
-    var asked by remember { mutableStateOf("") }
-    LaunchedEffect(asked, iso) { found = emptyList(); if (iso != null && asked.length >= 2) { delay(320); found = store.cities(iso, asked) } }
-    val suggested = if (iso == null && country.length >= 2) countries.filter { it.second.contains(country.trim(), true) }.take(4) else emptyList()
-    @Composable fun Pick(name: String, note: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(Lucide.Pin, 16.dp, p.accentText); Text(name); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    Card {
-        Line(tr("Страна", "Country", "Ел"), country) { country = it.take(48) }
-        for ((_, name, _) in suggested) Pick(name, "") { country = name; city = "" }
-        Line(tr("Город", "City", "Қала"), city) { city = it.take(48); asked = it.trim().take(40) }
-        for ((name, region) in found.take(4)) if (name != city) Pick(name, region) { city = name; asked = ""; found = emptyList() }
-        Line(tr("Дата рождения", "Date of birth", "Туған күні"), birth, tr("ДД.ММ.ГГГГ", "DD.MM.YYYY", "КК.АА.ЖЖЖЖ"), KeyboardType.Number) { birth = birthTyped(it) }
-        val day = birthKept(birth)
-        AnimatedVisibility(kept(country) != account.country || city.trim() != account.city || day != account.birth) { Save(store, "facts", tr("Сохранить", "Save", "Сақтау"), day != null) { store.act("facts", "country" to kept(country), "city" to city.trim(), "birthDate" to day, said = tr("Данные сохранены", "Details saved", "Деректер сақталды")) } }
+private fun CountrySheet(lands: Lands, now: String, onClose: () -> Unit, onPick: (String) -> Unit) = Sheet(tr("Страна", "Country", "Ел"), onClose, scroll = false) {
+    var query by remember { mutableStateOf("") }
+    SearchField(query, { query = it.take(40) }, tr("Найти страну", "Find a country", "Елді іздеу"))
+    val found = remember(query) { lands.all.filter { query.isBlank() || it.second.contains(query.trim(), true) || it.third.contains(query.trim(), true) } }
+    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(420.dp)) {
+        if (now.isNotEmpty() && query.isBlank()) item { ChoiceRow(tr("Не указывать", "Leave it out", "Көрсетпеу"), "", false) { onPick("") } }
+        items(found, key = { it.first }) { (_, name, kept) -> ChoiceRow(name, "", kept.equals(now, true)) { onPick(kept) } }
+        if (found.isEmpty()) item { Hint(null, tr("Такой страны нет в списке", "No such country in the list", "Тізімде ондай ел жоқ")) }
     }
+}
+@Composable
+private fun CitySheet(store: AccountStore, iso: String?, now: String, onClose: () -> Unit, onPick: (String) -> Unit) = Sheet(tr("Город", "City", "Қала"), onClose, scroll = false) {
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(query, iso) { val asked = query.trim(); if (iso == null || asked.length < 2) { found = emptyList(); return@LaunchedEffect }; delay(320); found = store.cities(iso, asked) }
+    SearchField(query, { query = it.take(48) }, tr("Название города", "The name of the city", "Қала атауы"))
+    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(360.dp)) {
+        if (now.isNotEmpty() && query.isBlank()) { item { ChoiceRow(now, "", true) { onClose() } }; item { ChoiceRow(tr("Не указывать", "Leave it out", "Көрсетпеу"), "", false) { onPick("") } } }
+        items(found.distinct()) { (name, region) -> ChoiceRow(name, region, name == now) { onPick(name) } }
+        val own = query.trim()
+        if (own.length >= 2 && found.none { it.first.equals(own, true) }) item { ChoiceRow(own, tr("Оставить как написано", "Keep it as typed", "Жазылғандай қалдыру"), false) { onPick(own) } }
+        if (iso == null && query.isBlank()) item { Hint(null, tr("Выберите страну, и города найдутся по первым буквам.", "Choose a country, and cities will be found by their first letters.", "Елді таңдаңыз, сонда қалалар алғашқы әріптерімен табылады.")) }
+    }
+}
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun BirthPicker(now: String, onClose: () -> Unit, onPick: (String) -> Unit) {
+    val p = LocalPalette.current
+    val year = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = birthMillis(now), yearRange = 1900..year)
+    val colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = p.elev)
+    androidx.compose.material3.DatePickerDialog(onClose, {
+        MainButton(tr("Готово", "Done", "Дайын"), Modifier.padding(end = 12.dp, bottom = 12.dp)) { onPick(state.selectedDateMillis?.takeIf { it <= System.currentTimeMillis() }?.let(::birthOf).orEmpty().ifEmpty { now }) }
+    }, dismissButton = { MainButton(tr("Не указывать", "Leave it out", "Көрсетпеу"), Modifier.padding(bottom = 12.dp), quiet = true) { onPick("") } }, colors = colors) { androidx.compose.material3.DatePicker(state, colors = colors, title = null) }
 }
 @Composable
 private fun ColumnScope.Mail(store: AccountStore, account: Account) {
@@ -328,7 +465,7 @@ private fun ColumnScope.Mail(store: AccountStore, account: Account) {
             else Save(store, "mail-code", tr("Выслать код", "Send the code", "Кодты жіберу"), true) { store.act("mail-code", said = tr("Код отправлен на почту", "The code is in your email", "Код поштаға жіберілді")) { sent = true } }
         }
     }
-    Label(tr("Сменить адрес", "Change the address", "Мекенжайды ауыстыру"))
+    Caps(tr("Сменить адрес", "Change the address", "Мекенжайды ауыстыру"))
     Card {
         Line(tr("Новая почта", "New email", "Жаңа пошта"), next, "name@mail.com", KeyboardType.Email) { next = it.trim().take(200) }
         Line(tr("Текущий пароль", "Current password", "Ағымдағы құпиясөз"), password, kind = KeyboardType.Password, secret = true) { password = it.take(256) }
@@ -414,6 +551,7 @@ private fun ColumnScope.Farewell(store: AccountStore) {
 @Composable
 private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus, go: (String) -> Unit, leave: (() -> Unit) -> Unit) {
     val p = LocalPalette.current
+    val guest = desk.ai.guest
     val context = LocalContext.current
     var buzz by remember { mutableStateOf(Buzz.on(context)) }
     var typing by remember { mutableStateOf(Buzz.typingOn(context)) }
@@ -423,23 +561,26 @@ private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus
         Column(Modifier.weight(1f)) { Text(account.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(account.mail, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Glyph(Lucide.Next, 18.dp, p.faint)
     }
+    if (guest) Card { Entry(Lucide.Person, tr("Войти или создать аккаунт", "Sign in or sign up", "Кіру немесе тіркелу")) { leave { desk.sheet = "login" } } }
+    Caps(tr("Основное", "General", "Негізгі"))
     Card {
-        Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём и когда", "What about and when", "Не туралы және қашан")) { go("push") }
+        if (!guest) Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём и когда", "What about and when", "Не туралы және қашан")) { go("push") }
         Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.sheet = "sounds" } }
         Entry(if (p.light) Lucide.Sun else Lucide.Moon, tr("Оформление и язык", "Appearance and language", "Көрініс және тіл"), tr("Тема, палитра, язык", "Theme, palette, language", "Тақырып, палитра, тіл")) { go("look") }
         if (account != null) Entry(Lucide.Brain, tr("ИИ", "AI", "ЖИ"), tr("Поиск, агент, память и стиль ответов", "Search, agent, memory and style of answers", "Іздеу, агент, жад және жауап стилі")) { leave { desk.sheet = "rules" } }
     }
-    Label(tr("Вибрация", "Vibration", "Діріл"))
+    Caps(tr("Вибрация", "Vibration", "Діріл"))
     Card {
         SwitchEntry(Lucide.Touch, tr("Отклик на касания", "Touch feedback", "Жанасуға жауап"), tr("Работает, даже если в телефоне он выключен", "Works even when it is off in the phone", "Телефонда өшірулі болса да жұмыс істейді"), buzz) { buzz = it; Buzz.set(context, it); if (it) Buzz.tap(context) }
         SwitchEntry(Icons.Spark, tr("Когда ИИ печатает", "While the AI writes", "ЖИ жазып жатқанда"), tr("Лёгкое постукивание по ходу ответа", "A light patter along the answer", "Жауап бойынша жеңіл соққы"), typing) { typing = it; Buzz.setTyping(context, it); if (it) Buzz.typing(context) }
     }
-    Label(tr("Приложение", "App", "Қолданба"))
+    Caps(tr("Помощь", "Help", "Көмек"))
     Card {
-        Entry(Lucide.Cog, tr("Приложение на телефоне", "App on this phone", "Телефондағы қолданба"), tr("Кэш, фон, диагностика", "Cache, background, diagnostics", "Кэш, фон, диагностика")) { leave(menus.app) }
-        Entry(Lucide.Info, tr("О проекте и обновления", "About and updates", "Жоба және жаңартулар")) { leave { menus.page("about") } }
+        if (!guest) Entry(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), tr("Вопрос, ошибка, идея", "A question, a problem, an idea", "Сұрақ, қате, идея")) { leave(menus.support) }
+        if (menus.care != null) Entry(Lucide.Device, tr("О приложении", "About the app", "Қолданба туралы"), tr("Версия, обновления, данные для поддержки", "Version, updates, data for the support", "Нұсқа, жаңартулар, қолдауға деректер")) { go("app") }
+        Entry(Lucide.Info, tr("О сервисе", "About the service", "Қызмет туралы"), tr("Что умеет VVVion, вопросы и правила", "What VVVion can do, questions and terms", "VVVion не істей алады, сұрақтар мен ережелер")) { go("about") }
     }
-    Card { Entry(Lucide.Leave, if (sure) tr("Нажмите ещё раз, чтобы выйти", "Tap again to sign out", "Шығу үшін тағы басыңыз") else tr("Выйти из аккаунта", "Sign out", "Аккаунттан шығу"), danger = true) { if (sure) leave { menus.act("sign-out", "") } else sure = true } }
+    if (!guest) Card { Entry(Lucide.Leave, if (sure) tr("Нажмите ещё раз, чтобы выйти", "Tap again to sign out", "Шығу үшін тағы басыңыз") else tr("Выйти из аккаунта", "Sign out", "Аккаунттан шығу"), danger = true) { if (sure) leave { menus.act("sign-out", "") } else sure = true } }
 }
 @Composable
 private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: () -> Unit) {
@@ -469,7 +610,7 @@ private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: ()
         )) SwitchEntry(icon, words.first, words.second, rules.has(key)) { store.push(key, it) }
     }
     Card { SwitchEntry(Icons.Eye, tr("Показывать текст", "Show the text", "Мәтінді көрсету"), tr("Иначе только «Новое сообщение»", "Otherwise only “New message”", "Әйтпесе тек «Жаңа хабарлама»"), rules.has("preview")) { store.push("preview", it) } }
-    Label(tr("Тихие часы", "Quiet hours", "Тыныш сағаттар"))
+    Caps(tr("Тихие часы", "Quiet hours", "Тыныш сағаттар"))
     Card {
         val quiet = rules.from != rules.to
         SwitchEntry(Lucide.Moon, tr("Не беспокоить ночью", "Do not disturb at night", "Түнде мазаламау"), tr("По часам телефона. Уведомления лежат в шторке без звука", "By the clock of the phone. Notices wait in the shade without a sound", "Телефон сағаты бойынша. Хабарлар пердеде дыбыссыз тұрады"), quiet) { store.quiet(it) }
@@ -515,12 +656,12 @@ private fun ColumnScope.Look(desk: ChatDesk, menus: Menus) {
     var now by remember { mutableStateOf(PageLook(if (p.light) "light" else "dark", "plain")) }
     LaunchedEffect(Unit) { menus.look { now = it } }
     fun choose(next: PageLook) { now = next; menus.act("theme", next.mode + ":" + next.paper) }
-    Label(tr("Режим", "Mode", "Режим"))
+    Caps(tr("Режим", "Mode", "Режим"))
     Card { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, icon, name) in listOf(Triple("system", Lucide.Device, tr("Как в телефоне", "As the phone", "Телефондағыдай")), Triple("light", Lucide.Sun, tr("Светлая", "Light", "Жарық")), Triple("dark", Lucide.Moon, tr("Тёмная", "Dark", "Қараңғы")))) {
         val on = now.mode == id
         Column(Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.tint else Color.Transparent).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { choose(now.copy(mode = id)) }.semantics { selected = on }, Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Glyph(icon, 21.dp, if (on) p.accentText else p.muted); Text(name, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 1) }
     } } }
-    Label(tr("Палитра", "Palette", "Палитра"))
+    Caps(tr("Палитра", "Palette", "Палитра"))
     for (line in PAPERS.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for ((id, dark, light) in line) {
         val (back, accent) = if (p.light) light else dark
         val on = now.paper == id
@@ -535,6 +676,6 @@ private fun ColumnScope.Look(desk: ChatDesk, menus: Menus) {
             Text(paperName(id), Modifier.padding(vertical = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
         }
     } }
-    Label(tr("Язык", "Language", "Тіл"))
+    Caps(tr("Язык", "Language", "Тіл"))
     Card { for ((id, name) in listOf("ru" to "Русский", "en" to "English", "kk" to "Қазақша")) Entry(Icons.Globe, name, trailing = { if (chatLang() == id) Glyph(Icons.Check, 20.dp, p.accentText) }) { menus.act("lang", id) } }
 }

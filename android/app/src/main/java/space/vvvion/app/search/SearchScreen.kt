@@ -221,7 +221,7 @@ internal class SearchLayer(private val activity: MainActivity, private val root:
         view.visibility = View.GONE
         view.setContent { if (opened) ChatTheme(desk.palette, desk.pictures, desk.wire) {
             // What is opened from here takes the place of the search.
-            val host = remember { ChatHost({ close(); doors.open(it) }, doors.pickFiles, doors.pickPhotos, doors.askMicrophone, doors.askCamera, doors.look, doors.settings, doors.account, doors.edit, doors.allowNotices, doors.call, doors.play, doors.download, doors.askAi, doors.talk) }
+            val host = remember { ChatHost({ close(); doors.open(it) }, doors.pickFiles, doors.pickPhotos, doors.askMicrophone, doors.askCamera, doors.look, doors.settings, doors.account, doors.edit, doors.allowNotices, doors.call, doors.play, doors.download, doors.askAi, doors.talk, { close(); doors.gift(it) }) }
             CompositionLocalProvider(LocalHost provides host, LocalVoice provides desk.voice) { Box(Modifier.fillMaxSize().tapBuzz(activity)) {
                 key(round) { SearchScreen(desk.search, desk.people, music(), { path -> close(); visit(path) }, { text -> close(); visit("/"); desk.ai.freshIfKept(); desk.ai.say(text) }, { folder -> close(); visit("/disk"); desk.storage.reveal(folder) }, ::close) }
             } }
