@@ -96,7 +96,7 @@ look wallet-light bank true "Top up\|Пополнить"
 look shop shop false "Premium"
 look shop-light shop true "Premium"
 adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/shop-down.png
-look shop-food shop-food false "Суши с лососем\|Sushi"
+look shop-food shop-food false "Суши с лососем\|[Ss]ushi"
 adb shell input swipe 540 1700 540 700 300; sleep 1; adb exec-out screencap -p > shots/shop-food-down.png
 look topup topup false "CryptoBot"
 look leisure-read leisure-read false "Маяк на краю карты"
@@ -153,8 +153,10 @@ if grep -q "Felmochka" shots/w.xml; then echo "The chats are read under the lock
 for digit in 1 3 7 9; do hit "$digit"; done; sleep 1; adb exec-out screencap -p > shots/lock-wrong.png
 for digit in 2 5 8 0; do hit "$digit"; done; sleep 2; adb exec-out screencap -p > shots/lock-open.png
 adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml | grep -q "Felmochka" || { echo "The right code did not open the app"; bad=1; }
+# The app itself: closed with the code, and its picture is not among the open apps.
+adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 8; adb exec-out screencap -p > shots/lock-main.png
 adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell input keyevent KEYCODE_APP_SWITCH; sleep 2; adb exec-out screencap -p > shots/lock-recents.png; adb shell input keyevent KEYCODE_HOME
-adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-clear >/dev/null; sleep 2; hit "2"; for digit in 5 8 0; do hit "$digit"; done; sleep 1
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-clear >/dev/null; sleep 2
 look speed-done speed-done false "Готово\|Done"
 look speed-light speed-done true "Готово\|Done"
 look news news false "Tengrinews"
@@ -211,7 +213,7 @@ adb shell screenrecord --time-limit 12 --bit-rate 6000000 --size 540x1200 /sdcar
 sleep 1; adb shell am start -W -n space.vvvion.app/.ChatPreviewActivity --es screen stream --ez light false >/dev/null
 wait $film || true; sleep 1; adb pull /sdcard/stream.mp4 shots/stream.mp4 >/dev/null 2>&1 || true
 adb shell dumpsys gfxinfo space.vvvion.app > shots/stream-frames.txt 2>&1 || true
-sleep 1; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/stream-end.png
+sleep 1; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/stream-end.png
 grep -q "Конец потока" shots/w.xml || { echo "The answer did not end"; bad=1; }
 adb shell settings put global animator_duration_scale 0
 look doc-word plan.docx false "План запуска"

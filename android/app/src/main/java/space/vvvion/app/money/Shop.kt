@@ -180,8 +180,8 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, m
 @Composable
 private fun ShopChips(all: List<Pair<String, String>>, now: String, onPick: (String) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for ((id, name) in all) { val on = id == now
-        Box(Modifier.height(44.dp).clip(CircleShape).background(if (on) p.accent else p.elev).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable(role = Role.Tab) { onPick(id) }.semantics { selected = on }.padding(horizontal = 18.dp), Alignment.Center) { Text(name, color = if (on) p.accentFg else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { for ((id, name) in all) { val on = id == now
+        Box(Modifier.height(44.dp).clip(CircleShape).background(if (on) p.accent else p.elev).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable(role = Role.Tab) { onPick(id) }.semantics { selected = on }.padding(horizontal = 14.dp), Alignment.Center) { Text(name, color = if (on) p.accentFg else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
     } }
 }
 @Composable
