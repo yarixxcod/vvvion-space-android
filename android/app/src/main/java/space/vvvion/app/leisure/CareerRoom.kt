@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val Glass = Color(0xB31B1230)
-private val Gold = Brush.verticalGradient(listOf(Color(0xFFFFDF86), Color(0xFFF3B640)))
+private val GoldFill = Brush.verticalGradient(listOf(Color(0xFFFFDF86), Color(0xFFF3B640)))
 private val GoldInk = Color(0xFF3A2204)
 private fun hours(book: CareerBook, s: Career) = (book.awayMs(s) / CareerBook.HOUR).toInt()
 
@@ -116,7 +116,7 @@ private fun GoldButton(text: String, modifier: Modifier = Modifier, enabled: Boo
     val p = LocalPalette.current
     val touch = remember { MutableInteractionSource() }
     val ink = if (enabled) GoldInk else p.muted
-    Row(modifier.heightIn(min = 48.dp).springy(touch, .95f).clip(RoundedCornerShape(17.dp)).then(if (enabled) Modifier.background(Gold) else Modifier.background(p.subtle)).clickable(touch, androidx.compose.material3.ripple(), enabled, role = Role.Button, onClick = onClick).then(if (note.isEmpty()) Modifier else Modifier.semantics { contentDescription = note }).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = 48.dp).springy(touch, .95f).clip(RoundedCornerShape(17.dp)).then(if (enabled) Modifier.background(GoldFill) else Modifier.background(p.subtle)).clickable(touch, androidx.compose.material3.ripple(), enabled, role = Role.Button, onClick = onClick).then(if (note.isEmpty()) Modifier else Modifier.semantics { contentDescription = note }).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (coin) Image(painterResource(R.drawable.career_i_coin), null, Modifier.size(20.dp), alpha = if (enabled) 1f else .5f)
         Text(text, color = ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
