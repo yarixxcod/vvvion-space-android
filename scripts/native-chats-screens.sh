@@ -47,7 +47,7 @@ look cards cards false "Файлы готовы"
 look agent agent false "Обращение"
 look connect connect false "Отключено\|Disconnected"
 look connect-on connect-on true "Амстердам\|осталось\|left"
-adb shell input swipe 540 1800 540 700 400; adb shell input swipe 540 1800 540 500 400; sleep 1; adb exec-out screencap -p > shots/connect-on-down.png
+adb shell input swipe 540 1800 540 700 400; adb shell input swipe 540 1800 540 500 400; adb shell input swipe 540 1800 540 1000 400; sleep 1; adb exec-out screencap -p > shots/connect-on-down.png
 look music music false "Северный ветер"
 look music-queue music-queue false "Lavender"
 look music-sound music-sound false "Басы\|Bass"

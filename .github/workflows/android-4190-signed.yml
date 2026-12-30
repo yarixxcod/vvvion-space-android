@@ -1,5 +1,6 @@
 # Signed build of 4.19.0: the chosen VPN server, live traffic and the look of the vion.
 # Triggered by a push to the release branch; the first push only makes it.
+# Site 7ebd2b9.
 name: VVVion Android 4.19.0 signed upgrade
 
 on:
