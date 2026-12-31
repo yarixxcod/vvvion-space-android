@@ -40,6 +40,8 @@ public final class DesktopQrActivity extends ComponentActivity {
     private boolean resumed;
     private String inspectedBearer;
     private String accountName;
+    /** Where the person signs in, as the server saw it: "Chrome, Windows". */
+    private String device = "";
     private androidx.core.graphics.Insets inset = androidx.core.graphics.Insets.NONE;
     private QrFrameView frame;
     private View safeArea;
@@ -286,7 +288,7 @@ public final class DesktopQrActivity extends ComponentActivity {
 
     private void showConfirm() {
         showPanel("Подтверждение входа",
-                "Аккаунт: " + accountName + "\n\nНа компьютере должны быть такие же цифры:", flow.displayCode(),
+                "Аккаунт: " + accountName + (device.isEmpty() ? "" : "\nГде входят: " + device) + "\n\nНа том экране должны быть такие же цифры:", flow.displayCode(),
                 "Разрешить вход", this::approve, true);
     }
 
@@ -295,7 +297,7 @@ public final class DesktopQrActivity extends ComponentActivity {
         accountName = null;
         flow.cancel();
         showPanel("Сначала войдите в аккаунт",
-                "Войдите в существующий аккаунт VVVion Space на Android, затем снова откройте «Вход на компьютере».",
+                "Войдите в существующий аккаунт VVVion Space на Android, затем снова откройте «Войти на другом экране».",
                 "Вернуться в приложение", this::finish, false);
     }
 
@@ -304,7 +306,7 @@ public final class DesktopQrActivity extends ComponentActivity {
         inspectedBearer = session();
         accountName = null;
         if (inspectedBearer == null) { showSignIn(); return; }
-        showPanel("Проверка кода", "Проверяем код входа с компьютера.", null, null, true);
+        showPanel("Проверка кода", "Проверяем код с другого экрана.", null, null, true);
         send(DesktopQrClient.Step.INSPECT);
     }
 
@@ -351,6 +353,7 @@ public final class DesktopQrActivity extends ComponentActivity {
                         && flow.inspected((String) display)) {
                     if (!inspectedBearer.equals(session())) { showSignIn(); return; }
                     accountName = ((String) account).replaceAll("[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069]", " ").trim();
+                    device = NotifySpec.clean(json.optString("device").replaceAll("[\\u202A-\\u202E\\u2066-\\u2069]", " "), 60);
                     showConfirm();
                     return;
                 }
@@ -359,7 +362,7 @@ public final class DesktopQrActivity extends ComponentActivity {
                 inspectedBearer = null;
                 accountName = null;
                 root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                showPanel("Вход подтверждён", "Откройте VVVion Space на компьютере.",
+                showPanel("Вход подтверждён", "Вернитесь к тому экрану: он уже открывает VVVion Space.",
                         "Готово", this::finish, false);
                 return;
             }
@@ -375,7 +378,7 @@ public final class DesktopQrActivity extends ComponentActivity {
             case EXPIRED:
                 inspectedBearer = null;
                 accountName = null;
-                showPanel("Код истёк или уже использован", "Откройте новый QR-код на компьютере.",
+                showPanel("Код истёк или уже использован", "Обновите QR-код на том экране и отсканируйте снова.",
                         "Вернуться к сканеру", () -> { flow.resetScanner(); showScanner(); }, true);
                 break;
             case RATE_LIMIT:

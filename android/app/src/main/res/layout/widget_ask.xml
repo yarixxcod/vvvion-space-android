@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by the launcher (RemoteViews), so AppCompat attributes do not work here. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,HardcodedText,UselessParent,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="8dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:id="@+id/w_pill" android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="4dp" android:background="@drawable/widget_well">
+        <ImageView android:id="@+id/w_face" android:layout_width="40dp" android:layout_height="40dp" android:scaleType="fitCenter"/>
+        <TextView android:id="@+id/w_ask" android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1" android:layout_marginStart="8dp" />
+        <ImageView android:id="@+id/w_photo" android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_d_camera" android:background="@drawable/widget_none" android:padding="11dp" android:tint="@color/widget_text" android:scaleType="fitCenter" />
+        <ImageView android:id="@+id/w_mic" android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_d_mic" android:background="@drawable/widget_btn_main" android:padding="11dp" android:tint="@color/widget_ink" android:scaleType="fitCenter" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_more" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="8dp" android:layout_marginStart="-3dp" android:layout_marginEnd="-3dp">
+        <LinearLayout android:id="@+id/w_a" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_soft">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_d_chat" android:tint="@color/widget_accent"/>
+            <TextView android:id="@+id/w_at" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="4dp" android:paddingStart="4dp" android:paddingEnd="4dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_b" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_soft">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_d_music" android:tint="@color/widget_accent"/>
+            <TextView android:id="@+id/w_bt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="4dp" android:paddingStart="4dp" android:paddingEnd="4dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_c" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_soft">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_d_day" android:tint="@color/widget_accent"/>
+            <TextView android:id="@+id/w_ct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="4dp" android:paddingStart="4dp" android:paddingEnd="4dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_d" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_soft">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_d_disk" android:tint="@color/widget_accent"/>
+            <TextView android:id="@+id/w_dt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="4dp" android:paddingStart="4dp" android:paddingEnd="4dp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

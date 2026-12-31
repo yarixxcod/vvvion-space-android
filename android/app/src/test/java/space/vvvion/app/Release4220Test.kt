@@ -30,7 +30,7 @@ class Release4220Test {
     @Test fun wrongCodesWaitLongerAndLonger() {
         assertEquals(listOf(0L, 0L, 30_000L, 0L, 60_000L, 300_000L, 900_000L, 900_000L), listOf(1, 4, 5, 6, 10, 15, 20, 21).map(::lockWait))
         assertEquals(20_000L, lockLeft(30_000, 1_000, 11_000)); assertEquals(0L, lockLeft(30_000, 1_000, 60_000)); assertEquals("a restart of the phone begins the wait again", 30_000L, lockLeft(30_000, 900_000, 5_000)); assertEquals(0L, lockLeft(0, 5, 1))
-        assertFalse(lockDue(2_000, 0)); assertTrue(lockDue(4_000, 0)); assertFalse(lockDue(59_000, 1)); assertTrue(lockDue(60_000, 1)); assertFalse(lockDue(60_000, 5))
+        assertTrue("at once means at once", lockDue(0, 0)); assertTrue("a closed app always asks", lockDue(0, 30, closed = true)); assertFalse(lockDue(59_000, 1)); assertTrue(lockDue(60_000, 1)); assertFalse(lockDue(60_000, 5))
         for (easy in listOf("0000", "1234", "9876", "654321")) assertTrue(easy, easyCode(easy))
         for (good in listOf("2580", "1357", "1123")) assertFalse(good, easyCode(good))
     }

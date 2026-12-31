@@ -72,7 +72,7 @@ internal fun CalendarScreen(store: CalendarStore, low: Dp) {
     var opening by remember { mutableStateOf("") }
     LaunchedEffect(shown) { if (shown) store.load() }
     fun show(event: CalEvent) { if (opening.isEmpty()) scope.launch { opening = event.id; store.open(event.id, event)?.let { view = event to it }; opening = "" } }
-    LaunchedEffect(store.wanted) { val id = store.wanted ?: return@LaunchedEffect; store.wanted = null
+    LaunchedEffect(store.wanted) { val id = store.wanted ?: return@LaunchedEffect; store.wanted = null; if (id == "+") { draft = freshDraft(store.day, System.currentTimeMillis(), store.remind); return@LaunchedEffect }
         store.open(id, null)?.let { it -> store.pick(dayStart(it.start)); view = CalEvent(id, it.title, it.start, it.end, it.whole, it.place, it.notes, it.rule, it.color, TimeZone.getDefault().id) to it } }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     Refreshable({ store.load() }, Modifier.fillMaxSize()) {

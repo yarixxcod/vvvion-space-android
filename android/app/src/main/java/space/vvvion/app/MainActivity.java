@@ -800,6 +800,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             openIncoming(next);
             return true;
         }
+        if (Deck.DOOR.equals(act)) {
+            String door = String.valueOf(intent.getStringExtra("door"));
+            intent.setAction(Intent.ACTION_MAIN);
+            ui.postDelayed(() -> { if (!isFinishing() && nativeChats != null) nativeChats.door(door); }, 250);
+            return true;
+        }
         if (ACTION_CAMERA.equals(act)) {
             intent.setAction(Intent.ACTION_MAIN);
             takePhoto(Chooser.REQ_SHORTCUT);

@@ -36,4 +36,14 @@
     <string name="widget_pause">Кідірту</string>
     <string name="widget_next">Келесі трек</string>
     <string name="widget_dash">—</string>
+    <string name="wn_ask">VVVion-нан сұрау</string>
+    <string name="wd_ask">Көмекшіге мәтін, дауыс немесе сурет арқылы сұрақ және чаттарға, музыкаға, күнтізбеге, дискіге жылдам кіру.</string>
+    <string name="wn_talks">Хабарламалар</string>
+    <string name="wd_talks">Соңғы чаттар мен оқылмағандар. Ашу үшін чатты басыңыз.</string>
+    <string name="wn_day">Менің күнім</string>
+    <string name="wd_day">Күн, бүгінгі және алдағы аптадағы оқиғалар, жаңа оқиға түймесі.</string>
+    <string name="wn_connect">VVVion Connect</string>
+    <string name="wd_connect">VPN қосады, өшіреді және қанша уақыт жұмыс істегенін көрсетеді.</string>
+    <string name="wn_vion">Менің вионым</string>
+    <string name="wd_vion">Вионның өзі, қуанышы және қамқорлық сериясы. Осы жерде сипауға болады.</string>
 </resources>

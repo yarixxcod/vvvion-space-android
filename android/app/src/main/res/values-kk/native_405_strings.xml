@@ -32,12 +32,13 @@
     <string name="sc_camera_short">Чатқа фото</string>
     <string name="sc_camera_long">Суретке түсіріп, сұрау</string>
     <string name="sc_qr_short">ДК-ге кіру</string>
-    <string name="sc_qr_long">Компьютер кодын сканерлеу</string>
+    <string name="sc_qr_long">Кіру үшін QR-кодты сканерлеу</string>
     <string name="share_ask">VVVion-нан сұрау</string>
     <string name="share_too_big">50 МБ-тан үлкен файлдар өткізілді</string>
-    <string name="qr_title">Компьютерде кіру</string>
+    <string name="qr_title">QR-код арқылы кіру</string>
     <string name="qr_hint">Камераны экрандағы кодқа бағыттаңыз</string>
     <string name="qr_invalid">Бұл VVVion кіру коды емес</string>
     <string name="qr_light_on">Фонарикті қосу</string>
     <string name="qr_light_off">Фонарикті өшіру</string>
+    <string name="notify_read">Оқылды</string>
 </resources>

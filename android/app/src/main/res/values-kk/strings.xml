@@ -36,11 +36,11 @@
     <string name="wv_later">Кейінірек</string>
     <string name="js_ok">Жарайды</string>
     <string name="js_cancel">Болдырмау</string>
-    <string name="wd_weather">Алматыдағы ауа райы: температура, ауа райының күйі, күндік ең жоғары және ең төмен температура. Шамамен 30 минут сайын жаңарады.</string>
-    <string name="wd_rates">Доллар, еуро және рубльдің теңгеге шаққандағы бағамы. Шамамен 30 минут сайын жаңарады.</string>
-    <string name="wd_balance">Вублидегі теңгеріміңіз. Көру үшін аккаунтқа кіріңіз. Шамамен 30 минут сайын жаңарады.</string>
-    <string name="wd_player">Трек атауы және алдыңғы, ойнату/кідірту, келесі түймелері.</string>
-    <string name="wn_weather">Алматының ауа райы</string>
+    <string name="wd_weather">Қалаңыздың қазіргі ауа райы, сағат бойынша және үш күнге. Виджет үлкен болса, көбірек көрінеді.</string>
+    <string name="wd_rates">Доллар, еуро және рубль теңгемен және олардың өзгерісі.</string>
+    <string name="wd_balance">Вубльдеріңіз және толтыру, аудару түймелері.</string>
+    <string name="wd_player">Тректің мұқабасы мен атауы, артқа, кідірту және алға.</string>
+    <string name="wn_weather">Ауа райы</string>
     <string name="wn_rates">Теңге бағамы</string>
     <string name="wn_balance">Вубли теңгерімі</string>
     <string name="wn_player">Қазір ойнатылуда</string>

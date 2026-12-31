@@ -39,6 +39,11 @@ public final class VpnTile extends TileService {
         refresh();
     }
 
+    /** One tap is enough: there is something to connect to, and Android has already allowed it. */
+    public static boolean ready(android.content.Context context) {
+        try { return new VpnStore(context).hasProfile() && VpnService.prepare(context) == null; } catch (RuntimeException unavailable) { return false; }
+    }
+
     // PendingIntent is required on Android 14+ and the Intent overload is needed on older APIs.
     @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private void open() {

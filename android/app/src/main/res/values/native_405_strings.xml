@@ -32,12 +32,13 @@
     <string name="sc_camera_short">Photo to chat</string>
     <string name="sc_camera_long">Take a photo and ask</string>
     <string name="sc_qr_short">PC sign-in</string>
-    <string name="sc_qr_long">Scan the computer code</string>
+    <string name="sc_qr_long">Scan a QR code to sign in</string>
     <string name="share_ask">Ask VVVion</string>
     <string name="share_too_big">Files over 50 MB are skipped</string>
-    <string name="qr_title">Computer sign-in</string>
+    <string name="qr_title">Sign in with a QR code</string>
     <string name="qr_hint">Point the camera at the code on the screen</string>
     <string name="qr_invalid">This is not a VVVion sign-in code</string>
     <string name="qr_light_on">Turn light on</string>
     <string name="qr_light_off">Turn light off</string>
+    <string name="notify_read">Read</string>
 </resources>

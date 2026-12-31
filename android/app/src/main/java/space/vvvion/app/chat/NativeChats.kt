@@ -668,6 +668,18 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         show(place)
         return true
     }
+    /** From a widget: a place with something in it opened at once. */
+    fun door(name: String): Boolean {
+        if (!usable()) return false
+        when (name) {
+            "ask", "talk" -> { receive("", emptyList()); desk.ai.wanted = if (name == "ask") "type" else "call" }
+            "topup", "send" -> { show(ChatPlace.Inner("bank")); if (backend.signedIn()) desk.money.sheet = name }
+            "pet" -> { show(ChatPlace.Ai()); if (backend.signedIn()) desk.sheet = "pet" }
+            "event" -> { show(ChatPlace.Inner("calendar")); if (backend.signedIn()) desk.calendar.wanted = "+" }
+            else -> return false
+        }
+        return true
+    }
     /** At the start: the chats do not wait for the page to load. */
     fun atStart(address: String?): Boolean {
         val place = placeOf(address) ?: return false

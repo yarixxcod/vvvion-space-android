@@ -181,6 +181,17 @@ final class AppNotifier {
         }
     }
 
+    /** What this chat already shows in the shade: several messages in a row stay readable one under another. */
+    @androidx.annotation.RequiresApi(28)
+    private static java.util.List<Notification.MessagingStyle.Message> past(Context c, NotifySpec s) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        Notification now = nm == null || s.preview.isEmpty() ? null : activeChild(nm, "vv:" + s.id);
+        android.os.Parcelable[] kept = now == null ? null : now.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (kept == null) return java.util.Collections.emptyList();
+        java.util.List<Notification.MessagingStyle.Message> all = Notification.MessagingStyle.Message.getMessagesFromBundleArray(kept);
+        return all.subList(Math.max(0, all.size() - 7), all.size());
+    }
+
     private static void styleMessage(Context c, Notification.Builder b, NotifySpec s, String text, long when, android.graphics.Bitmap avatar, String mine) {
         String me = c.getString(R.string.notify_me);
         Notification.MessagingStyle style;
@@ -188,7 +199,14 @@ final class AppNotifier {
             style = new Notification.MessagingStyle(new android.app.Person.Builder().setName(me).build());
             android.app.Person.Builder sender = new android.app.Person.Builder().setName(s.title);
             if (avatar != null) sender.setIcon(Icon.createWithBitmap(avatar));
-            style.addMessage(new Notification.MessagingStyle.Message(text, when, sender.build()));
+            android.app.Person from = sender.build();
+            boolean here = false;
+            for (Notification.MessagingStyle.Message old : past(c, s)) {
+                android.app.Person by = old.getSenderPerson();
+                here |= by != null && old.getTimestamp() == when && text.contentEquals(old.getText());
+                style.addMessage(by != null && avatar != null && s.title.contentEquals(String.valueOf(by.getName())) ? new Notification.MessagingStyle.Message(old.getText(), old.getTimestamp(), from) : old);
+            }
+            if (!here) style.addMessage(new Notification.MessagingStyle.Message(text, when, from));
             if (!mine.isEmpty()) style.addMessage(new Notification.MessagingStyle.Message(mine, System.currentTimeMillis(), (android.app.Person) null));
             style.setGroupConversation(!s.chat.isEmpty());
         } else {
@@ -224,6 +242,7 @@ final class AppNotifier {
         if (conversation) {
             if (avatar != null && Build.VERSION.SDK_INT < 28) b.setLargeIcon(avatar);
             styleMessage(c, b, s, big, when, avatar, mine);
+            if (Build.VERSION.SDK_INT >= 30) Talks.name(c, b, s, avatar, openIntent(c, s.url));
         } else {
             b.setLargeIcon(avatar != null ? avatar : NotifyIcon.logo(c))
                 .setStyle(new Notification.BigTextStyle().bigText(mine.isEmpty() ? big : big + "\n\n" + c.getString(R.string.notify_me) + ": " + mine).setBigContentTitle(title));
@@ -239,7 +258,16 @@ final class AppNotifier {
             .setVisibility(Notification.VISIBILITY_PUBLIC).setWhen(when).build());
         int n = 0;
         if (s.reply && NotifyReply.allowed(s.url)) { b.addAction(NotifyReply.action(c, s)); n++; }
-        if (!s.url.isEmpty() || conversation || "ai_ready".equals(s.kind) || "ai_fail".equals(s.kind)) {
+        String room = conversation ? Talks.room(s.url) : null;
+        if (room != null) {
+            Intent seen = new Intent(NotifyActionReceiver.ACTION_READ).setClass(c, NotifyActionReceiver.class)
+                .setData(Uri.fromParts("vv-notify-read", s.id, null)).putExtra("id", s.id).putExtra("room", room);
+            Notification.Action.Builder a = new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_notify_read), c.getString(R.string.notify_read),
+                PendingIntent.getBroadcast(c, 0, seen, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            if (Build.VERSION.SDK_INT >= 28) a.setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ);
+            b.addAction(a.build());
+            n++;
+        } else if (!s.url.isEmpty() || conversation || "ai_ready".equals(s.kind) || "ai_fail".equals(s.kind)) {
             b.addAction(action(c, R.drawable.ic_notify_open, c.getString(R.string.notify_open), open(c, s.id + "|a0", s.url)));
             n++;
         }
@@ -268,6 +296,7 @@ final class AppNotifier {
     }
 
     private static Notification secret(Context c, NotifySpec s, boolean quiet, long revision) {
+        Talks.clear(c);
         Bundle extras = new Bundle();
         extras.putLong(EXTRA_REVISION, revision);
         Notification.Builder b = builder(c, s.hush ? CH_SYSTEM : s.channel).addExtras(extras).setSmallIcon(R.drawable.ic_stat_logo).setColor(tint(s.channel))
@@ -372,7 +401,18 @@ final class AppNotifier {
 
     static void cancel(Context c, String id) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm != null && id != null) nm.cancel("vv:" + id, ID_CHILD);
+        if (nm == null || id == null || id.isEmpty()) return;
+        String tag = "vv:" + id;
+        synchronized (POSTS) {
+            Notification gone = activeChild(nm, tag);
+            nm.cancel(tag, ID_CHILD);
+            if (gone == null) return;
+            // The last one of a group takes the heading of the group with it.
+            for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications())
+                if (sbn.getId() == ID_CHILD && !tag.equals(sbn.getTag()) && gone.getGroup() != null && gone.getGroup().equals(sbn.getNotification().getGroup())) return;
+            for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications())
+                if (sbn.getId() == ID_SUMMARY && gone.getGroup() != null && gone.getGroup().equals(sbn.getNotification().getGroup())) nm.cancel(sbn.getTag(), ID_SUMMARY);
+        }
     }
 
     static String clip(String s, int n) { return s.length() <= n ? s : s.substring(0, n - 1) + "…"; }

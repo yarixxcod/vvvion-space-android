@@ -217,6 +217,7 @@ final class NativePlayer {
     }
 
     /** data: URL -> <= 320 px JPEG (a few tens of KB: stays far below the Binder transaction limit). */
+    private static byte[] shownArt;
     static byte[] smallJpeg(String dataUrl) {
         try {
             int i = dataUrl.indexOf(',');
@@ -301,6 +302,8 @@ final class NativePlayer {
         snap = s;
         live = s.active;
         Widgets.player(app, s.active, s.playing || s.buffering, s.title, s.artist, "native");
+        byte[] art = c.getMediaMetadata().artworkData;
+        if (art != shownArt) { shownArt = art; Widgets.cover(app, art); }
         if (s.playing) startTick();
         if (s.playing && !was) MainActivity.musicStarted();   // first sound: ask for the Android 13+ notification permission (once)
         if (ev != null) emit(ev);

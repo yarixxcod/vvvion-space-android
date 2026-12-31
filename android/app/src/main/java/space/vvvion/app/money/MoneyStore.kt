@@ -18,8 +18,15 @@ internal data class Pack(val rub: Int, val vubli: Long, val bonus: Int, val popu
 internal data class Tariff(val from: Int, /** Vubles for one rouble. */ val rate: Double)
 /** What can be topped up and how much it gives. */
 internal data class TopRules(val ready: Boolean, val packs: List<Pack>, val least: Int, val most: Int, val tiers: List<Tariff>, val version: String) {
-    fun vubli(rub: Int): Long = (rub * (tiers.filter { rub >= it.from }.maxByOrNull { it.from }?.rate ?: 0.0)).toLong()
+    private fun rate(rub: Int) = tiers.filter { rub >= it.from }.maxByOrNull { it.from }?.rate ?: 0.0
+    /** In whole numbers and up to a round ten, exactly as the server counts. */
+    fun vubli(rub: Int): Long = roundVubli(rub, rate(rub))
+    /** How much of it is the present for a big sum. */
+    fun extra(rub: Int): Long = (vubli(rub) - roundVubli(rub, rate(0))).coerceAtLeast(0)
+    /** The nearest bigger sum that brings a better rate. */
+    fun better(rub: Int): Pair<Int, Int>? = tiers.filter { it.from > rub }.minByOrNull { it.from }?.let { next -> val plain = rate(0); (next.from to if (plain > 0) Math.round((next.rate / plain - 1) * 100).toInt() else 0).takeIf { it.second > 0 } }
 }
+internal fun roundVubli(rub: Int, rate: Double): Long = (rub.toLong() * Math.round(rate * 1000) + 9_999) / 10_000 * 10
 internal data class Purse(val balance: Long, /** How many vubles one rouble buys; 0: not known. */ val rate: Double, val history: List<Payment>, val code: String?, val earned: Long,
     /** What may go to other people: borrowed vubles stay here. */ val free: Long = balance, val number: String = "", val loan: Loan? = null, val bonus: Bonus? = null, val top: TopRules? = null, val reward: Long = 0, val friends: List<Person> = emptyList())
 internal data class Ware(val sku: String, val title: String, val price: Long, val shelf: String, val note: String) { val persona get() = sku.removePrefix("persona:").takeIf { it != sku } }

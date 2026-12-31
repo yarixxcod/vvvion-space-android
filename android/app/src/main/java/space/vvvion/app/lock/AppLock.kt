@@ -33,8 +33,10 @@ class VvApp : Application() { override fun onCreate() { super.onCreate(); AppLoc
 internal fun lockWait(fails: Int): Long = when { fails < 5 || fails % 5 != 0 && fails < 20 -> 0; fails < 10 -> 30_000; fails < 15 -> 60_000; fails < 20 -> 300_000; else -> 900_000 }
 /** How long is left to wait. The clock counts from the start of the phone: after a restart the whole wait begins again, and changing the time of the phone does not help. */
 internal fun lockLeft(wait: Long, from: Long, now: Long): Long = if (wait <= 0) 0 else if (now < from) wait else (wait - (now - from)).coerceAtLeast(0)
-/** Whether the app asks for the code after it was left for so long. "At once" still forgives a glance away of a few seconds. */
-internal fun lockDue(away: Long, after: Int): Boolean = away >= if (after <= 0) 3_000L else after * 60_000L
+/** Whether the app asks for the code after it was left for so long. "At once" means every time it leaves the screen; a closed app asks whatever was chosen. */
+internal fun lockDue(away: Long, after: Int, closed: Boolean = false): Boolean = closed || after <= 0 || away >= after * 60_000L
+/** Being sent to the camera or to the files by the app itself is not leaving it, but only for a short time. */
+internal const val ERRAND_MS = 3 * 60_000L
 
 /**
  * The code at the entrance of the app. The code itself is kept nowhere: only its trace, made with a key that never leaves this phone.
@@ -51,6 +53,8 @@ object AppLock {
     var on by mutableStateOf(false); private set
     private var open = 0
     private var left = 0L
+    /** The screen of the code stands on top: what goes away under it was not left by the person. */
+    private var gate = false
     /** The person was sent away by the app itself, for a photo or a file, and comes back with it. */
     private var errand = 0L
 
@@ -59,55 +63,70 @@ object AppLock {
         on = prefs.contains("mark"); locked = on
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
+                if (activity is LockActivity) gate = true
                 if (free(activity)) return
-                if (open++ == 0 && on && !locked && left > 0) { val away = SystemClock.elapsedRealtime() - left; if (lockDue(away, after) && !(errand > 0 && SystemClock.elapsedRealtime() - errand < 5 * 60_000L)) locked = true }
-                errand = 0
+                if (open++ == 0 && on && !locked && left > 0) { val now = SystemClock.elapsedRealtime(); if (lockDue(now - left, after) && !(errand > 0 && now - errand < ERRAND_MS)) locked = true }
                 cover(activity)
             }
             override fun onActivityResumed(activity: Activity) {
                 if (free(activity)) return
-                hideRecents(activity, false)
+                // Back from the errand, or it never left the app: the next leaving counts again.
+                errand = 0; left = 0
+                veiled.remove(activity); recents(activity)
                 cover(activity)
                 if (locked) activity.startActivity(Intent(activity, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
-            override fun onActivityPaused(activity: Activity) { if (!free(activity)) hideRecents(activity, true) }
-            override fun onActivityStopped(activity: Activity) { if (free(activity)) return; open = (open - 1).coerceAtLeast(0); if (open == 0) left = SystemClock.elapsedRealtime() }
+            override fun onActivityPaused(activity: Activity) { if (free(activity) || !on || errand > 0 || activity.isChangingConfigurations) return; veiled[activity] = true; cover(activity) }
+            override fun onActivityStopped(activity: Activity) { if (activity is LockActivity) gate = false; if (free(activity)) return; open = (open - 1).coerceAtLeast(0); if (open == 0 && !gate && !activity.isChangingConfigurations) left = SystemClock.elapsedRealtime() }
             override fun onActivityCreated(activity: Activity, state: Bundle?) { }
             override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) { }
-            override fun onActivityDestroyed(activity: Activity) { covers.remove(activity) }
+            override fun onActivityDestroyed(activity: Activity) {
+                covers.remove(activity); veiled.remove(activity)
+                // Swiped away or closed with the back button. The process often lives on for the music, Connect or notices, so nothing else would ask for the code.
+                if (on && activity is MainActivity && activity.isFinishing) locked = true
+            }
         })
     }
     /** A call and the screen of the code itself are seen without the code. */
     private fun free(activity: Activity) = activity is LockActivity || activity is CallActivity
 
     private val covers = java.util.WeakHashMap<Activity, ColorDrawable>()
+    /** Left for a moment: the list of open apps takes its picture now. */
+    private val veiled = java.util.WeakHashMap<Activity, Boolean>()
     /** Until the code is right the screen under the lock shows one colour, even in the moment before the lock stands over it. */
     private fun cover(activity: Activity) {
         val decor: View = activity.window?.decorView ?: return
         val old = covers[activity]
-        if (locked && old == null) covers[activity] = ColorDrawable(0xFF0B0B0D.toInt()).apply { setBounds(0, 0, 10_000, 10_000); (decor as android.view.ViewGroup).overlay.add(this) }
-        else if (!locked && old != null) { (decor as android.view.ViewGroup).overlay.remove(old); covers.remove(activity) }
+        val hide = locked || veiled[activity] == true
+        if (hide && old == null) covers[activity] = ColorDrawable(0xFF0B0B0D.toInt()).apply { setBounds(0, 0, 10_000, 10_000); (decor as android.view.ViewGroup).overlay.add(this) }
+        else if (!hide && old != null) { (decor as android.view.ViewGroup).overlay.remove(old); covers.remove(activity) }
     }
-    /** The picture in the list of open apps. A screenshot that the person takes in the app is still possible. */
-    private fun hideRecents(activity: Activity, paused: Boolean) {
-        if (Build.VERSION.SDK_INT >= 33) { activity.setRecentsScreenshotEnabled(!on); return }
+    /** The strict way to hide the picture in the list of open apps. Some phones refuse every screenshot of the app with it, so the person turns it on. */
+    private fun recents(activity: Activity) {
         if (activity is DesktopQrActivity) return
-        if (on && paused) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val hard = on && strict
+        if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(!hard)
+        else if (hard) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
+    internal fun again(activity: Activity?) { activity?.let(::recents) }
     @JvmStatic fun errand() { errand = SystemClock.elapsedRealtime() }
 
     // ---------- the settings ----------
 
     /** Minutes; 0 is at once. */
     var after: Int
-        get() = prefs.getInt("after", 1)
+        get() = prefs.getInt("after", 0)
         set(value) = prefs.edit().putInt("after", value).apply()
     var finger: Boolean
         get() = prefs.getBoolean("finger", false)
         set(value) = prefs.edit().putBoolean("finger", value).apply()
     var quiet: Boolean
         get() = prefs.getBoolean("quiet", false)
-        set(value) = prefs.edit().putBoolean("quiet", value).apply()
+        set(value) = prefs.edit().putBoolean("quiet", value).apply().also { if (ready) { Deck.draw(app, Deck.ALL); Widgets.renderBalance(app) } }
+    /** No picture of the app in the list of open apps at all, at the price of screenshots. */
+    var strict: Boolean
+        get() = prefs.getBoolean("strict", false)
+        set(value) = prefs.edit().putBoolean("strict", value).apply()
     val length: Int get() = prefs.getInt("length", 4)
     /** Notices say only that something came. Asked from services too, before any screen. */
     @JvmStatic fun hidesNotices(context: Context): Boolean = context.getSharedPreferences("app_lock", Context.MODE_PRIVATE).run { contains("mark") && getBoolean("quiet", false) }

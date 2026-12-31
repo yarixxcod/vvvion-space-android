@@ -206,11 +206,11 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.22.0" to listOf(
-    tr("Защита входа: код, отпечаток или лицо", "App lock: a code, a fingerprint or a face", "Кіруді қорғау: код, саусақ ізі немесе бет"),
-    tr("Магазин с разделами и монеткой у каждой цены", "The shop with sections and a coin beside every price", "Бөлімдері бар және әр бағада тиыны бар дүкен"),
-    tr("Календарь внутри приложения: месяц, повторы, свободное время и событие одной фразой", "The calendar inside the app: a month, repeats, free time and an event in one phrase", "Қолданбадағы күнтізбе: ай, қайталау, бос уақыт және бір сөйлеммен оқиға"),
-    tr("Чаты, ответы и страницы ИИ отправляются ссылкой", "Chats, answers and pages of the AI are shared by a link", "ЖИ чаттары, жауаптары мен беттері сілтемемен жіберіледі"),
-    tr("Презентации открываются без чёрного экрана", "Presentations open without a black screen", "Презентациялар қара экрансыз ашылады"),
-    tr("Замер скорости больше не тормозит", "The speed test no longer lags", "Жылдамдық өлшеуі енді кідірмейді"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.23.0" to listOf(
+    tr("Уведомления приходят через Google: быстрее и без постоянной строки в шторке", "Notifications come through Google: faster and without a constant line in the shade", "Хабарландырулар Google арқылы келеді: жылдамырақ және пердеде тұрақты жолсыз"),
+    tr("В уведомлении видны все новые сообщения чата, есть кнопка «Прочитано»", "A notification shows all new messages of a chat and has a “Read” button", "Хабарландыруда чаттың барлық жаңа хабарлары көрінеді, «Оқылды» түймесі бар"),
+    tr("Пять новых виджетов: вопрос ИИ, сообщения, мой день, Connect и вион", "Five new widgets: ask the AI, messages, my day, Connect and the vion", "Бес жаңа виджет: ЖИ-ға сұрақ, хабарлар, менің күнім, Connect және вион"),
+    tr("Погода, курсы, кошелёк и плеер на рабочем столе стали полезнее", "Weather, rates, the wallet and the player on the home screen do more", "Басты экрандағы ауа райы, бағамдар, әмиян және плеер пайдалырақ"),
+    tr("Пополнение с круглыми суммами и бонусом до +6%", "Top-ups with round sums and a bonus up to +6%", "Дөңгелек сомалы және +6%-ға дейін бонусты толтыру"),
+    tr("Код спрашивается сразу после закрытия, снимки экрана снова работают", "The code is asked for right after closing, screenshots work again", "Код жабылғаннан кейін бірден сұралады, экран суреттері қайта жұмыс істейді"),
 )

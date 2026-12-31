@@ -36,11 +36,11 @@
     <string name="wv_later">Позже</string>
     <string name="js_ok">ОК</string>
     <string name="js_cancel">Отмена</string>
-    <string name="wd_weather">Погода в Алматы: температура, состояние, максимум и минимум дня. Обновляется примерно каждые 30 минут.</string>
-    <string name="wd_rates">Курс доллара, евро и рубля к тенге. Обновляется примерно каждые 30 минут.</string>
-    <string name="wd_balance">Ваш баланс в вублях. Нужно войти в приложение. Обновляется примерно каждые 30 минут.</string>
-    <string name="wd_player">Название трека и кнопки: назад, пауза/играть, дальше.</string>
-    <string name="wn_weather">Погода Алматы</string>
+    <string name="wd_weather">Погода вашего города сейчас, по часам и на три дня. Чем больше виджет, тем больше видно.</string>
+    <string name="wd_rates">Доллар, евро и рубль в тенге и как они изменились.</string>
+    <string name="wd_balance">Ваши вубли и кнопки «Пополнить» и «Перевести».</string>
+    <string name="wd_player">Обложка и название трека, назад, пауза и вперёд.</string>
+    <string name="wn_weather">Погода</string>
     <string name="wn_rates">Курс тенге</string>
     <string name="wn_balance">Баланс вублей</string>
     <string name="wn_player">Сейчас играет</string>

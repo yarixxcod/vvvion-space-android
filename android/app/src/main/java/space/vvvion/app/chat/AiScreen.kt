@@ -33,6 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -77,6 +79,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     var rules by remember { mutableStateOf(false) }
     var face by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { store.setup.wake() }
+    LaunchedEffect(store.wanted) { if (store.wanted == "call") { store.wanted = ""; if (store.guest) menus.account() else host.askMicrophone { if (it) calling = true } } }
     val context = LocalContext.current
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
     val opened by remember { derivedStateOf { store.turns.isNotEmpty() || store.chatId != null } }
@@ -451,6 +454,9 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add", "model" or
     var reading by remember { mutableStateOf(false) }
     var stickers by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
+    val focus = remember { FocusRequester() }
+    val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(store.wanted) { if (store.wanted == "type") { store.wanted = ""; delay(260); try { focus.requestFocus() } catch (_: IllegalStateException) { }; keys?.show() } }
     fun dictate() {
         if (listening) {
             listening = false
@@ -476,7 +482,7 @@ private fun AiComposer(store: AiStore, onCall: () -> Unit, /** "add", "model" or
                 if (store.format == "scenario") mode(Lucide.Clapper, tr("Сценарий", "Script", "Сценарий")) { store.format = "" }
                 if (store.web) mode(Lucide.Web, tr("Поиск", "Search", "Іздеу")) { store.web = false }
             }
-            Field(store.draft, { store.draft = it.take(200_000) }, if (listening) tr("Говорите…", "Speak…", "Сөйлеңіз…") else if (reading) tr("Разбираю речь…", "Listening back…", "Сөзді танудамын…") else if (store.agent) tr("Опишите задание", "Describe the job", "Тапсырманы сипаттаңыз") else if (store.format == "image") tr("Опишите картинку", "Describe the picture", "Суретті сипаттаңыз") else tr("Напишите сообщение", "Write a message", "Хабарлама жазыңыз"), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), lines = 8)
+            Field(store.draft, { store.draft = it.take(200_000) }, if (listening) tr("Говорите…", "Speak…", "Сөйлеңіз…") else if (reading) tr("Разбираю речь…", "Listening back…", "Сөзді танудамын…") else if (store.agent) tr("Опишите задание", "Describe the job", "Тапсырманы сипаттаңыз") else if (store.format == "image") tr("Опишите картинку", "Describe the picture", "Суретті сипаттаңыз") else tr("Напишите сообщение", "Write a message", "Хабарлама жазыңыз"), Modifier.fillMaxWidth().focusRequester(focus).padding(horizontal = 14.dp, vertical = 11.dp), lines = 8)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(p.soft).clickable(role = Role.Button) { onSheet("add") }.semantics { contentDescription = tr("Добавить", "Add", "Қосу") }, Alignment.Center) { Glyph(Icons.Plus, 21.dp, p.fg) }
                 RoundButton(Lucide.Face, tr("Стикеры", "Stickers", "Стикерлер"), { stickers = true })

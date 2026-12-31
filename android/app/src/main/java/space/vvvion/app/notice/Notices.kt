@@ -38,9 +38,14 @@ internal object Notices {
         val call = data["call"]
         when (data["kind"]) {
             "call" -> { if (call != null) CallCenter.pushed(app, call, data["url"].orEmpty().removePrefix("/messages/"), data["title"].orEmpty(), data["icon"], data["video"] == "1"); return }
+            "ping" -> { GooglePush.heard(app); return }
+            // Read on another device.
+            "read" -> { AppNotifier.cancel(app, data["id"].orEmpty()); Deck.touch(app, Deck.TALKS); return }
             "call_over" -> { if (call != null) CallCenter.silence(app, call); return }
         }
+        if (!GooglePush.first(app, data["n"])) return
         val spec = NotifySpec.fromMap(data, title, body)
+        if (spec.channel == AppNotifier.CH_MESSAGES) Deck.touch(app, Deck.TALKS) else if (spec.channel == AppNotifier.CH_MONEY) Deck.touch(app, Deck.MONEY)
         // A check asked for in the settings shows itself in every case.
         if (data["test"] != "1") {
             if (MainActivity.isForeground()) { MainActivity.ui { Banners.notice(spec) }; return }
@@ -77,11 +82,9 @@ internal object NoticeLine {
     /** null: the app decides itself. */
     fun wish(context: Context): Boolean? = prefs(context).let { if (it.contains("always")) it.getBoolean("always", false) else null }
     fun wish(context: Context, on: Boolean) { prefs(context).edit().putBoolean("always", on).apply(); settle(context) }
-    /** Google delivers only when both sides are set up for it. */
-    private fun google(context: Context) = PushStore.available() && PushStore.token(context).isNotEmpty() && prefs(context).getBoolean("firebase", false)
-    @JvmStatic fun needed(context: Context) = AppNotifier.canNotify(context) && (wish(context) ?: !google(context)) && BackendWire(context).signedIn()
+    @JvmStatic fun needed(context: Context) = AppNotifier.canNotify(context) && (wish(context) ?: !GooglePush.works(context)) && BackendWire(context).signedIn()
 
-    @JvmStatic fun front(context: Context, on: Boolean) { front = on; settle(context.applicationContext) }
+    @JvmStatic fun front(context: Context, on: Boolean) { front = on; settle(context.applicationContext); if (on) GooglePush.settle(context, false) }
     fun held(context: Context, on: Boolean) { held = on; settle(context.applicationContext) }
     /** Something changed (the network, the clock): try at once and do not wait out the pause. */
     fun kick() { wake.trySend(Unit) }
@@ -94,7 +97,7 @@ internal object NoticeLine {
 
     fun settle(context: Context) {
         val app = context.applicationContext
-        if (front) if (needed(app)) NoticeService.start(app) else if (held) NoticeService.stop(app)
+        if (needed(app)) { if (front) NoticeService.start(app) } else if (held) NoticeService.stop(app)
         if (front || held) { if (job?.isActive != true) job = scope.launch { run(app) } else check() } else { job?.cancel(); job = null; linked = false }
         watch(app, front || held)
     }
@@ -151,7 +154,7 @@ internal object NoticeLine {
     private fun hear(app: Context, key: String, event: ServerEvent) {
         val row = try { JSONObject(event.data) } catch (_: JSONException) { return }
         if (event.id.isNotEmpty()) prefs(app).edit().putString(key, event.id).apply()
-        if (event.name == "hello") { prefs(app).edit().putBoolean("firebase", row.optBoolean("firebase")).apply(); return }
+        if (event.name == "hello") return
         if (event.name != "notice") return
         // The phone may fall asleep again before the notification is drawn.
         val lock = app.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vvvion:notice")

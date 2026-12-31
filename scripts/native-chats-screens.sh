@@ -99,6 +99,11 @@ adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p >
 look shop-food shop-food false "Пончик\|Donut"
 adb shell input swipe 540 1700 540 700 300; sleep 1; adb exec-out screencap -p > shots/shop-food-down.png
 look topup topup false "CryptoBot"
+look topup-light topup true "CryptoBot"
+look widgets widgets false "Felmochka"
+look widgets-light widgets true "Felmochka"
+look widgets-more widgets-more false "12"
+look widgets-more-light widgets-more true "12"
 look leisure-read leisure-read false "Маяк на краю карты"
 look leisure-read-light leisure-read true "Маяк на краю карты"
 look reader reader false "Лестница"
@@ -156,6 +161,11 @@ adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out c
 # The app itself: closed with the code, and its picture is not among the open apps.
 adb shell am start -W -S -n space.vvvion.app/.MainActivity >/dev/null; sleep 8; adb exec-out screencap -p > shots/lock-main.png
 adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell input keyevent KEYCODE_APP_SWITCH; sleep 2; adb exec-out screencap -p > shots/lock-recents.png; adb shell input keyevent KEYCODE_HOME
+# Left and opened again at once: the code is asked for without any pause.
+adb shell am start -W -n space.vvvion.app/.MainActivity >/dev/null; sleep 3; for digit in 2 5 8 0; do hit "$digit"; done; sleep 3; adb exec-out screencap -p > shots/lock-inside.png
+adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am start -W -n space.vvvion.app/.MainActivity >/dev/null; sleep 2
+adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/lock-again.png
+grep -q "Enter the code\|Введите код" shots/w.xml || { echo "The app opened without the code"; cp shots/w.xml shots/lock-again.xml.txt; bad=1; }
 adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-clear >/dev/null; sleep 2
 look speed-done speed-done false "Готово\|Done"
 look speed-light speed-done true "Готово\|Done"

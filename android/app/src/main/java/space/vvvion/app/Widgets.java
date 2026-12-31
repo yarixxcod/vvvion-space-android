@@ -42,7 +42,7 @@ final class Widgets {
     }
     private static boolean any(Context c, Class<?> p) { return ids(c, p).length > 0; }
 
-    private static PendingIntent openApp(Context c, int code, String route) {
+    static PendingIntent openApp(Context c, int code, String route) {
         Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (route != null) i.setData(Uri.parse(SITE + route));
         return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -51,8 +51,18 @@ final class Widgets {
         Intent i = new Intent(c, WidgetActions.class).setAction(act);
         return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
-    private static void push(Context c, Class<?> provider, RemoteViews rv) {
-        try { AppWidgetManager.getInstance(c).updateAppWidget(new ComponentName(c, provider), rv); } catch (Throwable ignored) {}
+    private interface Dress { void put(RemoteViews view, int wide, int tall); }
+    /** Every widget is drawn for its own size on the screen. */
+    private static void each(Context c, Class<?> provider, int layout, Dress dress) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        boolean upright = c.getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        for (int id : ids(c, provider)) try {
+            android.os.Bundle o = m.getAppWidgetOptions(id);
+            int wide = o.getInt(upright ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), tall = o.getInt(upright ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+            RemoteViews rv = new RemoteViews(c.getPackageName(), layout);
+            dress.put(rv, wide > 0 ? wide : 250, tall > 0 ? tall : 110);
+            m.updateAppWidget(id, rv);
+        } catch (RuntimeException ignored) {}
     }
     private static boolean stale(SharedPreferences p, String k, long maxAge) {
         return WidgetFormat.freshness(System.currentTimeMillis(), p.getLong(k + "_at", 0), p.getBoolean(k + "_err", false), maxAge) == WidgetFormat.Fresh.STALE;
@@ -93,6 +103,7 @@ final class Widgets {
         final Context a = c.getApplicationContext();
         long now = System.currentTimeMillis();
         if (now - lastNet < 60_000) return;
+        Deck.online(a);
         SharedPreferences p = sp(a);
         boolean need = (p.getBoolean("weather_err", false) && any(a, WeatherWidget.class)) || (p.getBoolean("rates_err", false) && any(a, RatesWidget.class))
             || (p.getBoolean("balance_err", false) && any(a, BalanceWidget.class));
@@ -105,6 +116,7 @@ final class Widgets {
     static void refreshOnResume(Context c) {
         final Context a = c.getApplicationContext();
         long now = System.currentTimeMillis();
+        Deck.resumed(a);
         if (now - lastResume < RESUME_THROTTLE_MS) return;
         if (!any(a, WeatherWidget.class) && !any(a, RatesWidget.class) && !any(a, BalanceWidget.class)) return;
         lastResume = now;
@@ -112,7 +124,10 @@ final class Widgets {
         t.setDaemon(true); t.start();
     }
 
+    /** Only for the pictures of the widgets in the debug build. */
+    static String sample;
     private static String cookieHeader() {
+        if (sample != null) return sample;
         try { return CookieManager.getInstance().getCookie(SITE); }
         catch (RuntimeException unavailable) { return null; }
     }
@@ -123,6 +138,7 @@ final class Widgets {
 
     /** Logout or an account change invalidates both the visible balance and any in-flight result. */
     static void onSessionMaybeChanged(Context c) {
+        Deck.session(c);
         synchronized (BALANCE_LOCK) {
             SharedPreferences p = sp(c);
             String session = WidgetSession.fingerprint(cookieHeader());
@@ -218,6 +234,7 @@ final class Widgets {
             JSONObject day = w != null && w.length() > 0 ? w.optJSONObject(0) : null;
             SharedPreferences.Editor e = p.edit().putString("w_for", city).putInt("x_t", temp).putInt("x_feel", feels).putInt("x_code", code)
                 .putLong("weather_at", System.currentTimeMillis()).putBoolean("weather_err", false);
+            e.putString("x_more", ahead(w, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)));
             if (day != null) e.putInt("x_hi", wnum(day.opt("maxtempC"), temp)).putInt("x_lo", wnum(day.opt("mintempC"), temp)).putBoolean("x_hasday", true);
             else e.putBoolean("x_hasday", false);
             e.apply();
@@ -225,11 +242,12 @@ final class Widgets {
     }
 
     /** parse.ts num(): Number(value), rounded, clamped to -80..60, fallback when not numeric. */
-    private static int wnum(Object v, int fallback) {
+    private static int wnum(Object v, int fallback) { return wnum(v, fallback, 60); }
+    private static int wnum(Object v, int fallback, int most) {
         try {
             double d = v instanceof Number ? ((Number) v).doubleValue() : Double.parseDouble(String.valueOf(v).trim());
             if (Double.isNaN(d) || Double.isInfinite(d)) return fallback;
-            return (int) Math.max(-80, Math.min(60, Math.round(d)));
+            return (int) Math.max(-80, Math.min(most, Math.round(d)));
         } catch (Throwable t) { return fallback; }
     }
     /** Match the site weather parser; 122 denotes overcast. */
@@ -263,26 +281,78 @@ final class Widgets {
         };
     }
 
-    static void renderWeather(Context c) {
+    private static int picture(int code) {
+        return switch (kindIcon(code)) {
+            case "⛈" -> R.drawable.ic_wx_storm; case "❄️" -> R.drawable.ic_wx_snow; case "🌧" -> R.drawable.ic_wx_rain; case "🌫" -> R.drawable.ic_wx_fog;
+            case "☀️" -> R.drawable.ic_wx_sun; case "⛅" -> R.drawable.ic_wx_partly; default -> R.drawable.ic_wx_cloud;
+        };
+    }
+    /** The hours still ahead and the days of the same answer, small enough to keep. */
+    static String ahead(org.json.JSONArray days, int hourNow) {
+        org.json.JSONArray hours = new org.json.JSONArray(), rest = new org.json.JSONArray();
+        try {
+            for (int d = 0; days != null && d < days.length() && d < 3; d++) {
+                JSONObject day = days.getJSONObject(d);
+                org.json.JSONArray all = day.optJSONArray("hourly");
+                int noon = 122;
+                for (int i = 0; all != null && i < all.length(); i++) {
+                    JSONObject h = all.getJSONObject(i);
+                    int at = wnum(h.opt("time"), 0, 2400) / 100;
+                    if (at == 12) noon = codeOf(h.opt("weatherCode"));
+                    if (hours.length() < 6 && (d > 0 || at > hourNow)) hours.put(new JSONObject().put("h", at).put("t", wnum(h.opt("tempC"), 0)).put("c", codeOf(h.opt("weatherCode"))));
+                }
+                rest.put(new JSONObject().put("d", day.optString("date")).put("hi", wnum(day.opt("maxtempC"), 0)).put("lo", wnum(day.opt("mintempC"), 0)).put("c", noon));
+            }
+            return new JSONObject().put("hours", hours).put("days", rest).toString();
+        } catch (org.json.JSONException e) { return "{}"; }
+    }
+
+    static void renderWeather(Context c) { each(c, WeatherWidget.class, R.layout.widget_weather, (rv, wide, tall) -> weather(c, rv, wide, tall)); }
+
+    static void weather(Context c, RemoteViews rv, int wide, int tall) {
         SharedPreferences p = sp(c);
-        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_weather);
         boolean have = p.getLong("weather_at", 0) != 0;
         String shown = have ? p.getString("w_for", city(c)) : city(c);
-        rv.setTextViewText(R.id.w_label, c.getString(R.string.widget_weather_city, shown));
+        rv.setTextViewText(R.id.w_label, shown);
+        rv.removeAllViews(R.id.w_strip); rv.removeAllViews(R.id.w_days);
+        boolean strip = false, days = false;
         if (!have) {
-            boolean failed = p.getBoolean("weather_err", false);
-            rv.setTextViewText(R.id.w_temp, "—"); rv.setTextViewText(R.id.w_cond, c.getString(failed ? R.string.widget_offline : R.string.widget_weather_loading)); rv.setTextViewText(R.id.w_hilo, "");
+            rv.setTextViewText(R.id.w_temp, "—"); rv.setTextViewText(R.id.w_cond, c.getString(p.getBoolean("weather_err", false) ? R.string.widget_offline : R.string.widget_weather_loading)); rv.setTextViewText(R.id.w_hilo, "");
         } else {
             int code = p.getInt("x_code", 122);
+            rv.setImageViewResource(R.id.w_icon, picture(code));
             rv.setTextViewText(R.id.w_temp, deg(p.getInt("x_t", 0)));
-            rv.setTextViewText(R.id.w_cond, kindIcon(code) + " " + c.getString(describe(code)));
-            String hl = p.getBoolean("x_hasday", false) ? "↑ " + deg(p.getInt("x_hi", 0)) + "  ↓ " + deg(p.getInt("x_lo", 0)) + "  ·  " : "";
-            rv.setTextViewText(R.id.w_hilo, hl + c.getString(R.string.widget_feels, deg(p.getInt("x_feel", 0))));
+            rv.setTextViewText(R.id.w_cond, c.getString(describe(code)) + (wide >= 240 ? ", " + c.getString(R.string.widget_feels, deg(p.getInt("x_feel", 0))).toLowerCase(locale(c)) : ""));
+            rv.setTextViewText(R.id.w_hilo, p.getBoolean("x_hasday", false) ? "↑ " + deg(p.getInt("x_hi", 0)) + "   ↓ " + deg(p.getInt("x_lo", 0)) : "");
+            try {
+                JSONObject more = new JSONObject(p.getString("x_more", "{}"));
+                org.json.JSONArray hours = more.optJSONArray("hours"), rest = more.optJSONArray("days");
+                strip = tall >= 150 && hours != null && hours.length() > 2;
+                for (int i = 0; strip && i < hours.length() && i < (wide >= 240 ? 6 : 4); i++) {
+                    JSONObject h = hours.getJSONObject(i);
+                    RemoteViews one = new RemoteViews(c.getPackageName(), R.layout.widget_hour);
+                    one.setTextViewText(R.id.w_time, h.getInt("h") + ":00"); one.setImageViewResource(R.id.w_icon, picture(h.getInt("c"))); one.setTextViewText(R.id.w_temp, deg(h.getInt("t")));
+                    rv.addView(R.id.w_strip, one);
+                }
+                days = tall >= 245 && rest != null && rest.length() > 1;
+                for (int i = 0; days && i < rest.length(); i++) {
+                    JSONObject d = rest.getJSONObject(i);
+                    RemoteViews one = new RemoteViews(c.getPackageName(), R.layout.widget_ahead);
+                    java.util.Date date = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(d.getString("d"));
+                    String name = date == null ? "" : new java.text.SimpleDateFormat("EEEE", locale(c)).format(date);
+                    one.setTextViewText(R.id.w_time, name.isEmpty() ? "" : name.substring(0, 1).toUpperCase(locale(c)) + name.substring(1)); one.setImageViewResource(R.id.w_icon, picture(d.getInt("c")));
+                    one.setTextViewText(R.id.w_temp, deg(d.getInt("hi")) + "  " + deg(d.getInt("lo")));
+                    rv.addView(R.id.w_days, one);
+                }
+            } catch (org.json.JSONException | java.text.ParseException e) { strip = false; days = false; }
         }
+        rv.setViewVisibility(R.id.w_strip, strip ? android.view.View.VISIBLE : android.view.View.GONE);
+        rv.setViewVisibility(R.id.w_days, days ? android.view.View.VISIBLE : android.view.View.GONE);
+        boolean old = have && stale(p, "weather", WidgetFormat.SLOW_FRESH_MS);
         rv.setTextViewText(R.id.w_upd, upd(c, p, "weather", WidgetFormat.SLOW_FRESH_MS));
-        rv.setTextColor(R.id.w_temp, valueColor(c, have && stale(p, "weather", WidgetFormat.SLOW_FRESH_MS)));
+        rv.setViewVisibility(R.id.w_upd, tall >= 105 || old ? android.view.View.VISIBLE : android.view.View.GONE);
+        rv.setTextColor(R.id.w_temp, valueColor(c, old));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 11, "/?place=services&svc=weather"));
-        push(c, WeatherWidget.class, rv);
     }
 
     // ---------------------------------------------------------------- KZT rates (open.er-api.com, no key; one request, USD base)
@@ -294,16 +364,28 @@ final class Widgets {
             JSONObject r = new JSONObject(body).getJSONObject("rates");
             double kzt = r.getDouble("KZT"), rub = r.getDouble("RUB"), eur = r.getDouble("EUR");
             if (!(kzt > 0 && rub > 0 && eur > 0)) throw new Exception("bad");
-            p.edit().putFloat("r_usd", (float) kzt).putFloat("r_eur", (float) (kzt / eur)).putFloat("r_rub", (float) (kzt / rub))
+            float usd = (float) kzt;
+            SharedPreferences.Editor e = p.edit();
+            // The rates change once a day: what stood before the change is kept to tell where they went.
+            if (p.contains("r_usd") && Math.abs(p.getFloat("r_usd", usd) - usd) > 0.0001f) e.putFloat("q_usd", p.getFloat("r_usd", 0)).putFloat("q_eur", p.getFloat("r_eur", 0)).putFloat("q_rub", p.getFloat("r_rub", 0));
+            e.putFloat("r_usd", usd).putFloat("r_eur", (float) (kzt / eur)).putFloat("r_rub", (float) (kzt / rub))
                 .putLong("rates_at", System.currentTimeMillis()).putBoolean("rates_err", false).apply();
         } catch (Throwable t) { p.edit().putBoolean("rates_err", true).apply(); }
     }
 
     private static String num(Context c, double v, int dec) { return String.format(locale(c), "%,." + dec + "f", v).replace('\u00a0', ' '); }
 
-    static void renderRates(Context c) {
+    private static void moved(Context c, SharedPreferences p, RemoteViews rv, int id, String key, int dec) {
+        float was = p.getFloat("q_" + key, 0), now = p.getFloat("r_" + key, 0);
+        double by = Math.round((now - was) * Math.pow(10, dec)) / Math.pow(10, dec);
+        rv.setTextViewText(id, was <= 0 || by == 0 ? "" : (by > 0 ? "▲ " : "▼ ") + num(c, Math.abs(by), dec));
+        rv.setTextColor(id, c.getColor(by > 0 ? R.color.widget_on : R.color.widget_muted));
+    }
+
+    static void renderRates(Context c) { each(c, RatesWidget.class, R.layout.widget_rates, (rv, wide, tall) -> rates(c, rv, wide)); }
+
+    static void rates(Context c, RemoteViews rv, int wide) {
         SharedPreferences p = sp(c);
-        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_rates);
         boolean have = p.getLong("rates_at", 0) != 0;
         rv.setTextViewText(R.id.w_usd, have ? num(c, p.getFloat("r_usd", 0), 1) : "—");
         rv.setTextViewText(R.id.w_eur, have ? num(c, p.getFloat("r_eur", 0), 1) : "—");
@@ -312,7 +394,8 @@ final class Widgets {
         int rc = valueColor(c, have && stale(p, "rates", WidgetFormat.SLOW_FRESH_MS));
         rv.setTextColor(R.id.w_usd, rc); rv.setTextColor(R.id.w_eur, rc); rv.setTextColor(R.id.w_rub, rc);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 12, "/?place=services&svc=fx"));
-        push(c, RatesWidget.class, rv);
+        moved(c, p, rv, R.id.w_usd_d, "usd", 1); moved(c, p, rv, R.id.w_eur_d, "eur", 1); moved(c, p, rv, R.id.w_rub_d, "rub", 2);
+        for (int id : new int[]{R.id.w_usd_d, R.id.w_eur_d, R.id.w_rub_d}) rv.setViewVisibility(id, wide >= 190 ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     // ---------------------------------------------------------------- balance (canonical site session only)
@@ -365,9 +448,10 @@ final class Widgets {
         synchronized (BALANCE_LOCK) { renderBalanceLocked(c); }
     }
 
-    private static void renderBalanceLocked(Context c) {
+    private static void renderBalanceLocked(Context c) { each(c, BalanceWidget.class, R.layout.widget_balance, (rv, wide, tall) -> balance(c, rv, wide, tall)); }
+
+    static void balance(Context c, RemoteViews rv, int wide, int tall) {
         SharedPreferences p = sp(c);
-        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_balance);
         String s = p.getString("b_state", "");
         String session = WidgetSession.fingerprint(cookieHeader());
         if (session == null || ("ok".equals(s) && !WidgetSession.matches(p.getString("b_session", null), session))) {
@@ -390,8 +474,16 @@ final class Widgets {
             rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, c.getString(failed || "ok".equals(s) ? R.string.widget_balance_failed : R.string.widget_balance_loading)); rv.setTextViewText(R.id.w_upd, failed ? c.getString(R.string.widget_offline) : "");
         }
         rv.setTextColor(R.id.w_value, valueColor(c, false));
+        rv.setTextViewText(R.id.w_label, ChatKitKt.tr("Кошелёк", "Wallet", "Әмиян"));
+        boolean known = "ok".equals(s);
+        // Behind the code of the app the sum is not shown to everybody either.
+        if (known && AppLock.hidesNotices(c)) { rv.setTextViewText(R.id.w_value, "••••"); rv.setTextViewText(R.id.w_sub, ChatKitKt.tr("Скрыто кодом", "Behind the code", "Кодпен жасырылған")); }
+        rv.setTextViewText(R.id.w_add, ChatKitKt.tr("Пополнить", "Top up", "Толтыру")); rv.setTextViewText(R.id.w_send, ChatKitKt.tr("Перевести", "Send", "Аудару"));
+        rv.setOnClickPendingIntent(R.id.w_add, Deck.door(c, 5, "topup")); rv.setOnClickPendingIntent(R.id.w_send, Deck.door(c, 6, "send"));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 13, "/?place=bank"));
-        push(c, BalanceWidget.class, rv);
+        boolean room = known && wide >= 170 && tall >= 128;
+        rv.setViewVisibility(R.id.w_more, room ? android.view.View.VISIBLE : android.view.View.GONE);
+        rv.setViewVisibility(R.id.w_upd, tall >= (room ? 158 : 100) ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     // ---------------------------------------------------------------- now playing
@@ -409,12 +501,25 @@ final class Widgets {
 
     static boolean playerPlaying(Context c) { return sp(c).getBoolean("p_playing", false); }
 
-    static void renderPlayer(Context c) {
+    /** The cover of the track that plays now; the player gives it together with the name. */
+    static android.graphics.Bitmap cover;
+    static void cover(Context c, byte[] jpeg) {
+        if (c == null || !any(c, PlayerWidget.class)) return;
+        final Context a = c.getApplicationContext();
+        Thread t = new Thread(() -> { cover = Deck.cover(jpeg); renderPlayer(a); }, "vv-widget-cover");
+        t.setDaemon(true); t.start();
+    }
+
+    static void renderPlayer(Context c) { each(c, PlayerWidget.class, R.layout.widget_player, (rv, wide, tall) -> player(c, rv, wide)); }
+
+    static void player(Context c, RemoteViews rv, int wide) {
         SharedPreferences p = sp(c);
-        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_player);
+        android.graphics.Bitmap art = cover;
+        rv.setViewVisibility(R.id.w_cover, wide >= 250 ? android.view.View.VISIBLE : android.view.View.GONE);
         String title = p.getString("p_title", ""), artist = p.getString("p_artist", "");
         boolean has = !title.isEmpty() || !artist.isEmpty() || !p.getString("p_src", "").isEmpty();
         boolean playing = has && p.getBoolean("p_playing", false);
+        if (has && art != null) { rv.setImageViewBitmap(R.id.w_cover, art); rv.setInt(R.id.w_cover, "setBackgroundResource", 0); rv.setInt(R.id.w_cover, "setImageAlpha", 255); }
         rv.setTextViewText(R.id.w_title, has ? (title.isEmpty() ? c.getString(R.string.widget_music) : title) : c.getString(R.string.widget_nothing));
         rv.setTextViewText(R.id.w_artist, has ? artist : c.getString(R.string.widget_play_hint));
         rv.setImageViewResource(R.id.w_play, playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
@@ -429,7 +534,6 @@ final class Widgets {
         rv.setOnClickPendingIntent(R.id.w_title, open);
         rv.setOnClickPendingIntent(R.id.w_artist, open);
         rv.setOnClickPendingIntent(R.id.w_label, open);
-        push(c, PlayerWidget.class, rv);
     }
 
     /** Buttons. Native player when it owns playback, else the WebView player (only reachable while the media service keeps the page alive). */

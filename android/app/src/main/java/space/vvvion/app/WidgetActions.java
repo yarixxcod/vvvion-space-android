@@ -8,6 +8,7 @@ import android.content.Intent;
 public class WidgetActions extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String a = i == null ? null : i.getAction();
+        if (a != null && Deck.act(c, a)) return;
         if (Widgets.ACT_PLAY.equals(a) || Widgets.ACT_PREV.equals(a) || Widgets.ACT_NEXT.equals(a)) Widgets.handleAction(c, a);
     }
 }

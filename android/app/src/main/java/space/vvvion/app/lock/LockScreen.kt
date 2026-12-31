@@ -179,6 +179,7 @@ internal fun ColumnScope.LockSettings() {
     var finger by remember { mutableStateOf(AppLock.finger) }
     var quiet by remember { mutableStateOf(AppLock.quiet) }
     var after by remember { mutableIntStateOf(AppLock.after) }
+    var strict by remember { mutableStateOf(AppLock.strict) }
     fun fingerOn(done: () -> Unit = { }) { if (Touchid.ask(context, tr("Подтвердите, что это вы", "Confirm that it is you", "Бұл сіз екеніңізді растаңыз")) { if (it) { AppLock.finger = true; finger = true }; done() } == null) done() }
     Column(Modifier.fillMaxWidth().plate(p, p.accent, 28.dp).padding(20.dp), Arrangement.spacedBy(10.dp)) {
         Mark(Lucide.Lock, p.accentText, 54.dp)
@@ -189,10 +190,11 @@ internal fun ColumnScope.LockSettings() {
     if (AppLock.on) {
         Caps(tr("Спрашивать код", "Ask for the code", "Кодты сұрау"))
         SlidingTabs(listOf(0, 1, 5, 30).map { "$it" to afterWord(it) }, "$after", Modifier.fillMaxWidth()) { after = it.toInt(); AppLock.after = after }
-        Text(if (after == 0) tr("Каждый раз, когда вы вернулись в приложение", "Every time you come back to the app", "Қолданбаға қайтқан сайын") else tr("Если приложение было закрыто дольше", "If the app was away for longer", "Қолданба бұдан ұзақ жабық болса"), Modifier.padding(horizontal = 14.dp), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
+        Text(if (after == 0) tr("Каждый раз, когда вы вернулись в приложение", "Every time you come back to the app", "Қолданбаға қайтқан сайын") else tr("Если приложение было свёрнуто дольше. После закрытия код нужен всегда.", "If the app was in the background for longer. After closing it the code is always asked.", "Қолданба бұдан ұзақ жиналып тұрса. Жабылғаннан кейін код әрқашан сұралады."), Modifier.padding(horizontal = 14.dp), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
         Card {
             if (has) SwitchRow(Lucide.Finger, tr("Отпечаток или лицо", "Fingerprint or face", "Саусақ ізі немесе бет"), tr("То, чем открывается телефон", "Whatever opens the phone", "Телефонды ашатын тәсіл"), finger) { if (it) fingerOn() else { AppLock.finger = false; finger = false } }
             SwitchRow(Icons.Bell, tr("Прятать текст уведомлений", "Hide the text of notices", "Хабарландыру мәтінін жасыру"), tr("В шторке будет только «Новое сообщение»", "Only “New message” in the shade", "Тек «Жаңа хабарлама» көрінеді"), quiet) { quiet = it; AppLock.quiet = it }
+            SwitchRow(Lucide.Lock, tr("Строго прятать экран", "Hide the screen strictly", "Экранды қатаң жасыру"), tr("В списке приложений экран не виден никогда. На части телефонов вместе с этим запрещаются скриншоты.", "The screen is never seen in the list of apps. Some phones refuse screenshots with it.", "Қолданбалар тізімінде экран ешқашан көрінбейді. Кей телефонда скриншотқа да тыйым салынады."), strict) { strict = it; AppLock.strict = it; AppLock.again(MainActivity.inst) }
         }
         Card {
             ActionRow(Icons.Edit, tr("Сменить код", "Change the code", "Кодты ауыстыру")) { step = "change" }

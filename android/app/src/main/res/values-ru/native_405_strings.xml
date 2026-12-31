@@ -32,12 +32,13 @@
     <string name="sc_camera_short">Фото в чат</string>
     <string name="sc_camera_long">Сфотографировать и спросить</string>
     <string name="sc_qr_short">Вход на ПК</string>
-    <string name="sc_qr_long">Сканировать код с компьютера</string>
+    <string name="sc_qr_long">Сканировать QR-код для входа</string>
     <string name="share_ask">Спросить VVVion</string>
     <string name="share_too_big">Файлы больше 50 МБ пропущены</string>
-    <string name="qr_title">Вход на компьютере</string>
+    <string name="qr_title">Вход по QR-коду</string>
     <string name="qr_hint">Наведите камеру на код на экране</string>
     <string name="qr_invalid">Это не код входа VVVion</string>
     <string name="qr_light_on">Включить фонарик</string>
     <string name="qr_light_off">Выключить фонарик</string>
+    <string name="notify_read">Прочитано</string>
 </resources>

@@ -36,4 +36,14 @@
     <string name="widget_pause">Pause</string>
     <string name="widget_next">Next track</string>
     <string name="widget_dash">—</string>
+    <string name="wn_ask">Ask VVVion</string>
+    <string name="wd_ask">A question to the assistant by text, voice or photo, and quick doors to chats, music, the calendar and the disk.</string>
+    <string name="wn_talks">Messages</string>
+    <string name="wd_talks">Recent chats and unread messages. Tap a chat to open it.</string>
+    <string name="wn_day">My day</string>
+    <string name="wd_day">The date and the events of today and the week ahead, with a button for a new one.</string>
+    <string name="wn_connect">VVVion Connect</string>
+    <string name="wd_connect">Turns the VPN on and off and shows how long it has been on.</string>
+    <string name="wn_vion">My vion</string>
+    <string name="wd_vion">The vion itself, its joy and the streak of care. It can be stroked right here.</string>
 </resources>

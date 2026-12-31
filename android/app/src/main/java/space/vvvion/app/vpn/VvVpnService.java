@@ -119,6 +119,8 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
     /** Why nothing goes through while the state is RECONNECTING. */
     static VpnReason reason() { return reason; }
     static String complaint() { return complaint; }
+    /** The server of the connection, as the person sees its name. */
+    public static String where() { return server; }
     private static void forget() { reason = VpnReason.NONE; complaint = ""; }
     /** Only complaints about the way to the server: a site that is down says nothing about it. */
     private static void hear(String line) {
@@ -201,7 +203,17 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         }
     }
 
+    private static boolean told;
+    /** The widget learns every change, the end of the connection too: this listener lives as long as the app. */
+    private void tellWidget() {
+        if (told) return;
+        told = true;
+        Context app = getApplicationContext();
+        addListener(state -> space.vvvion.app.Deck.vpn(app, state));
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        tellWidget();
         String action = intent == null ? null : intent.getAction();
         android.util.Log.d(TAG, "start command " + action + " state=" + session.state());
         if (STOP.equals(action)) {

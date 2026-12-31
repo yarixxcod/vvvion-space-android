@@ -1,5 +1,6 @@
 package space.vvvion.app
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -150,36 +153,69 @@ internal fun MoneySheets(store: MoneyStore, menus: Menus) {
     }
 }
 @Composable
-private fun TopUpSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"), onClose) {
+private fun TopUpSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(null, onClose) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+        RoundButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose)
+    }
+    TopUpBody(store, onClose)
+}
+@Composable
+internal fun ColumnScope.TopUpBody(store: MoneyStore, onClose: () -> Unit) {
     val p = LocalPalette.current
     val purse = store.purse
     val top = purse?.top
     var own by remember { mutableStateOf("") }
     var picked by remember { mutableIntStateOf(0) }
+    var code by remember { mutableStateOf(false) }
     LaunchedEffect(top) { if (top != null && picked == 0) picked = (top.packs.firstOrNull { it.popular } ?: top.packs.getOrNull(1) ?: top.packs.firstOrNull())?.rub ?: 0 }
     LaunchedEffect(store.bill?.id) { if (store.bill?.state == "pending" && store.sheet == "topup" && store.busy) onClose() }
-    if (top == null) { if (store.purseProblem != null) Hint(null, store.purseProblem) else Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Spinner(30.dp) }; return@Sheet }
-    if (!top.ready) { Hint(tr("Пополнение сейчас выключено", "Top-ups are off now", "Толтыру қазір өшірулі"), tr("Попробуйте позже. Вубли можно заработать в играх и за приглашения друзей.", "Try later. Vubles can be earned in games and for inviting friends.", "Кейінірек көріңіз. Вубльді ойындарда және достарды шақырып табуға болады.")); return@Sheet }
+    if (top == null) { if (store.purseProblem != null) Hint(null, store.purseProblem) else Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Spinner(30.dp) }; return }
+    if (!top.ready) { Hint(tr("Пополнение сейчас выключено", "Top-ups are off now", "Толтыру қазір өшірулі"), tr("Попробуйте позже. Вубли можно заработать в играх и за приглашения друзей.", "Try later. Vubles can be earned in games and for inviting friends.", "Кейінірек көріңіз. Вубльді ойындарда және достарды шақырып табуға болады.")); return }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         for (pair in top.packs.chunked(2)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
             for (pack in pair) { val on = own.isEmpty() && picked == pack.rub
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(if (on) p.tint else p.soft).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(20.dp)).clickable(role = Role.RadioButton) { picked = pack.rub; own = "" }.semantics { selected = on }.padding(14.dp), Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("${grouped(pack.rub.toLong())} ₽", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold); if (pack.bonus > 0) Text("+${pack.bonus}%", color = p.ok, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    CoinText(coins(pack.vubli), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (on) p.tint else p.soft).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton) { picked = pack.rub; own = "" }.semantics { selected = on }.padding(horizontal = 14.dp, vertical = 11.dp), Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("${grouped(pack.rub.toLong())} ₽", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold); if (pack.bonus > 0) BonusPill("+${pack.bonus}%") }
+                    CoinText(coins(pack.vubli), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
                 } }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
-        Line(tr("Своя сумма, от ${top.least} до ${grouped(top.most.toLong())} ₽", "Your own sum, ${top.least} to ${grouped(top.most.toLong())} ₽", "Өз сомаңыз, ${top.least} – ${grouped(top.most.toLong())} ₽"), own, kind = KeyboardType.Number) { own = it.filter(Char::isDigit).take(6) }
         val rub = if (own.isEmpty()) picked else own.toIntOrNull() ?: 0
         val good = rub in top.least..top.most
-        val gives = if (own.isEmpty()) top.packs.firstOrNull { it.rub == rub }?.vubli ?: 0 else top.vubli(rub)
+        val range = "${top.least} – ${grouped(top.most.toLong())} ₽"
+        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(18.dp)).background(p.well).border(1.dp, if (own.isEmpty()) p.line else if (good) p.accent else p.danger, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            val hint = tr("Своя сумма", "Your own sum", "Өз сомаңыз")
+            BasicTextField(own, { own = it.filter(Char::isDigit).trimStart('0').take(6) }, Modifier.weight(1f).semantics { contentDescription = "$hint, $range" }, textStyle = androidx.compose.ui.text.TextStyle(color = p.fg, fontSize = 17.sp, lineHeight = 23.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent), singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number), decorationBox = { inner -> Box(Modifier.padding(vertical = 14.dp), Alignment.CenterStart) { if (own.isEmpty()) Text(hint, color = p.muted, fontSize = 16.sp); inner() } })
+            Text(range, color = if (own.isNotEmpty() && !good) p.danger else p.faint, fontSize = 14.sp)
+        }
+        if (own.isNotEmpty() && good) top.better(rub)?.let { (from, percent) -> Text(tr("От ${grouped(from.toLong())} ₽ бонус +$percent%", "+$percent% bonus from ${grouped(from.toLong())} ₽", "${grouped(from.toLong())} ₽ бастап бонус +$percent%"), Modifier.padding(start = 4.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp) }
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            if (code) CodeField(store) else Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { code = true }.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Text(tr("Есть промокод или код друга?", "Got a promo code or a friend's code?", "Промокод не дос коды бар ма?"), Modifier.weight(1f), color = p.accentText, fontSize = 15.sp, lineHeight = 20.sp); Glyph(Lucide.Next, 18.dp, p.accentText)
+            }
+        }
         val bonus = purse.bonus?.takeIf { rub >= it.minRub }
         purse.bonus?.let { Tag(tr("Промокод ", "Promo code ", "Промокод ") + "${it.code}: +${it.percent}%" + if (bonus == null) tr(" от ${it.minRub} ₽", " from ${it.minRub} ₽", ", ${it.minRub} ₽ бастап") else "", if (bonus != null) p.ok else p.muted) }
-        MainButton(if (store.busy) tr("Готовлю счёт…", "Preparing the bill…", "Шот дайындалуда…") else if (!good) tr("Выберите сумму", "Choose a sum", "Соманы таңдаңыз") else tr("Получить ", "Get ", "Алу: ") + coins(gives + if (bonus == null) 0 else gives * bonus.percent / 100), Modifier.fillMaxWidth(), enabled = good && !store.busy) { store.topUp(rub) }
-        Text(tr("Оплата откроется в CryptoBot. Когда деньги придут, баланс обновится сам.", "The payment opens in CryptoBot. The balance changes by itself once the money comes.", "Төлем CryptoBot ішінде ашылады. Ақша түскенде баланс өзі жаңарады."), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
-        CodeField(store)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.hair))
+        val sum = if (!good) 0 else top.packs.firstOrNull { own.isEmpty() && it.rub == rub }?.vubli ?: top.vubli(rub)
+        val gift = if (bonus == null) 0 else sum * bonus.percent / 100
+        val extra = top.extra(rub) + gift
+        Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).semantics(true) { }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(tr("К зачислению", "You will get", "Түсетін сома"), Modifier.weight(1f), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
+            CoinText(if (good) coins(sum + gift) else "—", fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold)
+            if (good && extra > 0) BonusPill("+" + grouped(extra))
+        }
+        MainButton(if (store.busy) tr("Готовлю счёт…", "Preparing the bill…", "Шот дайындалуда…") else if (!good) tr("Введите сумму $range", "Enter a sum, $range", "Соманы енгізіңіз, $range") else tr("Оплатить ${grouped(rub.toLong())} ₽", "Pay ${grouped(rub.toLong())} ₽", "${grouped(rub.toLong())} ₽ төлеу"), Modifier.fillMaxWidth(), enabled = good && !store.busy) { store.topUp(rub) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Glyph(Icons.Lock, 14.dp, p.faint)
+            Text(tr("Оплата через CryptoBot · Баланс обновится сам", "Paid through CryptoBot · The balance updates itself", "Төлем CryptoBot арқылы · Баланс өзі жаңарады"), color = p.faint, fontSize = 12.5.sp, lineHeight = 17.sp)
+        }
     }
 }
+@Composable
+private fun BonusPill(text: String) { val p = LocalPalette.current; Text(text, Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(p.ok.copy(alpha = .16f)).padding(horizontal = 8.dp, vertical = 2.dp), color = p.ok, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold) }
 @Composable
 private fun SendSheet(store: MoneyStore, onClose: () -> Unit) = Sheet(tr("Перевести", "Send", "Аудару"), onClose, scroll = false) {
     val p = LocalPalette.current

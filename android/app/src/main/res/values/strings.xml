@@ -37,11 +37,11 @@
     <string name="wv_later">Later</string>
     <string name="js_ok">OK</string>
     <string name="js_cancel">Cancel</string>
-    <string name="wd_weather">Almaty weather: temperature, conditions, and daily high and low. Updates about every 30 minutes.</string>
-    <string name="wd_rates">USD, EUR, and RUB exchange rates against the tenge. Updates about every 30 minutes.</string>
-    <string name="wd_balance">Your balance in Vubles. Sign in to view it. Updates about every 30 minutes.</string>
-    <string name="wd_player">Track name and previous, play/pause, and next controls.</string>
-    <string name="wn_weather">Almaty weather</string>
+    <string name="wd_weather">The weather of your city now, by the hour and for three days. The size decides how much is shown.</string>
+    <string name="wd_rates">The dollar, the euro and the rouble in tenge, and how they moved.</string>
+    <string name="wd_balance">Your vubles, with buttons to top up and to send.</string>
+    <string name="wd_player">The cover and the name of the track, previous, pause and next.</string>
+    <string name="wn_weather">Weather</string>
     <string name="wn_rates">Tenge exchange rates</string>
     <string name="wn_balance">Vuble balance</string>
     <string name="wn_player">Now playing</string>

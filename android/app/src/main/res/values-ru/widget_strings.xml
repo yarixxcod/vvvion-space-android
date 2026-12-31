@@ -36,4 +36,14 @@
     <string name="widget_pause">Пауза</string>
     <string name="widget_next">Следующий трек</string>
     <string name="widget_dash">—</string>
+    <string name="wn_ask">Спросить VVVion</string>
+    <string name="wd_ask">Вопрос помощнику текстом, голосом или снимком и быстрый вход в чаты, музыку, календарь и диск.</string>
+    <string name="wn_talks">Сообщения</string>
+    <string name="wd_talks">Последние чаты и непрочитанное. Нажмите на чат, чтобы открыть.</string>
+    <string name="wn_day">Мой день</string>
+    <string name="wd_day">Дата, события на сегодня и ближайшую неделю, кнопка нового события.</string>
+    <string name="wn_connect">VVVion Connect</string>
+    <string name="wd_connect">Включает и выключает VPN и показывает, сколько он работает.</string>
+    <string name="wn_vion">Мой вион</string>
+    <string name="wd_vion">Сам вион, его радость и серия заботы. Погладить можно прямо здесь.</string>
 </resources>

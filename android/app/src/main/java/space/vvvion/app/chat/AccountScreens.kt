@@ -627,17 +627,20 @@ private fun NoticeCheck(store: AccountStore, free: Boolean) {
     val p = LocalPalette.current
     val context = LocalContext.current
     var linked by remember { mutableStateOf(NoticeLine.linked) }
+    var google by remember { mutableStateOf(GooglePush.works(context)) }
+    LaunchedEffect(Unit) { if (!google) GooglePush.settle(context, true) }
     var pops by remember { mutableStateOf(NotifySound.popsUp(context, AppNotifier.CH_MESSAGES)) }
     var wait by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { linked = NoticeLine.linked; pops = NotifySound.popsUp(context, AppNotifier.CH_MESSAGES); kotlinx.coroutines.delay(1_000) } }
+    LaunchedEffect(Unit) { while (true) { linked = NoticeLine.linked; google = GooglePush.works(context); pops = NotifySound.popsUp(context, AppNotifier.CH_MESSAGES); kotlinx.coroutines.delay(1_000) } }
     LaunchedEffect(wait > 0) { while (wait > 0) { kotlinx.coroutines.delay(1_000); wait-- } }
     fun channel() { try { context.startActivity((if (Build.VERSION.SDK_INT >= 26) Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, NotifySound.wire(context, AppNotifier.CH_MESSAGES)) else Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } }
     Card {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(11.dp)) {
-            for ((good, words) in listOf(
+            for ((good, words) in listOfNotNull(
+                if (!PushStore.available()) null else google to if (google) tr("Google доставляет уведомления", "Google delivers the notifications", "Google хабарландыруларды жеткізеді") else tr("Google пока молчит, работает своя линия", "Google is silent so far, the app's own line works", "Google әзірге үнсіз, өз желісі жұмыс істейді"),
                 linked to if (linked) tr("Связь с сервером есть", "Connected to the server", "Сервермен байланыс бар") else tr("Нет связи с сервером, подключаюсь", "No connection to the server, connecting", "Сервермен байланыс жоқ, қосылудамын"),
                 pops to if (pops) tr("Всплывают поверх экрана", "Pop up over the screen", "Экран үстінен шығады") else tr("Всплывающие окна выключены в телефоне", "Pop-ups are turned off in the phone", "Қалқымалы терезелер телефонда өшірулі"),
-                free to if (free) tr("Телефон не усыпляет приложение", "The phone keeps the app awake", "Телефон қолданбаны ұйықтатпайды") else tr("Телефон может усыпить приложение", "The phone may put the app to sleep", "Телефон қолданбаны ұйықтатуы мүмкін"),
+                if (google) null else free to if (free) tr("Телефон не усыпляет приложение", "The phone keeps the app awake", "Телефон қолданбаны ұйықтатпайды") else tr("Телефон может усыпить приложение", "The phone may put the app to sleep", "Телефон қолданбаны ұйықтатуы мүмкін"),
             )) Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(if (good) Icons.Check else Lucide.Info, 18.dp, if (good) p.ok else p.danger); Text(words, fontSize = 15.sp, lineHeight = 19.sp) }
             MainButton(if (wait > 0) tr("Придёт через", "Comes in", "Келеді:") + " $wait " + tr("с, сверните приложение", "s, leave the app", "с, қолданбаны жиыңыз") else tr("Проверить уведомления", "Test the notifications", "Хабарландыруды тексеру"), Modifier.fillMaxWidth(), wait == 0) { store.pushTest { ok -> if (ok) wait = 6 } }
             if (!pops) MainButton(tr("Включить всплывающие", "Allow pop-ups", "Қалқымалыны қосу"), Modifier.fillMaxWidth(), quiet = true) { channel() }

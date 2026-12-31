@@ -132,6 +132,8 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     var loading by mutableStateOf(false); private set
     var problem by mutableStateOf<String?>(null); private set
     var draft by mutableStateOf("")
+    /** From a widget: "type" opens the keyboard, "call" begins a talk by voice. */
+    var wanted by mutableStateOf("")
     var picked by mutableStateOf<List<Picked>>(emptyList())
     var preparing by mutableStateOf<Float?>(null); private set
     var running by mutableStateOf(false); private set

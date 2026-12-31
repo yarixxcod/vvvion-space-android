@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by the launcher (RemoteViews), so AppCompat attributes do not work here. -->
+<TextView android:id="@+id/w_cap" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,HardcodedText,UselessParent,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw"
+    android:layout_marginTop="6dp" android:layout_marginBottom="2dp" android:layout_marginStart="2dp" />

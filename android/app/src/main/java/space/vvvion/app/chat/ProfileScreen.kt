@@ -105,7 +105,7 @@ private fun ProfileOwn(desk: ChatDesk, menus: Menus, then: (() -> Unit) -> Unit)
         PlateRow(Lucide.Shield, tr("Данные и безопасность", "Details and security", "Деректер және қауіпсіздік"), tr("Имя, фото, почта, пароль, входы", "Name, photo, email, password, sessions", "Аты, фото, пошта, құпиясөз, сеанстар"), Hue.Green.ink(p)) { desk.sheet = "edit" }
     }
     Column(Modifier.fillMaxWidth().plate(p).padding(6.dp)) {
-        PlateRow(Lucide.Scan, tr("Войти на компьютере", "Sign in on a computer", "Компьютерде кіру"), tr("Сканировать QR со страницы входа", "Scan the QR of the sign-in page", "Кіру бетіндегі QR-ды сканерлеу"), Hue.Blue.ink(p)) { then(menus.computer) }
+        PlateRow(Lucide.Scan, tr("Войти на другом экране", "Sign in on another screen", "Басқа экранда кіру"), tr("Сканировать QR со страницы входа", "Scan the QR of the sign-in page", "Кіру бетіндегі QR-ды сканерлеу"), Hue.Blue.ink(p)) { then(menus.computer) }
         PlateRow(Lucide.Headset, tr("Поддержка", "Support", "Қолдау"), tr("Помощь и обратная связь", "Help and feedback", "Көмек және кері байланыс"), Hue.Amber.ink(p)) { then(menus.support) }
     }
     if (desk.admin) Column(Modifier.fillMaxWidth().plate(p).padding(6.dp)) { PlateRow(Lucide.Cog, tr("Админ-панель", "Admin panel", "Әкімші панелі"), "", Hue.Rose.ink(p)) { then { menus.go("admin") } } }
