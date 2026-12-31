@@ -1,6 +1,6 @@
 # Signed build of 4.24.0: scheduled messages and posts, a panel of attachments, notifications of Google only, a kinder lock.
 # Triggered by a push to the release branch; the first push of the branch only makes it.
-# Site fe2e01d.
+# Site fe2e01d, checked by the run of the native chats on 1c0ff45.
 name: VVVion Android 4.24.0 signed upgrade
 
 on:
