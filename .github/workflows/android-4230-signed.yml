@@ -1,6 +1,6 @@
-# Signed build of 4.23.0: a lock at the entrance, a new shop with coins, the calendar in the app, sharing by a link, slides without a black screen.
+# Signed build of 4.23.0: notifications of Google, five widgets, the top-up like on the site, a stricter lock.
 # Triggered by a push to the release branch; the first push only makes it.
-# Site 9940407.
+# Site 758b42e.
 name: VVVion Android 4.23.0 signed upgrade
 
 on:
@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 70
     env:
       # The site release whose files go inside the APK.
-      SITE_SHA: 10d96724c229b436e8e63ba12fc313da0549df70
+      SITE_SHA: 758b42e3942831a0d18610e5b07ddfcaa6f047fb
       ANDROID_SDK_BUILD_TOOLS: "35.0.0"
     steps:
       - uses: actions/checkout@v4

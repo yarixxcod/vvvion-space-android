@@ -486,6 +486,7 @@ final class Widgets {
         rv.setOnClickPendingIntent(R.id.w_add, Deck.door(c, 5, "topup")); rv.setOnClickPendingIntent(R.id.w_send, Deck.door(c, 6, "send"));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 13, "/?place=bank"));
         boolean room = known && wide >= 170 && tall >= 128;
+        for (int id : new int[]{R.id.w_add, R.id.w_send}) rv.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, wide < 230 ? 12 : 14);
         rv.setViewVisibility(R.id.w_more, room ? android.view.View.VISIBLE : android.view.View.GONE);
         rv.setViewVisibility(R.id.w_upd, tall >= (room ? 158 : 100) ? android.view.View.VISIBLE : android.view.View.GONE);
     }
