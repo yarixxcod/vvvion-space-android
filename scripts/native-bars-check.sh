@@ -108,5 +108,5 @@ tap "VVVion Agent"; see "News of the service" agent
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W -n space.vvvion.app/.UiTestHook --es op banner >/dev/null; sleep 1.6; snap banner
 adb shell dumpsys window windows | grep -q "VVVion notice" || { echo "No notice over the app"; bad=1; }
-adb shell dumpsys activity services space.vvvion.app | grep -q NoticeService || { echo "No line for notifications"; bad=1; }
+if adb shell dumpsys activity services space.vvvion.app | grep -q "NoticeService\|remoteMessaging"; then echo "A constant line in the background"; bad=1; fi
 exit $bad

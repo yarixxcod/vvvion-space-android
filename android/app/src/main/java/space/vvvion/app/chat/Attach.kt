@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,7 +119,10 @@ internal fun AttachPanel(people: PeopleStore, store: RoomStore, first: String = 
                 } else Row(Modifier.fillMaxWidth().isle(p, RoundedCornerShape(26.dp)).horizontalScroll(rememberScrollState()).padding(5.dp), Arrangement.spacedBy(2.dp)) {
                     @Composable fun door(key: String, icon: ImageVector, words: String, run: () -> Unit = { tab = key }) {
                         val on = tab == key
-                        Column(Modifier.widthIn(min = 74.dp).clip(RoundedCornerShape(21.dp)).background(if (on) p.tint else Color.Transparent).clickable(role = Role.Tab, onClick = run).semantics { selected = on }.padding(horizontal = 9.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                        // The open one is always in sight.
+                        val near = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                        LaunchedEffect(on) { if (on) near.bringIntoView() }
+                        Column(Modifier.bringIntoViewRequester(near).widthIn(min = 66.dp).clip(RoundedCornerShape(21.dp)).background(if (on) p.tint else Color.Transparent).clickable(role = Role.Tab, onClick = run).semantics { selected = on }.padding(horizontal = 7.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                             Glyph(icon, 21.dp, if (on) p.accentText else p.muted)
                             Text(words, color = if (on) p.accentText else p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                         }

@@ -82,7 +82,7 @@ look room-cards room-cards false "aigerim"
 look room-cards-light room-cards true "aigerim"
 look rich rich false "Второй шаг"
 look rich-light rich true "Второй шаг"
-adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/rich-down.png
+adb shell input swipe 540 500 540 1700 300; sleep 1; adb exec-out screencap -p > shots/rich-top.png
 look attach-none attach false "галерея\|gallery"
 for name in media media-light rich room-cards; do adb push "shots/$name.png" "/sdcard/Pictures/$name.png" >/dev/null; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$name.png" >/dev/null; done; sleep 3
 for right in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_EXTERNAL_STORAGE; do adb shell pm grant space.vvvion.app android.permission.$right >/dev/null 2>&1 || true; done
