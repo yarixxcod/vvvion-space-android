@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -213,7 +214,7 @@ internal fun NovellaWindow(store: NovellaStore, onClose: () -> Unit) {
                     val now = store.play.takeIf { table.screen == "play" }; val bg = now?.bg?.ifEmpty { null } ?: "canal"
                     val narrow = maxWidth.value / maxHeight.value < .7f; val wide = if (narrow) maxWidth else maxOf(maxHeight * .6f, minOf(maxWidth, 440.dp))
                     if (!narrow) { NvScene(store.files, bg, 0, true, Modifier.fillMaxSize().blur(28.dp)); Box(Modifier.fillMaxSize().background(Deep.copy(alpha = .62f))) }
-                    BoxWithConstraints(Modifier.width(wide).fillMaxHeight().background(Deep)) { Stage(table, all, now, bg, still, live, maxWidth, maxHeight, onClose) }
+                    BoxWithConstraints(Modifier.width(wide).fillMaxHeight().clipToBounds().background(Deep)) { Stage(table, all, now, bg, still, live, maxWidth, maxHeight, onClose) }
                 }
             }
         }
@@ -438,7 +439,7 @@ private fun Switch(icon: ImageVector, title: String, on: Boolean, onTurn: () -> 
 @Composable
 private fun Panel(table: NvTable, all: NvStory, now: NvPlay?) {
     val store = table.store; val touch = remember { MutableInteractionSource() }
-    Rise(0) { Box(Modifier.fillMaxSize().background(Deep.copy(alpha = .96f)).clickable(touch, null, onClick = { }).safeDrawingPadding()) {
+    Rise(0) { Box(Modifier.fillMaxSize().background(Deep).clickable(touch, null, onClick = { }).safeDrawingPadding()) {
         val title = when (table.panel) { "menu" -> tr("Белая ночь", "White Night", "Ақ түн"); "look" -> tr("Имя и внешность", "Name and looks", "Аты мен келбеті"); "log" -> tr("Что было сказано", "What was said", "Не айтылды"); "chapters" -> tr("Главы", "Chapters", "Тараулар"); else -> tr("Концовки и награды", "Endings and prizes", "Соңдары мен сыйлықтар") }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Big(title) }; Round(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClick = table::shut) }

@@ -136,7 +136,7 @@ look leisure-play leisure-play false "Звёздный сад\|Star Garden"
 look leisure-play-light leisure-play true "Звёздный сад\|Star Garden"
 adb shell input swipe 540 1700 540 300 300; sleep 1; adb exec-out screencap -p > shots/leisure-play-down.png
 for game in snake tiles garden blocks mine slide; do look game-$game-ready game-$game false "Начать\|Start"; hit "Начать|Start"; sleep 1; adb exec-out screencap -p > shots/game-$game.png; done
-look leisure-big leisure-big false "Fusion Catering"
+look leisure-big leisure-big false "Белая ночь\|White Night"
 look novella novella false "Начать\|Begin"
 hit "Начать|Begin"; sleep 1; adb exec-out screencap -p > shots/novella-adult.png
 hit "Мне есть 18|I am 18 or older"; sleep 2; adb exec-out screencap -p > shots/novella-look.png

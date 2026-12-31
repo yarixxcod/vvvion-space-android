@@ -367,7 +367,7 @@ internal class SampleWire(private val context: android.content.Context, private 
         "path":{"day":${if (joy >= 80) 7 else 6},"days":30,"streak":6,"best":9,"rests":1,"marks":[{"day":3,"vubli":20,"premiumDays":0,"badge":null,"done":true},{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week","done":${joy >= 80}},{"day":14,"vubli":100,"premiumDays":0,"badge":null,"done":false},{"day":21,"vubli":150,"premiumDays":0,"badge":null,"done":false},{"day":30,"vubli":0,"premiumDays":14,"badge":"pet-month","done":false}]},
         "foods":[{"id":"apple","price":5,"joy":8,"count":$apples},{"id":"banana","price":7,"joy":10,"count":0},{"id":"sushi","price":28,"joy":51,"count":2},{"id":"donut","price":12,"joy":16,"count":40},{"id":"pizza","price":20,"joy":25,"count":0},{"id":"ice-cream","price":15,"joy":19,"count":100}],
         "remind":true,"verified":true,"balance":12480,"gained":$gained${if (gained > 0 && joy >= 80) ""","gifts":[{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week"}]""" else ""}}""").apply { put("look", if (worn >= 0) sampleLook(worn) else JSONObject.NULL) }
-    private val bought = mutableListOf("klove", "kiss", "night")
+    private val bought = mutableListOf("balcony", "klove", "kiss", "night")
     /** The shelf of the novel: each screen opens the book on its own page. */
     private fun novella(body: JSONObject): JSONObject { if (body.optString("action") == "novella-buy") bought += body.optString("id")
         val page = JSONObject(context.assets.open("novella/saves.json").use { String(it.readBytes()) }).optJSONObject(screen.removePrefix("novella-"))
