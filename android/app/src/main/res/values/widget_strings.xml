@@ -14,10 +14,10 @@
     <string name="widget_usd">USD</string>
     <string name="widget_eur">EUR</string>
     <string name="widget_rub">RUB</string>
-    <string name="widget_balance">Balance · Wubles</string>
+    <string name="widget_balance">Balance · Vubles</string>
     <string name="widget_sign_in">Sign in</string>
     <string name="widget_balance_sign_in">Sign in to see your balance</string>
-    <string name="widget_balance_wubles">Wubles in your wallet</string>
+    <string name="widget_balance_wubles">Vubles in your wallet</string>
     <string name="widget_balance_loading">Loading balance…</string>
     <string name="widget_balance_failed">Balance unavailable</string>
     <string name="widget_loading">Loading…</string>

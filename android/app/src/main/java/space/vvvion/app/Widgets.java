@@ -83,8 +83,10 @@ final class Widgets {
         return c.getResources().getConfiguration().getLocales().get(0);
     }
 
-    private static int valueColor(Context c, boolean stale) {
-        return c.getColor(stale ? R.color.widget_muted : R.color.widget_text);
+    private static void ink(RemoteViews rv, Context c, int id, boolean stale) { paint(rv, c, id, "setTextColor", stale ? R.color.widget_muted : R.color.widget_text); }
+    /** A colour by its name: the launcher takes the right one again when the phone turns dark or light. */
+    static void paint(RemoteViews rv, Context c, int id, String method, int color) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) rv.setColor(id, method, color); else rv.setInt(id, method, c.getColor(color));
     }
 
     // ---------------------------------------------------------------- refresh entry points
@@ -322,6 +324,8 @@ final class Widgets {
             int code = p.getInt("x_code", 122);
             rv.setImageViewResource(R.id.w_icon, picture(code));
             rv.setTextViewText(R.id.w_temp, deg(p.getInt("x_t", 0)));
+            // On a narrow one the place of the picture belongs to the words.
+            rv.setViewVisibility(R.id.w_icon, wide >= 230 ? android.view.View.VISIBLE : android.view.View.GONE);
             rv.setTextViewText(R.id.w_cond, c.getString(describe(code)) + (wide >= 240 ? ", " + c.getString(R.string.widget_feels, deg(p.getInt("x_feel", 0))).toLowerCase(locale(c)) : ""));
             rv.setTextViewText(R.id.w_hilo, p.getBoolean("x_hasday", false) ? "↑ " + deg(p.getInt("x_hi", 0)) + "   ↓ " + deg(p.getInt("x_lo", 0)) : "");
             try {
@@ -351,7 +355,7 @@ final class Widgets {
         boolean old = have && stale(p, "weather", WidgetFormat.SLOW_FRESH_MS);
         rv.setTextViewText(R.id.w_upd, upd(c, p, "weather", WidgetFormat.SLOW_FRESH_MS));
         rv.setViewVisibility(R.id.w_upd, tall >= 105 || old ? android.view.View.VISIBLE : android.view.View.GONE);
-        rv.setTextColor(R.id.w_temp, valueColor(c, old));
+        ink(rv, c, R.id.w_temp, old);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 11, "/?place=services&svc=weather"));
     }
 
@@ -379,7 +383,7 @@ final class Widgets {
         float was = p.getFloat("q_" + key, 0), now = p.getFloat("r_" + key, 0);
         double by = Math.round((now - was) * Math.pow(10, dec)) / Math.pow(10, dec);
         rv.setTextViewText(id, was <= 0 || by == 0 ? "" : (by > 0 ? "▲ " : "▼ ") + num(c, Math.abs(by), dec));
-        rv.setTextColor(id, c.getColor(by > 0 ? R.color.widget_on : R.color.widget_muted));
+        paint(rv, c, id, "setTextColor", by > 0 ? R.color.widget_on : R.color.widget_muted);
     }
 
     static void renderRates(Context c) { each(c, RatesWidget.class, R.layout.widget_rates, (rv, wide, tall) -> rates(c, rv, wide)); }
@@ -391,8 +395,8 @@ final class Widgets {
         rv.setTextViewText(R.id.w_eur, have ? num(c, p.getFloat("r_eur", 0), 1) : "—");
         rv.setTextViewText(R.id.w_rub, have ? num(c, p.getFloat("r_rub", 0), 2) : "—");
         rv.setTextViewText(R.id.w_upd, upd(c, p, "rates", WidgetFormat.SLOW_FRESH_MS));
-        int rc = valueColor(c, have && stale(p, "rates", WidgetFormat.SLOW_FRESH_MS));
-        rv.setTextColor(R.id.w_usd, rc); rv.setTextColor(R.id.w_eur, rc); rv.setTextColor(R.id.w_rub, rc);
+        boolean old = have && stale(p, "rates", WidgetFormat.SLOW_FRESH_MS);
+        ink(rv, c, R.id.w_usd, old); ink(rv, c, R.id.w_eur, old); ink(rv, c, R.id.w_rub, old);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 12, "/?place=services&svc=fx"));
         moved(c, p, rv, R.id.w_usd_d, "usd", 1); moved(c, p, rv, R.id.w_eur_d, "eur", 1); moved(c, p, rv, R.id.w_rub_d, "rub", 2);
         for (int id : new int[]{R.id.w_usd_d, R.id.w_eur_d, R.id.w_rub_d}) rv.setViewVisibility(id, wide >= 190 ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -473,7 +477,7 @@ final class Widgets {
             boolean failed = p.getBoolean("balance_err", false);
             rv.setTextViewText(R.id.w_value, "—"); rv.setTextViewText(R.id.w_sub, c.getString(failed || "ok".equals(s) ? R.string.widget_balance_failed : R.string.widget_balance_loading)); rv.setTextViewText(R.id.w_upd, failed ? c.getString(R.string.widget_offline) : "");
         }
-        rv.setTextColor(R.id.w_value, valueColor(c, false));
+        ink(rv, c, R.id.w_value, false);
         rv.setTextViewText(R.id.w_label, ChatKitKt.tr("Кошелёк", "Wallet", "Әмиян"));
         boolean known = "ok".equals(s);
         // Behind the code of the app the sum is not shown to everybody either.

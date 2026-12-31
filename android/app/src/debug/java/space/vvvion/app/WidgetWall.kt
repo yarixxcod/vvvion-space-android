@@ -16,6 +16,7 @@ import org.json.JSONObject
 /** The widgets of the home screen as the launcher draws them, with sample data. */
 internal fun widgetWall(activity: Activity, light: Boolean, more: Boolean): View {
     val app = activity.applicationContext
+    ownLang = "ru"
     Widgets.sample = "__Host-grok-auth.session_token=sample"
     val now = System.currentTimeMillis()
     val rooms = JSONArray()
@@ -28,17 +29,17 @@ internal fun widgetWall(activity: Activity, light: Boolean, more: Boolean): View
     app.getSharedPreferences(Widgets.PREFS, Context.MODE_PRIVATE).edit().putString("w_for", "Алматы").putInt("x_t", -4).putInt("x_feel", -8).putInt("x_code", 116).putInt("x_hi", -2).putInt("x_lo", -9).putBoolean("x_hasday", true).putString("x_more", JSONObject().put("hours", hours).put("days", days).toString())
         .putLong("weather_at", now).putBoolean("weather_err", false).putFloat("r_usd", 512.4f).putFloat("r_eur", 561.8f).putFloat("r_rub", 5.61f).putFloat("q_usd", 511.1f).putFloat("q_eur", 563.0f).putFloat("q_rub", 5.58f).putLong("rates_at", now).putBoolean("rates_err", false)
         .putString("b_state", "ok").putString("b_session", WidgetSession.fingerprint(Widgets.sample)).putString("b_val", "12480").putLong("balance_at", now).putBoolean("balance_err", false).putString("p_title", "Северный ветер").putString("p_artist", "Группа Прибой").putBoolean("p_playing", true).putString("p_src", "native").commit()
-    val dressed = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or if (light) Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES })
+    val dressed = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or if (light) Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES; setLocale(java.util.Locale("ru")) })
     val dp = activity.resources.displayMetrics.density
     val wall = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding((14 * dp).toInt(), (52 * dp).toInt(), (14 * dp).toInt(), (40 * dp).toInt()) }
     fun row(vararg all: Triple<Int, Int, (Int, Int) -> RemoteViews>) = wall.addView(LinearLayout(activity).apply { gravity = Gravity.START
         for ((wide, tall, make) in all) { val box = FrameLayout(dressed); box.addView(make(wide, tall).apply(dressed, box)); addView(box, LinearLayout.LayoutParams((wide * dp).toInt(), (tall * dp).toInt()).apply { rightMargin = (10 * dp).toInt(); bottomMargin = (12 * dp).toInt() }) } })
-    fun deck(what: Int) = { wide: Int, tall: Int -> Deck.view(app, what, Deck.Room(wide, tall)) }
-    fun old(layout: Int, put: (RemoteViews, Int, Int) -> Unit) = { wide: Int, tall: Int -> RemoteViews(app.packageName, layout).also { put(it, wide, tall) } }
-    val weather = old(R.layout.widget_weather) { view, wide, tall -> Widgets.weather(app, view, wide, tall) }
-    val balance = old(R.layout.widget_balance) { view, wide, tall -> Widgets.balance(app, view, wide, tall) }
-    val rates = old(R.layout.widget_rates) { view, wide, _ -> Widgets.rates(app, view, wide) }
-    val player = old(R.layout.widget_player) { view, wide, _ -> Widgets.player(app, view, wide) }
+    fun deck(what: Int) = { wide: Int, tall: Int -> Deck.view(dressed, what, Deck.Room(wide, tall)) }
+    fun old(layout: Int, put: (RemoteViews, Int, Int) -> Unit) = { wide: Int, tall: Int -> RemoteViews(dressed.packageName, layout).also { put(it, wide, tall) } }
+    val weather = old(R.layout.widget_weather) { view, wide, tall -> Widgets.weather(dressed, view, wide, tall) }
+    val balance = old(R.layout.widget_balance) { view, wide, tall -> Widgets.balance(dressed, view, wide, tall) }
+    val rates = old(R.layout.widget_rates) { view, wide, _ -> Widgets.rates(dressed, view, wide) }
+    val player = old(R.layout.widget_player) { view, wide, _ -> Widgets.player(dressed, view, wide) }
     if (!more) {
         row(Triple(372, 70, deck(Deck.ASK)))
         row(Triple(372, 150, deck(Deck.ASK)))

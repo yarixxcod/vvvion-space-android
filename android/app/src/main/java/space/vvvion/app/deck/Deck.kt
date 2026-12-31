@@ -336,7 +336,7 @@ internal object Deck {
         val busy = VpnSession.active(state) && !on
         val ready = VpnTile.ready(app)
         setInt(R.id.w_power, "setBackgroundResource", if (on) R.drawable.widget_power_on else if (busy) R.drawable.widget_power_busy else R.drawable.widget_power)
-        setInt(R.id.w_power, "setColorFilter", app.getColor(if (on) R.color.widget_on_accent else R.color.widget_text))
+        Widgets.paint(this, app, R.id.w_power, "setColorFilter", if (on) R.color.widget_on_accent else R.color.widget_text)
         setTextViewText(R.id.w_state, when { on -> tr("Подключено", "Connected", "Қосылды"); state == VpnSession.State.RECONNECTING -> tr("Возвращаю связь", "Reconnecting", "Байланысты қайтарудамын"); busy -> tr("Подключаюсь…", "Connecting…", "Қосылудамын…"); state == VpnSession.State.ERROR -> tr("Не вышло подключиться", "Could not connect", "Қосылу шықпады"); else -> tr("Выключено", "Off", "Өшірулі") })
         val since = prefs(app).getLong("vpnSince", 0)
         val clock = on && since > 0

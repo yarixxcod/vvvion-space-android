@@ -50,9 +50,9 @@ back; see "Sites and documents" button-to-services
 tap "Leisure"; tap "Go deeper"; see "Deep play" deep
 back; see "Page play" deep-closed
 # One service, and out of it: the list is the one of the app, and a tab never brings the service back.
-tap "Open news"; see "Title calendar" service
+tap "Open news"; see "The month before" service
 tap "Back"; see "Sites and documents" service-closed
-tap "Leisure"; tap "Open news"; see "Title calendar" service-again
+tap "Leisure"; tap "Open news"; see "The month before" service-again
 back; see "Sites and documents" button-from-service
 tap "Feed"; see "Search or #tag" away-from-service
 tap "Services"; see "Sites and documents" services-from-the-start
