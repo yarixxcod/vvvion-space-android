@@ -371,6 +371,7 @@ internal class SampleWire(private val context: android.content.Context, private 
     /** The shelf of the novel: each screen opens the book on its own page. */
     private fun novella(body: JSONObject): JSONObject { if (body.optString("action") == "novella-buy") bought += body.optString("id")
         val page = JSONObject(context.assets.open("novella/saves.json").use { String(it.readBytes()) }).optJSONObject(screen.removePrefix("novella-"))
+        if (screen == "novella-ask") bought -= "night"
         if (page != null && body.optString("action") == "novella-open") bought += listOf("wear-velvet", "wear-lace", "wear-emerald").filter { it != "wear-emerald" || screen != "novella-wear" }
         return JSONObject().put("save", if (body.optJSONArray("picks") != null) JSONObject().put("picks", body.getJSONArray("picks")).put("at", body.optInt("at")) else page ?: JSONObject.NULL).put("look", body.optJSONObject("look") ?: JSONObject()).put("adult", page != null || body.optBoolean("adult"))
             .put("owned", JSONArray(bought.distinct())).put("wins", JSONArray(listOf("boat"))).put("endings", JSONArray(listOf("two"))).put("chapters", JSONArray()).put("balance", 12480).put("vub", if (screen == "novella-finish" && body.optString("action") == "novella-keep") 20 else 0) }

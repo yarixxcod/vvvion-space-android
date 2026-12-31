@@ -63,7 +63,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Gold = Color(0xFFE8C480)
+private val NvGold = Color(0xFFE8C480)
 private val GoldInk = Color(0xFF221604)
 private val Wine = Color(0xFFA8324A)
 private val Paper = Color(0xFFF5F2EC)
@@ -208,7 +208,7 @@ internal fun NovellaWindow(store: NovellaStore, onClose: () -> Unit) {
                 val all = store.story
                 if (all == null || store.balance == null) {
                     Round(Icons.Back, tr("К играм", "All games", "Ойындарға"), Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), onClick = onClose)
-                    Box(Modifier.padding(24.dp)) { val trouble = store.trouble; if (trouble == null) Spinner(34.dp, Gold) else Hint(tr("Не загрузилось", "Did not load", "Жүктелмеді"), trouble, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.open(); store.story?.let { sounds.loops = it.loops; sounds.circle("m", "m-rain") } } } }
+                    Box(Modifier.padding(24.dp)) { val trouble = store.trouble; if (trouble == null) Spinner(34.dp, NvGold) else Hint(tr("Не загрузилось", "Did not load", "Жүктелмеді"), trouble, action = tr("Повторить", "Try again", "Қайталау")) { scope.launch { store.open(); store.story?.let { sounds.loops = it.loops; sounds.circle("m", "m-rain") } } } }
                 } else {
                     val now = store.play.takeIf { table.screen == "play" }; val bg = now?.bg?.ifEmpty { null } ?: "canal"
                     val narrow = maxWidth.value / maxHeight.value < .7f; val wide = if (narrow) maxWidth else maxOf(maxHeight * .6f, minOf(maxWidth, 440.dp))
@@ -261,14 +261,14 @@ private fun BoxScope.Stage(table: NvTable, all: NvStory, now: NvPlay?, bg: Strin
         Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val home = table.screen == "title"
             Round(Icons.Back, if (home) tr("К играм", "All games", "Ойындарға") else tr("На обложку", "To the cover", "Мұқабаға")) { if (home) onClose() else table.leave() }
-            CoinText(coins(store.balance ?: 0), Modifier.clip(CircleShape).background(Night.copy(alpha = .72f)).border(1.dp, Gold.copy(alpha = .33f), CircleShape).padding(horizontal = 14.dp, vertical = 9.dp), Gold, 16.sp, 21.sp, FontWeight.Bold)
+            CoinText(coins(store.balance ?: 0), Modifier.clip(CircleShape).background(Night.copy(alpha = .72f)).border(1.dp, NvGold.copy(alpha = .33f), CircleShape).padding(horizontal = 14.dp, vertical = 9.dp), NvGold, 16.sp, 21.sp, FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Round(if (table.sounds.on) Lucide.Loud else Lucide.SoundOff, tr("Звук", "Sound", "Дыбыс"), said = if (table.sounds.on) tr("включён", "on", "қосулы") else tr("выключен", "off", "өшірулі")) { table.sounds.toggle() }
                 if (now != null) Round(Icons.Menu, tr("Меню истории", "Story menu", "Оқиға мәзірі")) { table.panel = "menu" }
             }
         }
         Column(Modifier.fillMaxWidth().safeDrawingPadding().padding(top = 70.dp, start = 16.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            for (one in table.notes) key(one.id) { Rise(-12) { Text(one.text, Modifier.clip(RoundedCornerShape(19.dp)).background(Night.copy(alpha = .9f)).border(1.dp, if (one.gold) Gold else Color.White.copy(alpha = .18f), RoundedCornerShape(19.dp)).padding(horizontal = 15.dp, vertical = 7.dp), color = if (one.gold) Gold else Paper, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (one.gold) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center) } }
+            for (one in table.notes) key(one.id) { Rise(-12) { Text(one.text, Modifier.clip(RoundedCornerShape(19.dp)).background(Night.copy(alpha = .9f)).border(1.dp, if (one.gold) NvGold else Color.White.copy(alpha = .18f), RoundedCornerShape(19.dp)).padding(horizontal = 15.dp, vertical = 7.dp), color = if (one.gold) NvGold else Paper, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (one.gold) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center) } }
         }
     }
     if (covered) Panel(table, all, now)
@@ -289,7 +289,7 @@ private fun QuietKey(text: String, icon: ImageVector? = null, modifier: Modifier
     Row(modifier.heightIn(min = 48.dp).springy(touch, .97f).clip(RoundedCornerShape(21.dp)).background(Night.copy(alpha = .72f)).border(1.dp, Color.White.copy(alpha = .18f), RoundedCornerShape(21.dp)).clickable(touch, ripple(), role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (icon != null) Glyph(icon, 19.dp, Paper); Text(text, color = Paper, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold) }
 }
 @Composable
-private fun Price(sum: Int) = CoinText(coins(sum.toLong()), Modifier.clip(CircleShape).background(Color(0xFF1A1006)).padding(horizontal = 10.dp, vertical = 4.dp), Gold, 15.sp, 20.sp, FontWeight.Bold)
+private fun Price(sum: Int) = CoinText(coins(sum.toLong()), Modifier.clip(CircleShape).background(Color(0xFF1A1006)).padding(horizontal = 10.dp, vertical = 4.dp), NvGold, 15.sp, 20.sp, FontWeight.Bold)
 @Composable
 private fun Mine() = Text(tr("ваш", "yours", "сіздікі"), Modifier.clip(CircleShape).background(Color(0xFF1F5A3C)).padding(horizontal = 10.dp, vertical = 3.dp), color = Color(0xFFDFF7E8), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
 @Composable
@@ -311,17 +311,17 @@ private fun BoxScope.Words(table: NvTable, step: NvStep, text: String, speaker: 
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = tr("Дальше", "Next", "Әрі қарай"), role = Role.Button, onClick = table::next))
     Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
         val left = speaker == "alisa"; val think = step.kind == "think"; val shape = RoundedCornerShape(22.dp)
-        Box(Modifier.padding(top = 17.dp).fillMaxWidth().heightIn(min = 124.dp).clip(shape).background(Night.copy(alpha = if (speaker.isEmpty()) .78f else .88f)).border(1.dp, if (speaker.isEmpty()) Color.White.copy(alpha = .11f) else if (think) Gold.copy(alpha = .5f) else Gold.copy(alpha = .3f), shape).padding(start = 18.dp, end = 18.dp, top = 23.dp, bottom = 24.dp)) {
+        Box(Modifier.padding(top = 17.dp).fillMaxWidth().heightIn(min = 124.dp).clip(shape).background(Night.copy(alpha = if (speaker.isEmpty()) .78f else .88f)).border(1.dp, if (speaker.isEmpty()) Color.White.copy(alpha = .11f) else if (think) NvGold.copy(alpha = .5f) else NvGold.copy(alpha = .3f), shape).padding(start = 18.dp, end = 18.dp, top = 23.dp, bottom = 24.dp)) {
             Text(remember(text, seen) { buildAnnotatedString { append(text.take(seen)); if (seen < text.length) withStyle(SpanStyle(Color.Transparent)) { append(text.drop(seen)) } } },
                 color = if (speaker.isEmpty()) Color(0xFFE6E1D8) else Paper, fontSize = 17.sp, lineHeight = 25.sp, fontStyle = if (think) FontStyle.Italic else FontStyle.Normal)
         }
-        if (speaker.isNotEmpty()) Text(personName(speaker, table.store.look) + if (think) "  " + tr("мысли", "thinking", "ойы") else "", Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd).padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(if (left) Gold else Wine).padding(horizontal = 15.dp, vertical = 6.dp), color = if (left) GoldInk else Color.White, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-        if (table.typed) Glyph(Icons.Down, 18.dp, Gold, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 5.dp))
+        if (speaker.isNotEmpty()) Text(personName(speaker, table.store.look) + if (think) "  " + tr("мысли", "thinking", "ойы") else "", Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd).padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(if (left) NvGold else Wine).padding(horizontal = 15.dp, vertical = 6.dp), color = if (left) GoldInk else Color.White, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+        if (table.typed) Glyph(Icons.Down, 18.dp, NvGold, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 5.dp))
     }
 }
 @Composable
 private fun ChapterPage(step: NvStep, onNext: () -> Unit) = Rise(0) { Column(Modifier.fillMaxSize().background(Deep.copy(alpha = .85f)).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onNext).padding(32.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Text(step.name, color = Gold, fontSize = 17.sp, lineHeight = 23.sp)
+    Text(step.name, color = NvGold, fontSize = 17.sp, lineHeight = 23.sp)
     Text(step.title, color = Paper, fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 43.sp, textAlign = TextAlign.Center)
     Text(tr("Нажмите, чтобы продолжить", "Tap to go on", "Жалғастыру үшін басыңыз"), Modifier.padding(top = 22.dp), color = Paper.copy(alpha = .75f), fontSize = 14.sp, lineHeight = 19.sp)
 } }
@@ -333,10 +333,10 @@ private fun BoxScope.Choices(table: NvTable, step: NvStep, now: NvPlay, live: Bo
     if (timed && live) LaunchedEffect(now.at, now.picks.size) { val from = System.currentTimeMillis(); val whole = (step.seconds * 1_000 * clock.value).toLong(); launch { clock.animateTo(0f, tween(whole.toInt(), easing = LinearEasing)) }; delay(whole - (System.currentTimeMillis() - from)); if (!table.busy) table.late() }
     Column(Modifier.safeDrawingPadding().padding(top = 64.dp).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp), Arrangement.spacedBy(9.dp)) {
         Text(table.say(step.question), Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(Night.copy(alpha = .88f)).padding(horizontal = 16.dp, vertical = 13.dp), fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-        if (timed) Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f)).drawBehind { drawRect(Gold, size = Size(size.width * clock.value, size.height)) })
+        if (timed) Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f)).drawBehind { drawRect(NvGold, size = Size(size.width * clock.value, size.height)) })
         for ((one, closed) in all.options(now)) key(one.id) {
             val mine = one.cost > 0 && one.id in store.owned; val paid = one.cost > 0 && !mine; val sure = table.sure == one.id; val shape = RoundedCornerShape(19.dp); val ink = if (paid) Color.White else Color(0xFF1D1726)
-            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).graphicsLayer { alpha = if (closed) .62f else 1f }.clip(shape).then(if (paid) Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF7C2036), Wine))) else Modifier.background(Paper.copy(alpha = .94f))).then(if (paid) Modifier.border(if (sure) 2.dp else 1.dp, if (sure) Gold else Gold.copy(alpha = .7f), shape) else Modifier)
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).graphicsLayer { alpha = if (closed) .62f else 1f }.clip(shape).then(if (paid) Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF7C2036), Wine))) else Modifier.background(Paper.copy(alpha = .94f))).then(if (paid) Modifier.border(if (sure) 2.dp else 1.dp, if (sure) NvGold else NvGold.copy(alpha = .7f), shape) else Modifier)
                 .clickable(enabled = !closed && !table.busy, role = Role.Button) { table.take(one.id, one.cost, one.id) }.padding(horizontal = 18.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(if (closed) tr("Для этого нужно было другое прошлое", "This needs another past", "Бұл үшін өткен басқаша болуы керек еді") else table.say(one.text), color = ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
@@ -354,7 +354,7 @@ private fun BoxScope.Wardrobe(table: NvTable, all: NvStory, step: NvStep) = Rise
         Text(if (step.id == "night") tr("Что надеть этой ночью?", "What to wear tonight?", "Бүгін түнде не киесіз?") else tr("В чём войти к врагу?", "What to wear to the enemy?", "Жауға не киіп барасыз?"), Modifier.fillMaxWidth(), fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { for (id in step.items) {
             val on = table.trying == id; val shape = RoundedCornerShape(18.dp); val price = all.dresses[id]?.cost ?: 0
-            Column(Modifier.width(112.dp).fillMaxHeight().clip(shape).background(if (on) Color(0xFF241A2C) else Color.White.copy(alpha = .06f)).border(1.5.dp, if (on) Gold else Color.White.copy(alpha = .14f), shape).clickable(role = Role.RadioButton) { table.trying = id; table.sure = ""; table.sounds.once("s-silk", .4f) }.semantics { selected = on }.padding(7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.width(112.dp).fillMaxHeight().clip(shape).background(if (on) Color(0xFF241A2C) else Color.White.copy(alpha = .06f)).border(1.5.dp, if (on) NvGold else Color.White.copy(alpha = .14f), shape).clickable(role = Role.RadioButton) { table.trying = id; table.sure = ""; table.sounds.once("s-silk", .4f) }.semantics { selected = on }.padding(7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 val picture = novellaPicture(store.files, "alisa-$id-${store.look.hair}")
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .08f))) { if (picture != null) androidx.compose.foundation.Image(picture, null, Modifier.fillMaxSize(), alignment = androidx.compose.ui.BiasAlignment(0f, .56f), contentScale = ContentScale.Crop) }
                 Text(dressName(id), fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
@@ -367,11 +367,11 @@ private fun BoxScope.Wardrobe(table: NvTable, all: NvStory, step: NvStep) = Rise
 @Composable
 private fun Final(table: NvTable, now: NvPlay) = Rise(0) { Column(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x660B0D15), .45f to Color(0xF20B0D15), 1f to Color(0xF20B0D15))).safeDrawingPadding().padding(top = 64.dp).verticalScroll(rememberScrollState(), reverseScrolling = false).padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
     val store = table.store
-    Text(tr("Конец первой истории", "The end of the first story", "Бірінші оқиғаның соңы"), color = Gold, fontSize = 15.sp, lineHeight = 20.sp)
+    Text(tr("Конец первой истории", "The end of the first story", "Бірінші оқиғаның соңы"), color = NvGold, fontSize = 15.sp, lineHeight = 20.sp)
     Big(ending(now.ending).first, 33)
     for (id in NvPlay.STATS) { val n = now.stats[id] ?: 0; Row(Modifier.fillMaxWidth().semantics(true) { }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(statName(id), Modifier.width(96.dp), fontSize = 16.sp, lineHeight = 21.sp)
-        Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) { Box(Modifier.fillMaxHeight().fillMaxWidth((n / 14f).coerceIn(0f, 1f)).clip(CircleShape).background(Brush.horizontalGradient(listOf(Wine, Gold)))) }; Text("$n", Modifier.width(24.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.End) } }
-    if (store.earned > 0) CoinText(tr("Заработано за этот проход: ", "Earned this time: ", "Осы жолы табылды: ") + coins(store.earned.toLong()), Modifier, Gold, 16.sp, 21.sp, FontWeight.Bold)
+        Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) { Box(Modifier.fillMaxHeight().fillMaxWidth((n / 14f).coerceIn(0f, 1f)).clip(CircleShape).background(Brush.horizontalGradient(listOf(Wine, NvGold)))) }; Text("$n", Modifier.width(24.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.End) } }
+    if (store.earned > 0) CoinText(tr("Заработано за этот проход: ", "Earned this time: ", "Осы жолы табылды: ") + coins(store.earned.toLong()), Modifier, NvGold, 16.sp, 21.sp, FontWeight.Bold)
     Text(tr("Концовок открыто: ${store.endings.size} из ${ENDINGS.size}. Вернитесь к любой главе и поступите иначе. Купленное остаётся вашим.", "Endings found: ${store.endings.size} of ${ENDINGS.size}. Go back to any chapter and choose otherwise. What you bought stays yours.", "Ашылған соңы: ${store.endings.size} / ${ENDINGS.size}. Кез келген тарауға оралып, басқаша таңдаңыз."), fontSize = 16.sp, lineHeight = 23.sp)
     GoldKey(tr("Выбрать главу", "Choose a chapter", "Тарау таңдау")) { table.panel = "chapters" }
     QuietKey(tr("Концовки и награды", "Endings and prizes", "Соңдары мен сыйлықтар"), Lucide.Trophy, Modifier.fillMaxWidth()) { table.panel = "prizes" }
@@ -391,7 +391,7 @@ private fun BoxScope.Title(table: NvTable) {
 }
 @Composable
 private fun BoxScope.Sheet(content: @Composable ColumnScope.() -> Unit) = Rise(modifier = Modifier.align(Alignment.BottomCenter)) { val shape = RoundedCornerShape(26.dp)
-    Box(Modifier.safeDrawingPadding().padding(top = 60.dp).padding(12.dp)) { Column(Modifier.fillMaxWidth().clip(shape).background(Night.copy(alpha = .93f)).border(1.dp, Gold.copy(alpha = .3f), shape).verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(13.dp), content = content) } }
+    Box(Modifier.safeDrawingPadding().padding(top = 60.dp).padding(12.dp)) { Column(Modifier.fillMaxWidth().clip(shape).background(Night.copy(alpha = .93f)).border(1.dp, NvGold.copy(alpha = .3f), shape).verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(13.dp), content = content) } }
 @Composable
 private fun BoxScope.Adult(table: NvTable) = Sheet {
     Big("18+", 30)
@@ -419,7 +419,7 @@ private fun LookForm(table: NvTable) {
 private fun Swatches(title: String, all: List<Triple<String, String, Color>>, now: String, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { for ((id, name, ink) in all) { val on = id == now
-        Row(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (on) Gold.copy(alpha = .15f) else Color.Transparent).border(1.5.dp, if (on) Gold else Color.White.copy(alpha = .18f), CircleShape).clickable(role = Role.RadioButton) { onPick(id) }.semantics { selected = on }.padding(start = 9.dp, end = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (on) NvGold.copy(alpha = .15f) else Color.Transparent).border(1.5.dp, if (on) NvGold else Color.White.copy(alpha = .18f), CircleShape).clickable(role = Role.RadioButton) { onPick(id) }.semantics { selected = on }.padding(start = 9.dp, end = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Box(Modifier.size(27.dp).clip(CircleShape).background(ink).border(1.dp, Color.White.copy(alpha = .4f), CircleShape)); Text(name, fontSize = 14.sp, lineHeight = 19.sp) } } }
 }
 
@@ -427,14 +427,14 @@ private fun Swatches(title: String, all: List<Triple<String, String, Color>>, no
 
 @Composable
 private fun Line(icon: ImageVector, title: String, small: String = "", smallFirst: Boolean = false, enabled: Boolean = true, lit: Boolean = false, onClick: (() -> Unit)? = null, side: (@Composable () -> Unit)? = null) { val shape = RoundedCornerShape(19.dp)
-    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).graphicsLayer { alpha = if (enabled) 1f else .5f }.clip(shape).background(if (lit) Gold.copy(alpha = .14f) else Color.White.copy(alpha = .07f)).then(if (lit) Modifier.border(1.dp, Gold.copy(alpha = .45f), shape) else Modifier).then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
-        Glyph(icon, 20.dp, if (lit) Gold else Paper)
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).graphicsLayer { alpha = if (enabled) 1f else .5f }.clip(shape).background(if (lit) NvGold.copy(alpha = .14f) else Color.White.copy(alpha = .07f)).then(if (lit) Modifier.border(1.dp, NvGold.copy(alpha = .45f), shape) else Modifier).then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+        Glyph(icon, 20.dp, if (lit) NvGold else Paper)
         Column(Modifier.weight(1f)) { val note: @Composable () -> Unit = { if (small.isNotEmpty()) Text(small, color = Paper.copy(alpha = .8f), fontSize = 13.sp, lineHeight = 18.sp) }
             if (smallFirst) note(); Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); if (!smallFirst) note() }
         side?.invoke()
     } }
 @Composable
-private fun Switch(icon: ImageVector, title: String, on: Boolean, onTurn: () -> Unit) = Line(icon, title, onClick = onTurn) { Text(if (on) tr("вкл", "on", "қосулы") else tr("выкл", "off", "өшірулі"), color = Gold, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+private fun Switch(icon: ImageVector, title: String, on: Boolean, onTurn: () -> Unit) = Line(icon, title, onClick = onTurn) { Text(if (on) tr("вкл", "on", "қосулы") else tr("выкл", "off", "өшірулі"), color = NvGold, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 @Composable
 private fun Panel(table: NvTable, all: NvStory, now: NvPlay?) {
     val store = table.store; val touch = remember { MutableInteractionSource() }
@@ -446,7 +446,7 @@ private fun Panel(table: NvTable, all: NvStory, now: NvPlay?) {
                 val list = rememberLazyListState(maxOf(0, table.log.size - 1))
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), list, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (table.log.isEmpty()) item { Text(tr("Пока ничего.", "Nothing yet.", "Әзірге ештеңе жоқ."), fontSize = 16.sp) }
-                    items(table.log.toList()) { (who, words) -> Column { if (who.isNotEmpty()) Text(personName(who, store.look), color = Gold, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold); Text(table.say(words), fontSize = 16.sp, lineHeight = 23.sp) } }
+                    items(table.log.toList()) { (who, words) -> Column { if (who.isNotEmpty()) Text(personName(who, store.look), color = NvGold, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold); Text(table.say(words), fontSize = 16.sp, lineHeight = 23.sp) } }
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 24.dp), Arrangement.spacedBy(9.dp)) { when (table.panel) {
                 "menu" -> {
@@ -456,7 +456,7 @@ private fun Panel(table: NvTable, all: NvStory, now: NvPlay?) {
                     Line(Lucide.Trophy, tr("Концовки и награды", "Endings and prizes", "Соңдары мен сыйлықтар"), onClick = { table.panel = "prizes" })
                     Switch(Lucide.SkipNext, tr("Листать само", "Turn pages by itself", "Өзі парақтасын"), store.auto) { store.turnAuto() }
                     Switch(Lucide.Timer, tr("Выборы на время", "Timed choices", "Уақытқа таңдау"), store.timers) { store.turnTimers() }
-                    if (now != null) Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(7.dp)) { for (pair in NvPlay.STATS.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { for (id in pair) Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = .06f)).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.SpaceBetween) { Text(statName(id), fontSize = 15.sp, lineHeight = 20.sp); Text("${now.stats[id] ?: 0}", color = Gold, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) } } }
+                    if (now != null) Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(7.dp)) { for (pair in NvPlay.STATS.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { for (id in pair) Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = .06f)).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.SpaceBetween) { Text(statName(id), fontSize = 15.sp, lineHeight = 20.sp); Text("${now.stats[id] ?: 0}", color = NvGold, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) } } }
                 }
                 "look" -> LookForm(table)
                 "chapters" -> {
@@ -483,7 +483,7 @@ internal fun NovellaDoor(wide: Boolean, onPlay: () -> Unit) = Box(Modifier.fillM
     val words: @Composable (Modifier) -> Unit = { place -> Column(place, Arrangement.spacedBy(9.dp)) {
         Text(tr("Белая ночь", "White Night", "Ақ түн"), color = Paper, fontFamily = FontFamily.Serif, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
         Text(tr("Новелла для взрослых. Дом на Мойке, украденная картина и выборы, от которых зависит всё. 18+", "A visual novel for adults: a stolen painting and choices that decide everything. 18+, in Russian", "Ересектерге арналған новелла: ұрланған сурет және бәрін шешетін таңдаулар. 18+, орыс тілінде"), color = Paper, fontSize = 15.sp, lineHeight = 21.sp)
-        Box(Modifier.widthIn(min = 132.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(19.dp)).background(Gold).padding(horizontal = 22.dp), Alignment.Center) { Text(tr("Открыть", "Open", "Ашу"), color = GoldInk, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.widthIn(min = 132.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(19.dp)).background(NvGold).padding(horizontal = 22.dp), Alignment.Center) { Text(tr("Открыть", "Open", "Ашу"), color = GoldInk, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
     } }
     if (wide) { pair(Modifier.align(Alignment.BottomEnd).padding(top = 14.dp, end = 26.dp).fillMaxHeight().width(330.dp)); Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF00B0D15), .42f to Color(0xB80B0D15), .72f to Color.Transparent))); words(Modifier.align(Alignment.CenterStart).fillMaxWidth(.5f).padding(26.dp)) }
     else { pair(Modifier.align(Alignment.TopCenter).padding(top = 14.dp).height(400.dp).width(330.dp)); Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.36f to Color.Transparent, .66f to Color(0xF50B0D15)))); words(Modifier.align(Alignment.BottomStart).padding(20.dp)) }
