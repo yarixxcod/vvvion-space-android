@@ -184,6 +184,8 @@ final class AppNotifier {
     /** What this chat already shows in the shade: several messages in a row stay readable one under another. */
     @androidx.annotation.RequiresApi(28)
     private static java.util.List<Notification.MessagingStyle.Message> past(Context c, NotifySpec s) {
+        // Android 9 and 10 cannot read them back: there the newest message stands alone, as before.
+        if (Build.VERSION.SDK_INT < 30) return java.util.Collections.emptyList();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         Notification now = nm == null || s.preview.isEmpty() ? null : activeChild(nm, "vv:" + s.id);
         android.os.Parcelable[] kept = now == null ? null : now.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
