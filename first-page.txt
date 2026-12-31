@@ -1,0 +1,3 @@
+--------- beginning of main
+12-31 12:40:50.696  3457  3513 I VVFirstPage: taken after 1439 ms
+12-31 12:40:50.218   627   648 I ActivityTaskManager: Displayed space.vvvion.app/.MainActivity for user 0: +2s309ms
