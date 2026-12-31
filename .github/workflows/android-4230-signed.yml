@@ -1,5 +1,5 @@
 # Signed build of 4.23.0: notifications of Google, five widgets, the top-up like on the site, a stricter lock.
-# Triggered by a push to the release branch; the first push only makes it.
+# Triggered by a push to the release branch; the first push of the branch only makes it.
 # Site 758b42e.
 name: VVVion Android 4.23.0 signed upgrade
 
