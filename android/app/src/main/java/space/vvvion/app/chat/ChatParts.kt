@@ -198,45 +198,64 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, hint: String
 
 // ---------- rich text ----------
 
-private val INLINE = Regex("$MATH_IN([^$MATH_END]*)$MATH_END|!?\\[([^\\]\\n]{1,256})]\\(([^()\\s]{1,2048})\\)|`([^`\\n]{1,1024})`|\\*\\*([^*\\n]{1,1024})\\*\\*|__([^_\\n]{1,1024})__|(?<![\\w*])\\*([^*\\n]{1,1024})\\*(?![\\w*])|(https?://[^\\s<>\"`]{4,2048})|~~([^~\\n]{1,1024})~~")
-/** Bold, italics, code and links of one line. [chips]: only the first plain address stays whole. */
+private val INLINE = Regex("$MATH_IN([^$MATH_END]*)$MATH_END" +
+    "|!?\\[([^\\]\\n]{1,256})]\\(([^()\\s]{1,2048}(?:\\([^()\\s]*\\)[^()\\s]*)?)\\)" +
+    "|`([^`\\n]{1,1024})`" +
+    "|\\*\\*\\*(?=\\S)((?:[^\\n]|\\n(?!\\n)){1,1024}?)(?<=\\S)\\*\\*\\*" +
+    "|\\*\\*(?=\\S)((?:[^\\n]|\\n(?!\\n)){1,1024}?)(?<=\\S)\\*\\*(?!\\*)" +
+    "|(?<![\\w_])__(?=\\S)([^\\n]{1,1024}?)(?<=\\S)__(?![\\w_])" +
+    "|(?<![\\w*])\\*(?=[^\\s*])([^\\n]{0,1024}?[^\\s*])\\*(?![\\w*])" +
+    "|(?<![\\w_])_(?=[^\\s_])([^_\\n]{1,1024})(?<=\\S)_(?![\\w_])" +
+    "|(https?://[^\\s<>\"`]{4,2048})" +
+    "|~~(?=\\S)([^\\n]{1,1024}?)(?<=\\S)~~" +
+    "|(<br\\s*/?>)" +
+    "|\\\\([\\\\`*_{}\\[\\]()#+.!|>~<-])", RegexOption.IGNORE_CASE)
+/** Bold, italics, code, formulas and links, also one inside another. [chips]: a message of a person, where only the first plain address stays whole and nothing is unescaped. */
 @Composable
 internal fun rich(raw: String, chips: Boolean = false): AnnotatedString {
     val p = LocalPalette.current
     val host = LocalHost.current
-    return remember(raw, chips, p) {
-        buildAnnotatedString {
-            var next = 0
-            var seen = 0
-            for (m in INLINE.findAll(raw)) {
-                append(raw.substring(next, m.range.first))
-                next = m.range.last + 1
-                if (m.value[0] == MATH_IN) { appendInlineContent("f:" + m.groupValues[1], showTex(m.groupValues[1])); continue }
-                val g = m.groupValues.drop(1)
-                fun link(url: String, text: String, chip: Boolean = false) = withLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(color = p.accentText, textDecoration = if (chip) null else TextDecoration.Underline, background = if (chip) p.soft else Color.Unspecified))) { host.open(url) }) { append(text) }
-                when {
-                    g[2].isNotEmpty() -> safeChatUrl(g[2])?.let { link(it, g[1]) } ?: append(if (g[2].startsWith("/")) g[1] else m.value)
-                    g[3].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = p.soft, fontSize = .92.em)) { append(g[3]) }
-                    g[4].isNotEmpty() || g[5].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(g[4].ifEmpty { g[5] }) }
-                    g[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[6]) }
-                    g[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(g[8]) }
-                    else -> {
-                        val url = g[7].trimEnd('.', ',', '!', '?', ';', ':', ')')
-                        next -= g[7].length - url.length
-                        link(url, if (chips && seen > 0) " ${shortLink(url)} " else url, chips && seen > 0)
-                        seen++
-                    }
-                }
+    return remember(raw, chips, p) { buildAnnotatedString { inline(raw, chips, p, host.open, 0, IntArray(1)) } }
+}
+internal fun AnnotatedString.Builder.inline(raw: String, chips: Boolean, p: ChatPalette, open: (String) -> Unit, depth: Int, seen: IntArray) {
+    if (depth > 5) { append(raw); return }
+    fun into(text: String) = inline(text, chips, p, open, depth + 1, seen)
+    fun link(url: String, chip: Boolean = false, words: AnnotatedString.Builder.() -> Unit) =
+        withLink(LinkAnnotation.Clickable(url, TextLinkStyles(if (chip) SpanStyle(color = p.accentText, background = p.tint, fontSize = .86.em) else SpanStyle(color = p.accentText, textDecoration = TextDecoration.Underline))) { open(url) }) { words() }
+    var next = 0
+    for (m in INLINE.findAll(raw)) {
+        if (m.range.first < next) continue
+        append(raw.substring(next, m.range.first))
+        next = m.range.last + 1
+        if (m.value[0] == MATH_IN) { appendInlineContent("f:" + m.groupValues[1], showTex(m.groupValues[1]).ifEmpty { " " }); continue }
+        val g = m.groupValues
+        when {
+            g[3].isNotEmpty() -> { val url = safeChatUrl(g[3]) ?: g[3].takeIf { it.startsWith("/") && !it.startsWith("//") }?.let { DesktopQrProtocol.ORIGIN + it }
+                // A number is a source: a small mark after the words.
+                if (url == null) append(m.value) else if (g[2].length <= 3 && g[2].all(Char::isDigit)) link(url, true) { append("\u2009${g[2]}\u2009") } else link(url) { into(g[2]) } }
+            g[4].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = p.soft, fontSize = .92.em)) { append(g[4]) }
+            g[5].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic)) { into(g[5]) }
+            g[6].isNotEmpty() || g[7].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { into(g[6].ifEmpty { g[7] }) }
+            g[8].isNotEmpty() || g[9].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { into(g[8].ifEmpty { g[9] }) }
+            g[11].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { into(g[11]) }
+            g[12].isNotEmpty() -> append(if (chips) m.value else "\n")
+            g[13].isNotEmpty() -> append(if (chips) m.value else g[13])
+            else -> {
+                val url = g[10].trimEnd('.', ',', '!', '?', ';', ':', ')', '*')
+                next -= g[10].length - url.length
+                val chip = chips && seen[0] > 0
+                link(url, chip) { append(if (chip) " ${shortLink(url)} " else url) }
+                seen[0]++
             }
-            append(raw.substring(minOf(next, raw.length)))
         }
     }
+    append(raw.substring(minOf(next, raw.length)))
 }
 private val Double.em get() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
 
 /** A line of an answer with its formulas. */
 @Composable
-internal fun RichText(raw: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = 16.sp, lineHeight: TextUnit = 24.sp, fontWeight: FontWeight? = null, /** So many last signs are still coming out of the background. */ edge: Int = 0) {
+internal fun RichText(raw: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = 16.sp, lineHeight: TextUnit = 24.sp, fontWeight: FontWeight? = null, align: androidx.compose.ui.text.style.TextAlign? = null, /** So many last signs are still coming out of the background. */ edge: Int = 0) {
     val formulas = inlineFormulas(raw, fontSize.value)
     // A formula that could not be drawn is shown as its text.
     val text = if (MATH_IN in raw) MATH_MARK.replace(raw) { if ("f:" + it.groupValues[1] in formulas) it.value else "`" + showTex(it.groupValues[1]).replace('`', ' ').replace('\n', ' ') + "`" } else raw
@@ -247,7 +266,7 @@ internal fun RichText(raw: String, modifier: Modifier = Modifier, color: Color =
         val from = maxOf(0, words.length - edge)
         for (at in from until words.length step 2) addStyle(SpanStyle(color = ink.copy(alpha = ink.alpha * (1f - (at - from + 1f) / (edge + 2f)))), at, minOf(at + 2, words.length))
     } }
-    Text(shown, modifier, color = color, fontSize = fontSize, lineHeight = if (formulas.isEmpty()) lineHeight else TextUnit.Unspecified, fontWeight = fontWeight, inlineContent = formulas)
+    Text(shown, modifier, color = color, fontSize = fontSize, lineHeight = if (formulas.isEmpty()) lineHeight else TextUnit.Unspecified, fontWeight = fontWeight, textAlign = align, inlineContent = formulas)
 }
 
 /** An answer of a model: headings, lists, tables, code, formulas, cards and steps, all drawn by the phone. */
@@ -286,17 +305,16 @@ internal fun MdBlock(block: ChatBlock, live: Boolean, edge: Int, around: State<L
             else Box(Modifier.padding(top = 3.dp).size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (block.done) p.accent else Color.Transparent).border(1.5.dp, if (block.done) p.accent else p.faint, RoundedCornerShape(6.dp)), Alignment.Center) { if (block.done) Glyph(Icons.Check, 13.dp, p.accentFg) }
             RichText(block.text, Modifier.weight(1f), if (block.done == true) p.muted else Color.Unspecified, edge = edge)
         }
-        is ChatBlock.Quote -> Box(Modifier.drawBehind { drawRoundRect(p.accent, size = Size(3.dp.toPx(), size.height), cornerRadius = CornerRadius(1.5.dp.toPx())) }.padding(start = 14.dp)) { RichText(block.text, Modifier.fillMaxWidth(), p.muted, edge = edge) }
+        is ChatBlock.Quote -> Box(Modifier.drawBehind { drawRoundRect(p.accent, size = Size(3.dp.toPx(), size.height), cornerRadius = CornerRadius(1.5.dp.toPx())) }.padding(start = 14.dp)) {
+            if ('\n' !in block.text) RichText(block.text, Modifier.fillMaxWidth(), p.muted, edge = edge)
+            else CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides p.muted) { Blocks(remember(block) { quoted(block.text) }, live) }
+        }
         is ChatBlock.Code -> {
             val name = remember(block) { codeName(block.language, block.text) }
             if (name == null) CodeBox(block.text, block.language) { copyText(context, block.text) }
             else PageCard(block, name, live) { pageOf(around.value.filterIsInstance<ChatBlock.Code>(), block, name) }
         }
-        is ChatBlock.Table -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
-            Column { (listOf(block.header) + block.rows).forEachIndexed { index, cells ->
-                Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEach { RichText(it, Modifier.width(148.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal) } }
-            } }
-        }
+        is ChatBlock.Table -> AnswerTable(block)
         is ChatBlock.Unformatted -> Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = p.muted)
         is ChatBlock.Card -> InlineCard(block.html, block.closed, block.overflow, live)
         is ChatBlock.Formula -> FormulaRow(block.tex)
@@ -316,6 +334,28 @@ internal fun MdBlock(block: ChatBlock, live: Boolean, edge: Int, around: State<L
             }
         } }
         ChatBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+    }
+}
+/** How wide the columns want to be, in dp: by their longest cell, within reason. */
+internal fun columnWidths(rows: List<List<String>>, room: Float): List<Float> {
+    val count = rows.firstOrNull()?.size ?: return emptyList()
+    val wish = List(count) { at -> rows.maxOf { row -> row.getOrElse(at) { "" }.replace(Regex("<br\\s*/?>|]\\([^)]*\\)|[*`_\\[]"), " ").let { cell -> maxOf(minOf(cell.trim().length, 26) * 8.1f, cell.split(' ').maxOf { it.length } * 8.4f) } }.plus(24f).coerceIn(62f, 240f) }
+    val whole = wish.sum()
+    // A small table takes the whole width; one that is a little wider is squeezed, and only a really wide one is scrolled.
+    return if (whole < room) wish.map { it * room / whole } else if (whole < room * 1.25f && wish.minOf { it } * room / whole > 58f) wish.map { it * room / whole } else wish
+}
+@Composable
+private fun AnswerTable(block: ChatBlock.Table) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val p = LocalPalette.current
+    val rows = remember(block) { listOf(block.header) + block.rows }
+    val widths = remember(block, maxWidth) { columnWidths(rows, maxWidth.value - 2f) }
+    Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, p.line, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState())) {
+        Column { rows.forEachIndexed { index, cells ->
+            Row(Modifier.background(if (index == 0) p.tint else if (index % 2 == 0) p.soft else Color.Transparent)) { cells.forEachIndexed { at, cell ->
+                RichText(cell, Modifier.width(widths.getOrElse(at) { 120f }.dp).padding(horizontal = 11.dp, vertical = 9.dp), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
+                    align = when (block.align.getOrNull(at)) { 'c' -> androidx.compose.ui.text.style.TextAlign.Center; 'r' -> androidx.compose.ui.text.style.TextAlign.End; else -> null })
+            } }
+        } }
     }
 }
 /** A page, a drawing or a table a model has written: it opens with a tap, its code waits folded below. */

@@ -9,7 +9,7 @@ internal sealed interface ChatBlock {
     /** [done]: a line of a checklist; null for a usual one. */
     data class Item(val marker: String, val text: String, val depth: Int = 0, val done: Boolean? = null) : ChatBlock
     data class Code(val language: String, val text: String) : ChatBlock
-    data class Table(val header: List<String>, val rows: List<List<String>>) : ChatBlock
+    data class Table(val header: List<String>, val rows: List<List<String>>, /** 'l', 'c' or 'r' for every column. */ val align: String = "") : ChatBlock
     data class Unformatted(val text: String) : ChatBlock
     data class Card(val html: String, val closed: Boolean, val overflow: Boolean) : ChatBlock
     data class Formula(val tex: String) : ChatBlock
@@ -20,11 +20,12 @@ internal sealed interface ChatBlock {
     data object Rule : ChatBlock
 }
 
-private val mdFence = Regex("^[ ]{0,3}(`{3,}|~{3,})(.*)$")
-private val mdHeading = Regex("^[ ]{0,3}(#{1,6})[ \\t]+(.+)$")
+/** Code inside a list stands further from the edge. */
+private val mdFence = Regex("^([ \\t]{0,12})(`{3,}|~{3,})(.*)$")
+private val mdHeading = Regex("^[ ]{0,3}(#{1,6})[ \\t]+(.+?)(?:[ \\t]+#+)?[ \\t]*$")
 private val mdItem = Regex("^([ \\t]{0,12})([-+*]|[0-9]{1,6}[.)])[ \\t]+(.+)$")
 private val mdTask = Regex("^\\[([ xX])][ \\t]+(.+)$")
-private val mdAlignment = Regex("^:?-{3,}:?$")
+private val mdAlignment = Regex("^:?-+:?$")
 private val mdImage = Regex("^!\\[([^\\]\\n]*)]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)$")
 private val mdRule = Regex("^[ ]{0,3}([-*_])(?:[ \\t]*\\1){2,}[ \\t]*$")
 
@@ -46,7 +47,7 @@ private fun parseBlocks(raw: String): List<ChatBlock> {
 
     fun cells(line: String): List<String> = line.trim().removePrefix("|").let {
         (if (it.endsWith("|") && !it.endsWith("\\|")) it.dropLast(1) else it)
-            .split(Regex("(?<!\\\\)\\|"), limit = 9).map { part -> part.trim().replace("\\|", "|") }
+            .split(Regex("(?<!\\\\)\\|"), limit = 13).map { part -> part.trim().replace("\\|", "|") }
     }
     while (cursor < lines.size) {
         if (out.size >= 600) {
@@ -59,8 +60,9 @@ private fun parseBlocks(raw: String): List<ChatBlock> {
 
         val fence = mdFence.matchEntire(line)
         if (fence != null) {
-            val marker = fence.groupValues[1]
-            val language = fence.groupValues[2].trim().take(32)
+            val aside = fence.groupValues[1].length
+            val marker = fence.groupValues[2]
+            val language = fence.groupValues[3].trim().take(32)
             val start = cursor + 1
             cursor++
             while (cursor < lines.size) {
@@ -68,7 +70,7 @@ private fun parseBlocks(raw: String): List<ChatBlock> {
                 if (close.length >= marker.length && close.all { it == marker[0] }) break
                 cursor++
             }
-            val body = lines.subList(start, cursor).joinToString("\n")
+            val body = lines.subList(start, cursor).joinToString("\n") { row -> if (aside == 0) row else row.drop(minOf(aside, row.indexOfFirst { it != ' ' && it != '\t' }.let { if (it < 0) row.length else it })) }
             val kind = language.substringBefore(' ').lowercase()
             out += when {
                 kind == "vvvion-card" -> ChatBlock.Card(body, cursor < lines.size, false)
@@ -91,16 +93,16 @@ private fun parseBlocks(raw: String): List<ChatBlock> {
         if (cursor + 1 < lines.size && '|' in line && '|' in lines[cursor + 1]) {
             val header = cells(line)
             val align = cells(lines[cursor + 1])
-            if (header.size in 2..8 && align.size == header.size && align.all(mdAlignment::matches)) {
+            if (header.size in 2..12 && align.size == header.size && align.all(mdAlignment::matches)) {
                 val rows = mutableListOf<List<String>>()
                 cursor += 2
-                while (cursor < lines.size && rows.size < 60 && '|' in lines[cursor]) {
+                while (cursor < lines.size && rows.size < 200 && '|' in lines[cursor]) {
                     val row = cells(lines[cursor])
-                    if (row.size != header.size) break
-                    rows += row
+                    // A row with a cell missing or left over is still a row, as on the site.
+                    rows += List(header.size) { row.getOrElse(it) { "" } }
                     cursor++
                 }
-                out += ChatBlock.Table(header, rows)
+                out += ChatBlock.Table(header, rows, align.joinToString("") { if (it.startsWith(':') && it.endsWith(':')) "c" else if (it.endsWith(':')) "r" else "l" })
                 continue
             }
         }
@@ -112,10 +114,22 @@ private fun parseBlocks(raw: String): List<ChatBlock> {
             mdRule.matches(line) -> ChatBlock.Rule
             item != null -> {
                 val task = mdTask.matchEntire(item.groupValues[3])
+                // The next lines of the same item stand under its words.
+                var words = task?.groupValues?.get(2) ?: item.groupValues[3]
+                while (cursor + 1 < lines.size) {
+                    val more = lines[cursor + 1]
+                    if (more.isBlank() || !more.startsWith("  ") || mdFence.matches(more) || mdItem.matches(more) || more.trimStart().let { it.startsWith(">") || it.startsWith(MATH_ROW) || it.startsWith("|") }) break
+                    words += "\n" + more.trim(); cursor++
+                }
                 val depth = (item.groupValues[1].replace("\t", "    ").length + 1) / 3
-                ChatBlock.Item(item.groupValues[2].let { if (it in listOf("-", "+", "*")) (if (depth == 0) "•" else "◦") else it }, task?.groupValues?.get(2) ?: item.groupValues[3], depth.coerceAtMost(4), task?.let { it.groupValues[1] != " " })
+                ChatBlock.Item(item.groupValues[2].let { if (it in listOf("-", "+", "*")) (if (depth == 0) "•" else "◦") else it }, words, depth.coerceAtMost(4), task?.let { it.groupValues[1] != " " })
             }
-            trimmed.startsWith(">") -> ChatBlock.Quote(trimmed.drop(1).trimStart())
+            trimmed.startsWith(">") -> {
+                fun bare(row: String) = row.trimStart().drop(1).removePrefix(" ")
+                val said = StringBuilder(bare(line))
+                while (cursor + 1 < lines.size && lines[cursor + 1].trimStart().startsWith(">")) { cursor++; said.append('\n').append(bare(lines[cursor])) }
+                ChatBlock.Quote(said.toString().trim())
+            }
             else -> {
                 val start = cursor
                 while (cursor + 1 < lines.size) {
@@ -131,6 +145,9 @@ private fun parseBlocks(raw: String): List<ChatBlock> {
     }
     return out
 }
+
+/** What stands inside a quote of several lines: its formulas are hidden already. */
+internal fun quoted(text: String): List<ChatBlock> = parseBlocks(text)
 
 internal fun safeChatUrl(raw: String): String? {
     if (raw.length > 2048 || raw.any { it <= ' ' || it.isISOControl() || it == '\\' }) return null

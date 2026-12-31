@@ -41,7 +41,7 @@ class ChatPreviewActivity : ComponentActivity() {
         desk.shown = true; desk.visible = true
         val host = ChatHost({ }, { }, { }, { it(granted(android.Manifest.permission.RECORD_AUDIO)) }, { it(granted(android.Manifest.permission.CAMERA)) }, { _, _ -> }, { }, { })
         fun open(section: String) { if (section in setOf("ai", "chat", "people", "feed", "services", "profile", "disk", "projects") + INNER) desk.place = if (section == "chat") "people" else section else if (section == "pet") desk.sheet = "pet" }
-        val care = AppCare({ "4.23.0 (57)" }, { "138.0" }, { """{"counters":{"loadError":2,"dlOk":5},"startMsMedian":820,"deviceRamMb":7600,"availRamMb":3100}""" }, { }, { 48_000_000L }, { }, { })
+        val care = AppCare({ "4.24.0 (58)" }, { "138.0" }, { """{"counters":{"loadError":2,"dlOk":5},"startMsMedian":820,"deviceRamMb":7600,"availRamMb":3100}""" }, { }, { 48_000_000L }, { }, { })
         val menus = Menus(::open, { }, { }, { if (desk.ai.guest) desk.sheet = "login" else open("profile") }, tab = { open(it) }, back = { desk.back() }, care = care)
         desk.rail = railFits(resources.configuration.smallestScreenWidthDp >= 600, resources.configuration.screenWidthDp)
         setContentView(ComposeView(this).apply { setContent { androidx.compose.foundation.layout.Row(Modifier.safeDrawingPadding()) {
@@ -57,6 +57,12 @@ class ChatPreviewActivity : ComponentActivity() {
             "sounds" -> { desk.place = "people"; desk.scope.launch { delay(1_500); desk.sheet = screen } }
             "media" -> { desk.place = "people"; desk.people.show("room-media") }
             "stories" -> desk.place = "people"
+            "room-cards" -> { desk.place = "people"; desk.people.show("room-cards") }
+            "rich" -> start("chat-rich")
+            "attach", "attach-file", "attach-money", "attach-place", "attach-post", "attach-contact" -> desk.scope.launch { desk.people.refresh(); desk.people.show("room-felmochka").join(); delay(400); val room = desk.people.open ?: return@launch
+                setContentView(ComposeView(this@ChatPreviewActivity).apply { setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) { AttachPanel(desk.people, room, when (screen) { "attach" -> "photo"; else -> screen.removePrefix("attach-") }, { }, { }) { } } } } } }) }
+            "send" -> { val file = File(cacheDir, "send.jpg"); file.outputStream().use { out -> scene().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out) }
+                setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) { SendStage(listOf(Picked(file, "горы.jpg", "image/jpeg"), Picked(file, "смета.pdf", "application/pdf")), "Смотри, что снял", { }, { }, { _, _, _ -> true }) { } } } } }) }
             "circle" -> { desk.place = "people"; desk.people.show("room-circle") }
             "feed" -> desk.place = "feed"
             "post" -> { desk.place = "feed"; desk.feed.open("post-1") }
@@ -148,6 +154,33 @@ class ChatPreviewActivity : ComponentActivity() {
     override fun onDestroy() { desk.close(); super.onDestroy() }
 }
 
+/** Everything an answer may hold, one inside another. */
+private val RICH = """**Закон сохранения: ${'$'}E = mc^2${'$'}** и *ещё **жирное** внутри*, а также **ссылка [источник](https://hh.kz)** и **`код`** [1](https://hh.kz).
+
+\\[ x_{1,2} = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a} \\]
+
+| Тариф | Цена | Когда |
+|:--|--:|:-:|
+| **Старт** | 0 | всегда |
+| Премиум<br>на год | ${'$'}x^2${'$'} | сейчас |
+
+> Цитата в две строки,
+> где **важное** выделено.
+
+1. Первый шаг
+   ```bash
+   sudo reboot
+   ```
+2. Второй шаг
+   с продолжением
+
+- [x] Готово
+- [ ] Осталось
+
+```calc
+15% от 2400
+5 миль в км
+```""".replace("\\\\", "\\")
 /** Slides of the height of the window: the ones that used to be black. */
 private const val DECK = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{margin:0;box-sizing:border-box}body{background:#0b0b0d;color:#fff;font-family:sans-serif;overflow:hidden}.deck{position:relative;width:100vw;height:100vh;overflow:hidden}.slide{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:8vw}.slide.on{display:flex}h1{font-size:9vw}nav{position:fixed;bottom:24px;left:0;right:0;text-align:center}</style></head><body><div class="deck"><section class="slide on"><h1>Слайд первый</h1><p>Он виден целиком</p></section><section class="slide"><h1>Второй</h1></section></div><nav id="n">1 / 2</nav><script>localStorage.setItem('slide','1');document.getElementById('n').textContent='слайд '+localStorage.getItem('slide')+' / 2'</script></body></html>"""
 private val SAMPLE_BOOK = """<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><author><first-name>Анна</first-name><last-name>Северная</last-name></author><book-title>Маяк на краю карты</book-title><lang>ru</lang></title-info></description><body>""" +
@@ -201,6 +234,15 @@ internal class SampleWire(private val context: android.content.Context, private 
             .put(message("p2", true, "Так теперь выглядит альбом", 20) { put("files", JSONArray().apply { for (name in listOf("tall", "wide", "square", "wide2", "tall2")) put(JSONObject().put("id", "pic-$name").put("name", "$name.png").put("mime", "image/png").put("size", 90_000)) }) })
             .put(message("p3", false, "", 15) { put("files", file("song", "Полночный эфир.mp3", "audio/mpeg", 7_400_000)) })
             .put(message("p4", true, "", 10) { put("files", file("film", "отпуск.mp4", "video/mp4", 38_000_000)) }))
+        path == "/circle/wall?sources=mine" -> JSONObject("""{"items":[{"id":"p1","title":"Как мы перенесли сайт на новый сервер за одну ночь и ничего не потеряли","note":"2026-12-30 18:20:00+00"},{"id":"p2","title":"Вышла версия 4.24","note":"2026-12-28 09:05:00+00"}]}""")
+        path.startsWith("/circle/wall?sources") -> JSONObject("""{"items":[{"id":"d1","title":"Договор аренды.docx","note":"Диск","mime":"","bytes":48200},{"id":"d2","title":"Смета 2027.xlsx","note":"Диск","mime":"","bytes":18400},{"id":"d3","title":"Обложка.png","note":"Диск","mime":"image/png","bytes":910000}]}""")
+        path == "/circle/wall?later=1" -> JSONObject().put("posts", JSONArray().put(JSONObject().put("id", "w1").put("plain", "С Новым годом, друзья!").put("dueAt", stamp.format(Date(System.currentTimeMillis() + 7_200_000)))))
+        path.startsWith("/circle/room?id=room-cards") -> JSONObject().put("hasMore", false).put("rows", JSONArray()
+            .put(message("c1", true, "", 30) { put("cards", JSONArray("""[{"kind":"pay","id":"x","title":"1500","note":"за билеты","path":"/c/bank","from":"me"}]""")) })
+            .put(message("c2", false, "", 20) { put("cards", JSONArray("""[{"kind":"person","id":"u7","title":"Айгерим","note":"@aigerim","path":"/c/messages"}]""")) })
+            .put(message("c3", false, "", 10) { put("cards", JSONArray("""[{"kind":"geo","id":"43.23812,76.94523","title":"Геопозиция","note":"","path":"/c/messages","lat":43.23812,"lon":76.94523}]""")) })
+            .put(message("c4", true, "", 5) { put("cards", JSONArray("""[{"kind":"post","id":"p","title":"Как мы перенесли сайт на новый сервер за одну ночь","note":"Ярослав","path":"/c/feed?post=p"}]""")) }))
+        path.startsWith("/ai/chat?id=chat-rich") -> JSONObject().put("title", "Физика").put("messages", JSONArray().put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", RICH)))
         path.startsWith("/circle/wall") -> JSONObject("""{"hasMore":false,"nextOffset":3,"posts":[
             {"id":"post-1","parentId":null,"createdAt":"2026-12-26T06:00:00Z","mine":true,"author":{"id":"agent","name":"VVVion Agent","image":null,"admin":true},"likes":12,"liked":true,"replies":2,"files":[],"cards":[],"nodes":[
               {"t":"div","s":{"bg":{"angle":135,"stops":[["#ff2a0845",0],["#ff1b1464",0.5],["#ff0b4f6c",1]]},"r":24,"p":22,"c":"#ffffffff"},"k":[{"t":"p","s":{"ls":0.22,"o":0.7},"k":["VVVION AGENT · ГИД"]},{"t":"h2","k":["Как пользоваться VVVion",{"t":"br"},"с умом и без рисков 🛡"]},{"t":"p","k":["Собрал короткую ",{"t":"b","k":["шпаргалку"]},": что умеет VVVion."]}]},
@@ -322,7 +364,7 @@ internal class SampleWire(private val context: android.content.Context, private 
         "path":{"day":${if (joy >= 80) 7 else 6},"days":30,"streak":6,"best":9,"rests":1,"marks":[{"day":3,"vubli":20,"premiumDays":0,"badge":null,"done":true},{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week","done":${joy >= 80}},{"day":14,"vubli":100,"premiumDays":0,"badge":null,"done":false},{"day":21,"vubli":150,"premiumDays":0,"badge":null,"done":false},{"day":30,"vubli":0,"premiumDays":14,"badge":"pet-month","done":false}]},
         "foods":[{"id":"apple","price":5,"joy":8,"count":$apples},{"id":"banana","price":7,"joy":10,"count":0},{"id":"sushi","price":28,"joy":51,"count":2},{"id":"donut","price":12,"joy":16,"count":40},{"id":"pizza","price":20,"joy":25,"count":0},{"id":"ice-cream","price":15,"joy":19,"count":100}],
         "remind":true,"verified":true,"balance":12480,"gained":$gained${if (gained > 0 && joy >= 80) ""","gifts":[{"day":7,"vubli":50,"premiumDays":0,"badge":"pet-week"}]""" else ""}}""").apply { put("look", if (worn >= 0) sampleLook(worn) else JSONObject.NULL) }
-    override suspend fun post(path: String, body: JSONObject, key: String): JSONObject { delay(150); return if (path == "/leisure") (if (body.optString("action") == "run-open") JSONObject().put("id", "r1").put("game", body.optString("game").ifEmpty { "garden" }).put("seed", 77) else if (body.optString("action").startsWith("career")) career() else JSONObject().put("ok", true)) else if (path == "/pet" && body.optString("action") == "look-draw") { drawn = 0; JSONObject().put("id", "l2") } else if (path == "/pet") { if (body.optString("action") == "look-wear") worn = body.optString("id").removePrefix("l").toIntOrNull() ?: -1;  val eats = body.optString("action") == "feed"; if (eats) { joy += 8; apples-- }; pet(if (eats) 8 else 0) } else if (path == "/circle/ask") JSONObject().put("model", "GPT-5").put("text", "- Обсудили вакансию на **hh.kz**.\n- Передан файл **ssh-fix-commands.txt**.\n- Созвон **завтра в 11:00**, ответа ещё нет.") else JSONObject().put("id", "x-${System.nanoTime()}") }
+    override suspend fun post(path: String, body: JSONObject, key: String): JSONObject { delay(150); return if (body.optString("action") == "later-list") JSONObject().put("rows", JSONArray().put(JSONObject().put("id", "l1").put("text", "С Новым годом!").put("dueAt", stamp.format(Date(System.currentTimeMillis() + 7_200_000))))) else if (path == "/leisure") (if (body.optString("action") == "run-open") JSONObject().put("id", "r1").put("game", body.optString("game").ifEmpty { "garden" }).put("seed", 77) else if (body.optString("action").startsWith("career")) career() else JSONObject().put("ok", true)) else if (path == "/pet" && body.optString("action") == "look-draw") { drawn = 0; JSONObject().put("id", "l2") } else if (path == "/pet") { if (body.optString("action") == "look-wear") worn = body.optString("id").removePrefix("l").toIntOrNull() ?: -1;  val eats = body.optString("action") == "feed"; if (eats) { joy += 8; apples-- }; pet(if (eats) 8 else 0) } else if (path == "/circle/ask") JSONObject().put("model", "GPT-5").put("text", "- Обсудили вакансию на **hh.kz**.\n- Передан файл **ssh-fix-commands.txt**.\n- Созвон **завтра в 11:00**, ответа ещё нет.") else JSONObject().put("id", "x-${System.nanoTime()}") }
     override fun events(path: String, body: JSONObject?, key: String, after: String): Flow<ServerEvent> = flow {
         if (path != "/chat") { delay(60_000); return@flow }
         // Uneven pieces, as the network brings them.

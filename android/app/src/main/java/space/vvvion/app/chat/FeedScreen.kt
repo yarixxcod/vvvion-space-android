@@ -75,6 +75,8 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
     LaunchedEffect(store.toTop) { if (store.toTop > 0) list.animateScrollToItem(0) }
     val end by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 5 } }
     LaunchedEffect(end, store.posts?.size, store.hasMore) { if (end && store.hasMore) store.more() }
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(store.posts) { store.readLater() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(start = 15.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
@@ -94,6 +96,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
             if (posts == null && store.problem == null) LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = false) { items(3) { Skeleton(it) } }
             else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 6.dp, bottom = if (keyboard) 20.dp else 104.dp + LocalDock.current)) {
                 if (store.problem != null) item(key = "problem") { Hint(if (posts == null) tr("Лента не загрузилась", "The feed did not load", "Таспа жүктелмеді") else null, store.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.refresh() } }
+                if (store.later.isNotEmpty()) item(key = "later") { LaterBar(store.later, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { waiting = true } }
                 items(posts.orEmpty(), key = { it.id }, contentType = { "post" }) { post ->
                     Column(Modifier.animateItem(androidx.compose.animation.core.tween(220), Motion.firm(), androidx.compose.animation.core.tween(160))) {
                         PostView(store, people, post) { store.open(post.id) }
@@ -109,6 +112,7 @@ internal fun FeedScreen(store: FeedStore, people: PeopleStore, keyboard: Boolean
         }
     }
     if (store.writing) PostEditor(store, null) { store.writing = false }
+    if (waiting) LaterSheet(tr("Отложенные записи", "Scheduled posts", "Кейінге қалдырылған жазбалар"), tr("Опубликовать сейчас", "Publish now", "Қазір жариялау"), store.later, { waiting = false }, null, store::changeLater)
 }
 
 /** Tabs whose mark slides from one to another. */
@@ -146,7 +150,7 @@ private fun Filters(filter: FeedFilter, onChange: (FeedFilter) -> Unit) {
             if (filter.narrow) Text(tr("Сбросить всё", "Reset all", "Бәрін тазарту"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onChange(FeedFilter(query = filter.query)) }.padding(horizontal = 10.dp, vertical = 11.dp), color = p.accentText, fontSize = 14.sp)
         }
     }
-    if (picking.isNotEmpty()) DayPicker({ picking = "" }) { at ->
+    if (picking.isNotEmpty()) FilterDay({ picking = "" }) { at ->
         val next = if (picking == "after") filter.copy(after = at) else filter.copy(before = if (at > 0) Calendar.getInstance().run { timeInMillis = at; add(Calendar.DAY_OF_YEAR, 1); timeInMillis } else 0)
         // A period that ends before it starts would only be refused.
         onChange(if (next.after > 0 && next.before > 0 && next.after >= next.before) if (picking == "after") next.copy(before = 0) else next.copy(after = 0) else next)
@@ -162,7 +166,7 @@ private fun Choice(text: String, on: Boolean, onClick: () -> Unit) {
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPicker(onClose: () -> Unit, onPick: (Long) -> Unit) {
+private fun FilterDay(onClose: () -> Unit, onPick: (Long) -> Unit) {
     val p = LocalPalette.current
     val state = rememberDatePickerState()
     val colors = DatePickerDefaults.colors(containerColor = p.elev)

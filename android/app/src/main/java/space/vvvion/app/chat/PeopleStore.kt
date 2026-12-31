@@ -262,6 +262,42 @@ internal class RoomStore(private val people: PeopleStore, first: Room) {
         people.context.toast(tr("Сообщение слишком старое", "The message is too old", "Хабарлама тым ескі"))
     }
 
+    // ---------- sending later ----------
+
+    var later by mutableStateOf<List<LaterItem>>(emptyList()); private set
+    private suspend fun askLater() {
+        later = wire.post("/circle/act", body("action" to "later-list", "roomId" to room.id)).optJSONArray("rows").each { row ->
+            LaterItem(row.optString("id"), row.optString("text"), serverTime(row.optString("dueAt")), row.text("problem"), row.optJSONObject("sticker")?.let { tr("Стикер", "Sticker", "Стикер") } ?: row.optJSONArray("files").each { it.optString("name") }.joinToString(", "), row.optJSONObject("sticker") != null)
+        }
+    }
+    /** An older server knows nothing of it: the list stays empty. */
+    fun readLater() = scope.launch { try { askLater() } catch (_: WireError) { } }
+    /** True: the server keeps it, and it goes at its time also when this phone is off. */
+    suspend fun sendLater(text: String, files: List<Picked>, at: Long, onProgress: (Float) -> Unit = {}): Boolean {
+        if (text.length > TEXT_MAX) { people.context.toast(tr("Сообщение длиннее $TEXT_MAX знаков. Разделите его на части", "The message is over $TEXT_MAX characters. Split it into parts", "Хабарлама $TEXT_MAX таңбадан ұзын. Оны бөліктерге бөліңіз")); return false }
+        val kept = ArrayList<String>()
+        return try {
+            files.forEachIndexed { index, file -> kept += upload(wire, file, body("roomId" to room.id)) { ratio, _ -> onProgress((index + ratio) / files.size) } }
+            wire.post("/circle/act", body("action" to "later", "roomId" to room.id, "text" to text, "uploads" to org.json.JSONArray(kept), "replyToId" to reply?.id, "dueAt" to laterStamp(at)))
+            reply = null
+            people.context.toast(tr("Отправим ", "It will be sent ", "Жібереміз: ") + laterWhen(at))
+            readLater()
+            true
+        } catch (error: WireError) {
+            for (id in kept) scope.launch { try { wire.post("/circle/upload", body("op" to "cancel", "id" to id)) } catch (_: WireError) { } }
+            people.context.toast(error.message.orEmpty()); false
+        }
+    }
+    suspend fun changeLater(id: String, what: String, at: Long? = null, text: String? = null): Boolean = try {
+        wire.post("/circle/act", body("action" to "later-change", "id" to id, "do" to what, "dueAt" to at?.let(::laterStamp), "text" to text))
+        true
+    } catch (error: WireError) { people.context.toast(error.message.orEmpty()); false } finally { try { askLater(); if (what == "now") refresh() } catch (_: WireError) { } }
+    /** Something else than words: vubles, a place, a contact, a post or a file that is on the server already. The same [key] is never done twice. */
+    suspend fun give(key: String, vararg pairs: Pair<String, Any?>): WireError? = try { wire.post("/circle/act", body("roomId" to room.id, *pairs), key); refresh(); null } catch (error: WireError) { error }
+    /** What is on the server already and can be sent: "disk", "mega" or one's own posts, "mine". */
+    suspend fun sources(tab: String): List<Source> = wire.get("/circle/wall?sources=$tab").optJSONArray("items").each { Source(it.optString("id"), it.optString("title"), it.optString("note"), it.optString("mime"), it.optLong("bytes"), it.text("url")) }
+    suspend fun members(): List<Person> = wire.post("/circle/act", body("action" to "members", "roomId" to room.id)).optJSONArray("members").each(::readPerson)
+
     private fun change(id: String, update: (Message) -> Message?) { messages = messages?.mapNotNull { if (it.id == id) update(it) else it } }
     fun submit() {
         val text = draft.trim()

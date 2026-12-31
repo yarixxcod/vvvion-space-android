@@ -170,14 +170,21 @@ internal class FeedStore(val scope: CoroutineScope, val wire: ChatWire, private 
         postFileProblem(kind, ready.size)?.let { ready.file.delete(); throw WireError(400, it) }
         return ready.copy(mime = kind)
     }
-    suspend fun publish(what: PostDraft, parent: String?): Boolean {
+    var later by mutableStateOf<List<LaterItem>>(emptyList()); private set
+    private suspend fun askLater() {
+        later = wire.get("/circle/wall?later=1").optJSONArray("posts").each { row -> if (!row.has("dueAt")) null else LaterItem(row.optString("id"), row.optString("plain"), serverTime(row.optString("dueAt")), note = row.optJSONArray("files").each { it.optString("name") }.joinToString(", ").ifEmpty { tr("Запись", "Post", "Жазба") }) }
+    }
+    fun readLater() = scope.launch { try { askLater() } catch (_: WireError) { } }
+    suspend fun changeLater(id: String, what: String, at: Long?): Boolean = try { wire.post("/circle/act", body("action" to "post-later", "postId" to id, "do" to what, "dueAt" to at?.let(::laterStamp))); true }
+        catch (error: WireError) { context.toast(error.message.orEmpty()); false } finally { try { askLater() } catch (_: WireError) { }; if (what == "now") refresh() }
+    suspend fun publish(what: PostDraft, parent: String?, at: Long? = null): Boolean {
         if (sending != null || what.empty) return false
         if (what.files.sumOf { it.size } > 20 * MB) { context.toast(tr("Вложения вместе больше 20 МБ", "The files together exceed 20 MB", "Файлдар бірге 20 МБ-тан үлкен")); return false }
         sending = 0f
         return try {
-            wire.form("/circle/wall", buildMap { put("body", what.body()); if (parent != null) put("parentId", parent) }, what.files) { part -> scope.launch { if (sending != null) sending = part } }
+            wire.form("/circle/wall", buildMap { put("body", what.body()); if (parent != null) put("parentId", parent); if (at != null) put("dueAt", laterStamp(at)) }, what.files) { part -> scope.launch { if (sending != null) sending = part } }
             for (file in what.files) file.file.delete()
-            if (parent == null) { draft = PostDraft(); refresh(); toTop++ } else { answer = PostDraft(); change(parent) { it.copy(replies = it.replies + 1) }; readTalk() }
+            if (at != null) { draft = PostDraft(); readLater() } else if (parent == null) { draft = PostDraft(); refresh(); toTop++ } else { answer = PostDraft(); change(parent) { it.copy(replies = it.replies + 1) }; readTalk() }
             true
         } catch (error: WireError) { context.toast(error.message.orEmpty()); false } finally { sending = null }
     }

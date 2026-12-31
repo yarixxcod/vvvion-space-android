@@ -71,7 +71,8 @@ final class AppNotifier {
     static final int ACCENT = Color.parseColor("#c4b5e8");
     private static final int ID_CHILD = 2001, ID_SUMMARY = 2003;
     private static final Object POSTS = new Object();
-    private static final long BURST_MS = 8_000;
+    /** Only messages of the very same moment share one sound. */
+    private static final long BURST_MS = 1_200;
     private static final java.util.HashMap<String, Long> HEARD = new java.util.HashMap<>();
     private static final AtomicLong REVISION = new AtomicLong();
     private static final String EXTRA_REVISION = "space.vvvion.app.notice_revision";
@@ -103,7 +104,7 @@ final class AppNotifier {
         synchronized (POSTS) {
             String key = PushDedupe.key(requestedId, s.title, s.body + "\u0002" + s.preview, s.url);
             long now = SystemClock.elapsedRealtime();
-            if (PushDedupe.INSTANCE.isDuplicate(key, now)) { Diag.count("pushDuplicate"); return false; }
+            if (!s.marked && PushDedupe.INSTANCE.isDuplicate(key, now)) { Diag.count("pushDuplicate"); return false; }
             try {
                 // A reminder repeats quietly, and several messages of one chat in a row sound once.
                 Long heard = HEARD.get(tag);
@@ -401,6 +402,16 @@ final class AppNotifier {
         try { nm.notify("vv:badge", 2002, b.build()); lastBadge = n; return true; } catch (Exception e) { return false; }
     }
 
+    /** Read elsewhere at the moment {@code at} of the server. A message that came after it stays. */
+    static void cancelRead(Context c, String id, long at) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || id == null || id.isEmpty()) return;
+        if (at > 0) synchronized (POSTS) {
+            Notification active = activeChild(nm, "vv:" + id);
+            if (active != null && active.when > at) return;
+        }
+        cancel(c, id);
+    }
     static void cancel(Context c, String id) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null || id == null || id.isEmpty()) return;

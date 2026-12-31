@@ -12,7 +12,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -84,7 +83,7 @@ internal object Viewer {
     fun folder(context: Context, name: String) = File(File(context.cacheDir, ROOT), name.filter(Char::isDigit))
 }
 
-class ViewerActivity : ComponentActivity() {
+class ViewerActivity : OwnScreen() {
     @Suppress("DEPRECATION")
     override fun finish() { super.finish(); overridePendingTransition(R.anim.vv_stay, R.anim.vv_sink) }
     override fun onCreate(savedInstanceState: Bundle?) {

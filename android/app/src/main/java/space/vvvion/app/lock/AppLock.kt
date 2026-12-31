@@ -27,7 +27,16 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 /** The process of the app: the code at the entrance looks after every screen of it. */
-class VvApp : Application() { override fun onCreate() { super.onCreate(); AppLock.watch(this) } }
+class VvApp : Application() {
+    override fun onCreate() { super.onCreate(); AppLock.watch(this) }
+    override fun startActivity(intent: Intent) { AppLock.errand(); super.startActivity(intent) }
+    override fun startActivity(intent: Intent, options: Bundle?) { AppLock.errand(); super.startActivity(intent, options) }
+}
+/** A screen of the app that may send the person to a browser, to the settings of Android or to another app by itself. */
+abstract class OwnScreen : androidx.activity.ComponentActivity() {
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { AppLock.errand(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
+}
 
 /** After so many wrong codes in a row the next one waits: half a minute, a minute, five, and then a quarter of an hour. */
 internal fun lockWait(fails: Int): Long = when { fails < 5 || fails % 5 != 0 && fails < 20 -> 0; fails < 10 -> 30_000; fails < 15 -> 60_000; fails < 20 -> 300_000; else -> 900_000 }
@@ -35,8 +44,10 @@ internal fun lockWait(fails: Int): Long = when { fails < 5 || fails % 5 != 0 && 
 internal fun lockLeft(wait: Long, from: Long, now: Long): Long = if (wait <= 0) 0 else if (now < from) wait else (wait - (now - from)).coerceAtLeast(0)
 /** Whether the app asks for the code after it was left for so long. "At once" means every time it leaves the screen; a closed app asks whatever was chosen. */
 internal fun lockDue(away: Long, after: Int, closed: Boolean = false): Boolean = closed || after <= 0 || away >= after * 60_000L
-/** Being sent to the camera or to the files by the app itself is not leaving it, but only for a short time. */
-internal const val ERRAND_MS = 3 * 60_000L
+/** Being sent to a page, to the camera, to the files or to the settings by the app itself is not leaving it: for so long, and while the phone is not switched off. */
+internal const val ERRAND_MS = 10 * 60_000L
+/** Whether coming back needs the code. [errand]: when the app itself sent the person away; 0: they left on their own. */
+internal fun lockBack(left: Long, errand: Long, now: Long, after: Int): Boolean = !(errand > 0 && now - errand in 0 until ERRAND_MS) && lockDue(now - left, after)
 
 /**
  * The code at the entrance of the app. The code itself is kept nowhere: only its trace, made with a key that never leaves this phone.
@@ -57,15 +68,21 @@ object AppLock {
     private var gate = false
     /** The person was sent away by the app itself, for a photo or a file, and comes back with it. */
     private var errand = 0L
+    private var talking = false
 
     internal fun watch(application: Application) {
         app = application; ready = true
         on = prefs.contains("mark"); locked = on
+        // The phone was put away in the middle of an errand: it is over.
+        androidx.core.content.ContextCompat.registerReceiver(application, object : android.content.BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { errand = 0; talking = false } },
+            android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (activity is LockActivity) gate = true
+                // A talk that began from the open app is a part of it, however long it is.
+                if (activity is CallActivity) talking = !locked && (open > 0 || errand > 0)
                 if (free(activity)) return
-                if (open++ == 0 && on && !locked && left > 0) { val now = SystemClock.elapsedRealtime(); if (lockDue(now - left, after) && !(errand > 0 && now - errand < ERRAND_MS)) locked = true }
+                if (open++ == 0 && on && !locked && left > 0) { if (lockBack(left, errand, SystemClock.elapsedRealtime(), after)) locked = true }
                 cover(activity)
             }
             override fun onActivityResumed(activity: Activity) {
@@ -77,7 +94,7 @@ object AppLock {
                 if (locked) activity.startActivity(Intent(activity, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
             override fun onActivityPaused(activity: Activity) { if (free(activity) || !on || errand > 0 || activity.isChangingConfigurations) return; veiled[activity] = true; cover(activity) }
-            override fun onActivityStopped(activity: Activity) { if (activity is LockActivity) gate = false; if (free(activity)) return; open = (open - 1).coerceAtLeast(0); if (open == 0 && !gate && !activity.isChangingConfigurations) left = SystemClock.elapsedRealtime() }
+            override fun onActivityStopped(activity: Activity) { if (activity is LockActivity) gate = false; if (activity is CallActivity && talking) { talking = false; if (errand > 0) errand = SystemClock.elapsedRealtime() }; if (free(activity)) return; open = (open - 1).coerceAtLeast(0); if (open == 0 && !gate && !activity.isChangingConfigurations) left = SystemClock.elapsedRealtime() }
             override fun onActivityCreated(activity: Activity, state: Bundle?) { }
             override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) { }
             override fun onActivityDestroyed(activity: Activity) {
@@ -109,7 +126,8 @@ object AppLock {
         else if (hard) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     internal fun again(activity: Activity?) { activity?.let(::recents) }
-    @JvmStatic fun errand() { errand = SystemClock.elapsedRealtime() }
+    /** Counts only while a screen of the app is open: what a service starts by itself opens no door. */
+    @JvmStatic fun errand() { if (open > 0 && !locked) errand = SystemClock.elapsedRealtime() }
 
     // ---------- the settings ----------
 

@@ -229,7 +229,7 @@ private fun EditSheet(store: CalendarStore, first: CalDraft, onClose: () -> Unit
 }
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPicker(at: Long, onClose: () -> Unit, onPick: (Long) -> Unit) {
+internal fun DayPicker(at: Long, onClose: () -> Unit, onPick: (Long) -> Unit) {
     val p = LocalPalette.current
     // The picker counts days by Greenwich.
     val here = TimeZone.getDefault()
@@ -240,7 +240,7 @@ private fun DayPicker(at: Long, onClose: () -> Unit, onPick: (Long) -> Unit) {
 }
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun HourPicker(at: Long, onClose: () -> Unit, onPick: (Int, Int) -> Unit) {
+internal fun HourPicker(at: Long, onClose: () -> Unit, onPick: (Int, Int) -> Unit) {
     val p = LocalPalette.current
     val from = remember(at) { Calendar.getInstance().apply { timeInMillis = at } }
     val state = androidx.compose.material3.rememberTimePickerState(from.get(Calendar.HOUR_OF_DAY), from.get(Calendar.MINUTE), true)

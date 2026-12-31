@@ -45,7 +45,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 
 /** A photo right in the app: shoot, look, attach. The result is one file of {@link CaptureProvider}; nothing goes to the gallery. */
-public final class CameraActivity extends ComponentActivity {
+public final class CameraActivity extends OwnScreen {
     private static final int BLACK = Color.BLACK;
     private VvDialog p;
     private FrameLayout root;

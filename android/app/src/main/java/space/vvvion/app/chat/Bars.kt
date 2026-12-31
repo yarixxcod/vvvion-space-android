@@ -194,13 +194,14 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
 // ---------- sheets of the menus ----------
 
 /** The screens of [AccountScreens] that open by themselves. */
-internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about", "lock")
+internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about", "lock", "push")
 
 /** The sheets that open from the tabs. "more" and "account" stand in for "Сервисы" and "Профиль" when the native part is switched off or the server is too old for it. */
 @Composable
 internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
-    fun close() { desk.sheet = "" }
-    fun then(run: () -> Unit): () -> Unit = { close(); run() }
+    fun close() { desk.closeSheet() }
+    /** Goes somewhere else: nothing stays open behind. */
+    fun then(run: () -> Unit): () -> Unit = { close(); desk.sheet = ""; run() }
     // Without an account there is nothing to set up yet: the way in opens.
     if (desk.sheet in setOf("login", "me", "edit", "account", "pet", "gift") && desk.ai.guest) { LoginScreen(desk, menus, onClose = ::close); return }
     if (desk.sheet == "more") Sheet(sectionTitle("services"), ::close) {
@@ -209,7 +210,7 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     if (desk.sheet == "rules") AiSettingsScreen(desk.ai, { menus.go("pet") }, ::close)
     if (desk.sheet == "pet") PetHome(desk.pet, desk.money, desk.ai.setup.face, { desk.ai.setup.wear(it) }, then { menus.go("shop") }, then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
-    if (desk.sheet == "gift") GiftSheet(desk.money, desk.giftTo, then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
+    if (desk.sheet == "gift") GiftSheet(desk.money, desk.giftTo, desk.account.account?.handle.orEmpty(), then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
     if (desk.sheet in ACCOUNT_SHEETS) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
     if (desk.sheet == "account") Sheet(null, ::close) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { run -> close(); run() } } }
 }

@@ -93,11 +93,15 @@ internal fun PostEditor(store: FeedStore, parent: String?, onClose: () -> Unit) 
     fun mark(before: String, after: String, sample: String) { write(read().copy(words = wrapWords(read().words, before, after, sample))); try { focus.requestFocus() } catch (_: IllegalStateException) { } }
     fun publish() { if (sending == null) store.scope.launch { if (store.publish(read(), parent)) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); context.toast(if (parent == null) tr("Запись опубликована", "Post published", "Жазба жарияланды") else tr("Ответ отправлен", "The reply was sent", "Жауап жіберілді")); onClose() } } }
 
+    var timing by remember { mutableStateOf(false) }
+    if (timing) TimeSheet(tr("Опубликовать позже", "Publish later", "Кейін жариялау"), tr("Опубликовать", "Publish", "Жариялау:"), null, { timing = false }) { at -> store.publish(read(), null, at).also { if (it) { context.toast(tr("Запись появится ", "The post will appear ", "Жазба шығады: ") + laterWhen(at)); onClose() } } }
+
     Dialog({ if (sending == null) onClose() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().graphicsLayerRise(rise.value).background(p.bg).safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 IsleButton(Icons.Close, tr("Закрыть редактор", "Close the editor", "Өңдегішті жабу"), { if (sending == null) onClose() })
                 Text(if (parent == null) tr("Новая запись", "New post", "Жаңа жазба") else tr("Ответ", "Reply", "Жауап"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                if (parent == null) IsleButton(Lucide.Clock, tr("Опубликовать позже", "Publish later", "Кейін жариялау"), { if (sending == null && !draft.empty) timing = true })
                 MainButton(when { sending == null -> tr("Опубликовать", "Publish", "Жариялау"); sending < 1f && draft.files.isNotEmpty() -> "${(sending * 100).toInt()}%"; else -> tr("Проверяем…", "Checking…", "Тексерілуде…") }, enabled = sending == null && !draft.empty) { publish() }
             }
             Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

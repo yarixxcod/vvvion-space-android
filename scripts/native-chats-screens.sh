@@ -78,6 +78,24 @@ fi
 if part screens-2; then
 look media media false "эфир"
 look media-light media true "эфир"
+look room-cards room-cards false "aigerim"
+look room-cards-light room-cards true "aigerim"
+look rich rich false "Второй шаг"
+look rich-light rich true "Второй шаг"
+adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/rich-down.png
+look attach-none attach false "галерея\|gallery"
+for name in media media-light rich room-cards; do adb push "shots/$name.png" "/sdcard/Pictures/$name.png" >/dev/null; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/$name.png" >/dev/null; done; sleep 3
+for right in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_EXTERNAL_STORAGE; do adb shell pm grant space.vvvion.app android.permission.$right >/dev/null 2>&1 || true; done
+look attach attach false "Недавние\|Recent"
+hit "Выбрать|Select"; adb exec-out screencap -p > shots/attach-chosen.png
+look attach-light attach true "Недавние\|Recent"
+look attach-file attach-file false "Смета 2027"
+look attach-money attach-money false "Сколько вублей\|How many"
+look attach-place attach-place false "это место\|this place"
+look attach-post attach-post false "Вышла версия"
+look attach-contact attach-contact true "Felmochka"
+look send send false "Смотри"
+hit "Отправить позже|Send later"; adb exec-out screencap -p > shots/send-later.png
 look question question false "Игривый"
 look task task true "Сравнить"
 look drawing drawing false "VVVion"

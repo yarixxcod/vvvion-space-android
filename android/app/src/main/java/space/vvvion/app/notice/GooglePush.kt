@@ -12,7 +12,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Notifications of Google. The app itself tells the server its address at Google, and the server answers over Google at once with a silent
- * word. Only a word that really came makes Google the main way: on a phone without its services the app keeps its own line.
+ * word. Only a word that really came means that notifications reach this phone.
  */
 internal object GooglePush {
     private const val FOR = "g_for"
@@ -53,19 +53,15 @@ internal object GooglePush {
         kept.edit().putString(FOR, name).putLong(AT, System.currentTimeMillis()).apply()
         val answer = wire.post("/account", body("action" to "push-token", "token" to token, "version" to version))
         kept.edit().putBoolean(READY, answer.optBoolean("ready")).apply()
-        changed(app)
     }
     /** The silent word of the server came over Google. */
     fun heard(context: Context) {
         val token = PushStore.token(context)
         if (token.isEmpty()) return
         prefs(context).edit().putString(HEARD, mark(token)).putBoolean(READY, true).apply()
-        changed(context.applicationContext)
     }
-    private fun changed(app: Context) { MainScopes.launch { NoticeLine.settle(app) } }
-    private val MainScopes = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** One notification comes over Google and over the own line: the second copy is not shown. */
+    /** Google may bring one notification twice: the second copy is not shown. */
     @Synchronized fun first(context: Context, n: String?): Boolean {
         if (n.isNullOrEmpty() || n.length > 64) return true
         val seen = prefs(context).getString("seen", "").orEmpty().split(',').filter { it.isNotEmpty() }

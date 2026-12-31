@@ -83,7 +83,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
     val p = LocalPalette.current
     val context = LocalContext.current
     val store = desk.account
-    var path by remember { mutableStateOf(listOf(first)) }
+    var path by remember { mutableStateOf(if (first == "push") listOf("settings", "push") else listOf(first)) }
     val draft = remember(store.account?.id) { store.account?.let(::ProfileDraft) }
     var unsaved by remember { mutableStateOf(false) }
     fun go(next: String) { path = path + next }
@@ -120,10 +120,10 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                             if (store.problem != null) Hint(tr("Профиль не загрузился", "The profile did not load", "Профиль жүктелмеді"), store.problem, action = tr("Повторить", "Try again", "Қайталау")) { store.refresh() }
                             else Box(Modifier.fillMaxWidth().height(320.dp), Alignment.Center) { Spinner(40.dp) }
                         } else when (stage.key) {
-                            "me" -> Me(now!!, ::go) { leave { desk.giftTo = ""; desk.sheet = "gift" } }
+                            "me" -> Me(now!!, ::go) { leave { desk.giftTo = ""; desk.over("gift", "me") } }
                             "edit" -> draft?.let { Edit(store, now!!, it, ::go) { leave { menus.go("shop") } } }
                             "settings" -> Settings(desk, now, menus, ::go, ::leave)
-                            "push" -> Push(store, now!!) { leave { desk.sheet = "sounds" } }
+                            "push" -> Push(store, now!!) { leave { desk.over("sounds", "push") } }
                             "look" -> Look(desk, menus)
                             "lock" -> LockSettings()
                             "app" -> menus.care?.let { care -> AppScreen(desk, care, if (desk.ai.guest) null else { facts -> leave { desk.agentTalk.facts = facts; menus.support() } }) }
@@ -371,7 +371,7 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, draft: Profi
         FormRow(title) { FormText(title, draft.name) { draft.name = it.take(48) } }
         Rule()
         val user = tr("Юзернейм", "Username", "Пайдаланушы аты")
-        FormRow(user, note = tr("По нему присылают подарки", "Gifts are sent to it", "Сыйлық осыған жіберіледі")) { FormText(user, draft.handle, "@", KeyboardType.Ascii) { draft.handle = handleTyped(it) } }
+        FormRow(user) { FormText(user, draft.handle, "@", KeyboardType.Ascii) { draft.handle = handleTyped(it) } }
     }
     Caps(tr("О себе", "About you", "Өзіңіз туралы"))
     Card {
@@ -568,9 +568,9 @@ private fun ColumnScope.Settings(desk: ChatDesk, account: Account?, menus: Menus
         if (!guest) Entry(Icons.Bell, tr("Уведомления", "Notifications", "Хабарландырулар"), tr("О чём, когда и с какой мелодией", "What about, when and how they sound", "Не туралы, қашан және қандай әуенмен")) { go("push") }
         Entry(Lucide.Lock, tr("Защита входа", "App lock", "Кіруді қорғау"), if (AppLock.on) tr("Включена", "On", "Қосулы") else tr("Код, отпечаток или лицо", "A code, a fingerprint or a face", "Код, саусақ ізі немесе бет")) { go("lock") }
         // With an account the melodies are inside "Уведомления": one door to one thing.
-        if (guest) Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.sheet = "sounds" } }
+        if (guest) Entry(Lucide.Music, tr("Мелодии", "Melodies", "Әуендер"), tr("Своя для каждого вида уведомлений", "One for each kind of notification", "Хабарландырудың әр түріне бөлек")) { leave { desk.over("sounds", "settings") } }
         Entry(if (p.light) Lucide.Sun else Lucide.Moon, tr("Оформление и язык", "Appearance and language", "Көрініс және тіл"), tr("Тема, палитра, язык", "Theme, palette, language", "Тақырып, палитра, тіл")) { go("look") }
-        if (account != null) Entry(Lucide.Brain, tr("ИИ", "AI", "ЖИ"), tr("Поиск, агент, память и стиль ответов", "Search, agent, memory and style of answers", "Іздеу, агент, жад және жауап стилі")) { leave { desk.sheet = "rules" } }
+        if (account != null) Entry(Lucide.Brain, tr("ИИ", "AI", "ЖИ"), tr("Поиск, агент, память и стиль ответов", "Search, agent, memory and style of answers", "Іздеу, агент, жад және жауап стилі")) { leave { desk.over("rules", "settings") } }
     }
     Caps(tr("Вибрация", "Vibration", "Діріл"))
     Card {
@@ -591,15 +591,7 @@ private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: ()
     val context = LocalContext.current
     val allowed = AppNotifier.canNotify(context)
     if (!allowed) Card { Entry(Icons.Bell, tr("Уведомления запрещены в телефоне", "Notifications are blocked by the phone", "Телефонда хабарландыруға тыйым салынған"), tr("Нажмите, чтобы разрешить", "Tap to allow", "Рұқсат беру үшін басыңыз"), danger = true) { try { context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }
-    // Without notifications of Google the app keeps its own line, and the phone must let it live.
-    var line by remember { mutableStateOf(NoticeLine.needed(context)) }
-    var free by remember { mutableStateOf(Battery.free(context)) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_200); free = Battery.free(context) } }
-    if (allowed) Card {
-        SwitchEntry(Lucide.Web, tr("Своя линия связи", "The app's own line", "Өз байланыс желісі"), tr("Уведомления приходят сразу, даже без сервисов Google. В шторке будет тихая строка", "Notifications come at once, also without Google services. A quiet line stays in the shade", "Хабарландырулар Google қызметтерінсіз де бірден келеді. Пердеде тыныш жол тұрады"), line) { line = it; NoticeLine.wish(context, it) }
-        if (!free) Entry(Lucide.Clock, tr("Не усыплять приложение", "Do not put the app to sleep", "Қолданбаны ұйықтатпау"), tr("Иначе телефон задержит сообщения, чтобы сберечь батарею", "Otherwise the phone holds messages back to save the battery", "Әйтпесе телефон батареяны үнемдеп, хабарларды кешіктіреді")) { Battery.ask(context) }
-    }
-    if (allowed) NoticeCheck(store, free)
+    if (allowed) NoticeCheck(store)
     // Since Android 14 a call may show over the lock screen only with this permission.
     val full = Build.VERSION.SDK_INT < 34 || context.getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() != false
     if (!full) Card { Entry(Lucide.Phone, tr("Звонки на экране блокировки", "Calls on the lock screen", "Құлып экранындағы қоңырау"), tr("Разрешите показ на весь экран", "Allow full-screen notices", "Толық экранға рұқсат беріңіз")) { if (Build.VERSION.SDK_INT >= 34) try { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } } }
@@ -623,26 +615,28 @@ private fun ColumnScope.Push(store: AccountStore, account: Account, onSounds: ()
 }
 /** What a notice needs to reach the person, said plainly, and a real one sent by the server to try. */
 @Composable
-private fun NoticeCheck(store: AccountStore, free: Boolean) {
+private fun NoticeCheck(store: AccountStore) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    var linked by remember { mutableStateOf(NoticeLine.linked) }
     var google by remember { mutableStateOf(GooglePush.works(context)) }
     LaunchedEffect(Unit) { if (!google) GooglePush.settle(context, true) }
     var pops by remember { mutableStateOf(NotifySound.popsUp(context, AppNotifier.CH_MESSAGES)) }
     var wait by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { linked = NoticeLine.linked; google = GooglePush.works(context); pops = NotifySound.popsUp(context, AppNotifier.CH_MESSAGES); kotlinx.coroutines.delay(1_000) } }
+    LaunchedEffect(Unit) { while (true) { google = GooglePush.works(context); pops = NotifySound.popsUp(context, AppNotifier.CH_MESSAGES); kotlinx.coroutines.delay(1_000) } }
     LaunchedEffect(wait > 0) { while (wait > 0) { kotlinx.coroutines.delay(1_000); wait-- } }
     fun channel() { try { context.startActivity((if (Build.VERSION.SDK_INT >= 26) Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, NotifySound.wire(context, AppNotifier.CH_MESSAGES)) else Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { } }
     Card {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(11.dp)) {
             for ((good, words) in listOfNotNull(
-                if (!PushStore.available()) null else google to if (google) tr("Google доставляет уведомления", "Google delivers the notifications", "Google хабарландыруларды жеткізеді") else tr("Google пока молчит, работает своя линия", "Google is silent so far, the app's own line works", "Google әзірге үнсіз, өз желісі жұмыс істейді"),
-                linked to if (linked) tr("Связь с сервером есть", "Connected to the server", "Сервермен байланыс бар") else tr("Нет связи с сервером, подключаюсь", "No connection to the server, connecting", "Сервермен байланыс жоқ, қосылудамын"),
+                google to when {
+                    google -> tr("Google доставляет уведомления", "Google delivers the notifications", "Google хабарландыруларды жеткізеді")
+                    !PushStore.available() -> tr("В этой сборке нет уведомлений Google", "This build has no Google notifications", "Бұл жинақта Google хабарландырулары жоқ")
+                    else -> tr("Google пока не ответил. Проверьте интернет и сервисы Google Play", "Google has not answered yet. Check the internet and Google Play services", "Google әлі жауап бермеді. Интернет пен Google Play қызметтерін тексеріңіз")
+                },
                 pops to if (pops) tr("Всплывают поверх экрана", "Pop up over the screen", "Экран үстінен шығады") else tr("Всплывающие окна выключены в телефоне", "Pop-ups are turned off in the phone", "Қалқымалы терезелер телефонда өшірулі"),
-                if (google) null else free to if (free) tr("Телефон не усыпляет приложение", "The phone keeps the app awake", "Телефон қолданбаны ұйықтатпайды") else tr("Телефон может усыпить приложение", "The phone may put the app to sleep", "Телефон қолданбаны ұйықтатуы мүмкін"),
             )) Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(if (good) Icons.Check else Lucide.Info, 18.dp, if (good) p.ok else p.danger); Text(words, fontSize = 15.sp, lineHeight = 19.sp) }
             MainButton(if (wait > 0) tr("Придёт через", "Comes in", "Келеді:") + " $wait " + tr("с, сверните приложение", "s, leave the app", "с, қолданбаны жиыңыз") else tr("Проверить уведомления", "Test the notifications", "Хабарландыруды тексеру"), Modifier.fillMaxWidth(), wait == 0) { store.pushTest { ok -> if (ok) wait = 6 } }
+            if (!google) MainButton(tr("Подключить заново", "Connect again", "Қайта қосу"), Modifier.fillMaxWidth(), quiet = true) { GooglePush.settle(context, true) }
             if (!pops) MainButton(tr("Включить всплывающие", "Allow pop-ups", "Қалқымалыны қосу"), Modifier.fillMaxWidth(), quiet = true) { channel() }
         }
     }

@@ -87,7 +87,14 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
     /** The native part is on the screen and not the page. */
     var shown by mutableStateOf(false)
     /** The sheet over everything that is open: "me", "edit", "settings", "sounds", "rules", "login" or none. */
-    var sheet by mutableStateOf("")
+    private var cover by mutableStateOf("")
+    var sheet: String
+        get() = cover
+        set(value) { cover = value; under = "" }
+    /** Where a sheet was opened from: closing it, also with the back button, leads there and not out of everything. */
+    private var under = ""
+    fun over(next: String, from: String) { cover = next; under = from }
+    fun closeSheet() { sheet = under }
     /** Who gets the gift that is being chosen; empty: the username is typed. */
     var giftTo = ""
     var admin by mutableStateOf(false)
@@ -114,6 +121,8 @@ internal class ChatDesk(context: Context, val wire: ChatWire, val pictures: Imag
         reach(next)
         return true
     }
+    /** The app has left the screen. Compose does not run its effects any more, so an open chat would go on reading messages nobody sees, and their notifications would be taken away. */
+    fun rest() { people.watch(false); people.open?.watch(false); ai.watch(false) }
     fun close() { voice.stop(); speaker.stop(); people.stop(); scope.cancel() }
 }
 
@@ -364,7 +373,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         Widgets.onSessionMaybeChanged(activity)
         if (Widgets.hasSession()) Widgets.refreshAccountNow(activity)
         CallCenter.listen(activity, activity.resumed && now.isNotEmpty())
-        NoticeLine.settle(activity)
+        GooglePush.settle(activity, false)
         if (now.isNotEmpty()) activity.ui.postDelayed({ if (!closed) activity.askNotifications(false) }, 1_500)
         if (now.isEmpty() && usable()) show(ChatPlace.Ai()) else free()
     }
@@ -789,7 +798,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!desk.back()) activity.moveTaskToBack(true)
         return true
     }
-    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); if (on) syncWho(); NoticeLine.front(activity, on); desk.visible = on && active() }
+    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); if (on) syncWho(); if (on) GooglePush.settle(activity, false); desk.visible = on && active(); if (!on) desk.rest() }
     fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */

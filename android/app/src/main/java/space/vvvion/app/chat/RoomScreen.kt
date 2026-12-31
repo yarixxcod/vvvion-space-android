@@ -110,7 +110,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
                     itemsIndexed(shown, key = { _, row -> row.id }) { index, row ->
                         Column(Modifier.animateItem(androidx.compose.animation.core.tween(180), Motion.firm(), androidx.compose.animation.core.tween(120))) {
                             if (index == shown.lastIndex || dayKey(shown[index + 1].at) != dayKey(row.at)) DayPill(row.at)
-                            MessageRow(store, row, lit == row.id, { menu = row }, { store.reply = row }) { pack = it }
+                            MessageRow(people, store, row, lit == row.id, { menu = row }, { store.reply = row }) { pack = it }
                         }
                     }
                     if (store.loadingMore) item { Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Spinner(20.dp) } }
@@ -123,7 +123,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
             val going = rows?.lastOrNull { it.local && it.sending != null }
             if (going != null && far) SendingStrip(going, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 72.dp, bottom = 14.dp)) { store.discard(going) }
         }
-        if (store.canWrite) Composer(store, take) else Text(tr("Писать сюда могут только друзья. История остаётся.", "Only friends can write here. The history stays.", "Мұнда тек достар жаза алады. Тарих сақталады."), Modifier.padding(10.dp).fillMaxWidth().isle(p, RoundedCornerShape(22.dp)).padding(15.dp), color = p.muted, fontSize = 14.sp)
+        if (store.canWrite) Composer(people, store, take) else Text(tr("Писать сюда могут только друзья. История остаётся.", "Only friends can write here. The history stays.", "Мұнда тек достар жаза алады. Тарих сақталады."), Modifier.padding(10.dp).fillMaxWidth().isle(p, RoundedCornerShape(22.dp)).padding(15.dp), color = p.muted, fontSize = 14.sp)
     }
     pack?.let { PackSheet(people, it) { pack = null } }
     menu?.let { MessageMenu(people, store, it) { menu = null } }
@@ -156,7 +156,7 @@ private fun SendingStrip(row: Message, modifier: Modifier, onStop: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () -> Unit, onReply: () -> Unit, onPack: (String) -> Unit) {
+private fun MessageRow(people: PeopleStore, store: RoomStore, row: Message, lit: Boolean, onMenu: () -> Unit, onReply: () -> Unit, onPack: (String) -> Unit) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -199,7 +199,7 @@ private fun MessageRow(store: RoomStore, row: Message, lit: Boolean, onMenu: () 
                 voices.forEach { VoiceNote(store, it, row) }
                 if (row.text.isNotEmpty()) Box(inner.padding(top = if (images.isNotEmpty()) 6.dp else if (voices.isNotEmpty()) 8.dp else 0.dp)) { if (row.ai) Markdown(row.text, false) else Text(rich(row.text, chips = true), lineHeight = 22.sp) }
                 if (!row.ai) links(row.text).firstOrNull()?.let { LinkCard(it) }
-                row.cards.forEach { PlaceView(it) }
+                row.cards.forEach { PlaceView(people, row, it) }
                 others.forEachIndexed { index, file -> if (index > 0) Spacer(Modifier.height(12.dp)); if (file.music) MusicCard(store, file, row) else FileCard(store, file, row) }
                 Meta(store, row, inner.align(Alignment.End))
             }
@@ -358,12 +358,43 @@ private fun LinkCard(url: String) {
     }
 }
 @Composable
-private fun PlaceView(card: PlaceCard) {
+private fun PlaceView(people: PeopleStore, row: Message, card: PlaceCard) {
     val p = LocalPalette.current
     val host = LocalHost.current
-    Row(Modifier.padding(top = 7.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.well).clickable(role = Role.Button) { host.open("https://vvvion.space" + card.path) }.padding(11.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-        Glyph(when (card.kind) { "book" -> Icons.Bookmark; "post" -> Icons.News; "video" -> Icons.Play; else -> Icons.File }, 22.dp, p.accentText)
-        Column { Text(card.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis); if (card.note.isNotEmpty()) Text(card.note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1) }
+    val context = LocalContext.current
+    var meet by remember { mutableStateOf(false) }
+    val plate = Modifier.padding(top = 7.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.well)
+    when (card.kind) {
+        "geo" -> Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(168.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = tr("Открыть карту", "Open the map", "Картаны ашу")) { openMap(context, card.lat, card.lon) }) { MapView(remember(card.id) { MapSpot(card.lat, card.lon, 15.4f) }, false, Modifier.fillMaxSize()) }
+        "pay" -> Row(plate.clickable(role = Role.Button) { host.open("https://vvvion.space" + card.path) }.padding(13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(p.tint), Alignment.Center) { CoinText("$COIN", fontSize = 25.sp) }
+            Column(Modifier.weight(1f)) {
+                Text(grouped(card.title.toLongOrNull() ?: 0), fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (row.mine) tr("Вы перевели вубли", "You sent vubles", "Сіз вубль аудардыңыз") else tr("Вам перевели вубли", "Vubles for you", "Сізге вубль аударылды"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
+                if (card.note.isNotEmpty()) Text(card.note, Modifier.padding(top = 3.dp), fontSize = 15.sp, lineHeight = 20.sp)
+            }
+        }
+        "person" -> Row(plate.clickable(role = Role.Button) { meet = true }.padding(11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Face(card.title, card.image, 46.dp, id = card.id)
+            Column(Modifier.weight(1f)) { Text(card.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(card.note.ifEmpty { tr("Контакт", "Contact", "Контакт") }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1) }
+        }
+        else -> Row(plate.clickable(role = Role.Button) { host.open("https://vvvion.space" + card.path) }.padding(11.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+            Glyph(when (card.kind) { "book" -> Icons.Bookmark; "post" -> Icons.News; "video" -> Icons.Play; else -> Icons.File }, 22.dp, p.accentText)
+            Column { Text(card.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = if (card.kind == "post") 4 else 2, overflow = TextOverflow.Ellipsis); if (card.note.isNotEmpty()) Text(card.note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1) }
+        }
+    }
+    if (meet) Sheet(null, { meet = false }) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Face(card.title, card.image, 92.dp, id = card.id)
+            Text(card.title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+            if (card.note.isNotEmpty()) Text(card.note, color = p.muted)
+            val friend = people.friends.any { it.id == card.id }
+            when {
+                card.id == people.me?.id -> Text(tr("Это вы", "This is you", "Бұл сіз"), Modifier.padding(top = 6.dp), color = p.muted)
+                friend -> MainButton(tr("Написать", "Write", "Жазу"), Modifier.fillMaxWidth().padding(top = 8.dp)) { meet = false; people.openWith(Person(card.id, card.title, card.image, "friend")) }
+                else -> MainButton(tr("Добавить в друзья", "Add to friends", "Досқа қосу"), Modifier.fillMaxWidth().padding(top = 8.dp)) { people.act("action" to "friend", "personId" to card.id) { context.toast(tr("Заявка отправлена", "The request is sent", "Өтінім жіберілді")) }; meet = false }
+            }
+        }
     }
 }
 
@@ -376,13 +407,18 @@ private object RecordMode {
 }
 
 @Composable
-private fun Composer(store: RoomStore, take: RoundTake) {
+private fun Composer(people: PeopleStore, store: RoomStore, take: RoundTake) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val host = LocalHost.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var plus by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf<List<Picked>?>(null) }
+    var timing by remember { mutableStateOf(false) }
+    var waiting by remember { mutableStateOf(false) }
+    // Asked again when a message of one's own appears: it may be the one that has just gone by itself.
+    LaunchedEffect(store.messages?.lastOrNull { it.mine && !it.local }?.id) { store.readLater() }
     var stickers by remember { mutableStateOf(false) }
     /** What the button at the end records: a voice or a round video. A tap changes it, a hold records. */
     var filmMode by remember { mutableStateOf(RecordMode.film(context)) }
@@ -395,9 +431,6 @@ private fun Composer(store: RoomStore, take: RoundTake) {
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
     fun finish(send: Boolean) { locked = false; if (!recording) return; recording = false; if (send) recorder.finish()?.let { store.sendFiles("", listOf(it)) } ?: context.toast(tr("Удерживайте, чтобы записать", "Hold to record", "Жазу үшін басып тұрыңыз")) else recorder.cancel() }
     LaunchedEffect(recording) { seconds = 0; while (recording) { delay(250); seconds = recorder.seconds; if (seconds >= 300) finish(true) } }
-    fun add(uris: List<Uri>) = scope.launch { val room = 10 - store.picked.size; for (uri in uris.take(room)) ChatFiles.take(context, uri)?.let { store.picked = store.picked + it } ?: context.toast(tr("Файл не читается", "The file cannot be read", "Файл оқылмайды"))
-        if (uris.size > room) context.toast(tr("За раз можно отправить 10 файлов", "10 files can go at once", "Бірден 10 файл жіберуге болады")) }
-
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 4.dp, bottom = 10.dp)) {
         val about = store.editing ?: store.reply
         if (about != null) Row(Modifier.padding(horizontal = 6.dp).padding(bottom = 7.dp).fillMaxWidth().height(IntrinsicSize.Min).isle(p, RoundedCornerShape(18.dp)), verticalAlignment = Alignment.CenterVertically) {
@@ -405,6 +438,7 @@ private fun Composer(store: RoomStore, take: RoundTake) {
             Column(Modifier.weight(1f).padding(horizontal = 11.dp, vertical = 6.dp)) { Text(if (store.editing != null) tr("Изменить сообщение", "Edit the message", "Хабарламаны өзгерту") else tr("Ответ", "Reply", "Жауап") + ": " + about.name.ifEmpty { tr("Вы", "You", "Сіз") }, color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold); Text(about.text.ifEmpty { tr("Вложение", "Attachment", "Тіркеме") }, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             RoundButton(Icons.Close, tr("Отменить", "Cancel", "Бас тарту"), { if (store.editing != null) store.keep() else store.reply = null })
         }
+        LaterBar(store.later, Modifier.padding(bottom = 7.dp)) { waiting = true }
         // Files wait for the next message while an old one is being changed.
         if (store.editing == null) PickedRow(store.picked, { old, new -> store.picked = store.picked.map { if (it == old) new else it } }) { store.picked = store.picked - it }
         TextLeft(store.draft.length, TEXT_MAX)
@@ -429,7 +463,7 @@ private fun Composer(store: RoomStore, take: RoundTake) {
                     RoundButton(Lucide.Face, tr("Стикеры", "Stickers", "Стикерлер"), { stickers = true })
                 }
             }
-            if (!recording && (store.editing != null || store.draft.isNotBlank() || store.picked.isNotEmpty())) AccentButton(if (store.editing != null) Icons.Check else Icons.Send, tr("Отправить", "Send", "Жіберу"), { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.submit() })
+            if (!recording && (store.editing != null || store.draft.isNotBlank() || store.picked.isNotEmpty())) SendButton(if (store.editing != null) Icons.Check else Icons.Send, tr("Отправить", "Send", "Жіберу"), if (store.editing != null || aiCommand(store.draft.trim()) != null) null else ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); timing = true })) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); store.submit() }
             else if (if (filming) take.locked else recording && locked) AccentButton(Icons.Send, tr("Отправить", "Send", "Жіберу"), { if (filming) take.finish { store.sendFiles("", listOf(it)) } else finish(true) })
             else {
                 val busy = recording || filming
@@ -472,11 +506,10 @@ private fun Composer(store: RoomStore, take: RoundTake) {
             }
         }
     }
-    if (plus) Sheet(null, { plus = false }) {
-        ActionRow(Icons.Image, tr("Фото и видео", "Photos and videos", "Фото және видео")) { plus = false; host.pickPhotos(::add) }
-        ActionRow(Icons.File, tr("Файл", "File", "Файл"), note = tr("До 10 сразу, каждый до 200 МБ", "Up to 10 at once, 200 MB each", "Бірден 10-ға дейін, әрқайсысы 200 МБ-қа дейін")) { plus = false; host.pickFiles(::add) }
-        ActionRow(Icons.Spark, tr("Спросить ИИ о переписке", "Ask AI about the chat", "ЖИ-ден чат туралы сұрау"), note = tr("Ответ увидите только вы", "Only you will see the answer", "Жауапты тек сіз көресіз")) { plus = false; store.draft = "/ai " }
-    }
+    if (plus) AttachPanel(people, store, onClose = { plus = false }, onAsk = { plus = false; store.draft = "/ai " }) { files -> plus = false; stage = files }
+    stage?.let { files -> SendStage(files, store.draft, { store.draft = it }, { for (file in files) file.file.delete(); stage = null }, { ready, at, tell -> store.sendLater(store.draft.trim(), ready, at, tell).also { if (it) store.draft = "" } }) { ready -> stage = null; val words = store.draft.trim(); store.draft = ""; store.sendFiles(words, ready) } }
+    if (timing) TimeSheet(tr("Отправить позже", "Send later", "Кейін жіберу"), tr("Отправить", "Send", "Жіберу:"), null, { timing = false }) { at -> store.sendLater(store.draft.trim(), store.picked, at).also { if (it) { store.draft = ""; store.picked = emptyList() } } }
+    if (waiting) LaterSheet(tr("Отложенные", "Scheduled", "Кейінге қалдырылған"), tr("Отправить сейчас", "Send now", "Қазір жіберу"), store.later, { waiting = false }, { id, text -> store.changeLater(id, "text", text = text) }) { id, what, at -> store.changeLater(id, what, at) }
     if (stickers) StickerSheet({ stickers = false }) { code, address -> stickers = false; store.sendSticker(code, address) }
 }
 

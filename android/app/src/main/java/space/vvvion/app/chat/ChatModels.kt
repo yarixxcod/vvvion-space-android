@@ -28,7 +28,8 @@ internal data class ChatFile(val id: String, val name: String, val mime: String,
 }
 internal data class Reaction(val kind: String, val count: Int, val mine: Boolean)
 internal data class Quote(val id: String, val name: String, val text: String)
-internal data class PlaceCard(val kind: String, val title: String, val note: String, val path: String)
+internal data class PlaceCard(val kind: String, val title: String, val note: String, val path: String, val id: String = "", val image: String? = null, val lat: Double = 0.0, val lon: Double = 0.0)
+internal fun readPlace(row: JSONObject) = PlaceCard(row.optString("kind"), row.optString("title"), row.optString("note"), row.optString("path"), row.optString("id"), row.text("image"), row.optDouble("lat", 0.0), row.optDouble("lon", 0.0))
 internal data class ShelfItem(val id: String, val messageId: String, val name: String, val mime: String, val size: Long, val at: Long, val from: String, val url: String?)
 
 /** One message. [local] ones have not been confirmed by the server yet. */
@@ -60,7 +61,7 @@ internal fun readMessage(row: JSONObject): Message {
         row.optJSONArray("files").each { ChatFile(it.optString("id"), it.optString("name"), it.optString("mime"), it.optLong("size")) },
         row.optJSONObject("replyTo")?.let { Quote(it.optString("id"), it.optString("name"), it.optString("body")) },
         sticker?.let { it.optString("url").ifEmpty { stickerGlyph(it.optString("code")) } }?.ifEmpty { null }, sticker?.optString("label").orEmpty(),
-        row.optJSONArray("cards").each { PlaceCard(it.optString("kind"), it.optString("title"), it.optString("note"), it.optString("path")) },
+        row.optJSONArray("cards").each(::readPlace),
     )
 }
 internal fun readShelf(row: JSONObject) = ShelfItem(row.optString("id"), row.optString("messageId"), row.optString("name"), row.optString("mime"), row.optLong("size"), serverTime(row.optString("at")), row.optString("from"), row.text("url"))

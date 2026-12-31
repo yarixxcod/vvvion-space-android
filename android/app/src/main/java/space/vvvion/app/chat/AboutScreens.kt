@@ -81,7 +81,7 @@ private fun appFacts(context: Context, care: AppCare, light: Boolean): List<Pair
         tr("Экран", "Screen", "Экран") to "${screen.screenWidthDp}×${screen.screenHeightDp} dp, ×${"%.2f".format(Locale.ROOT, metrics.density)}, " + tr("шрифт", "font", "қаріп") + " ×${"%.2f".format(Locale.ROOT, screen.fontScale)}, " + if (light) tr("светлая тема", "light theme", "жарық тақырып") else tr("тёмная тема", "dark theme", "қараңғы тақырып"),
         tr("Сеть", "Network", "Желі") to networkName(context),
         tr("Уведомления разрешены", "Notifications allowed", "Хабарландыруға рұқсат") to (if (AppNotifier.canNotify(context)) yes else no),
-        tr("Своя линия уведомлений", "Own notification line", "Өз хабарландыру желісі") to (if (NoticeLine.needed(context)) yes else no),
+        tr("Уведомления Google", "Google notifications", "Google хабарландырулары") to (if (GooglePush.works(context)) yes else no),
         tr("Работа в фоне", "Works in the background", "Фондағы жұмыс") to (if (Battery.free(context)) tr("без ограничений", "not limited", "шектеусіз") else tr("ограничена телефоном", "limited by the phone", "телефон шектейді")),
         tr("Свободно на телефоне", "Free space", "Бос орын") to DownloadNotes.size(context, room),
         tr("Память", "Memory", "Жад") to if (row.has("deviceRamMb")) "${row.optInt("availRamMb")} / ${row.optInt("deviceRamMb")} MB" else "",
@@ -206,11 +206,11 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.23.0" to listOf(
-    tr("Уведомления приходят через Google: быстрее и без постоянной строки в шторке", "Notifications come through Google: faster and without a constant line in the shade", "Хабарландырулар Google арқылы келеді: жылдамырақ және пердеде тұрақты жолсыз"),
-    tr("В уведомлении видны все новые сообщения чата, есть кнопка «Прочитано»", "A notification shows all new messages of a chat and has a “Read” button", "Хабарландыруда чаттың барлық жаңа хабарлары көрінеді, «Оқылды» түймесі бар"),
-    tr("Пять новых виджетов: вопрос ИИ, сообщения, мой день, Connect и вион", "Five new widgets: ask the AI, messages, my day, Connect and the vion", "Бес жаңа виджет: ЖИ-ға сұрақ, хабарлар, менің күнім, Connect және вион"),
-    tr("Погода, курсы, кошелёк и плеер на рабочем столе стали полезнее", "Weather, rates, the wallet and the player on the home screen do more", "Басты экрандағы ауа райы, бағамдар, әмиян және плеер пайдалырақ"),
-    tr("Пополнение с круглыми суммами и бонусом до +6%", "Top-ups with round sums and a bonus up to +6%", "Дөңгелек сомалы және +6%-ға дейін бонусты толтыру"),
-    tr("Код спрашивается сразу после закрытия, снимки экрана снова работают", "The code is asked for right after closing, screenshots work again", "Код жабылғаннан кейін бірден сұралады, экран суреттері қайта жұмыс істейді"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.24.0" to listOf(
+    tr("Сообщения и записи можно отправить в выбранное время: удерживайте кнопку отправки", "Messages and posts can go at a chosen time: hold the send button", "Хабарлар мен жазбаларды таңдалған уақытта жіберуге болады: жіберу түймесін басып тұрыңыз"),
+    tr("Новая панель вложений: вся галерея с редактором, файлы, вубли, геопозиция, статья и контакт", "A new panel of attachments: the whole gallery with an editor, files, vubles, a place, a post and a contact", "Жаңа тіркеме панелі: өңдегіші бар бүкіл галерея, файлдар, вубльдер, орын, мақала және контакт"),
+    tr("Уведомления идут только через Google, и ни одно сообщение из чата не теряется", "Notifications come only through Google, and no message of a chat is lost", "Хабарландырулар тек Google арқылы келеді, чаттағы ешбір хабар жоғалмайды"),
+    tr("Код не спрашивается, когда вы возвращаетесь со страницы, которую открыло приложение", "The code is not asked for on the way back from a page the app opened", "Қолданба ашқан беттен оралғанда код сұралмайды"),
+    tr("Ответы ИИ: таблицы по размеру экрана, формулы и ссылки внутри жирного текста", "AI answers: tables that fit the screen, formulas and links inside bold text", "ЖИ жауаптары: экранға сай кестелер, қалың мәтін ішіндегі формулалар мен сілтемелер"),
+    tr("Подарок себе в одно нажатие, маленький плеер больше не пропадает", "A gift for yourself in one tap, the small player does not vanish any more", "Өзіңізге бір басумен сыйлық, шағын ойнатқыш енді жоғалмайды"),
 )

@@ -52,6 +52,8 @@ internal class MusicLayer(private val activity: MainActivity, private val root: 
     }
     /** After the owner is ready: it is told about the queue at once. */
     fun start() {
+        // Whatever changes the place of the bar moves it at once: a queue that came or went, the menu under it, the keyboard.
+        scope.launch { androidx.compose.runtime.snapshotFlow { listOf(store.songs.isNotEmpty(), desk.menu, desk.keyboard, desk.place, desk.shown) }.collect { moved() } }
         store.attach { moved(); if (store.songs.isEmpty()) hide() else if (System.currentTimeMillis() < wanted) { wanted = 0; open() } }
     }
     private fun place(at: LayoutCoordinates) { val from = at.positionInWindow(); stage.bar = Rect(from.x, from.y, from.x + at.size.width, from.y + at.size.height) }
@@ -62,6 +64,8 @@ internal class MusicLayer(private val activity: MainActivity, private val root: 
         shown = low != null && store.songs.isNotEmpty()
         mini.visibility = if (shown) View.VISIBLE else View.GONE
         if (low == null) return
+        // A pull that was cut off in the middle leaves the bar invisible: it comes back.
+        if (shown && !opened && !pulled && part.value > 0f && !part.isRunning) { scope.launch { part.snapTo(0f) }; rest() }
         val margin = (low * activity.resources.displayMetrics.density).toInt()
         val box = mini.layoutParams as FrameLayout.LayoutParams
         if (box.bottomMargin != margin || box.leftMargin != left) { box.bottomMargin = margin; box.leftMargin = left; mini.layoutParams = box }

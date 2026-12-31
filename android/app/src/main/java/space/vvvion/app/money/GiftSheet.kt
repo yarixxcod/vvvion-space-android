@@ -34,9 +34,10 @@ internal fun handleTyped(text: String) = text.trim().removePrefix("@").lowercase
 
 /** Chooses a gift and sends it by a username. [to]: whose profile it was opened from. */
 @Composable
-internal fun GiftSheet(store: MoneyStore, to: String, onTopUp: () -> Unit, onClose: () -> Unit) = Sheet(tr("Подарить", "Send a gift", "Сыйлау"), onClose) {
+internal fun GiftSheet(store: MoneyStore, to: String, /** The username of this person: a gift for oneself is one tap away. */ me: String, onTopUp: () -> Unit, onClose: () -> Unit) = Sheet(tr("Подарить", "Send a gift", "Сыйлау"), onClose) {
     val p = LocalPalette.current
     var handle by remember { mutableStateOf(to) }
+    var mine by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf<Ware?>(null) }
     // The same gift asked again after a lost answer is not paid twice.
@@ -60,15 +61,16 @@ internal fun GiftSheet(store: MoneyStore, to: String, onTopUp: () -> Unit, onClo
             }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
-        if (to.isEmpty()) Line(tr("Кому", "To", "Кімге"), handle, tr("юзернейм", "username", "пайдаланушы аты"), KeyboardType.Ascii, prefix = "@") { handle = handleTyped(it) }
+        if (to.isEmpty() && me.isNotEmpty()) SlidingTabs(listOf("me" to tr("Себе", "For me", "Өзіме"), "other" to tr("Другому", "For someone", "Басқаға")), if (mine) "me" else "other", Modifier.fillMaxWidth()) { mine = it == "me"; handle = if (mine) me else "" }
+        if (mine) Unit else if (to.isEmpty()) Line(tr("Кому", "To", "Кімге"), handle, tr("юзернейм", "username", "пайдаланушы аты"), KeyboardType.Ascii, prefix = "@") { handle = handleTyped(it) }
         else Text(tr("Получит ", "Goes to ", "Алушы: ") + "@$to", Modifier.padding(horizontal = 4.dp), color = p.muted, fontSize = 15.sp)
-        Line(tr("Пара слов к подарку", "A few words with it", "Сыйлыққа бірер сөз"), note, tr("Можно оставить пустым", "May stay empty", "Бос қалдыруға болады")) { note = it.take(300) }
+        if (!mine) Line(tr("Пара слов к подарку", "A few words with it", "Сыйлыққа бірер сөз"), note, tr("Можно оставить пустым", "May stay empty", "Бос қалдыруға болады")) { note = it.take(300) }
         val price = chosen?.price ?: 0
         val sum = store.balance
         val short = sum != null && price > sum
         if (short) Text(tr("Не хватает: ", "You are short of ", "Жетпейді: ") + vubles(price - (sum ?: 0)), color = p.danger, fontSize = 15.sp)
-        MainButton(when { store.busy -> tr("Отправляю…", "Sending…", "Жіберудемін…"); chosen == null -> tr("Выберите подарок", "Choose a gift", "Сыйлықты таңдаңыз"); short -> tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"); else -> tr("Подарить за ", "Send for ", "Сыйлау: ") + coins(price) }, Modifier.fillMaxWidth(), !store.busy && chosen != null && (short || handle.length >= 3)) {
-            if (short) onTopUp() else chosen?.let { gift -> store.act("gift", "sku" to gift.sku, "to" to handle, "note" to note.trim(), "order" to order, path = "/shop", said = tr("Подарок отправлен", "The gift is sent", "Сыйлық жіберілді"), key = order) { onClose() } }
+        MainButton(when { store.busy -> tr("Отправляю…", "Sending…", "Жіберудемін…"); chosen == null -> tr("Выберите подарок", "Choose a gift", "Сыйлықты таңдаңыз"); short -> tr("Пополнить кошелёк", "Top up the wallet", "Әмиянды толтыру"); mine -> tr("Подарить себе за ", "Buy for myself for ", "Өзіме сыйлау: ") + coins(price); else -> tr("Подарить за ", "Send for ", "Сыйлау: ") + coins(price) }, Modifier.fillMaxWidth(), !store.busy && chosen != null && (short || handle.length >= 3)) {
+            if (short) onTopUp() else chosen?.let { gift -> store.act("gift", "sku" to gift.sku, "to" to handle, "note" to if (mine) "" else note.trim(), "order" to order, path = "/shop", said = tr("Подарок отправлен", "The gift is sent", "Сыйлық жіберілді"), key = order) { onClose() } }
         }
     }
 }

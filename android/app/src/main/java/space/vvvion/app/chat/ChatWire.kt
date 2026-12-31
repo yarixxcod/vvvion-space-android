@@ -110,9 +110,6 @@ internal class BackendWire(context: Context) : ChatWire {
         .header("Accept", "application/json").header("Origin", DesktopQrProtocol.ORIGIN)
         .header("X-VVVion-App", "1").header("X-VVVion-Lang", chatLang())
 
-    /** A long line of events for [NoticeLine]. */
-    fun stream(path: String) = request(path).header("Accept", "text/event-stream").build()
-
     private suspend fun call(client: OkHttpClient, request: Request): JSONObject = withContext(Dispatchers.IO) {
         try {
             runInterruptible { client.newCall(request).execute().use(::answer) }

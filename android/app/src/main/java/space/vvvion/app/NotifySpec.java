@@ -29,6 +29,8 @@ final class NotifySpec {
     boolean onlyWhenBackground = true;
     /** Quiet hours of the person: no sound, no pop-up. */
     boolean hush = false;
+    /** The server gave it a mark of its own, so a repeat has been left out before. */
+    boolean marked = false;
     /** 4.0.5: the server accepts an answer to this notification. */
     boolean reply = false;
     final List<String[]> actions = new ArrayList<>();   // {title, url}

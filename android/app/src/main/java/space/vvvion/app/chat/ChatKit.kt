@@ -160,6 +160,7 @@ internal object Icons {
     val More by lazy { of("more", "M5 12h.01M12 12h.01M19 12h.01") }
     val Check by lazy { of("check", "M5 12.5l4.5 4.5L19 7.5") }
     val Globe by lazy { of("globe", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.400 5.600 12 3") }
+    val CameraShot by lazy { of("camera-shot", "M14.5 4.500h-5L7.500 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2.500zM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z") }
     val Image by lazy { of("image", "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3.500 17l5-5 4 4 3-3 5 5M15 8.500h.01") }
     val ArrowDown by lazy { of("chevron", "M6 9.5l6 6 6-6") }
     /** A round video message. */

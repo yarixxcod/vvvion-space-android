@@ -31,7 +31,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Only reachable from the app's settings. Scanning can never approve a login. */
-public final class DesktopQrActivity extends ComponentActivity {
+public final class DesktopQrActivity extends OwnScreen {
     private final DesktopQrFlow flow = new DesktopQrFlow();
     private FrameLayout root;
     private DecoratedBarcodeView scanner;

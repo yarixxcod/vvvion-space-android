@@ -11,7 +11,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.os.Bundle
 import android.view.View
-import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.Image
@@ -88,7 +87,7 @@ private const val MOST = 2560
 private val INKS = listOf(Color.White, Color(0xFF141417), Color(0xFFE5484D), Color(0xFFF5A524), Color(0xFFF6D860), Color(0xFF30A46C), Color(0xFF3E8EF7), Color(0xFFC4B5E8), Color(0xFFE86BA8))
 
 /** Cuts, colours, draws and writes on a photo. Cutting is CanHub's cropper, drawing and texts are PhotoEditor; both are open libraries. */
-class PhotoActivity : ComponentActivity() {
+class PhotoActivity : OwnScreen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only files the app has put into its own cache.
