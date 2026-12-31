@@ -137,6 +137,13 @@ look leisure-play-light leisure-play true "Звёздный сад\|Star Garden"
 adb shell input swipe 540 1700 540 300 300; sleep 1; adb exec-out screencap -p > shots/leisure-play-down.png
 for game in snake tiles garden blocks mine slide; do look game-$game-ready game-$game false "Начать\|Start"; hit "Начать|Start"; sleep 1; adb exec-out screencap -p > shots/game-$game.png; done
 look leisure-big leisure-big false "Fusion Catering"
+look novella novella false "Начать\|Begin"
+hit "Начать|Begin"; sleep 1; adb exec-out screencap -p > shots/novella-adult.png
+hit "Мне есть 18|I am 18 or older"; sleep 2; adb exec-out screencap -p > shots/novella-look.png
+hit "Войти в историю|Enter the story"; sleep 3; adb exec-out screencap -p > shots/novella-first.png
+for page in say duo kirill ask wear finish walk; do look novella-$page-door novella-$page false "Продолжить\|Continue\|Открыть финал\|Open the ending"; hit "Продолжить|Continue|Открыть финал|Open the ending"; sleep 6; adb exec-out screencap -p > shots/novella-$page.png; done
+hit "Меню истории|Story menu"; sleep 1; adb exec-out screencap -p > shots/novella-menu.png
+hit "Концовки и награды|Endings and prizes"; sleep 1; adb exec-out screencap -p > shots/novella-prizes.png
 look game-career-meet game-career-meet false "Взяться за дело\|Get to work"
 look game-career game-career false "Улучшения\|Upgrades"
 for n in 1 2 3; do adb shell input tap 540 900; done; adb exec-out screencap -p > shots/game-career-tap.png
@@ -353,6 +360,7 @@ look tablet-wide-feed feed false "Как пользоваться"
 look tablet-wide-games leisure-big false "Fusion Catering"
 look tablet-wide-mini leisure-play false "Звёздный сад\|Star Garden"
 look tablet-wide-career game-career false "Улучшения\|Upgrades"
+look tablet-wide-novella novella-duo false "Продолжить\|Continue"; hit "Продолжить|Continue"; sleep 6; adb exec-out screencap -p > shots/tablet-wide-novella.png
 look tablet-wide-pet pet false "Радость\|Joy"
 adb shell wm size reset; adb shell wm density reset; sleep 3
 fi

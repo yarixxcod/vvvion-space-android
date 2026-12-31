@@ -53,7 +53,7 @@ internal fun GamesRoom(store: LeisureStore, low: Dp) {
         val wide = maxWidth >= 640.dp; val columns = if (maxWidth >= 900.dp) 5 else if (wide) 4 else 2
         Refreshable({ games.load() }, Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = low + 16.dp), Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip(tr("Игры", "Games", "Ойындар"), games.part == "big") { games.part = "big" }; Chip(tr("Мини-игры", "Mini games", "Шағын ойындар"), games.part == "mini") { games.part = "mini" } }
-            if (games.part == "big") CareerDoor(games, wide) { games.open = "career" }
+            if (games.part == "big") { NovellaDoor(wide) { games.open = "novella" }; CareerDoor(games, wide) { games.open = "career" } }
             else {
                 val arena = games.arena
                 if (arena == null) RoomWait(games.trouble) { scope.launch { games.load() } }
@@ -138,6 +138,7 @@ private fun LeagueCard(arena: Arena, games: GamesStore) {
 
 @Composable
 internal fun GameWindow(store: LeisureStore, id: String, onClose: () -> Unit) {
+    if (id == "novella") { NovellaWindow(store.games.novella, onClose); return }
     if (id == "career") { CareerWindow(store.games.career, onClose); return }
     val name = gameNote(if (id == "daily") store.games.arena?.game ?: "tiles" else id).name
     WindowPage(name, onClose, true) { when (id) { "stall" -> StallGame(store.games); "memory" -> MemoryGame(store.games); "lights" -> LightsGame(store.games); "quiz" -> QuizGame(store.games); else -> RunGame(store.games, id, onClose) } }

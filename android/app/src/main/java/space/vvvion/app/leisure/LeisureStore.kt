@@ -251,13 +251,14 @@ internal class GamesStore(private val home: LeisureStore) {
     var arena by mutableStateOf<Arena?>(null); private set
     var purse by mutableStateOf<StallPurse?>(null); private set
     var trouble by mutableStateOf<String?>(null); private set
-    /** The game on the screen: one of [Run.GAMES], "daily", "stall", "memory", "lights", "quiz" or "career". */
+    /** The game on the screen: one of [Run.GAMES], "daily", "stall", "memory", "lights", "quiz", "career" or "novella". */
     var open by mutableStateOf("")
     /** Something was won: the wallet has to be read again. */
     var paid: () -> Unit = {}
     /** The part of the section on the screen: "big" or "mini". */
     var part by mutableStateOf("big")
     val career = CareerStore(home) { paid() }
+    val novella = NovellaStore(home) { paid() }
     suspend fun load() { try { val row = home.ask("games"); arena = readArena(row); row.optJSONObject("stall")?.let { purse = readPurse(it) }; trouble = null } catch (error: WireError) { trouble = error.message } }
     private fun readPurse(row: JSONObject) = StallPurse(row.optInt("today"), row.optInt("cap"), row.optLong("balance"))
     suspend fun start(game: String): Triple<String, String, Long> = (if (game == "daily") home.tell("run-open", "daily" to true) else home.tell("run-open", "game" to game)).let { Triple(it.optString("id"), it.optString("game"), it.optLong("seed")) }
@@ -284,5 +285,5 @@ internal class GamesStore(private val home: LeisureStore) {
     var table: String?
         get() = prefs.getString("stall", null)
         set(value) { prefs.edit().putString("stall", value).apply() }
-    fun forget() { career.forget(); arena = null; purse = null; open = ""; prefs.edit().clear().apply() }
+    fun forget() { career.forget(); novella.forget(); arena = null; purse = null; open = ""; prefs.edit().clear().apply() }
 }
