@@ -241,6 +241,7 @@ internal class SampleWire(private val context: android.content.Context, private 
             .put(message("c1", true, "", 30) { put("cards", JSONArray("""[{"kind":"pay","id":"x","title":"1500","note":"за билеты","path":"/c/bank","from":"me"}]""")) })
             .put(message("c2", false, "", 20) { put("cards", JSONArray("""[{"kind":"person","id":"u7","title":"Айгерим","note":"@aigerim","path":"/c/messages"}]""")) })
             .put(message("c3", false, "", 10) { put("cards", JSONArray("""[{"kind":"geo","id":"43.23812,76.94523","title":"Геопозиция","note":"","path":"/c/messages","lat":43.23812,"lon":76.94523}]""")) })
+            .put(message("c5", true, "Итоги\n\n| Кто | Что |\n|---|---|\n| Мира | билеты |\n| Ярослав | отель |\n\n```vvvion-card\n<div class=\"grid\"><div class=\"metric\"><span class=\"label\">Дней</span><strong class=\"value\">5</strong></div><div class=\"metric\"><span class=\"label\">Человек</span><strong class=\"value\">3</strong></div></div>\n```", 7) { put("ai", true) })
             .put(message("c4", true, "", 5) { put("cards", JSONArray("""[{"kind":"post","id":"p","title":"Как мы перенесли сайт на новый сервер за одну ночь","note":"Ярослав","path":"/c/feed?post=p"}]""")) }))
         path.startsWith("/ai/chat?id=chat-rich") -> JSONObject().put("title", "Физика").put("messages", JSONArray().put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", RICH)))
         path.startsWith("/circle/wall") -> JSONObject("""{"hasMore":false,"nextOffset":3,"posts":[

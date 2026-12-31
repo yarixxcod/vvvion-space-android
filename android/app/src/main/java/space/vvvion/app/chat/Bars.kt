@@ -210,6 +210,8 @@ internal fun MenuSheets(desk: ChatDesk, menus: Menus) {
     if (desk.sheet == "rules") AiSettingsScreen(desk.ai, { menus.go("pet") }, ::close)
     if (desk.sheet == "pet") PetHome(desk.pet, desk.money, desk.ai.setup.face, { desk.ai.setup.wear(it) }, then { menus.go("shop") }, then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
     if (desk.sheet == "sounds") SoundSheet(::close)
+    // The name of the person is needed for "a gift for myself".
+    if (desk.sheet == "gift") androidx.compose.runtime.LaunchedEffect(Unit) { if (desk.account.account == null) desk.account.refresh() }
     if (desk.sheet == "gift") GiftSheet(desk.money, desk.giftTo, desk.account.account?.handle.orEmpty(), then { menus.go("bank"); desk.money.sheet = "topup" }, ::close)
     if (desk.sheet in ACCOUNT_SHEETS) androidx.compose.runtime.key(desk.sheet) { AccountScreens(desk, menus, desk.sheet, ::close) }
     if (desk.sheet == "account") Sheet(null, ::close) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { ProfileBody(desk, menus) { run -> close(); run() } } }

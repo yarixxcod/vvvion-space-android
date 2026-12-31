@@ -187,7 +187,9 @@ private fun MessageRow(people: PeopleStore, store: RoomStore, row: Message, lit:
                 if (row.problem != null) Meta(store, row)
             } else if (bare) Box(Modifier.then(if (lit) Modifier.border(2.dp, p.accent, RoundedCornerShape(18.dp)) else Modifier).then(hold)) { Shots(store, row, images, true) { Meta(store, row, Modifier.padding(bottom = 2.dp), Color.White) } }
             else Column(Modifier.clip(shape).then(if (row.mine) Modifier.background(p.outgoing) else Modifier.background(p.incoming)).border(if (lit) 2.dp else 1.dp, if (lit) p.accent else if (row.mine) p.edge else p.hair, shape).then(hold)
-                .padding(if (images.isNotEmpty()) PaddingValues(5.dp) else PaddingValues(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp)).then(if (voices.isNotEmpty() || others.isNotEmpty()) Modifier.fillMaxWidth() else if (images.isNotEmpty()) Modifier.widthIn(max = 290.dp) else Modifier.width(IntrinsicSize.Max).widthIn(min = 64.dp))) {
+                .padding(if (images.isNotEmpty()) PaddingValues(5.dp) else PaddingValues(start = 13.dp, end = 13.dp, top = 9.dp, bottom = 7.dp))
+                // Answers of a model, maps and cards measure themselves by the width they get: a bubble around them must not ask how wide they would like to be.
+                .then(if (voices.isNotEmpty() || others.isNotEmpty() || row.ai) Modifier.fillMaxWidth() else if (row.cards.isNotEmpty()) Modifier.width(286.dp) else if (images.isNotEmpty()) Modifier.widthIn(max = 290.dp) else Modifier.width(IntrinsicSize.Max).widthIn(min = 64.dp))) {
                 val inner = Modifier.padding(horizontal = if (images.isNotEmpty()) 7.dp else 0.dp)
                 if (!row.mine && store.room.group) Text(row.name, inner.padding(bottom = 2.dp), color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
                 row.quote?.let { quote -> Row(inner.padding(bottom = 6.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(9.dp)).background(p.well).clickable { store.jump(quote.id) }) {

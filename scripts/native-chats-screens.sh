@@ -78,8 +78,9 @@ fi
 if part screens-2; then
 look media media false "эфир"
 look media-light media true "эфир"
-look room-cards room-cards false "aigerim"
-look room-cards-light room-cards true "aigerim"
+look room-cards room-cards false "Как мы перенесли"
+adb shell input swipe 540 600 540 1700 300; sleep 1; adb exec-out screencap -p > shots/room-cards-top.png
+look room-cards-light room-cards true "Как мы перенесли"
 look rich rich false "Второй шаг"
 look rich-light rich true "Второй шаг"
 adb shell input swipe 540 500 540 1700 300; sleep 1; adb exec-out screencap -p > shots/rich-top.png
