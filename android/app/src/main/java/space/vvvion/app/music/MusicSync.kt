@@ -208,7 +208,7 @@ internal object MusicSync {
     /** Two places of one song in a queue are one here, so the song is looked up by its address. */
     private fun placeOf(now: JSONObject, songs: List<Song>): Int { val src = now.optJSONArray("items")?.optJSONObject(now.optInt("index"))?.optString("src"); return songs.indexOfFirst { it.src == src }.coerceAtLeast(0) }
     /** For the pictures of the screens in the tests. */
-    internal fun pretend(next: Far) = show(next)
+    internal fun pretend(next: Far) { hold = SystemClock.elapsedRealtime() + 60_000; show(next) }
     private fun show(next: Far?) { if (far != next) { far = next; NativePlayer.watcher?.accept("queue") } }
     /** The other device has stopped: the same song stands here at the same second. */
     private fun rest(was: Far?) { if (was == null) return; far = null; settle(was, false) }

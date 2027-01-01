@@ -111,7 +111,7 @@ internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, 
     // The same for content that grew afterwards (an answer in place of the spinner): the sheet moves up to show all of it.
     var tall by remember { mutableIntStateOf(0) }
     LaunchedEffect(tall) { if (tall > 0) { delay(80); if (state.targetValue != SheetValue.Hidden) state.show() } }
-    ModalBottomSheet(onClose, sheetState = state, containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
+    ModalBottomSheet(onClose, if (edge) Modifier.statusBarsPadding().padding(top = 14.dp) else Modifier, sheetState = state, containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), dragHandle = if (edge) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() })) {
         Column(Modifier.fillMaxWidth().tapBuzz(LocalContext.current).onSizeChanged { tall = it.height }.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = if (edge) 0.dp else 16.dp, end = if (edge) 0.dp else 16.dp, bottom = 20.dp).imePadding()) {
             if (title != null) Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

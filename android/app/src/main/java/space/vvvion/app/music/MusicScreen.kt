@@ -35,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -744,12 +745,12 @@ internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay
     val loader = LocalPictures.current
     val photo = now?.image?.ifEmpty { null }
     val side = Modifier.padding(horizontal = 18.dp)
-    Box(Modifier.fillMaxWidth().height(if (now != null && photo == null) 230.dp else 372.dp)) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .5f), lerp(p.elev, p.ok, .28f)))), Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(if (now != null && photo == null) 230.dp else 372.dp).clipToBounds()) {
+        Box(Modifier.fillMaxSize().padding(bottom = 1.dp).background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .5f), lerp(p.elev, p.ok, .28f)))), Alignment.Center) {
             Text((now?.title ?: name).take(1).uppercase(), color = Color.White.copy(alpha = .4f), fontSize = 110.sp, lineHeight = 120.sp, fontWeight = FontWeight.Bold)
             if (photo != null && loader != null) AsyncImage(wire.picture(photo), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = PORTRAIT)
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .2f), .2f to Color.Transparent, .42f to Color.Transparent, .78f to p.elev.copy(alpha = .76f), 1f to p.elev)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .2f), .2f to Color.Transparent, .42f to Color.Transparent, .78f to p.elev.copy(alpha = .76f), .985f to p.elev, 1f to p.elev)))
         Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(44.dp, 4.dp).clip(CircleShape).background(SNOW.copy(alpha = .6f)))
         Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(44.dp).clip(CircleShape).background(NIGHT.copy(alpha = .5f)).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = tr("Закрыть", "Close", "Жабу") }, Alignment.Center) { Glyph(Icons.Close, 20.dp, SNOW) }
         Column(Modifier.align(Alignment.BottomStart).then(side)) {

@@ -123,7 +123,7 @@ private fun WaveCard(music: MusicStore) {
 }
 /** Any words about a mood or an occasion, and a model puts the songs together from what is here. */
 @Composable
-private fun DjCard(music: MusicStore) {
+internal fun DjCard(music: MusicStore) {
     val p = LocalPalette.current
     val host = LocalHost.current
     val context = LocalContext.current

@@ -62,6 +62,8 @@ look me-light me true "Алматы"
 look edit edit false "Публичн\|ПУБЛИЧН\|PUBLIC"
 look away away false "18 мес\|18 months"
 look away-kept away-kept false "хранится всегда\|kept forever"
+look dj dj false "ИИ-диджей\|AI DJ"; hit "В дорогу|For the road"; sleep 2; adb exec-out screencap -p > shots/dj-mix.png
+look dj-light dj true "ИИ-диджей\|AI DJ"
 look music-far music-far false "Слушать здесь\|Listen here"
 # The new look opens from under the finger; with animations on, as on a real phone.
 adb shell settings put global animator_duration_scale 1; adb shell am force-stop space.vvvion.app; sleep 1
