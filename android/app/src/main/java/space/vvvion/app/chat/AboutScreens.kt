@@ -208,9 +208,9 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.26.0" to listOf(
-    tr("Будильник, таймер и секундомер. Звонят и без интернета, поставить можно словами: «Разбуди меня завтра в 7»", "Alarm clock, timer and stopwatch. They ring without the internet, and you can set them in words: “Wake me tomorrow at 7”", "Оятқыш, таймер және секундомер. Интернетсіз де шырылдайды, сөзбен қоюға болады: «Ертең 7-де оят»"),
-    tr("Файлы загружаются быстрее и без рывков, видна скорость", "Files upload faster and without stops, and you see the speed", "Файлдар жылдамырақ әрі үзіліссіз жүктеледі, жылдамдығы көрінеді"),
-    tr("Последние чаты открываются без интернета", "Recent chats open without the internet", "Соңғы чаттар интернетсіз ашылады"),
-    tr("Чарт VVVion и число прослушиваний песен", "The VVVion chart and how many times songs were played", "VVVion чарты және әндердің тыңдалу саны"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.27.0" to listOf(
+    tr("Живое фото профиля: GIF или видео играет в кружке", "A moving profile photo: a GIF or a video plays in the circle", "Қозғалатын профиль фотосы: GIF немесе бейне дөңгелекте ойнайды"),
+    tr("Код на входе больше не мешает выбирать файлы и снимать фото", "The app lock no longer gets in the way of choosing files and taking photos", "Кіру коды енді файл таңдауға және фото түсіруге кедергі жасамайды"),
+    tr("Видеосообщения остаются кружками и во вложениях", "Video messages stay round in the files too", "Бейнехабарлар тіркемелерде де дөңгелек"),
+    tr("Можно выбрать срок, после которого пустой аккаунт удалится сам", "Choose how long you may be away before the account deletes itself", "Кірмесеңіз, аккаунт өздігінен жойылатын мерзімді таңдауға болады"),
 )

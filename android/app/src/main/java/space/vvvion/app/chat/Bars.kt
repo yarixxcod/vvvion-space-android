@@ -194,7 +194,7 @@ internal fun quickDeeds(desk: ChatDesk, menus: Menus): Map<String, List<Deed>> {
 // ---------- sheets of the menus ----------
 
 /** The screens of [AccountScreens] that open by themselves. */
-internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about", "lock", "push")
+internal val ACCOUNT_SHEETS = setOf("me", "edit", "settings", "app", "about", "lock", "push", "away")
 
 /** The sheets that open from the tabs. "more" and "account" stand in for "Сервисы" and "Профиль" when the native part is switched off or the server is too old for it. */
 @Composable
