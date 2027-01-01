@@ -196,7 +196,9 @@ internal object MusicSync {
             val index = (if (same) now.optInt("index") else placeOf(now, songs)).coerceIn(0, songs.size - 1)
             val length = now.optLong("length").takeIf { it > 0 } ?: before?.takeIf { it.songs.getOrNull(it.index)?.src == songs[index].src }?.length ?: 0
             if (!same) dress(songs)
-            show(Far(songs, index, now.optLong("at"), SystemClock.elapsedRealtime(), length, true, now.optString("name"), now.optString("mark"), whose, now.optBoolean("wave")))
+            // A second of difference between two clocks would only make the line jump.
+            val near = before?.takeIf { it.playing && it.songs.getOrNull(it.index)?.src == songs[index].src && kotlin.math.abs(it.now() - now.optLong("at")) < 1_200 }
+            show(Far(songs, index, near?.at ?: now.optLong("at"), near?.since ?: SystemClock.elapsedRealtime(), length, true, now.optString("name"), now.optString("mark"), whose, now.optBoolean("wave")))
             return
         }
         shut = ""
