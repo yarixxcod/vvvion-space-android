@@ -297,7 +297,7 @@ private fun Caption(text: String) = Text(text.uppercase(), Modifier.padding(star
 private fun RowScope.Choice(icon: ImageVector, text: String, on: Boolean, role: Role = Role.Button, framed: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(15.dp)
-    Row(Modifier.weight(1f).height(48.dp).clip(shape).background(if (on) p.accent.copy(alpha = .2f) else if (framed) p.soft else Color.Transparent).border(1.dp, if (on) p.accent.copy(alpha = .55f) else if (framed) p.hair else Color.Transparent, shape)
+    Row(Modifier.weight(1f).height(48.dp).clip(shape).background(if (on) p.wash.copy(alpha = .2f) else if (framed) p.soft else Color.Transparent).border(1.dp, if (on) p.accent.copy(alpha = .55f) else if (framed) p.hair else Color.Transparent, shape)
         .clickable(role = role, onClick = onClick).semantics { selected = on }.padding(horizontal = 5.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Glyph(icon, 16.dp, if (on) p.fg else p.muted)
         Text(text, Modifier.weight(1f, false), color = if (on) p.fg else p.muted, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -359,7 +359,7 @@ private fun RoleFace(role: AiRole?, size: Dp) {
     val p = LocalPalette.current
     val pictures = LocalPictures.current
     if (role != null && role.face.isNotEmpty() && pictures != null) AsyncImage(LocalWire.current.picture(role.face), null, pictures, Modifier.size(size).clip(CircleShape).background(p.soft), contentScale = ContentScale.Crop)
-    else Box(Modifier.size(size).clip(CircleShape).background(p.accent.copy(alpha = .15f)), Alignment.Center) { Glyph(if (role == null) Icons.Spark else Lucide.Person, size * .46f, p.accentText) }
+    else Box(Modifier.size(size).clip(CircleShape).background(p.wash.copy(alpha = .15f)), Alignment.Center) { Glyph(if (role == null) Icons.Spark else Lucide.Person, size * .46f, p.accentText) }
 }
 /** Behind the name of the model: which one answers, how long it thinks and whom it plays. */
 @Composable

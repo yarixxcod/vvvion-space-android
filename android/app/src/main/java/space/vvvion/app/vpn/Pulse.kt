@@ -62,7 +62,7 @@ internal fun Pulse(all: List<Pair<Long, Long>>, say: (Long) -> String) {
             }
             clipRect {
                 val down = line { it.first }
-                drawPath(Path().apply { addPath(down); lineTo(place(all.lastIndex, 0).x, low); lineTo(place(0, 0).x, low); close() }, Brush.verticalGradient(listOf(p.accent.copy(alpha = .42f), Color.Transparent), 0f, low))
+                drawPath(Path().apply { addPath(down); lineTo(place(all.lastIndex, 0).x, low); lineTo(place(0, 0).x, low); close() }, Brush.verticalGradient(listOf(p.wash.copy(alpha = .42f), Color.Transparent), 0f, low))
                 drawPath(line { it.second }, p.ok, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(down, p.accent, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }

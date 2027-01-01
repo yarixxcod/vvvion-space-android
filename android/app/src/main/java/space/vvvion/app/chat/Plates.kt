@@ -29,12 +29,15 @@ import androidx.compose.ui.unit.sp
 /** The surface of a big card. [glow]: a soft light of this colour in the upper right corner. */
 internal fun Modifier.plate(p: ChatPalette, glow: Color? = null, round: Dp = 26.dp): Modifier {
     val shape = RoundedCornerShape(round)
-    return clip(shape).background(p.elev).drawBehind { if (glow != null) drawRect(Brush.radialGradient(listOf(glow.copy(alpha = if (p.light) .22f else .34f), Color.Transparent), Offset(size.width, 0f), maxOf(size.width * .8f, 1f))) }
-        .border(1.dp, if (glow != null) glow.copy(alpha = .28f) else p.hair, shape)
+    val lamp = glow?.let { if (p.light) vivid(it) else it }
+    return clip(shape).background(p.elev).drawBehind { if (lamp != null) drawRect(Brush.radialGradient(listOf(lamp.copy(alpha = if (p.light) .26f else .34f), Color.Transparent), Offset(size.width, 0f), maxOf(size.width * .8f, 1f))) }
+        .border(1.dp, if (lamp != null) lamp.copy(alpha = if (p.light) .36f else .28f) else p.hair, shape)
 }
+/** A thin layer of a colour under a word or an icon of the same colour. */
+internal fun ChatPalette.haze(ink: Color) = if (light) vivid(ink).copy(alpha = .2f) else ink.copy(alpha = .15f)
 /** An icon on a tinted square. */
 @Composable
-internal fun Mark(icon: ImageVector, ink: Color, size: Dp = 44.dp, round: Boolean = false) = Box(Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * .32f)).background(ink.copy(alpha = .15f)), Alignment.Center) { Glyph(icon, size * .46f, ink) }
+internal fun Mark(icon: ImageVector, ink: Color, size: Dp = 44.dp, round: Boolean = false) = Box(Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * .32f)).background(LocalPalette.current.haze(ink)), Alignment.Center) { Glyph(icon, size * .46f, ink) }
 
 /** The name of a group of cards. */
 @Composable
@@ -43,7 +46,7 @@ internal fun PartHead(text: String, modifier: Modifier = Modifier, side: (@Compo
     side?.invoke()
 }
 @Composable
-internal fun Tag(text: String, ink: Color, modifier: Modifier = Modifier) = CoinText(text, modifier.clip(CircleShape).background(ink.copy(alpha = .15f)).padding(horizontal = 10.dp, vertical = 5.dp), color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun Tag(text: String, ink: Color, modifier: Modifier = Modifier) = CoinText(text, modifier.clip(CircleShape).background(LocalPalette.current.haze(ink)).padding(horizontal = 10.dp, vertical = 5.dp), color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** A button with an icon before its words. */
 @Composable

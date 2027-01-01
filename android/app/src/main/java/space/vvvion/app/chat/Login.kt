@@ -227,7 +227,7 @@ internal fun LoginScreen(desk: ChatDesk, menus: Menus, /** Already waits for the
     Dialog(::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(window, p.light) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = p.light; isAppearanceLightNavigationBars = p.light } }
-        Column(Modifier.fillMaxSize().background(p.bg).background(Brush.verticalGradient(listOf(p.accent.copy(alpha = .16f), Color.Transparent), 0f, 900f)).tapBuzz(context).safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(p.bg).background(Brush.verticalGradient(listOf(p.wash.copy(alpha = .16f), Color.Transparent), 0f, 900f)).tapBuzz(context).safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 IsleButton(if (way == Way.IN) Icons.Close else Icons.Back, if (way == Way.IN) tr("Закрыть", "Close", "Жабу") else tr("Назад", "Back", "Артқа"), ::back)
                 IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { onClose(); desk.sheet = "settings" })

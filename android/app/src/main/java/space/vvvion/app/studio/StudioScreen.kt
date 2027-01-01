@@ -187,7 +187,7 @@ private fun Scene(title: String?, text: String, onChange: (String) -> Unit, hint
 @Composable
 internal fun Chip(text: String, on: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (on) p.accent.copy(alpha = .22f) else p.soft).border(1.dp, if (on) p.accent.copy(alpha = .5f) else p.hair, CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (on) p.wash.copy(alpha = .22f) else p.soft).border(1.dp, if (on) p.accent.copy(alpha = .5f) else p.hair, CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
         if (icon != null) Glyph(icon, 15.dp, p.accentText)
         Text(text, Modifier.widthIn(max = 240.dp), color = if (on) p.fg else p.muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -225,7 +225,7 @@ private fun Director(store: StudioStore, first: String, onClose: () -> Unit) = S
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), Arrangement.spacedBy(6.dp)) { for (one in store.groups) Chip(one.name, one.id == group) { group = one.id } }
     LazyVerticalGrid(GridCells.Adaptive(140.dp), Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 460.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(store.tricks.filter { it.group == group }, key = { it.id }) { trick -> val on = trick.id in store.picked
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.accent.copy(alpha = .22f) else p.soft).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.Checkbox) { store.turn(trick) }.semantics { selected = on }.padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(trick.name, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis); if (on) Glyph(Icons.Check, 16.dp, p.accentText) }
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.wash.copy(alpha = .22f) else p.soft).border(1.dp, if (on) p.accent else Color.Transparent, RoundedCornerShape(18.dp)).clickable(role = Role.Checkbox) { store.turn(trick) }.semantics { selected = on }.padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(trick.name, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis); if (on) Glyph(Icons.Check, 16.dp, p.accentText) }
         }
     }
     MainButton(if (store.picked.isEmpty()) tr("Готово", "Done", "Дайын") else tr("Готово, выбрано: ", "Done, chosen: ", "Дайын, таңдалды: ") + store.picked.size, Modifier.padding(top = 12.dp).fillMaxWidth(), onClick = onClose)

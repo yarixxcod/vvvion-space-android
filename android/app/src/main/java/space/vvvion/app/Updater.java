@@ -55,9 +55,12 @@ class Updater {
     void maybeCheck() {
         SharedPreferences sp = a.getSharedPreferences("upd", Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
-        if (busy || dialogOpen || now - sp.getLong("last", 0) < INTERVAL) return;
+        if (busy || dialogOpen || !due(now, sp.getLong("last", 0))) return;
         run(false);
     }
+
+    /** A clock that was moved back does not put the check off until it catches up. */
+    static boolean due(long now, long last) { return now < last || now - last >= INTERVAL; }
 
     /** Manual check from the settings: always shows a result. */
     void checkNow() {
@@ -79,7 +82,7 @@ class Updater {
                 busy = false;
                 if (a.isFinishing() || a.isDestroyed()) return;
                 SharedPreferences sp = a.getSharedPreferences("upd", Context.MODE_PRIVATE);
-                if (fb == null) { if (manual) showResult(nf ? tr("Нет соединения", "No connection", "Байланыс жоқ") : tr("Не удалось проверить", "Could not check", "Тексеру мүмкін болмады"), nf ? tr("Проверьте интернет и повторите проверку обновлений.", "Check the internet and try again.", "Интернетті тексеріп, қайталаңыз.") : tr("Сервер не ответил. Попробуйте позже.", "The server did not answer. Try again later.", "Сервер жауап бермеді. Кейінірек көріңіз."), true); return; }
+                if (fb == null) { if (manual) showResult(nf ? tr("Нет соединения", "No connection", "Байланыс жоқ") : tr("Не удалось проверить", "Could not check", "Тексеру мүмкін болмады"), nf ? tr("Проверьте интернет и повторите проверку обновлений.", "Check the internet and try again.", "Интернетті тексеріп, қайталаңыз.") : tr("На сервере ошибка. Попробуйте позже.", "The server has a problem. Try again later.", "Серверде қате. Кейінірек көріңіз."), true); return; }
                 sp.edit().putLong("last", now).apply();
                 UpdateInfo u = UpdateInfo.parse(fb, currentCode());
                 if (u.status == UpdateInfo.Status.INVALID) { if (manual) showResult(tr("Не удалось проверить", "Could not check", "Тексеру мүмкін болмады"), tr("Файл версии на сервере повреждён. Попробуйте позже.", "The version file on the server is broken. Try again later.", "Сервердегі нұсқа файлы бүлінген. Кейінірек көріңіз."), true); return; }

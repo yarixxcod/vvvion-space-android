@@ -151,7 +151,7 @@ internal fun Days(days: List<Pair<String, Long>>) {
                 Canvas(Modifier.weight(1f).fillMaxWidth()) {
                     if (one.second <= 0) { drawCircle(p.fg.copy(alpha = .16f), 2.5.dp.toPx(), Offset(size.width / 2, size.height - 3.dp.toPx())); return@Canvas }
                     val wide = minOf(size.width, 30.dp.toPx()); val tall = (size.height * one.second / top * rise.value).coerceAtLeast(6.dp.toPx())
-                    drawRoundRect(if (on) p.accent else p.accent.copy(alpha = .38f), Offset((size.width - wide) / 2, size.height - tall), Size(wide, tall), androidx.compose.ui.geometry.CornerRadius(minOf(wide / 2, 8.dp.toPx(), tall / 2)))
+                    drawRoundRect(if (on) p.accent else p.wash.copy(alpha = .38f), Offset((size.width - wide) / 2, size.height - tall), Size(wide, tall), androidx.compose.ui.geometry.CornerRadius(minOf(wide / 2, 8.dp.toPx(), tall / 2)))
                 }
                 Text(if (days.size > 9) one.first.takeLast(2).trimStart('0') else weekday(one.first), color = if (on) p.fg else p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
             }

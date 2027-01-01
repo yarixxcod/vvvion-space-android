@@ -187,7 +187,7 @@ private fun Head(text: String, action: String? = null, onAction: () -> Unit = {}
 private fun Mark(icon: ImageVector, size: androidx.compose.ui.unit.Dp, image: String? = null, round: Boolean = false) {
     val p = LocalPalette.current
     val loader = LocalPictures.current
-    Box(Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * .32f)).background(p.accent.copy(alpha = .16f)), Alignment.Center) {
+    Box(Modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * .32f)).background(p.wash.copy(alpha = .16f)), Alignment.Center) {
         Glyph(icon, size * .43f, p.accentText)
         if (image != null && loader != null) AsyncImage(LocalWire.current.picture(image), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }

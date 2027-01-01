@@ -266,7 +266,7 @@ internal fun AiCallScreen(store: AiStore, onClose: () -> Unit) {
     val loud by animateFloatAsState(call.level, tween(110), label = "level")
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
         (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        Column(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).background(Brush.radialGradient(listOf(p.accent.copy(alpha = .2f), Color.Transparent))).safeDrawingPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).background(Brush.radialGradient(listOf(p.wash.copy(alpha = .2f), Color.Transparent))).safeDrawingPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(role?.name ?: "VVVion", fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
                 Text(listOf(store.modelName, callClock(now - call.began)).filter { it.isNotEmpty() }.joinToString(", "), color = p.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

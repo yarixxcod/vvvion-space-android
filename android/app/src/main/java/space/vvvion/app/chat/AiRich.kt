@@ -98,7 +98,7 @@ private fun StepRow(all: List<AiStep>, step: AiStep, last: Boolean) {
     val hot = step.status == "running" || step.status == "waiting"
     val line = p.line
     Row(Modifier.fillMaxWidth().drawBehind { if (!last) drawLine(line, Offset(13.dp.toPx(), 28.dp.toPx()), Offset(13.dp.toPx(), size.height), 1.dp.toPx()) }.padding(bottom = 9.dp), Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(when (step.status) { "running" -> p.accent.copy(alpha = .14f); "waiting" -> p.accent; "error" -> p.danger.copy(alpha = .14f); else -> p.subtle }), Alignment.Center) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(when (step.status) { "running" -> p.wash.copy(alpha = .14f); "waiting" -> p.accent; "error" -> p.danger.copy(alpha = .14f); else -> p.subtle }), Alignment.Center) {
             if (step.status == "running") CircularProgressIndicator(Modifier.size(26.dp), p.accent, 1.5.dp)
             Glyph(if (step.status == "error") Icons.Close else stepIcon(step.tool), 13.dp, when (step.status) { "running" -> p.accentText; "waiting" -> p.accentFg; "error" -> p.danger; else -> p.muted })
         }

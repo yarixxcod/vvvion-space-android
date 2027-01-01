@@ -115,7 +115,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         launches = ap.getInt("launches", 0) + 1; ap.edit().putInt("launches", launches).apply();
         AppNotifier.ensureChannels(this);
         themeColor = ap.getInt("themeColor", BG); themeLight = ap.getBoolean("themeLight", false);   // last site theme, applied once the launch loader is gone (no flash)
-        new Thread(() -> { try { CaptureProvider.cleanup(this); } catch (Exception ignored) {} try { Reminders.rearm(getApplicationContext()); } catch (Exception ignored) {} }, "vv-clean").start();
+        new Thread(() -> { try { CaptureProvider.cleanup(getApplicationContext()); } catch (Exception ignored) {} try { Reminders.rearm(getApplicationContext()); } catch (Exception ignored) {} }, "vv-clean").start();
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.getOverlay().add(topScrim);
@@ -316,6 +316,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             @Override public void onReceivedSslError(WebView v, SslErrorHandler handler, android.net.http.SslError error) {
                 // Certificate errors must never be bypassed, even when offline or reconnecting.
                 handler.cancel();
+                if (!NativeUrlPolicy.certificateBreaksPage(error == null ? null : error.getUrl(), v.getUrl())) { Diag.count("sslElsewhere"); return; }
                 mainFailed = true;
                 failedUrl = error == null ? null : error.getUrl();
                 showOfflineScreen(failedUrl == null ? HOME : failedUrl);

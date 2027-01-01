@@ -39,6 +39,16 @@ final class NativeUrlPolicy {
     static boolean mayCarryCredentials(String url) { return isTrusted(url); }
 
     /** Update / download pages: https, canonical host, no credentials. */
+    /** A certificate error matters for the whole screen only when it is the page itself. One of a picture or a frame from elsewhere is just refused. */
+    static boolean certificateBreaksPage(String failed, String page) {
+        if (failed == null) return true;
+        try {
+            String host = new URI(failed).getHost();
+            if (host == null || HOST.equals(host)) return true;
+            return page == null || host.equalsIgnoreCase(new URI(page).getHost());
+        } catch (Exception ignored) { return true; }
+    }
+
     static boolean isTrustedDownloadUrl(String value) { return isTrusted(value); }
 
     /** Browser-style external schemes the app may hand to another app. */

@@ -297,9 +297,14 @@ final class Bridge {
         final Uri u = Uri.parse(url.trim());
         String sc = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
         if (!(sc.equals("https") || sc.equals("http") || sc.equals("tg") || sc.equals("mailto") || sc.equals("tel"))) return false;
-        final java.util.concurrent.FutureTask<Boolean> f = new java.util.concurrent.FutureTask<>(() -> a.openExternal(u));
+        final java.util.concurrent.atomic.AtomicBoolean begun = new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.FutureTask<Boolean> f = new java.util.concurrent.FutureTask<>(() -> { begun.set(true); return a.openExternal(u); });
         a.ui.post(f);
-        try { return f.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (Throwable e) { return true; }
+        try { return f.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (java.util.concurrent.TimeoutException e) {
+            // Already opening: the page must not open it a second time. Not begun: it never will.
+            if (begun.get()) return true;
+            f.cancel(false); return begun.get();
+        } catch (Throwable e) { return false; }
     }
 
     /** 4.3.0: a document of the site in the viewer of the app. */
@@ -360,12 +365,19 @@ final class Bridge {
     @JavascriptInterface public void dlEnd(String capability, String id) { if (ok(capability)) a.downloads.end(id); }
     @JavascriptInterface public void dlFail(String capability, String id) { if (ok(capability)) a.downloads.fail(id); }
 
+    /** A small file can hold a huge picture: the notification and the lock screen need no more than this. */
+    private static final int COVER_PX = 640;
     private static Bitmap decodeCover(String dataUrl) {
         try {
             int i = dataUrl.indexOf(',');
             byte[] b = Base64.decode(i >= 0 ? dataUrl.substring(i + 1) : dataUrl, Base64.DEFAULT);
             if (b.length > 2_000_000) return null;
-            return BitmapFactory.decodeByteArray(b, 0, b.length);
+            BitmapFactory.Options size = new BitmapFactory.Options(); size.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(b, 0, b.length, size);
+            if (size.outWidth <= 0 || size.outHeight <= 0) return null;
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 1;
+            while (Math.max(size.outWidth, size.outHeight) / (o.inSampleSize * 2) >= COVER_PX) o.inSampleSize *= 2;
+            return BitmapFactory.decodeByteArray(b, 0, b.length, o);
         } catch (Exception e) { return null; }
     }
 }

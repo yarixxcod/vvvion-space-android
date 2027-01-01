@@ -18,12 +18,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -105,8 +112,30 @@ private class PostGradient(private val angle: Int, private val stops: List<Pair<
 private val INLINE_TAGS = setOf("b", "i", "u", "s", "mark", "small", "sub", "sup", "code", "a", "span", "br")
 private fun PostNode.inline(): Boolean = this is PostNode.Words || this is PostNode.Mark && tag in INLINE_TAGS && kids.all { it.inline() }
 
+/** How far two colours are from each other, as WCAG counts it: 1 is the same, 21 is black on white. */
+internal fun contrast(one: Color, two: Color): Float { val a = one.luminance(); val b = two.luminance(); return (maxOf(a, b) + .05f) / (minOf(a, b) + .05f) }
+private const val SEEN = 3.6f
+internal fun worst(ink: Color, grounds: List<Color>) = grounds.minOfOrNull { contrast(ink.compositeOver(it), it) } ?: 21f
+/** The colour of the author when it can be read on what lies under it, else the nearest one that can. */
+internal fun readable(ink: Color, grounds: List<Color>): Color {
+    if (grounds.isEmpty() || worst(ink, grounds) >= SEEN) return ink
+    val end = if (worst(Color.White, grounds) >= worst(Color(0xFF17161A), grounds)) Color.White else Color(0xFF17161A)
+    val solid = ink.copy(alpha = 1f)
+    for (step in 1..9) lerp(solid, end, step / 10f).let { if (worst(it, grounds) >= SEEN) return it }
+    return end
+}
+/** On a dark card of a light theme the words, links and lines are those of the night, and the other way round. */
+internal fun ChatPalette.over(grounds: List<Color>): ChatPalette = if (grounds.isEmpty() || worst(fg, grounds) >= 4.5f) this else other().let { if (worst(it.fg, grounds) > worst(fg, grounds)) it else this }
+/** What a word wears: a token follows the card it stands on, and a colour of the author is moved only when it cannot be read. */
+internal fun inkOn(asked: String?, given: Color, outer: ChatPalette, inner: ChatPalette, grounds: List<Color>): Color {
+    val own = postColor(asked, outer)
+    if (own == null) return if (inner === outer || worst(given, grounds) >= SEEN) readable(given, grounds) else when (given) { outer.muted -> inner.muted; outer.faint -> inner.faint; outer.fg -> inner.fg; else -> readable(given, grounds) }
+    if (worst(own, grounds) >= SEEN) return own
+    return readable(postColor(asked, inner) ?: own, grounds)
+}
+
 /** What a mark hands down to the words in it. */
-private data class Ink(val color: Color, val size: TextUnit, val line: TextUnit, val weight: Int, val italic: Boolean, val align: TextAlign, val spacing: Float)
+private data class Ink(/** What lies under the words: one colour, or all of a gradient. */ val grounds: List<Color>, val color: Color, val size: TextUnit, val line: TextUnit, val weight: Int, val italic: Boolean, val align: TextAlign, val spacing: Float)
 
 /** The body of a post. A long one is shown to a third of the screen, as on the site. */
 @Composable
@@ -114,9 +143,13 @@ internal fun PostBody(text: String?, nodes: List<PostNode>?, whole: Boolean = fa
     val p = LocalPalette.current
     var open by remember { mutableStateOf(whole) }
     var over by remember { mutableStateOf(false) }
-    val ink = Ink(p.fg, 16.sp, 26.sp, 400, false, TextAlign.Start, 0f)
+    val ink = Ink(listOf(p.bg), p.fg, 16.sp, 26.sp, 400, false, TextAlign.Start, 0f)
     Column(Modifier.fillMaxWidth().animateContentSize(Motion.firm())) {
-        Layout({ Box(Modifier.fillMaxWidth()) { if (nodes != null) Blocks(nodes, ink) else Text(rich(text.orEmpty()), color = p.fg, fontSize = 16.sp, lineHeight = 25.sp) } }, Modifier.fillMaxWidth().clipToBounds()) { items, limits ->
+        Layout({ Box(Modifier.fillMaxWidth()) { if (nodes != null) Blocks(nodes, ink) else Text(rich(text.orEmpty()), color = p.fg, fontSize = 16.sp, lineHeight = 25.sp) } }, Modifier.fillMaxWidth().clipToBounds().then(if (over && !open) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            // A long post leaves softly and is not cut by a line.
+            drawContent()
+            drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - 64.dp.toPx(), size.height), blendMode = BlendMode.DstIn)
+        } else Modifier)) { items, limits ->
             val content = items[0].measure(limits.copy(minHeight = 0, maxHeight = Constraints.Infinity))
             val most = 368.dp.roundToPx()
             val tall = content.height > most + 8.dp.roundToPx()
@@ -138,23 +171,27 @@ private fun Blocks(nodes: List<PostNode>, ink: Ink, gap: Dp = 9.dp) = Column(Mod
 private fun Run(nodes: List<PostNode>, ink: Ink, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val host = LocalHost.current
-    val words = remember(nodes, ink, p) { inlineText(nodes, p) { host.open(if (it.startsWith("/")) "https://vvvion.space$it" else it) } }
+    val words = remember(nodes, ink, p) { inlineText(nodes, p, ink.color, ink.grounds) { host.open(if (it.startsWith("/")) "https://vvvion.space$it" else it) } }
     if (words.isBlank()) return
     Text(words, modifier.fillMaxWidth(), color = ink.color, fontSize = ink.size, lineHeight = ink.line, fontWeight = FontWeight(ink.weight), fontStyle = if (ink.italic) FontStyle.Italic else FontStyle.Normal, textAlign = ink.align, letterSpacing = if (ink.spacing == 0f) TextUnit.Unspecified else ink.spacing.em)
 }
 
-internal fun inlineText(nodes: List<PostNode>, p: ChatPalette, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+internal fun inlineText(nodes: List<PostNode>, p: ChatPalette, color: Color = Color.Unspecified, grounds: List<Color> = emptyList(), onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
     /** HTML knows one space between words, and none at the beginning of a line. */
     var fresh = true
-    fun walk(node: PostNode) {
+    fun walk(node: PostNode, given: Color, under: List<Color>) {
         when (node) {
             is PostNode.Words -> for (char in node.text) if (char == ' ' || char == '\n' || char == '\t' || char == '\r') { if (!fresh) append(' '); fresh = true } else { append(char); fresh = false }
             is PostNode.Mark -> {
                 if (node.tag == "br") { append('\n'); fresh = true; return }
                 val look = node.look
+                val back = postColor(look?.back, p) ?: when (node.tag) { "mark" -> Color(0xFFF6CF7C); "code" -> p.soft; else -> null }
+                val grounds = if (back == null || under.isEmpty()) under else under.map { back.compositeOver(it) }
+                val asked = postColor(look?.color, p) ?: if (node.tag == "mark") Color(0xFF231300) else null
+                val ink = (asked ?: given).let { if (it == Color.Unspecified) it else readable(it, grounds) }
                 val style = SpanStyle(
-                    color = postColor(look?.color, p) ?: if (node.tag == "mark") Color(0xFF231300) else Color.Unspecified,
-                    background = postColor(look?.back, p) ?: when (node.tag) { "mark" -> Color(0xFFF6CF7C); "code" -> p.soft; else -> Color.Unspecified },
+                    color = if (asked == null && ink == given) Color.Unspecified else ink,
+                    background = back ?: Color.Unspecified,
                     fontWeight = look?.weight?.takeIf { it > 0 }?.let { FontWeight(it) } ?: if (node.tag == "b") FontWeight.SemiBold else null,
                     fontStyle = if (node.tag == "i" || look?.italic == true) FontStyle.Italic else null,
                     fontFamily = if (node.tag == "code") FontFamily.Monospace else null,
@@ -164,19 +201,24 @@ internal fun inlineText(nodes: List<PostNode>, p: ChatPalette, onLink: (String) 
                     letterSpacing = look?.spacing?.takeIf { it != 0f }?.em ?: TextUnit.Unspecified,
                 )
                 val href = node.href
-                if (href != null) withLink(LinkAnnotation.Clickable(href, TextLinkStyles(style)) { onLink(href) }) { node.kids.forEach(::walk) } else withStyle(style) { node.kids.forEach(::walk) }
+                if (href != null) withLink(LinkAnnotation.Clickable(href, TextLinkStyles(style)) { onLink(href) }) { node.kids.forEach { walk(it, ink, grounds) } } else withStyle(style) { node.kids.forEach { walk(it, ink, grounds) } }
             }
         }
     }
-    nodes.forEach(::walk)
+    nodes.forEach { walk(it, color, grounds) }
 }
 
 @Composable
 private fun Block(node: PostNode.Mark, given: Ink) {
-    val p = LocalPalette.current
+    val outer = LocalPalette.current
     val look = node.look
+    val stops = look?.stops.orEmpty().mapNotNull { (color, at) -> postColor(color, outer)?.let { it to at } }
+    val back = postColor(look?.back, outer)
+    val grounds = if (stops.size > 1) stops.flatMap { (color, _) -> given.grounds.map { color.compositeOver(it) } }.distinct().take(12) else if (back != null) given.grounds.map { back.compositeOver(it) }.distinct() else given.grounds
+    val p = remember(outer, grounds) { outer.over(grounds) }
     val ink = given.copy(
-        color = postColor(look?.color, p) ?: if (node.tag == "blockquote") p.muted else given.color,
+        grounds = grounds,
+        color = remember(look, given.color, outer, p, grounds) { if (look?.color == null && node.tag == "blockquote") readable(p.muted, grounds) else inkOn(look?.color, given.color, outer, p, grounds) },
         size = when (node.tag) { "h1", "h2" -> 21.sp; "h3", "h4" -> 18.sp; "small" -> 14.sp; else -> given.size },
         line = when (node.tag) { "h1", "h2" -> 28.sp; "h3", "h4" -> 25.sp; "small" -> 20.sp; else -> given.line },
         weight = look?.weight?.takeIf { it > 0 } ?: if (node.tag.length == 2 && node.tag[0] == 'h' && node.tag != "hr" || node.tag == "b" || node.tag == "th" || node.tag == "summary") maxOf(600, given.weight) else given.weight,
@@ -185,16 +227,14 @@ private fun Block(node: PostNode.Mark, given: Ink) {
         spacing = look?.spacing?.takeIf { it != 0f } ?: given.spacing,
     )
     val shape = RoundedCornerShape(minOf(look?.round ?: 0f, 32f).dp)
-    val stops = look?.stops.orEmpty().mapNotNull { (color, at) -> postColor(color, p)?.let { it to at } }
-    val back = postColor(look?.back, p)
     var box: Modifier = Modifier.fillMaxWidth()
     if (look != null && look.opacity < 1f) box = box.alpha(look.opacity)
-    if (stops.size > 1) box = box.clip(shape).background(remember(look, p) { PostGradient(look!!.angle, stops) as Brush }) else if (back != null) box = box.clip(shape).background(back)
+    if (stops.size > 1) box = box.clip(shape).background(remember(look, outer) { PostGradient(look!!.angle, stops) as Brush }) else if (back != null) box = box.clip(shape).background(back)
     val edge = postColor(look?.lineColor, p)
     if (look != null && look.line > 0f && edge != null) box = box.border(look.line.dp, edge, shape)
     // One comfortable margin on a phone, whatever the author measured for a desktop.
     if (look != null && look.pad > 0f) box = box.padding(minOf(16f, maxOf(look.pad, 6f)).dp) else if (stops.size > 1 || back != null) box = box.padding(horizontal = 12.dp, vertical = 8.dp)
-    when (node.tag) {
+    CompositionLocalProvider(LocalPalette provides p) { when (node.tag) {
         "hr" -> Box(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(1.dp).background(p.line))
         "img" -> Picture(node)
         "pre" -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.well).border(1.dp, p.line, RoundedCornerShape(12.dp))) { CodeText(plainText(node.kids).trim('\n'), Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) }
@@ -220,7 +260,7 @@ private fun Block(node: PostNode.Mark, given: Ink) {
         }
         "h1", "h2", "h3", "h4" -> Box(box.padding(top = 4.dp).semantics { heading() }) { Blocks(node.kids, ink) }
         else -> Box(box) { Blocks(node.kids, ink) }
-    }
+    } }
 }
 private fun plainText(nodes: List<PostNode>): String = nodes.joinToString("") { when (it) { is PostNode.Words -> it.text; is PostNode.Mark -> if (it.tag == "br") "\n" else plainText(it.kids) } }
 

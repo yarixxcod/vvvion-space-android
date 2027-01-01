@@ -79,7 +79,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
     LaunchedEffect(nearEnd, shown.size) { if (nearEnd && shown.isNotEmpty()) store.loadMore() }
 
     Column(Modifier.fillMaxSize().background(p.bg).drawBehind {
-        drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = .08f), Color.Transparent), Offset(size.width * .78f, size.height * .12f), size.width * .8f))
+        drawRect(Brush.radialGradient(listOf(p.wash.copy(alpha = .08f), Color.Transparent), Offset(size.width * .78f, size.height * .12f), size.width * .8f))
         drawRect(Brush.radialGradient(listOf(p.ok.copy(alpha = .06f), Color.Transparent), Offset(size.width * .12f, size.height * .88f), size.width * .7f))
     }) {
         Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
@@ -196,7 +196,7 @@ private fun MessageRow(people: PeopleStore, store: RoomStore, row: Message, lit:
                     Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent))
                     Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) { Text(quote.name, color = p.accentText, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(quote.text.ifEmpty { tr("Вложение", "Attachment", "Тіркеме") }, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 } }
-                if (row.ai) Row(inner.padding(bottom = 6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(p.accent.copy(alpha = .2f), p.ok.copy(alpha = .2f)))).border(1.dp, p.edge, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(Icons.Spark, 13.dp, p.accentText); Text("VVVion AI", color = p.accentText, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) }
+                if (row.ai) Row(inner.padding(bottom = 6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(p.wash.copy(alpha = .2f), p.ok.copy(alpha = .2f)))).border(1.dp, p.edge, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(Icons.Spark, 13.dp, p.accentText); Text("VVVion AI", color = p.accentText, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) }
                 if (images.isNotEmpty()) Shots(store, row, images, false) { }
                 voices.forEach { VoiceNote(store, it, row) }
                 if (row.text.isNotEmpty()) Box(inner.padding(top = if (images.isNotEmpty()) 6.dp else if (voices.isNotEmpty()) 8.dp else 0.dp)) { if (row.ai) Markdown(row.text, false) else Text(rich(row.text, chips = true), lineHeight = 22.sp) }

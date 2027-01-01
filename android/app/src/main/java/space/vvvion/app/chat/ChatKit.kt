@@ -63,12 +63,14 @@ internal data class ChatPalette(
 ) {
     val soft = fg.copy(alpha = .06f)
     val hair = fg.copy(alpha = .09f)
-    val tint = accent.copy(alpha = .14f)
-    val edge = accent.copy(alpha = .30f)
+    /** For light, tints and soft fills. The accent of a day theme is dark ink, and a thin layer of it on paper is only grey. */
+    val wash = if (light) vivid(accent) else accent
+    val tint = wash.copy(alpha = if (light) .18f else .14f)
+    val edge = wash.copy(alpha = if (light) .42f else .30f)
     val well = bg.copy(alpha = .62f)
     val accentText = lerp(accent, fg, .12f)
     val incoming = fg.copy(alpha = .03f).compositeOver(elev)
-    val outgoing = Brush.linearGradient(listOf(accent.copy(alpha = .24f).compositeOver(elev), accent.copy(alpha = .14f).compositeOver(elev)))
+    val outgoing = Brush.linearGradient(listOf(wash.copy(alpha = .24f).compositeOver(elev), wash.copy(alpha = .14f).compositeOver(elev)))
 
     companion object {
         val Dark = ChatPalette(false, Color(0xFF0C0C0E), Color(0xFF141417), Color(0xFF1C1C21), Color(0xFFF4F2EE), Color(0xFFB0ADA6), Color(0xFF9A958C), Color(0xFF2E2E34), Color(0xFFC4B5E8), Color(0xFF1B1526), Color(0xFFE7A19C), Color(0xFF9DCCB6))

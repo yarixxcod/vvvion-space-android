@@ -80,7 +80,7 @@ internal class Menus(
 internal val ChatPalette.isle get() = if (light) elev else lerp(elev, fg, .08f)
 /** What is written on the colour of danger. That colour is pale in the dark theme, and white cannot be read on it. */
 internal val ChatPalette.onDanger get() = if (light) Color.White else Color(0xFF33100D)
-internal val ChatPalette.isleLine get() = lerp(line, fg, .06f)
+internal val ChatPalette.isleLine get() = if (light) lerp(line, elev, .3f) else lerp(line, fg, .06f)
 
 /** One island over the page: its own surface, a hairline and a soft shadow, as on the site (bars.css). */
 internal fun Modifier.isle(p: ChatPalette, shape: Shape = CircleShape): Modifier =
@@ -97,7 +97,7 @@ internal fun Modifier.softTop(): Modifier = graphicsLayer { compositingStrategy 
 internal fun IsleButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, content: @Composable BoxScope.() -> Unit = {}) {
     val p = LocalPalette.current
     val touch = remember { MutableInteractionSource() }
-    Box(modifier.size(48.dp).springy(touch).isle(p).background(if (on) p.accent.copy(alpha = .18f) else Color.Transparent).clickable(touch, ripple(), role = Role.Button, onClick = onClick)
+    Box(modifier.size(48.dp).springy(touch).isle(p).background(if (on) p.wash.copy(alpha = .18f) else Color.Transparent).clickable(touch, ripple(), role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, Alignment.Center) {
         Glyph(icon, 19.dp, if (on) p.accentText else p.fg)
         content()
@@ -141,7 +141,7 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
         val chosen = items.indexOfFirst { it.id == current }
         val at = remember { androidx.compose.animation.core.Animatable(chosen.coerceAtLeast(0).toFloat()) }
         LaunchedEffect(chosen) { if (chosen >= 0) at.animateTo(chosen.toFloat(), Motion.firm()) }
-        val pill = lerp(p.isle, p.accent, .24f)
+        val pill = lerp(p.isle, p.wash, if (p.light) .3f else .24f)
         Row(Modifier.widthIn(max = widest.dp).fillMaxWidth().isle(p, shape).padding(if (squat) 0.dp else 5.dp).drawBehind {
             if (chosen < 0) return@drawBehind
             val step = (size.width + 1.dp.toPx()) / items.size

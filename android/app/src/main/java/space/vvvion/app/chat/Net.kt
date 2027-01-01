@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 /** Whether this phone has a network now. What waited for it hears when it is back. */
 internal object Net {
     var on by mutableStateOf(true); private set
+    /** What the line over the screen says after the network came back: "" nothing, "busy" the sections are being read, "done" they are fresh. */
+    var back by mutableStateOf("")
     private val main = Handler(Looper.getMainLooper())
     private val waiting = LinkedHashSet<() -> Unit>()
     private var started = false
@@ -31,6 +33,7 @@ internal object Net {
     private fun change(now: Boolean) {
         val back = now && !on
         on = now
+        if (!now) back = ""
         if (back) for (call in waiting.toList()) call()
     }
     /** Called on the main thread every time the network comes back. */

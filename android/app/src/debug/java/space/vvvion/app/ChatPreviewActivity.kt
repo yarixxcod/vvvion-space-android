@@ -70,7 +70,9 @@ class ChatPreviewActivity : OwnScreen() {
             "send" -> { val file = File(cacheDir, "send.jpg"); file.outputStream().use { out -> scene().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out) }
                 setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, desk.pictures, desk.wire) { androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) { SendStage(listOf(Picked(file, "горы.jpg", "image/jpeg"), Picked(file, "смета.pdf", "application/pdf")), "Смотри, что снял", { }, { }, { _, _, _ -> true }) { } } } } }) }
             "circle" -> { desk.place = "people"; desk.people.show("room-circle") }
-            "feed" -> desk.place = "feed"
+            "feed", "feed-ink" -> desk.place = "feed"
+            // The network of the phone itself is switched off and on by the check.
+            "net" -> { Net.start(this); Net.hear { desk.scope.launch { Net.back = "busy"; delay(6_000); Net.back = "done"; delay(6_000); Net.back = "" } } }
             "post" -> { desk.place = "feed"; desk.feed.open("post-1") }
             "editor" -> { desk.place = "feed"; desk.feed.draft = PostDraft(androidx.compose.ui.text.input.TextFieldValue("## План\n\n**Пятница**: переезд")) }
             "plan.docx", "budget.xlsx", "deck.pptx", "site.zip" -> desk.scope.launch { val file = sample(this@ChatPreviewActivity, screen); Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
@@ -261,6 +263,11 @@ internal class SampleWire(private val context: android.content.Context, private 
             .put(message("c5", true, "Итоги\n\n| Кто | Что |\n|---|---|\n| Мира | билеты |\n| Ярослав | отель |\n\n```vvvion-card\n<div class=\"grid\"><div class=\"metric\"><span class=\"label\">Дней</span><strong class=\"value\">5</strong></div><div class=\"metric\"><span class=\"label\">Человек</span><strong class=\"value\">3</strong></div></div>\n```", 7) { put("ai", true) })
             .put(message("c4", true, "", 5) { put("cards", JSONArray("""[{"kind":"post","id":"p","title":"Как мы перенесли сайт на новый сервер за одну ночь","note":"Ярослав","path":"/c/feed?post=p"}]""")) }))
         path.startsWith("/ai/chat?id=chat-rich") -> JSONObject().put("title", "Физика").put("messages", JSONArray().put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", RICH)))
+        path.startsWith("/circle/wall") && screen == "feed-ink" -> JSONObject("""{"hasMore":false,"nextOffset":1,"posts":[
+            {"id":"post-ink","parentId":null,"createdAt":"2026-12-29T06:00:00Z","mine":true,"author":{"id":"me","name":"Яронетик","image":null,"admin":true},"likes":1,"liked":true,"replies":0,"files":[],"cards":[],"nodes":[
+              {"t":"div","s":{"bg":{"angle":135,"stops":[["#ff2a1463",0],["#ff1b2464",0.5],["#ff0b4f6c",1]]},"r":22,"p":16},"k":[{"t":"p","s":{"ls":0.22,"c":"@muted"},"k":["ОБНОВЛЕНИЕ VVVION"]},{"t":"h3","k":["Проекты и Studio"]},{"t":"p","k":["Текст без своего цвета и ",{"t":"a","href":"https://vvvion.space","k":["ссылка"]}]}]},
+              {"t":"div","s":{"bg":"#fffff4d6","r":18,"p":14},"k":[{"t":"p","k":["Светлая карточка с обычным текстом"]},{"t":"p","s":{"c":"#ffffe9a8"},"k":["Светлый цвет автора на светлом"]}]},
+              {"t":"p","s":{"c":"#ffffffff"},"k":["Белые слова без карточки"]},{"t":"p","s":{"c":"#ffd1495b"},"k":["Красные слова автора остаются"]}]}]}""")
         path.startsWith("/circle/wall") -> JSONObject("""{"hasMore":false,"nextOffset":3,"posts":[
             {"id":"post-1","parentId":null,"createdAt":"2026-12-26T06:00:00Z","mine":true,"author":{"id":"agent","name":"VVVion Agent","image":null,"admin":true},"likes":12,"liked":true,"replies":2,"files":[],"cards":[],"nodes":[
               {"t":"div","s":{"bg":{"angle":135,"stops":[["#ff2a0845",0],["#ff1b1464",0.5],["#ff0b4f6c",1]]},"r":24,"p":22,"c":"#ffffffff"},"k":[{"t":"p","s":{"ls":0.22,"o":0.7},"k":["VVVION AGENT · ГИД"]},{"t":"h2","k":["Как пользоваться VVVion",{"t":"br"},"с умом и без рисков 🛡"]},{"t":"p","k":["Собрал короткую ",{"t":"b","k":["шпаргалку"]},": что умеет VVVion."]}]},

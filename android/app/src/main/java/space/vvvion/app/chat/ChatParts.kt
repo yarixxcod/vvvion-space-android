@@ -133,7 +133,7 @@ internal fun ActionRow(icon: ImageVector, text: String, danger: Boolean = false,
 @Composable
 internal fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.accent.copy(alpha = .2f) else Color.Transparent).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) {
+    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.wash.copy(alpha = .2f) else Color.Transparent).clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (on) p.accentText else p.muted, maxLines = 1)
     }
 }

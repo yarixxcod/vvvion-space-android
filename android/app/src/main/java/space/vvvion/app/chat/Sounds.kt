@@ -68,7 +68,7 @@ internal fun SoundSheet(onClose: () -> Unit) {
             Head(tr("Вибрация", "Vibration", "Діріл"))
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) { for (line in NotifySound.BUZZES.toList().chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { for (buzz in line) {
                 val on = now[1] == buzz
-                Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(15.dp)).background(if (on) p.accent.copy(alpha = .2f) else p.soft).border(1.dp, if (on) p.accent else p.hair, RoundedCornerShape(15.dp)).clickable(role = Role.RadioButton) { NotifySound.choose(context, kind, "", buzz); NotifySound.shake(context, buzz); turn++ }.semantics { selected = on }, Alignment.Center) { Text(buzzName(buzz), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(15.dp)).background(if (on) p.wash.copy(alpha = .2f) else p.soft).border(1.dp, if (on) p.accent else p.hair, RoundedCornerShape(15.dp)).clickable(role = Role.RadioButton) { NotifySound.choose(context, kind, "", buzz); NotifySound.shake(context, buzz); turn++ }.semantics { selected = on }, Alignment.Center) { Text(buzzName(buzz), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
             } } }
             MainButton(tr("Прислать пример", "Send an example", "Мысал жіберу"), Modifier.padding(top = 16.dp).fillMaxWidth(), quiet = true) {
                 if (!AppNotifier.show(context, "sample-$kind-${System.currentTimeMillis()}", kind, kindName(kind), tr("Так это звучит", "This is how it sounds", "Дыбысы осындай"), "", false)) phone()

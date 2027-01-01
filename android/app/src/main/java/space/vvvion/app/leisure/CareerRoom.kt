@@ -257,7 +257,7 @@ private fun Good(id: String, name: String, note: String, open: Boolean, level: I
     val p = LocalPalette.current
     Row(modifier.heightIn(min = 68.dp).clip(RoundedCornerShape(20.dp)).background(if (open) p.elev else Color.Transparent).border(1.dp, p.hair, RoundedCornerShape(20.dp)).padding(8.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
         Box(Modifier.size(52.dp)) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(p.accent.copy(alpha = if (open) .14f else .06f)), Alignment.Center) { Image(painterResource(careerThing(id)), null, Modifier.size(41.dp), alpha = if (open) 1f else .45f, colorFilter = if (open) null else Grey) }
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(p.wash.copy(alpha = if (open) .14f else .06f)), Alignment.Center) { Image(painterResource(careerThing(id)), null, Modifier.size(41.dp), alpha = if (open) 1f else .45f, colorFilter = if (open) null else Grey) }
             if (level > 0) Text("$level", Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).widthIn(min = 22.dp).clip(CircleShape).background(p.fg).padding(horizontal = 5.dp, vertical = 2.dp), color = p.bg, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
         Column(Modifier.weight(1f)) { Text(name, color = if (open) p.fg else p.muted, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(note, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }

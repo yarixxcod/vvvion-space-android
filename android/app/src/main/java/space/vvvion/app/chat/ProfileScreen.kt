@@ -64,7 +64,7 @@ private fun ProfileHead(desk: ChatDesk, menus: Menus, then: (() -> Unit) -> Unit
     Column(Modifier.fillMaxWidth().plate(p, p.accent, 30.dp).clickable(role = Role.Button) { desk.sheet = "me" }.padding(18.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             // The ring is a layer of its own: a border would be drawn over the marks of the face.
-            Box(Modifier.size(92.dp), Alignment.Center) { Box(Modifier.matchParentSize().border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent, p.accent.copy(alpha = .35f))), androidx.compose.foundation.shape.CircleShape)); Face(name.ifEmpty { "V" }, account?.image ?: me?.image, 80.dp, online = Net.on, id = me?.id, ring = false) }
+            Box(Modifier.size(92.dp), Alignment.Center) { Box(Modifier.matchParentSize().border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent, p.wash.copy(alpha = .35f))), androidx.compose.foundation.shape.CircleShape)); Face(name.ifEmpty { "V" }, account?.image ?: me?.image, 80.dp, online = Net.on, id = me?.id, ring = false) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Text(name.ifEmpty { tr("Аккаунт VVVion", "VVVion account", "VVVion аккаунты") }, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!account?.handle.isNullOrEmpty()) Text("@" + account?.handle, color = p.muted, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -93,7 +93,7 @@ private fun ProfileOwn(desk: ChatDesk, menus: Menus, then: (() -> Unit) -> Unit)
             Text(desk.money.purse?.let { vubles(it.balance) } ?: "…", Modifier.weight(1f), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
             IconButton(Icons.Plus, tr("Пополнить", "Top up", "Толтыру"), Modifier.fillMaxWidth()) { then { menus.go("bank"); desk.money.sheet = "topup" } }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent.copy(alpha = .42f), p.accent.copy(alpha = .1f)))).border(1.dp, p.edge, RoundedCornerShape(26.dp)).clickable(role = Role.Button) { then { menus.go("shop") } }.padding(14.dp), Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.wash.copy(alpha = .42f), p.wash.copy(alpha = .1f)))).border(1.dp, p.edge, RoundedCornerShape(26.dp)).clickable(role = Role.Button) { then { menus.go("shop") } }.padding(14.dp), Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Mark(Lucide.Bag, p.accentText, 40.dp); Glyph(Lucide.Next, 18.dp, p.accentText) }
             Column(Modifier.padding(top = 20.dp)) { Text(sectionTitle("shop"), fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold); Text(tr("Подписки, место, персонажи", "Subscriptions, space, characters", "Жазылымдар, орын, кейіпкерлер"), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp) }
         }

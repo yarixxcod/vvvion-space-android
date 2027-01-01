@@ -83,16 +83,6 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="vvvion" android:host="vpn"/>
             </intent-filter>
-            <!-- explicit app links for the Circle: /messages/<id>, /c/<section>, /r/<invite> (same host, verified through assetlinks.json) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="vvvion.space"/>
-                <data android:pathPrefix="/messages"/>
-                <data android:pathPrefix="/c"/>
-                <data android:pathPrefix="/r"/>
-            </intent-filter>
         </activity>
         <!-- «Поделиться» and «Спросить VVVion» from other apps -->
         <activity-alias android:name=".ShareTarget" android:targetActivity=".MainActivity" android:exported="true" android:label="${appLabel}">

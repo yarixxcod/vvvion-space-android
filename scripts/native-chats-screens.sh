@@ -119,6 +119,20 @@ look stories stories false "Aigerim\|Айгерим"
 look circle circle true "0:04"
 look feed feed false "Как пользоваться"
 look feed-light feed true "Айгерим"
+look feed-ink-light feed-ink true "Проекты и Studio"
+look feed-ink-dark feed-ink false "Проекты и Studio"
+look profile-light account true "Настройки\|Settings"
+look profile-dark account false "Настройки\|Settings"
+# The phone really loses its network here and finds it again.
+adb shell svc wifi disable; adb shell svc data disable; sleep 4
+look net-off net true "Нет сети\|No network"
+adb shell svc wifi enable; adb shell svc data enable
+step=0; for state in "обновляем\|updating" "восстановлено\|Connected again"; do
+  for n in {1..20}; do adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; if grep -q "$state" shots/w.xml; then break; fi; sleep .5; done
+  adb exec-out screencap -p > "shots/net-$((++step)).png"; grep -q "$state" shots/w.xml || { echo "The line about the network does not say: $state"; bad=1; }
+done
+sleep 8; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml
+! grep -q "восстановлено\|Connected again" shots/w.xml || { echo "The line about the network does not leave"; bad=1; }
 look post post false "сохранил"
 look projects projects false "Магазин пластинок"
 hit "Create|Создать"; adb exec-out screencap -p > shots/projects-new.png

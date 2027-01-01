@@ -32,6 +32,18 @@ private val PAPER_INK = mapOf(
     "dusk" to (listOf(0x1E1729, 0x2A2037, 0x342742, 0x4B3B5D, 0xF3A9C0, 0x3A1122) to listOf(0xFAF1F4, 0xFFFAFB, 0xF1E2E8, 0xE3CDD6, 0x953258, 0xFFF3F7)),
     "graphite" to (listOf(0x121216, 0x1A1A20, 0x25252C, 0x36363F, 0xD3D0DE, 0x1F1D28) to listOf(0xF2F3F6, 0xFCFCFE, 0xE6E7EC, 0xD3D5DC, 0x3B3B46, 0xF8F8FB)),
 )
+/** The same hue in full light: a dark violet becomes a clear one. A colour that is almost grey stays so. */
+internal fun vivid(color: Color): Color {
+    val high = maxOf(color.red, color.green, color.blue)
+    val low = minOf(color.red, color.green, color.blue)
+    val rich = if (high <= 0f) 0f else (high - low) / high
+    if (rich < .2f) return androidx.compose.ui.graphics.lerp(color, Color.White, .4f)
+    val next = rich.coerceIn(.45f, .66f)
+    fun part(value: Float) = .93f * (1f - next * (high - value) / (high - low))
+    return Color(part(color.red), part(color.green), part(color.blue), color.alpha)
+}
+/** The same paper at the other time of the day. */
+internal fun ChatPalette.other(): ChatPalette = paperPalette(PAPER_INK.keys.firstOrNull { paperPalette(it, light).let { one -> one.bg == bg && one.accent == accent } } ?: "plain", !light)
 private fun ink(value: Int) = Color(0xFF000000.toInt() or value)
 internal fun paperPalette(paper: String, light: Boolean): ChatPalette {
     val (night, day) = PAPER_INK[paper] ?: PAPER_INK.getValue("plain")

@@ -150,7 +150,7 @@ internal fun CallScreen(look: CallLook, small: Boolean, onTake: (Boolean) -> Uni
     Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E)).then(if (film != null) Modifier.clickable(remember { MutableInteractionSource() }, null) { tools = !tools } else Modifier)) {
         val face = look.call.peer.image
         if (!face.isNullOrEmpty() && pictures != null && film == null && Build.VERSION.SDK_INT >= 31) AsyncImage(wire.picture(face), null, pictures, Modifier.fillMaxSize().blur(70.dp).graphicsLayer { alpha = .42f }, contentScale = ContentScale.Crop)
-        else if (film == null) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(p.accent.copy(alpha = .22f), Color.Transparent))))
+        else if (film == null) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(p.wash.copy(alpha = .22f), Color.Transparent))))
         if (film != null && line != null) Film(film, line, false, false, Modifier.fillMaxSize()) else if (mirror && own != null && line != null) Film(own, line, look.front, false, Modifier.fillMaxSize())
         if (small) return@Box
         if (film != null || mirror) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .5f), .24f to Color.Transparent, .62f to Color.Transparent, 1f to Color.Black.copy(alpha = .66f))))

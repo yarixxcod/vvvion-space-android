@@ -305,7 +305,7 @@ private fun PostCardView(card: PostCard) {
     val scope = rememberCoroutineScope()
     var play by remember { mutableStateOf(false) }
     val site = "https://vvvion.space" + card.path
-    if (card.kind == "video") Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(p.accent.copy(alpha = .35f), p.ok.copy(alpha = .2f)))).clickable(role = Role.Button) { if (card.embed != null) play = true else host.open(site) }, Alignment.Center) {
+    if (card.kind == "video") Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(p.wash.copy(alpha = .35f), p.ok.copy(alpha = .2f)))).clickable(role = Role.Button) { if (card.embed != null) play = true else host.open(site) }, Alignment.Center) {
         if (card.thumb != null && pictures != null) AsyncImage(card.thumb, null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .92f)), Alignment.Center) { Glyph(Icons.Play, 25.dp, Color.Black) }
         Text(card.title, Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 11.dp, vertical = 4.dp), color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

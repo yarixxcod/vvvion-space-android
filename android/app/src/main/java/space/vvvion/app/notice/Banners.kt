@@ -185,7 +185,7 @@ internal object Banners {
                             if (text.isNotEmpty()) Text(text, color = p.muted, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    banner.action?.let { Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(13.dp)).background(p.accent.copy(alpha = .18f)).clickable(role = Role.Button) { take(true) }.padding(horizontal = 14.dp), Alignment.Center) { Text(it, color = p.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
+                    banner.action?.let { Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(13.dp)).background(p.wash.copy(alpha = .18f)).clickable(role = Role.Button) { take(true) }.padding(horizontal = 14.dp), Alignment.Center) { Text(it, color = p.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
                 }
             }
         }

@@ -222,11 +222,11 @@ private fun Portrait(setup: SetupStore, onOpen: () -> Unit) {
         LaunchedEffect(setup.look?.id) { setup.loadLooks() }
         if (setup.looks.isNotEmpty()) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) { for (one in setup.looks) key(one.id) {
             val on = one.id == setup.look?.id
-            Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.accent.copy(alpha = .2f) else p.bg.copy(alpha = 0f)).clickable(role = Role.Tab) { setup.wear(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(remember(one) { Skin(setup.face, one.code) }, if (on) FaceMood.JOY else FaceMood.CALM, 46.dp) }
+            Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.wash.copy(alpha = .2f) else p.bg.copy(alpha = 0f)).clickable(role = Role.Tab) { setup.wear(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(remember(one) { Skin(setup.face, one.code) }, if (on) FaceMood.JOY else FaceMood.CALM, 46.dp) }
         } }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 10.dp, end = 10.dp), Arrangement.SpaceBetween) { for (one in AiFaceKind.entries) {
             val on = one == setup.face && setup.look == null
-            Box(Modifier.weight(1f).height(56.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.accent.copy(alpha = .2f) else p.bg.copy(alpha = 0f)).clickable(role = Role.Tab) { if (!on) setup.wear(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(one, if (on) FaceMood.JOY else FaceMood.CALM, 40.dp) }
+            Box(Modifier.weight(1f).height(56.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) p.wash.copy(alpha = .2f) else p.bg.copy(alpha = 0f)).clickable(role = Role.Tab) { if (!on) setup.wear(one) }.semantics { selected = on; contentDescription = one.title }, Alignment.Center) { AiFace(one, if (on) FaceMood.JOY else FaceMood.CALM, 40.dp) }
         } }
     }
 }

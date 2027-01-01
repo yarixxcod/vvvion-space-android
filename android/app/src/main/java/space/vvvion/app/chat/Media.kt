@@ -113,7 +113,7 @@ internal fun ShotTile(file: ChatFile, modifier: Modifier, sending: Float?, waiti
             val shot by produceState(shots[file.id]?.takeIf { it.frame != null }, file.id) { if (value == null) value = readFrame(wire, file)?.also { shots[file.id] = it; onRatio(it.ratio) } }
             val frame = shot?.frame
             if (frame != null) Image(remember(frame) { frame.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(p.accent.copy(alpha = .28f), p.ok.copy(alpha = .16f)))))
+            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(p.wash.copy(alpha = .28f), p.ok.copy(alpha = .16f)))))
             if (sending == null) Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black.copy(alpha = .55f)), Alignment.Center) { Glyph(Icons.Play, 25.dp, Color.White) }
             Text(listOf(shot?.seconds?.takeIf { it > 0 }?.let(::duration).orEmpty(), sizeText(file.size)).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.align(Alignment.TopStart).padding(7.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 12.sp, lineHeight = 15.sp)
         } else {

@@ -212,7 +212,8 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                 val sink = if (desk.calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(Motion.firm()) { it } + androidx.compose.animation.fadeOut()
                 // One menu over every section: it stays in its place while the sections change under it, and steps aside for the list of dialogs.
                 androidx.compose.animation.AnimatedVisibility(desk.menu && !desk.keyboard && !desk.doors.listOpen, Modifier.align(Alignment.BottomCenter), enter = rise, exit = sink) {
-                    Box(Modifier.padding(bottom = 12.dp)) { MainMenu(desk.place, desk.unread, quickDeeds(desk, menus)) { menus.tab(it) } }
+                    // What scrolls dissolves under the menu and is not cut at the edge of the screen.
+                    Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, desk.palette.bg.copy(alpha = .94f)))).padding(top = 18.dp, bottom = 12.dp), Alignment.Center) { MainMenu(desk.place, desk.unread, quickDeeds(desk, menus)) { menus.tab(it) } }
                 }
             }
             // Not [ChatDesk.visible]: while a photo is being chosen the app is paused, and a sheet that leaves loses everything that was done in it.
@@ -225,14 +226,23 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice", "grab", "api", "play", "calendar", "alarm")
 /** The sections inside "Сервисы" that the app draws itself, besides the storage and the projects. */
 internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice", "speed", "news", "grab", "api", "play", "calendar", "alarm")
-/** Said once for the whole screen, so that nobody guesses why nothing changes. */
+/** One line for the whole screen: there is no network, then the sections are read again, then it says so and leaves. */
 @Composable
-private fun Offline() {
+internal fun Offline(on: Boolean = Net.on, back: String = Net.back) {
     val p = LocalPalette.current
-    androidx.compose.animation.AnimatedVisibility(!Net.on) {
-        Row(Modifier.fillMaxWidth().background(p.tint).padding(horizontal = 16.dp, vertical = 8.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            Glyph(Lucide.Info, 16.dp, p.accentText)
-            Text(tr("Нет сети. Сообщения уйдут, когда связь вернётся", "No network. Messages will go when it is back", "Желі жоқ. Байланыс қалпына келгенде хабарлар кетеді"), color = p.fg, fontSize = 13.sp, lineHeight = 18.sp)
+    val now = if (!on) "off" else back
+    // What was said stays readable while the line folds.
+    var said by remember { mutableStateOf(now) }
+    if (now.isNotEmpty()) said = now
+    val done = said == "done"
+    androidx.compose.animation.AnimatedVisibility(now.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().background(if (done) p.haze(p.ok) else p.tint).padding(horizontal = 16.dp, vertical = 8.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            when (said) { "busy" -> Spinner(16.dp, p.accentText); "done" -> Glyph(Icons.Check, 16.dp, p.ok); else -> Glyph(Lucide.Info, 16.dp, p.accentText) }
+            Text(when (said) {
+                "busy" -> tr("Сеть появилась, обновляем…", "The network is back, updating…", "Желі пайда болды, жаңартудамыз…")
+                "done" -> tr("Соединение восстановлено", "Connected again", "Байланыс қалпына келді")
+                else -> tr("Нет сети. Часть функций работает офлайн", "No network. Some features work offline", "Желі жоқ. Кейбір функциялар офлайн жұмыс істейді")
+            }, color = p.fg, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -419,7 +429,29 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk.reach = ::reach
     }
 
-    private val connected: () -> Unit = { if (!closed) { desk.people.connected(); desk.ai.start(); AlarmBook.pull(activity) } }
+    private var catching: kotlinx.coroutines.Job? = null
+    private val connected: () -> Unit = { if (!closed) { desk.people.connected(); desk.ai.start(); AlarmBook.pull(activity); catchUp() } }
+    /** The network is back: what is open or was read before is read again, and only an answer of the server counts as a connection. */
+    private fun catchUp() {
+        catching?.cancel()
+        if (!backend.signedIn()) return
+        val now = desk
+        catching = now.scope.launch {
+            Net.back = "busy"
+            if (now.feed.posts != null) now.feed.refresh()
+            now.pet.refresh()
+            var fresh = false
+            // A phone says "there is a network" a little before the first request can pass.
+            for (pause in listOf(0L, 1_500L, 4_000L)) {
+                delay(pause)
+                if (kotlinx.coroutines.withTimeoutOrNull(12_000) { now.people.refresh(); now.people.problem == null } == true) { fresh = true; break }
+            }
+            if (fresh && now.feed.problem != null) now.feed.refresh()
+            if (!Net.on) return@launch
+            Net.back = if (fresh) "done" else ""
+            if (fresh) { delay(2_200); if (Net.back == "done") Net.back = "" }
+        }
+    }
     init {
         // The switches of the first versions are gone: nobody stays with an app that is half switched off.
         prefs.edit().remove("nativeChats").remove("nativeInterface").remove("nativeCalendar").apply()

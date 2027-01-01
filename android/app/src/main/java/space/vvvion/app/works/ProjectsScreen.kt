@@ -199,7 +199,7 @@ private fun Card(store: ProjectsStore, work: Work?, title: String, note: String,
             Face(store, work, list)
             if (build?.live == true) {
                 val part = if (build.steps > 0) (build.step.toFloat() / build.steps).coerceIn(.06f, 1f) else .1f
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).drawBehind { drawRect(p.accent.copy(alpha = .22f)); drawRect(p.accent, size = Size(size.width * part, size.height)) })
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).drawBehind { drawRect(p.wash.copy(alpha = .22f)); drawRect(p.accent, size = Size(size.width * part, size.height)) })
             }
             if (opening || build?.live == true) Box(Modifier.align(Alignment.Center).size(46.dp).isle(p), Alignment.Center) { Spinner(26.dp) }
             if (work != null && work.versions > 1) Text("${work.versions}", Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = .58f)).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = tr("Версий", "Versions", "Нұсқа") + ": ${work.versions}" }, color = Color.White, fontSize = 12.sp, lineHeight = 16.sp)

@@ -288,7 +288,7 @@ private fun ColumnScope.Me(account: Account, go: (String) -> Unit, onGift: () ->
 private fun GiftTile(gift: Gift, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(22.dp)
-    Column(modifier.clip(shape).background(Brush.radialGradient(listOf(p.accent.copy(alpha = .2f), p.elev))).border(1.dp, p.accent.copy(alpha = .4f), shape).clickable(role = Role.Button, onClick = onClick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.clip(shape).background(Brush.radialGradient(listOf(p.wash.copy(alpha = .2f), p.elev))).border(1.dp, p.accent.copy(alpha = .4f), shape).clickable(role = Role.Button, onClick = onClick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         GiftArt(gift.sku, Modifier.fillMaxWidth().aspectRatio(1f))
         Text(gift.title + if (gift.count > 1) " ×${gift.count}" else "", Modifier.padding(top = 7.dp, bottom = 1.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
