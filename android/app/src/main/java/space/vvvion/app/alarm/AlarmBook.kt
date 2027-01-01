@@ -99,6 +99,8 @@ internal object AlarmBook {
 
     fun save(context: Context, row: Alarm) {
         synchronized(this) {
+            // Before any change: what lies on the phone would otherwise be read over it.
+            wake(context)
             val now = System.currentTimeMillis()
             val ready = if (row.timer) row.copy(endsAt = if (row.on) now + row.seconds * 1_000L else 0) else if (row.days != 0) row.copy(day = null) else if (row.day != null && nextRing(row.copy(on = true), now) > 0) row else row.copy(day = onceDay(row.hour, row.minute, now))
             rows = (rows.filter { it.id != row.id } + ready).sortedWith(compareBy({ it.timer }, { it.hour }, { it.minute }))
@@ -109,11 +111,11 @@ internal object AlarmBook {
         pull(context)
     }
     fun drop(context: Context, id: String) {
-        synchronized(this) { rows = rows.filter { it.id != id }; later = later - id; todo = queued(todo, JSONObject().put("action", "alarm-drop").put("id", id)); arm(context) }
+        synchronized(this) { wake(context); rows = rows.filter { it.id != id }; later = later - id; todo = queued(todo, JSONObject().put("action", "alarm-drop").put("id", id)); arm(context) }
         pull(context)
     }
     /** The next ring after "later" is not wanted any more. */
-    fun calm(context: Context, id: String) { synchronized(this) { later = later - id; arm(context) } }
+    fun calm(context: Context, id: String) { synchronized(this) { wake(context); later = later - id; arm(context) } }
 
     // ---------- the server ----------
 
