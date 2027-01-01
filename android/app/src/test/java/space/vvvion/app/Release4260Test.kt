@@ -67,7 +67,7 @@ class Release4260Test {
         for (status in listOf(403, 413, 507)) try { streamOut(10, have = { fail("asked after a refusal"); 0 }, carry = { _, _, _, _ -> throw WireError(status, "no") }) { }; fail("a refusal is lost") } catch (error: WireError) { assertEquals(status, error.status) }
     }
     @Test fun speedIsCountedOverSeconds() {
-        val pace = Pace(); assertEquals(0L, pace.at(0, 0)); assertEquals(0L, pace.at(200, 999)); assertEquals(5_000L, pace.at(1_000, 5_000))
+        val pace = StreamPace(); assertEquals(0L, pace.at(0, 0)); assertEquals(0L, pace.at(200, 999)); assertEquals(5_000L, pace.at(1_000, 5_000))
         for (n in 2..20) pace.at(n * 1_000L, 5_000L + n * 100)
         assertEquals(100L, pace.at(21_000, 7_100))
     }

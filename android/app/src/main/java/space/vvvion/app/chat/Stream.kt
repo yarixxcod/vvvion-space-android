@@ -15,7 +15,7 @@ private val RESTS = longArrayOf(600, 1_500, 3_000, 6_000, 12_000, 20_000, 30_000
 internal val WireError.passing get() = (offline && status != 507) || status == 408 || status == 409 || status == 429
 
 /** Speed over the last seconds: one slow moment does not shake the number. */
-internal class Pace(private val window: Long = 4_000) {
+internal class StreamPace(private val window: Long = 4_000) {
     private val marks = ArrayDeque<Pair<Long, Long>>()
     fun at(now: Long, sent: Long): Long {
         marks.addLast(now to sent)
@@ -35,7 +35,7 @@ internal suspend fun streamOut(
     var done = from
     var shown = from
     var fails = 0
-    val pace = Pace()
+    val pace = StreamPace()
     onGoing(Going(shown, size))
     while (done < size) {
         val began = done

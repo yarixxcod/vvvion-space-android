@@ -98,7 +98,7 @@ private fun Needs() {
     val full = remember(beat) { Build.VERSION.SDK_INT < 34 || context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() != false }
     val exact = remember(beat) { AlarmBook.exact(context) }
     val loud = remember(beat) { (context.getSystemService(AudioManager::class.java)?.getStreamVolume(AudioManager.STREAM_ALARM) ?: 1) > 0 }
-    fun open(action: String) { try { context.startActivity(Intent(action, Uri.parse("package:" + context.packageName))) } catch (_: RuntimeException) { AppSettings.openChannels(context) } }
+    fun open(action: String) { try { context.startActivity(Intent(action, Uri.parse("package:" + context.packageName))) } catch (_: RuntimeException) { host.allowNotices() } }
     val rows = listOfNotNull(
         if (!notes) Triple(Icons.Bell, tr("Разрешите уведомления", "Allow notifications", "Хабарландыруға рұқсат беріңіз"), tr("Без них экран будильника не откроется", "The alarm screen cannot open without them", "Онсыз оятқыш экраны ашылмайды")) to { host.allowNotices() } else null,
         if (!full) Triple(Lucide.Screens, tr("Разрешите показ на весь экран", "Allow full-screen alarms", "Толық экранға рұқсат беріңіз"), tr("Чтобы будильник открывался на заблокированном телефоне", "So that the alarm opens on a locked phone", "Оятқыш құлыпталған телефонда ашылуы үшін")) to { open("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT") } else null,

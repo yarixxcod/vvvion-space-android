@@ -43,9 +43,15 @@ internal fun readSongs(all: JSONArray?): List<Song> = all.each { row -> row.text
 /** A song of the chart. [move]: how far it went up since the week before; null: new here. */
 internal data class ChartSong(val song: Song, val plays: Int, val move: Int?)
 internal data class MusicChart(val week: List<ChartSong>, val all: List<ChartSong>)
-internal fun readChart(row: JSONObject): MusicChart { fun part(name: String) = row.optJSONArray(name).each { one -> one.text("src")?.let { ChartSong(Song(it, SITE + it, one.optString("title").ifEmpty { one.optString("file") }, one.optString("artist"), ""), one.optInt("plays"), if (one.isNull("move")) null else one.optInt("move")) } }; return MusicChart(part("week"), part("all")) }
+internal fun readChart(row: JSONObject): MusicChart {
+    fun part(name: String) = row.optJSONArray(name).each { one -> one.text("src")?.let { ChartSong(Song(it, SITE + it, one.optString("title").ifEmpty { one.optString("file") }, one.optString("artist"), ""), one.optInt("plays"), if (one.isNull("move")) null else one.optInt("move")) } }
+    return MusicChart(part("week"), part("all"))
+}
 /** 42, 1,2 тыс., 3,4 млн. */
-internal fun countText(n: Int): String { fun short(x: Double) = String.format(java.util.Locale.getDefault(), if (x < 10) "%.1f" else "%.0f", x).removeSuffix(",0").removeSuffix(".0"); return if (n < 1_000) "$n" else if (n < 1_000_000) short(n / 1_000.0) + tr(" тыс.", "K", " мың") else short(n / 1_000_000.0) + tr(" млн", "M", " млн") }
+internal fun countText(n: Int): String {
+    fun short(x: Double) = String.format(java.util.Locale.getDefault(), if (x < 10) "%.1f" else "%.0f", x).removeSuffix(",0").removeSuffix(".0")
+    return if (n < 1_000) "$n" else if (n < 1_000_000) short(n / 1_000.0) + tr(" тыс.", "K", " мың") else short(n / 1_000_000.0) + tr(" млн", "M", " млн")
+}
 internal fun readMusicShelf(row: JSONObject) = MusicShelf(row.optInt("total"), row.optInt("left"),
     row.optJSONArray("artists").each { one -> LibraryFace(one.optString("key"), one.optString("name"), one.optInt("count"), one.text("image").orEmpty(), one.text("about") ?: one.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).joinToString(", ") { at -> all!!.optString(at) } }) },
     row.optJSONArray("albums").each { one -> one.text("src")?.let { src -> LibraryDisc(one.optString("key"), one.optString("name"), one.optString("artist"), Song(src, SITE + src, one.optString("name"), one.optString("artist"), one.optString("name"))) } },
