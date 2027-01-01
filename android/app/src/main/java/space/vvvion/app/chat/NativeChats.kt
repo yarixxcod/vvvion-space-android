@@ -830,11 +830,13 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private fun askMicrophone(answer: (Boolean) -> Unit) {
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { answer(true); return }
         microphone = answer
+        AppLock.errand()
         permission.launch(Manifest.permission.RECORD_AUDIO)
     }
     private fun askCamera(answer: (Boolean) -> Unit) {
         if (listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) { answer(true); return }
         camera = answer
+        AppLock.errand()
         cameraPermission.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
     }
     /** A file of the site, opened over it. The account goes only to the site itself. */

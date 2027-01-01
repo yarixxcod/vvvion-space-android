@@ -90,9 +90,9 @@ internal fun AllFiles(store: PeopleStore, needle: String, low: androidx.compose.
             ready == null -> items(if (tab == "media") 12 else 6) { Box((if (tab == "media") Modifier.aspectRatio(1f) else Modifier.fillMaxWidth().height(62.dp)).clip(RoundedCornerShape(16.dp)).background(p.soft).shimmer()) }
             ready.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Hint(if (needle.isEmpty()) tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос") else tr("Ничего не найдено", "Nothing found", "Ештеңе табылмады"), if (needle.isEmpty()) tr("Всё, что вам пришлют в чатах и что отправите вы, соберётся здесь.", "Everything sent to you and by you in the chats gathers here.", "Чаттарда келген және өзіңіз жіберген файлдар осында жиналады.") else null) }
             tab == "media" -> items(ready, key = { it.item.id }) { row ->
-                Box(Modifier.animateItem().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(p.soft).holds({ menu(row) { if (row.file.video) film = row.file else picture = shots.indexOf(row) } }, role = Role.Image) { if (row.file.video) film = row.file else picture = shots.indexOf(row) }.semantics { contentDescription = row.item.name + ", " + row.room }, Alignment.Center) {
+                Box(Modifier.animateItem().aspectRatio(1f).clip(if (row.file.round) CircleShape else RoundedCornerShape(14.dp)).background(p.soft).holds({ menu(row) { if (row.file.video) film = row.file else picture = shots.indexOf(row) } }, role = Role.Image) { if (row.file.video) film = row.file else picture = shots.indexOf(row) }.semantics { contentDescription = row.item.name + ", " + row.room }, Alignment.Center) {
                     if (pictures != null) AsyncImage(wire.picture("/api/circle-file/${row.item.id}?small=1"), null, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (row.file.video) Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Glyph(Icons.Play, 19.dp, Color.White) }
+                    if (row.file.video) FilmMark(row.file)
                 }
             }
             else -> items(ready, key = { it.item.id }) { row ->

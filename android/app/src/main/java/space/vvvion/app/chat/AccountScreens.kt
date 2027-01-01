@@ -109,7 +109,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                         IsleButton(if (path.size > 1 && stage.key != "edit") Icons.Back else Icons.Close, if (path.size > 1) tr("Назад", "Back", "Артқа") else tr("Закрыть", "Close", "Жабу"), ::back)
                         Text(when (stage.key) {
                             "me" -> ""; "edit" -> tr("Редактирование", "Edit profile", "Профильді өңдеу"); "settings" -> tr("Настройки", "Settings", "Баптаулар"); "push" -> tr("Уведомления", "Notifications", "Хабарландырулар"); "lock" -> tr("Защита входа", "App lock", "Кіруді қорғау"); "look" -> tr("Оформление", "Appearance", "Көрініс"); "app" -> tr("О приложении", "About the app", "Қолданба туралы"); "about" -> tr("О сервисе", "About the service", "Қызмет туралы"); "mail" -> tr("Почта", "Email", "Пошта")
-                            "password" -> tr("Пароль", "Password", "Құпиясөз"); "second" -> tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
+                            "password" -> tr("Пароль", "Password", "Құпиясөз"); "second" -> tr("Двухэтапная защита", "Second step", "Екі кезеңді қорғау"); "away" -> tr("Если я не захожу", "If I am away", "Кірмесем"); "devices" -> tr("Входы", "Sessions", "Сеанстар"); "awards" -> tr("Достижения", "Achievements", "Жетістіктер"); "gifts" -> tr("Мои подарки", "My gifts", "Сыйлықтарым"); "telegram" -> "Telegram"; else -> tr("Удаление аккаунта", "Delete account", "Аккаунтты жою")
                         }, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (stage.key == "me") IsleButton(Lucide.Cog, tr("Настройки", "Settings", "Баптаулар"), { go("settings") })
                         if (stage.key == "edit" && store.account != null) Box(Modifier.heightIn(min = 46.dp).clip(CircleShape).background(p.accent).clickable(store.busy.isEmpty(), role = Role.Button) { save() }.padding(horizontal = 22.dp), Alignment.Center) { if (store.busy == "save") Spinner(22.dp, p.accentFg) else Text(tr("Готово", "Done", "Дайын"), color = p.accentFg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
@@ -132,6 +132,7 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
                             "password" -> Password(store, now!!) { go("mail") }
                             "second" -> now!!.second?.let { SecondStepScreen(store, it) }
                             "devices" -> Devices(store, now!!)
+                            "away" -> now!!.away?.let { AwayScreen(store, it) }
                             "awards" -> Awards(now!!)
                             "gifts" -> Gifts(store, now!!)
                             "telegram" -> Telegram(store, now!!)
@@ -357,14 +358,16 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, draft: Profi
     var pick by remember { mutableStateOf("") }
     fun choose() = host.pickPhotos { uris -> uris.firstOrNull()?.let { uri -> scope.launch {
         val taken = ChatFiles.take(context, uri)
-        if (taken == null || !editable(taken.mime)) { taken?.file?.delete(); context.toast(tr("Нужна фотография", "Choose a photo", "Фото таңдаңыз")) } else host.edit(taken.file, true) { ready -> taken.file.delete(); if (ready != null) store.face(ready) }
+        if (taken != null && movingMime(taken.mime)) store.motion(taken)
+        else if (taken == null || !editable(taken.mime)) { taken?.file?.delete(); context.toast(tr("Нужны фото, GIF или видео", "Choose a photo, a GIF or a video", "Фото, GIF немесе бейне таңдаңыз")) } else host.edit(taken.file, true) { ready -> taken.file.delete(); if (ready != null) store.face(ready) }
     } } }
     Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, store.busy.isEmpty(), role = Role.Button, onClickLabel = tr("Сменить фото", "Change the photo", "Фотоны ауыстыру")) { if (account.image != null) pick = "photo" else choose() }.padding(4.dp)) {
             Portrait(account, 128.dp, store.busy == "face" || store.busy == "avatar-clear", check = false)
-            Box(Modifier.align(Alignment.BottomEnd).size(46.dp).clip(CircleShape).background(p.bg).padding(3.dp).clip(CircleShape).background(p.isle), Alignment.Center) { Glyph(Lucide.Cam, 21.dp, p.accentText) }
+            Box(Modifier.align(Alignment.BottomEnd).size(46.dp).clip(CircleShape).background(p.bg).padding(3.dp).clip(CircleShape).background(p.isle), Alignment.Center) { Glyph(Icons.CameraShot, 21.dp, p.accentText) }
         }
     }
+    Text(tr("Фото, GIF или видео. Ролик играет без звука, первые 10 секунд.", "A photo, a GIF or a video. A clip plays silently, its first 10 seconds.", "Фото, GIF немесе бейне. Ролик дыбыссыз, алғашқы 10 секунды ойнайды."), Modifier.fillMaxWidth().padding(horizontal = 24.dp), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
     Caps(tr("Публичный профиль", "Public profile", "Жария профиль"))
     Card {
         val title = tr("Имя", "Name", "Аты")
@@ -402,6 +405,7 @@ private fun ColumnScope.Edit(store: AccountStore, account: Account, draft: Profi
         Entry(Lucide.Plane, "Telegram", if (account.telegram == null) tr("Не привязан", "Not linked", "Байланыстырылмаған") else account.telegram.ifEmpty { tr("Привязан", "Linked", "Байланыстырылған") }.let { if (it.startsWith("@") || it.contains(' ') || account.telegram.isEmpty()) it else "@$it" }) { go("telegram") }
         Entry(Lucide.Device, tr("Входы", "Sessions", "Сеанстар"), account.devices?.let { "${it.size}" }.orEmpty()) { go("devices") }
     }
+    account.away?.let { away -> Card { Entry(Lucide.Clock, tr("Если я не захожу", "If I am away", "Кірмесем"), when { away.kept || away.months == 0 -> tr("Аккаунт хранится всегда", "The account is kept forever", "Аккаунт әрқашан сақталады"); else -> tr("Удалить через ", "Delete after ", "Жою мерзімі: ") + awayWord(away.months) }) { go("away") } } }
     Card { Entry(Icons.Trash, tr("Удалить аккаунт", "Delete the account", "Аккаунтты жою"), danger = true) { go("farewell") } }
 }
 /** One line of a list to choose from, with a tick at the chosen one. */
@@ -534,6 +538,27 @@ private fun ColumnScope.Telegram(store: AccountStore, account: Account) {
             account.telegram != null -> { Save(store, "open", tr("Открыть бота", "Open the bot", "Ботты ашу"), true) { openAddress(context, "https://t.me/${account.bot}", known = true) }; if (sure) Note(tr("Бот перестанет видеть ваши диалоги. Привязать снова можно в любой момент.", "The bot will no longer see your chats. You can link it again at any time.", "Бот диалогтарыңызды көрмейді. Кез келген уақытта қайта байланыстыруға болады.")); MainButton(if (sure) tr("Точно отвязать", "Yes, unlink", "Иә, ажырату") else tr("Отвязать", "Unlink", "Ажырату"), Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp), store.busy.isEmpty(), quiet = true) { if (sure) store.act("telegram-unlink", said = tr("Telegram отвязан", "Telegram unlinked", "Telegram ажыратылды")) else sure = true } }
             else -> { Save(store, "telegram-link", if (waiting) tr("Открыть бота ещё раз", "Open the bot again", "Ботты тағы ашу") else tr("Привязать", "Link", "Байланыстыру"), true) { store.act("telegram-link") { answer -> openAddress(context, answer.optString("url"), known = true); waiting = true } }; if (waiting) Note(tr("Нажмите Start в боте. Ссылка живёт 15 минут, пароль туда не вводите.", "Press Start in the bot. The link lives 15 minutes; do not enter your password there.", "Ботта Start басыңыз. Сілтеме 15 минут жарамды, құпиясөз енгізбеңіз.")) }
         }
+    }
+}
+internal fun awayWord(months: Int) = if (months == 0) tr("Никогда", "Never", "Ешқашан") else tr("$months мес", "$months months", "$months ай")
+/** As in Telegram: an account its owner has left for long deletes itself. Off until the person chooses a term. */
+@Composable
+private fun ColumnScope.AwayScreen(store: AccountStore, away: Away) {
+    val p = LocalPalette.current
+    var ask by remember(away) { mutableIntStateOf(0) }
+    Card {
+        Note(when {
+            away.kept -> tr("Аккаунт администратора сам не удаляется, сколько бы вы ни отсутствовали.", "An administrator's account is never deleted by itself.", "Әкімші аккаунты өздігінен жойылмайды.")
+            away.months == 0 -> tr("Сейчас выключено: аккаунт хранится всегда.", "Off now: the account is kept forever.", "Қазір өшірулі: аккаунт әрқашан сақталады.")
+            else -> tr("Если больше не заходить, день удаления: ", "If you never come back, the account will be deleted on ", "Енді кірмесеңіз, жойылатын күні: ") + date(away.due) + tr(" Каждый вход его отодвигает. За месяц и за неделю придёт письмо.", ". Every visit moves this day. An email comes a month and a week before.", " Әр кіру бұл күнді кейінге жылжытады. Бір ай және бір апта бұрын хат келеді.")
+        })
+        if (!away.kept) for (months in AWAY_MONTHS) ChoiceRow(awayWord(months), "", if (ask > 0) ask == months else away.months == months) {
+            if (store.busy.isEmpty()) { if (months == 0) { if (away.months > 0) store.act("away", "months" to 0) else ask = 0 } else ask = if (months == away.months) 0 else months }
+        }
+    }
+    if (ask > 0) Card {
+        Text(tr("Через $ask мес без входа исчезнут чаты, файлы, музыка и переписка. Вернуть их будет нельзя.", "After $ask months without a visit your chats, files, music and messages will be gone for good.", "$ask ай кірмесеңіз, чаттар, файлдар, музыка және хаттар біржола жойылады."), Modifier.padding(10.dp), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
+        Save(store, "away", tr("Включить", "Turn on", "Қосу"), true, true) { store.act("away", "months" to ask) }
     }
 }
 @Composable

@@ -24,7 +24,11 @@ internal data class Account(
     val gifts: List<Gift>, val inbox: List<GiftIn>, val awards: List<Award>, val mail: String, val verified: Boolean?, val telegram: String?, /** The name of the bot; empty: it is not connected. */ val bot: String, val push: PushRules?, val devices: List<Device>?, val counts: Counts? = null,
     /** Null: a server that does not have the second step. */ val second: Second? = null,
     /** The longest care of the pet in days. */ val care: Int = 0,
+    /** Null: a server that cannot delete an account its owner has left. */ val away: Away? = null,
 )
+/** After how many months without a visit the account is deleted; 0: never. [due]: the day it would happen. [kept]: an administrator, it never does. */
+internal data class Away(val months: Int, val due: Long, val kept: Boolean)
+internal val AWAY_MONTHS = listOf(0, 3, 6, 12, 18)
 internal data class Counts(val posts: Int, val friends: Int, val roles: Int)
 internal val PUSH_KINDS = listOf("messages", "ai", "subs", "money", "calendar", "system", "preview")
 internal fun readPush(row: JSONObject) = PushRules(PUSH_KINDS.associateWith { row.optBoolean(it) }, row.optInt("quietFrom"), row.optInt("quietTo"))
@@ -43,6 +47,7 @@ internal fun readAccount(row: JSONObject): Account {
         row.optJSONObject("push")?.let(::readPush), if (row.isNull("sessions")) null else row.optJSONArray("sessions").each { Device(it.optString("id"), it.optString("label"), serverTime(it.optString("at")), it.optBoolean("current")) },
         row.optJSONObject("counts")?.let { Counts(it.optInt("posts"), it.optInt("friends"), it.optInt("roles")) },
         readSecond(row.optJSONObject("second")), person.optInt("care"),
+        row.optJSONObject("away")?.let { Away(it.optInt("months"), serverTime(it.text("due").orEmpty()), it.optBoolean("kept")) },
     )
 }
 /** 25.07.2003 as the person writes it, and 2003-07-25 as the server keeps it. */
@@ -108,6 +113,20 @@ internal class AccountStore(private val scope: CoroutineScope, private val wire:
             } catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()) } finally { busy = ""; photo.delete() }
         }
     }
+    /** A GIF or a film as it is: the server makes it a silent square clip. Of a film only its beginning goes. */
+    fun motion(taken: Picked) {
+        if (busy.isNotEmpty()) return
+        busy = "face"
+        scope.launch {
+            val short = if (taken.mime == "image/gif") null else filmStart(taken.file, File(taken.file.parentFile, "${System.nanoTime()}-face.mp4"))
+            try {
+                val file = short ?: taken.file
+                if (file.length() > FACE_BYTES) throw WireError(400, tr("Файл больше 30 МБ", "The file is over 30 MB", "Файл 30 МБ-тан үлкен"))
+                wire.sendFile("/avatar", file, if (short != null) "video/mp4" else taken.mime)
+                Buzz.done(context); tell("refresh"); refresh().join()
+            } catch (error: WireError) { Buzz.fail(context); context.toast(error.message.orEmpty()) } finally { busy = ""; short?.delete(); taken.file.delete() }
+        }
+    }
     fun push(key: String, value: Any) {
         val now = account?.push ?: return
         // The switch moves at once and comes back if the server said no.
@@ -128,6 +147,7 @@ internal class AccountStore(private val scope: CoroutineScope, private val wire:
     }
     suspend fun cities(iso: String, query: String): List<Pair<String, String>> = try { wire.post("/account", body("action" to "cities", "iso" to iso, "query" to query)).optJSONArray("cities").each { it.optString("name") to it.optString("region") } } catch (_: WireError) { emptyList() }
 }
+private const val FACE_BYTES = 30_000_000L
 /** The server keeps a face of at most 140 KB. */
 private fun smallFace(photo: File): ByteArray? {
     val whole = readPhoto(photo, 640) ?: return null

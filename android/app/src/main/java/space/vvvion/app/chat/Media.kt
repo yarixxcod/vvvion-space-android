@@ -1,11 +1,8 @@
 package space.vvvion.app
 
 import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.view.Surface
-import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,7 +36,6 @@ import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
@@ -191,19 +187,20 @@ internal fun VideoScreen(file: ChatFile, onSave: () -> Unit, onClose: () -> Unit
     LaunchedEffect(tools, playing) { if (tools && playing) { delay(3_000); tools = false } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { tools = !tools }) }, Alignment.Center) {
-            AndroidView({ view -> TextureView(view).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                private var surface: Surface? = null
-                override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) { surface = Surface(texture).also(player::setVideoSurface) }
-                override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) { }
-                override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { }
-                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean { player.clearVideoSurface(surface); surface?.release(); surface = null; return true }
-            } } }, Modifier.aspectRatio(ratio.coerceIn(.3f, 4f)))
+            // A round message is round here too.
+            if (file.round) BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                val side = minOf(maxWidth * .88f, maxHeight * .7f, 420.dp)
+                Box(Modifier.size(side).clip(CircleShape).background(Color(0xFF17171B)), Alignment.Center) {
+                    Screen(player, if (ratio >= 1f) Modifier.requiredSize(side * ratio, side) else Modifier.requiredSize(side, side / ratio))
+                    Arc(if (total > 0) at / total else 0f, Color.White)
+                }
+            } else Screen(player, Modifier.aspectRatio(ratio.coerceIn(.3f, 4f)))
             if (failed) Text(tr("Видео не открылось. Сохраните его и откройте в другом приложении.", "The video did not open. Save it and open it in another app.", "Бейне ашылмады. Сақтап, басқа қолданбада ашыңыз."), Modifier.padding(32.dp), color = Color.White)
             else if (waiting) Spinner(44.dp, Color.White)
             if (tools || !playing) {
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .65f), Color.Transparent))).safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundButton(Icons.Close, tr("Закрыть", "Close", "Жабу"), onClose, tint = Color.White)
-                    Text(file.name, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    Text(if (file.round) tr("Видеосообщение", "Video message", "Бейнехабар") else file.name, Modifier.weight(1f).padding(horizontal = 8.dp), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                     RoundButton(Icons.Save, tr("Сохранить", "Save", "Сақтау"), onSave, tint = Color.White)
                 }
                 if (!waiting && !failed) Box(Modifier.size(68.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).clickable(role = Role.Button) { if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() } }

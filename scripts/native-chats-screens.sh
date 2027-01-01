@@ -42,6 +42,7 @@ look storage-light storage true "Договор аренды"
 look storage-tiles storage-tiles false "Обложка"
 look storage-mega storage-mega false "вублей\|vubles"
 look files files false "отпуск\|Felmochka"
+hit "circle-12.mp4"; adb exec-out screencap -p > shots/files-round.png
 look ai-voice voice false "Аа"
 look card card false "Откликов"
 look card-light card true "Откликов"
@@ -59,6 +60,7 @@ look sounds sounds false "ибрац\|ibration"
 look me me false "Алматы"
 look me-light me true "Алматы"
 look edit edit false "Публичн\|ПУБЛИЧН\|PUBLIC"
+look away away false "18 мес\|18 months"
 look app app false "WebView"
 look app-light app true "WebView"
 look about about false "ЧАСТЫЕ\|QUESTIONS"
@@ -211,6 +213,19 @@ adb shell am start -W -n space.vvvion.app/.MainActivity >/dev/null; sleep 3; for
 adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am start -W -n space.vvvion.app/.MainActivity >/dev/null; sleep 2
 adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > shots/lock-again.png
 grep -q "Enter the code\|Введите код" shots/w.xml || { echo "The app opened without the code"; cp shots/w.xml shots/lock-again.xml.txt; bad=1; }
+# The app itself goes to the files of the phone: coming back asks nothing, even when Android has taken the app out of memory meanwhile.
+for way in stay killed; do
+  adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-errand >/dev/null; sleep 4
+  for digit in 2 5 8 0; do hit "$digit"; done; sleep 7; adb exec-out screencap -p > "shots/lock-picker-$way.png"
+  if [ "$way" = killed ]; then adb shell am kill space.vvvion.app; sleep 2; echo "Process under the picker: $(adb shell pidof space.vvvion.app || echo gone)"; fi
+  adb shell input keyevent KEYCODE_BACK; sleep 6
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; adb exec-out screencap -p > "shots/lock-errand-$way.png"
+  grep -q "Felmochka" shots/w.xml || { echo "The code was asked for after the app's own file picker: $way"; cp shots/w.xml "shots/lock-errand-$way.xml.txt"; bad=1; }
+done
+# And what the person leaves by themselves still closes.
+adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am start -W -n space.vvvion.app/.ChatPreviewActivity --es screen lock-errand >/dev/null; sleep 2
+adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml
+grep -q "Enter the code\|Введите код" shots/w.xml || { echo "Left after an errand, the app did not ask for the code"; adb exec-out screencap -p > shots/lock-after.png; bad=1; }
 adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen lock-clear >/dev/null; sleep 2
 look speed-done speed-done false "Готово\|Done"
 look speed-light speed-done true "Готово\|Done"

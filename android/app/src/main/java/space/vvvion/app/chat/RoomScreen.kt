@@ -85,7 +85,7 @@ internal fun RoomScreen(people: PeopleStore, store: RoomStore, onBack: () -> Uni
         Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             if (LocalPanes.current) Unit else IsleButton(Icons.Back, tr("К списку", "Back to chats", "Чаттарға оралу"), onBack)
             Row(Modifier.weight(1f).height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(role = Role.Button) { about = true }.padding(start = 4.dp, end = 13.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-                if (store.room.saved) SavedBadge(39.dp) else Face(store.room.title, store.room.image, 39.dp, store.room.online, store.room.peerId)
+                if (store.room.saved) SavedBadge(39.dp) else Face(store.room.title, store.room.image, 39.dp, store.room.online, store.room.peerId, live = true)
                 Column(Modifier.weight(1f)) {
                     Text(roomTitle(store.room), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when { store.room.saved -> tr("Видите только вы", "Only you can see it", "Тек сіз көресіз"); store.room.group -> tr("Группа", "Group", "Топ"); store.room.online -> tr("В сети", "Online", "Желіде"); else -> tr("Личный диалог", "Direct message", "Жеке чат") },
@@ -625,7 +625,12 @@ private fun AboutSheet(people: PeopleStore, store: RoomStore, onLeft: () -> Unit
             ready == null -> Box(Modifier.fillMaxWidth().height(110.dp), Alignment.Center) { Spinner() }
             ready.isEmpty() -> Hint(null, tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос"))
             tab == "media" -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { ready.chunked(3).forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                for (item in line) Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(p.soft).clickable(role = Role.Button) { store.jump(item.messageId); onClose() }, Alignment.Center) { if (item.mime.startsWith("image/") && pictures != null) AsyncImage(wire.picture("/api/mobile/v1/circle/file?id=${item.id}"), item.name, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(Icons.Play, 26.dp, p.accentText) }
+                for (item in line) { val file = ChatFile(item.id, item.name, item.mime, item.size)
+                    Box(Modifier.weight(1f).aspectRatio(1f).clip(if (file.round) CircleShape else RoundedCornerShape(12.dp)).background(p.soft).clickable(role = Role.Button) { store.jump(item.messageId); onClose() }, Alignment.Center) {
+                        if (pictures != null) AsyncImage(wire.picture(if (file.video) "/api/circle-file/${item.id}?small=1" else "/api/mobile/v1/circle/file?id=${item.id}"), item.name, pictures, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        if (file.video) FilmMark(file)
+                    }
+                }
                 repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
             } } }
             else -> Column(verticalArrangement = Arrangement.spacedBy(7.dp)) { for (item in ready) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).clickable(role = Role.Button) { if (item.url != null) host.open(item.url) else { store.jump(item.messageId); onClose() } }.padding(start = 13.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(end = 13.dp)) {

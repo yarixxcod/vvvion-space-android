@@ -36,6 +36,8 @@ class VvApp : Application() {
 abstract class OwnScreen : androidx.activity.ComponentActivity() {
     @Suppress("OVERRIDE_DEPRECATION")
     override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { AppLock.errand(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) { AppLock.home(); @Suppress("DEPRECATION") super.onActivityResult(code, result, data) }
 }
 
 /** After so many wrong codes in a row the next one waits: half a minute, a minute, five, and then a quarter of an hour. */
@@ -45,7 +47,13 @@ internal fun lockLeft(wait: Long, from: Long, now: Long): Long = if (wait <= 0) 
 /** Whether the app asks for the code after it was left for so long. "At once" means every time it leaves the screen; a closed app asks whatever was chosen. */
 internal fun lockDue(away: Long, after: Int, closed: Boolean = false): Boolean = closed || after <= 0 || away >= after * 60_000L
 /** Being sent to a page, to the camera, to the files or to the settings by the app itself is not leaving it: for so long, and while the phone is not switched off. */
-internal const val ERRAND_MS = 10 * 60_000L
+internal const val ERRAND_MS = 30 * 60_000L
+/** The file picker is heavy, and Android may take the app out of memory under it. Coming back this soon is still the same errand. */
+internal const val REBORN_MS = 10 * 60_000L
+/** The window of another app sometimes comes in two steps, and this app is on top for a moment between them. Only after so long on top the errand is over. */
+private const val SETTLED_MS = 1_500L
+/** Whether a process that has just started is the same visit: the app was taken out of memory while the person chose a file. */
+internal fun sameVisit(errand: Long, now: Long): Boolean = errand > 0 && now - errand in 0 until REBORN_MS
 /** Whether coming back needs the code. [errand]: when the app itself sent the person away; 0: they left on their own. */
 internal fun lockBack(left: Long, errand: Long, now: Long, after: Int): Boolean = !(errand > 0 && now - errand in 0 until ERRAND_MS) && lockDue(now - left, after)
 
@@ -68,11 +76,20 @@ object AppLock {
     private var gate = false
     /** The person was sent away by the app itself, for a photo or a file, and comes back with it. */
     private var errand = 0L
+        set(value) { if (field != value) { field = value; if (on || value == 0L) prefs.edit().putLong("errand", value).apply() } }
+    private val hand by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val settled = Runnable { errand = 0 }
+    /** The process was born in the middle of an errand. It holds only if Android brings the old screen back. */
+    private var reborn = false
     private var talking = false
 
     internal fun watch(application: Application) {
         app = application; ready = true
-        on = prefs.contains("mark"); locked = on
+        on = prefs.contains("mark")
+        val was = prefs.getLong("errand", 0)
+        reborn = on && sameVisit(was, SystemClock.elapsedRealtime())
+        locked = on && !reborn
+        if (reborn) { errand = was; left = was } else if (was != 0L) prefs.edit().remove("errand").apply()
         // The phone was put away in the middle of an errand: it is over.
         androidx.core.content.ContextCompat.registerReceiver(application, object : android.content.BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { errand = 0; talking = false } },
             android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -88,14 +105,20 @@ object AppLock {
             override fun onActivityResumed(activity: Activity) {
                 if (free(activity)) return
                 // Back from the errand, or it never left the app: the next leaving counts again.
-                errand = 0; left = 0
+                left = 0
+                if (errand > 0) { hand.removeCallbacks(settled); hand.postDelayed(settled, SETTLED_MS) }
                 veiled.remove(activity); recents(activity)
                 cover(activity)
                 if (locked) activity.startActivity(Intent(activity, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
-            override fun onActivityPaused(activity: Activity) { if (free(activity) || !on || errand > 0 || activity.isChangingConfigurations) return; veiled[activity] = true; cover(activity) }
+            override fun onActivityPaused(activity: Activity) { hand.removeCallbacks(settled); if (free(activity) || !on || errand > 0 || activity.isChangingConfigurations) return; veiled[activity] = true; cover(activity) }
             override fun onActivityStopped(activity: Activity) { if (activity is LockActivity) gate = false; if (activity is CallActivity && talking) { talking = false; if (errand > 0) errand = SystemClock.elapsedRealtime() }; if (free(activity)) return; open = (open - 1).coerceAtLeast(0); if (open == 0 && !gate && !activity.isChangingConfigurations) left = SystemClock.elapsedRealtime() }
-            override fun onActivityCreated(activity: Activity, state: Bundle?) { }
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                if (!reborn || free(activity)) return
+                reborn = false
+                // A new start and not a return: the app had been closed by the person.
+                if (state == null) { errand = 0; left = 0; locked = on }
+            }
             override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) { }
             override fun onActivityDestroyed(activity: Activity) {
                 covers.remove(activity); veiled.remove(activity)
@@ -126,8 +149,15 @@ object AppLock {
         else if (hard) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     internal fun again(activity: Activity?) { activity?.let(::recents) }
+    /** The answer of the picker, the camera or the question of Android is here: the errand is over at once. */
+    @JvmStatic fun home() { if (errand > 0) { hand.removeCallbacks(settled); hand.postDelayed(settled, 300) } }
     /** Counts only while a screen of the app is open: what a service starts by itself opens no door. */
-    @JvmStatic fun errand() { if (open > 0 && !locked) errand = SystemClock.elapsedRealtime() }
+    @JvmStatic fun errand() {
+        if (open <= 0 || locked) return
+        errand = SystemClock.elapsedRealtime()
+        // Nothing opened after all: the next leaving is an ordinary one.
+        hand.removeCallbacks(settled); hand.postDelayed(settled, 8_000)
+    }
 
     // ---------- the settings ----------
 
@@ -176,7 +206,7 @@ object AppLock {
         return right
     }
     internal fun waiting(): Long = lockLeft(prefs.getLong("wait", 0), prefs.getLong("from", 0), SystemClock.elapsedRealtime())
-    internal fun unlock() { prefs.edit().putInt("fails", 0).putLong("wait", 0).apply(); locked = false; left = 0 }
+    internal fun unlock() { errand = 0; prefs.edit().putInt("fails", 0).putLong("wait", 0).apply(); locked = false; left = 0 }
     internal fun off() { prefs.edit().clear().commit(); on = false; locked = false }
     /** For the pictures of the screens in the tests. */
     internal fun show(state: Boolean) { on = state }

@@ -214,7 +214,7 @@ internal fun AccentButton(icon: ImageVector, label: String, onClick: () -> Unit,
 
 /** [id]: whose face it is. With it the face wears the ring and the marks of this person. [ring] = false: the face stands in a ring already. */
 @Composable
-internal fun Face(name: String, image: String?, size: Dp, online: Boolean = false, id: String? = null, ring: Boolean = true) {
+internal fun Face(name: String, image: String?, size: Dp, online: Boolean = false, id: String? = null, ring: Boolean = true, /** A moving photo plays here. */ live: Boolean = size.value >= FACE_PLAYS) {
     val p = LocalPalette.current
     val wire = LocalWire.current
     val loader = LocalPictures.current
@@ -224,6 +224,7 @@ internal fun Face(name: String, image: String?, size: Dp, online: Boolean = fals
         Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(p.accent, lerp(p.accent, Color.Black, .4f)))), Alignment.Center) {
             Text(name.trim().take(1).uppercase(), color = p.accentFg, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.Bold)
             if (image != null && loader != null) AsyncImage(wire.picture(image), null, loader, Modifier.size(size).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            if (live) faceClip(image)?.let { MovingFace(it, size) }
         }
         // The corner of a marked face belongs to its mark.
         if (online) Box(Modifier.align(if (admin || premium) Alignment.BottomStart else Alignment.BottomEnd).size(size * .3f).clip(CircleShape).background(p.elev), Alignment.Center) { Box(Modifier.size(size * .2f).clip(CircleShape).background(p.ok)) }

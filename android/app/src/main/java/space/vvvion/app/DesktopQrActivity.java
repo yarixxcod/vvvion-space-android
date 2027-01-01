@@ -85,6 +85,7 @@ public final class DesktopQrActivity extends OwnScreen {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             if (flow.permissionResult(true)) showScanner();
         } else {
+            AppLock.errand();
             cameraPermission.launch(Manifest.permission.CAMERA);
         }
     }

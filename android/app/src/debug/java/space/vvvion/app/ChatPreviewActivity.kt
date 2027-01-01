@@ -28,8 +28,9 @@ import java.util.Locale
 import java.util.TimeZone
 
 /** Debug visual fixture of the native chats: sample answers, no account and no network. */
-class ChatPreviewActivity : ComponentActivity() {
+class ChatPreviewActivity : OwnScreen() {
     private lateinit var desk: ChatDesk
+    private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val light = intent.getBooleanExtra("light", false)
@@ -82,6 +83,8 @@ class ChatPreviewActivity : ComponentActivity() {
             "lock" -> { desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = "lock" } }
             "lock-on" -> { AppLock.show(true); desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = "lock" } }
             "lock-set" -> desk.scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AppLock.put("2580") }; AppLock.said(); AppLock.quiet = true; finish() }
+            // Goes to the files of the phone by itself, as the button of a chat does. Brought back by Android, it does not go again.
+            "lock-errand" -> { desk.place = "people"; if (savedInstanceState == null) desk.scope.launch { while (AppLock.locked) delay(300); delay(2_000); picker.launch(arrayOf("*/*")) } }
             "lock-clear" -> { AppLock.off(); finish() }
             "lock-screen" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { LockScreen(true, { }) { } } } })
             "deck" -> desk.scope.launch { Viewer.openText(this@ChatPreviewActivity, "Презентация", listOf("index.html" to DECK), "index.html"); finish() }
@@ -114,7 +117,7 @@ class ChatPreviewActivity : ComponentActivity() {
                 ArtistFace(ArtistCard("Группа Прибой", "Прибой играет мелодичный рок у моря с 2009 года. ".repeat(9), "https://ru.wikipedia.org/wiki/X", "/x?id=pic-tall", listOf("рок", "инди"), (1..9).map { Song("s$it", "", "Северный ветер $it", "Прибой", "") }, 31_800, 95, true), null, "Прибой", { _, _ -> }, { })
             } } } } })
             "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
-            "me", "edit", "settings", "app", "about", "gift" -> { desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = screen } }
+            "me", "edit", "away", "settings", "app", "about", "gift" -> { desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = screen } }
             "guest" -> desk.place = "ai"
             "login" -> desk.scope.launch { delay(1_200); desk.sheet = "login" }
             "code" -> start("chat-code")
@@ -267,10 +270,10 @@ internal class SampleWire(private val context: android.content.Context, private 
         path == "/ai/options?only=usage" -> JSONObject("""{"usage":{"premium":true,"requests":{"used":92,"limit":250},"tokens":{"used":1240000,"limit":1800000},"freesAt":1798720000000,"boostUntil":0}}""")
         path == "/ai/options" -> JSONObject("""{"models":[{"id":"m","name":"GPT-5","premium":false,"icon":"","reasoning":["auto","low","medium","high"]}],"images":[{"id":"i","name":"Flux","icon":""}],"personas":[{"id":"calm","name":"Спокойный","role":"Отвечает коротко и по делу","face":"","open":true,"price":0},{"id":"captain","name":"Капитан","role":"Шутит и держит курс","face":"","open":false,"price":120}],"persona":"calm","usage":{"premium":true,"requests":{"used":92,"limit":250},"tokens":{"used":1240000,"limit":1800000},"freesAt":1798720000000,"boostUntil":0}}""")
         path.startsWith("/config") -> JSONObject("""{"about":{"lead":"VVVion собирает в одном месте нейросети, общение и полезные сервисы.","blocks":[{"title":"Чат с ИИ","paragraphs":["Ищет в интернете, читает файлы и рисует."]},{"title":"Проекты","paragraphs":["Сайты и приложения по описанию."]}],"faq":[{"q":"Сколько стоит?","a":"Начать можно бесплатно."}],"legal":[{"title":"Какие данные хранятся","paragraphs":["Только то, что нужно для работы."]}]}}""")
-        path == "/account" -> JSONObject("""{"person":{"id":"me","name":"Ярослав","image":null,"handle":"yaroslav","country":"Казахстан","city":"Алматы","birthDate":"2003-07-25","joinedAt":"2026-09-02T10:00:00Z","admin":true,"premium":true,"gifts":[{"sku":"gift:cat","title":"Космокот","count":2},{"sku":"gift:rose","title":"Роза","count":1}]},
+        path == "/account" -> JSONObject("""{"person":{"id":"me","name":"Ярослав","image":"/api/avatar/me?v=17987616000001","handle":"yaroslav","country":"Казахстан","city":"Алматы","birthDate":"2003-07-25","joinedAt":"2026-09-02T10:00:00Z","admin":true,"premium":true,"gifts":[{"sku":"gift:cat","title":"Космокот","count":2},{"sku":"gift:rose","title":"Роза","count":1}]},
             "facts":{"country":"Казахстан","city":"Алматы","birthDate":"2003-07-25"},"mail":{"email":"me@example.com","verified":true},"achievements":{"items":[{"code":"a","title":"Первый чат","text":"Напишите ИИ","reward":50,"done":true},{"code":"b","title":"Щедрость","text":"Подарите подарок","reward":100,"done":false}]},
             "gifts":[{"id":"g1","sku":"gift:cat","title":"Космокот","fromName":"Айгерим","note":"С праздником","resaleValue":120}],"telegram":{"configured":true,"linked":true,"handle":"yaroslav","username":"vvvion_bot"},"push":{"messages":true,"ai":true,"subs":true,"money":true,"system":false,"calendar":true,"preview":true,"quietFrom":23,"quietTo":8},
-            "premium":{"until":"2027-01-26T10:00:00Z"},"counts":{"posts":12,"friends":24,"roles":4},"sessions":[{"id":"s1","label":"Android","at":"2026-12-26T10:00:00Z","current":true},{"id":"s2","label":"Windows, Chrome","at":"2026-12-24T10:00:00Z","current":false}]}""")
+            "away":{"months":6,"due":"2027-07-01T09:00:00Z"},"premium":{"until":"2027-01-26T10:00:00Z"},"counts":{"posts":12,"friends":24,"roles":4},"sessions":[{"id":"s1","label":"Android","at":"2026-12-26T10:00:00Z","current":true},{"id":"s2","label":"Windows, Chrome","at":"2026-12-24T10:00:00Z","current":false}]}""")
         path.startsWith("/ai/chat?id=chat-code") -> JSONObject().put("title", "Страница").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Сделай страницу кафе").put("at", 1))
             .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Готово, страница работает сразу.\n\n```html\n<!doctype html>\n<html><head><title>Кафе Прибой</title><style>body{font-family:sans-serif;background:#123;color:#fff}</style></head>\n<body><h1>Кафе Прибой</h1><p>Открыто до 22:00</p><button onclick=\"this.textContent='Стол ваш'\">Забронировать</button></body></html>\n```\n\nЦвета меняются в стилях.")))
         path.startsWith("/projects?item=") -> JSONObject().put("key", "k").put("title", "Кафе").put("fileName", "cafe.html").put("version", 1).put("history", JSONArray().put(1798300000000L).put(1798310000000L)).put("code", "<!doctype html><title>Кафе</title><body style='margin:0;font:22px sans-serif;background:linear-gradient(135deg,#1b1464,#0b4f6c);color:#fff'><div style='padding:36px'><h1>Кафе Прибой</h1><p>Открыто до 22:00</p><b style='background:#ffc27a;color:#222;padding:12px 20px;border-radius:14px'>Меню</b></div>")
@@ -282,7 +285,7 @@ internal class SampleWire(private val context: android.content.Context, private 
             {"id":"d1","folder":true,"name":"Документы","count":7},{"id":"d2","folder":true,"name":"Сайт кафе","count":4},{"id":"pic-tall","folder":false,"name":"Скриншот главной.png","size":812000,"mime":"image/png","at":"2026-12-27T09:00:00Z"},{"id":"pic-wide","folder":false,"name":"Обложка.jpg","size":420000,"mime":"image/jpeg","at":"2026-12-26T09:00:00Z"},
             {"id":"f3","folder":false,"name":"Договор аренды.docx","size":184000,"mime":"","at":"2026-12-25T09:00:00Z"},{"id":"f4","folder":false,"name":"budget-2026.xlsx","size":92000,"mime":"","at":"2026-12-24T09:00:00Z"},{"id":"f5","folder":false,"name":"Полночный эфир.mp3","size":2900000,"mime":"audio/mpeg","at":"2026-12-22T09:00:00Z"},{"id":"f6","folder":false,"name":"index.html","size":7000,"mime":"text/plain","at":"2026-12-21T09:00:00Z"}]}""")
         path.startsWith("/storage?place=mega") -> JSONObject("""{"place":"mega","used":0,"quota":2147483648,"price":900,"days":30,"until":null,"active":false,"verified":true,"ready":true,"chunk":1572864,"uploadMax":2147483648,"crumbs":[],"share":null,"items":[]}""")
-        path.startsWith("/circle/shelf?tab=") -> JSONObject().put("items", JSONArray().apply { for ((id, name) in if ("tab=media" in path) listOf("pic-tall" to "a.png", "pic-wide" to "b.png", "pic-square" to "c.png", "film" to "отпуск.mp4") else listOf("f1" to "ssh-fix-commands.txt", "f2" to "budget-2026.pdf"))
+        path.startsWith("/circle/shelf?tab=") -> JSONObject().put("items", JSONArray().apply { for ((id, name) in if ("tab=media" in path) listOf("pic-tall" to "a.png", "pic-wide" to "b.png", "pic-square" to "c.png", "film" to "отпуск.mp4", "pic-round" to "circle-12.mp4", "pic-tallround" to "circle-7.mp4") else listOf("f1" to "ssh-fix-commands.txt", "f2" to "budget-2026.pdf"))
             put(JSONObject().put("id", id).put("messageId", "m3").put("name", name).put("mime", if (name.endsWith("mp4")) "video/mp4" else if (name.endsWith("png")) "image/png" else "").put("size", 90_000).put("at", ago(80)).put("from", "Felmochka").put("roomId", "room-felmochka").put("room", "Felmochka")) }).put("next", JSONObject.NULL)
         path.startsWith("/ai/chat?id=chat-voice") -> JSONObject().put("title", "Голос").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Ответь голосом, что посмотреть вечером").put("at", 1))
             .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Вечером хорошо зайдёт что-то спокойное, например «Прибытие».").put("files", JSONArray("""[{"id":"v","name":"voice.ogg","mime":"audio/ogg","size":48000,"url":"/api/disk/sample-voice"}]"""))))
@@ -396,7 +399,7 @@ internal class SampleWire(private val context: android.content.Context, private 
         emit(ServerEvent("", """{"done":true}""", "2"))
     }
     override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) { if ("id=circle" !in path) throw WireError(0, "sample"); into.parentFile?.mkdirs(); sample(context, "circle.mp4").copyTo(into, true) }
-    override suspend fun fetch(address: String, into: File) { if ("/api/books/" in address) { into.writeText(SAMPLE_BOOK); return }; if ("sample-voice" !in address) throw WireError(0, "sample"); into.parentFile?.mkdirs(); sample(context, "circle.mp4").copyTo(into, true) }
+    override suspend fun fetch(address: String, into: File) { if ("/api/books/" in address) { into.writeText(SAMPLE_BOOK); return }; if ("sample-voice" !in address && "play=1" !in address) throw WireError(0, "sample"); into.parentFile?.mkdirs(); sample(context, "circle.mp4").copyTo(into, true) }
     override suspend fun transcribe(file: File, mime: String) = ""
     override fun picture(address: String) = Regex("(?:id=|/)pic-([a-z0-9]+)").find(address)?.groupValues?.get(1)?.let { when (it) { "tall", "tall2" -> shot(it, 540, 1170); "square" -> shot(it, 600, 600); else -> shot(it, 960, 540) } } ?: address
 }

@@ -356,7 +356,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
                 if (MainActivity.isTrusted(v.getUrl()) && Chooser.captureRequestsCamera(MainActivity.this, p)) {
                     pendingCameraCapture = p;
-                    try { requestPermissions(new String[]{Manifest.permission.CAMERA}, Chooser.REQ_CAMERA); }
+                    try { AppLock.errand(); requestPermissions(new String[]{Manifest.permission.CAMERA}, Chooser.REQ_CAMERA); }
                     catch (RuntimeException denied) {
                         pendingCameraCapture = null;
                         android.widget.Toast.makeText(MainActivity.this, R.string.capture_permission_denied, android.widget.Toast.LENGTH_LONG).show();
@@ -877,7 +877,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 boolean canAsk = !sp.getBoolean("mediaAsked", false) || shouldShowRequestPermissionRationale(wanted[0])
                     || (Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED);
                 sp.edit().putBoolean("mediaAsked", true).apply();
-                if (canAsk) requestPermissions(wanted, REQ_MEDIA);
+                if (canAsk) { AppLock.errand(); requestPermissions(wanted, REQ_MEDIA); }
                 else try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (RuntimeException ignored) {}
             }
         });
@@ -941,6 +941,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
+        AppLock.home();
         super.onActivityResult(req, res, data);
         if (req == Chooser.REQ) {
             Uri[] r = Chooser.result(this, res, data);
@@ -1127,6 +1128,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         } else {
             if (pendingPerm != null) { try { pendingPerm.deny(); } catch (Exception ignored) {} }
             pendingPerm = req;
+            AppLock.errand();
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2);
         }
     }
@@ -1387,7 +1389,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         SharedPreferences sp = getSharedPreferences("app", Context.MODE_PRIVATE);
         if (!fromWeb && sp.getBoolean("notifAsked", false)) return;
         sp.edit().putBoolean("notifAsked", true).apply();
-        if (resumed) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
+        if (resumed) { AppLock.errand(); requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3); }
     }
 
     /** First time music plays: ask for the notification permission so the player controls can be shown. */

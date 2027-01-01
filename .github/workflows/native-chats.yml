@@ -2,7 +2,7 @@ name: Native chats check
 
 on:
   push:
-    branches: [feat/android-4.26, feat/android-4.25, feat/android-4.24, feat/android-4.23, feat/android-4.22, feat/android-4.21, feat/android-4.20, feat/android-4.19, feat/android-4.18, release/android-4.17.0, release/android-4.16.0, release/android-4.15.0, release/android-4.14.0, release/android-4.13.0, release/android-4.12.0, feat/native-music-ai, feat/native-chats, feat/islands, feat/native-stories, feat/calls-settings, feat/calls-fast]
+    branches: [feat/android-4.26, feat/android-4.27, feat/android-4.25, feat/android-4.24, feat/android-4.23, feat/android-4.22, feat/android-4.21, feat/android-4.20, feat/android-4.19, feat/android-4.18, release/android-4.17.0, release/android-4.16.0, release/android-4.15.0, release/android-4.14.0, release/android-4.13.0, release/android-4.12.0, feat/native-music-ai, feat/native-chats, feat/islands, feat/native-stories, feat/calls-settings, feat/calls-fast]
     paths: ['android/**', 'scripts/native-*.sh', '.github/workflows/native-chats.yml']
 
 permissions:

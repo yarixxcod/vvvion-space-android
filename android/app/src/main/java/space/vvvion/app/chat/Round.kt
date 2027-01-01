@@ -89,6 +89,14 @@ internal fun Screen(player: Player, modifier: Modifier) = AndroidView({ view -> 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean { player.clearVideoSurface(surface); surface?.release(); surface = null; return true }
 } } }, modifier)
 
+/** What tells a film from a photo in a grid of small pictures: the play sign, and for a round message its length too. */
+@Composable
+internal fun BoxScope.FilmMark(file: ChatFile) {
+    Box(Modifier.align(Alignment.Center).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), Alignment.Center) { Glyph(Icons.Play, 19.dp, Color.White) }
+    val length = if (file.round) roundSeconds(file.name) else 0
+    if (length > 0) Text(duration(length), Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).clip(CircleShape).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 7.dp, vertical = 1.dp), color = Color.White, fontSize = 11.sp, lineHeight = 15.sp)
+}
+
 /** Plays silently while it is on the screen; a tap starts it again with sound. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

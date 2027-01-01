@@ -163,7 +163,7 @@ public final class CameraActivity extends OwnScreen {
             }
         };
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start();
-        else permission.launch(Manifest.permission.CAMERA);
+        else { AppLock.errand(); permission.launch(Manifest.permission.CAMERA); }
     }
 
     private GradientDrawable ringEdge() {
