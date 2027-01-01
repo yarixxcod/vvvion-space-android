@@ -127,9 +127,9 @@ look profile-dark account false "Настройки\|Settings"
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
 look net-off net true "Нет сети\|No network"
 adb shell svc wifi enable; adb shell svc data enable
-step=0; for state in "обновляем\|updating" "восстановлено\|Connected again"; do
+step=1; for state in "обновляем\|updating" "восстановлено\|Connected again"; do
   for n in {1..20}; do adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; if grep -q "$state" shots/w.xml; then break; fi; sleep .5; done
-  adb exec-out screencap -p > "shots/net-$((++step)).png"; grep -q "$state" shots/w.xml || { echo "The line about the network does not say: $state"; bad=1; }
+  adb exec-out screencap -p > "shots/net-$step.png"; step=$((step + 1)); grep -q "$state" shots/w.xml || { echo "The line about the network does not say: $state"; bad=1; }
 done
 sleep 8; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml
 ! grep -q "восстановлено\|Connected again" shots/w.xml || { echo "The line about the network does not leave"; bad=1; }

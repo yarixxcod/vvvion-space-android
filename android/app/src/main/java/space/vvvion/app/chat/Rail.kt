@@ -57,7 +57,7 @@ internal fun Rail(section: String, unread: Int, guest: Boolean, onSearch: () -> 
 private fun RailTab(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, on: Boolean, count: Int, onClick: () -> Unit) {
     val p = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val mark by animateColorAsState(if (on) lerp(p.isle, p.accent, .26f) else Color.Transparent, tween(180), label = "rail")
+    val mark by animateColorAsState(if (on) lerp(p.isle, p.wash, if (p.light) .3f else .25f) else Color.Transparent, tween(180), label = "rail")
     Column(Modifier.width(80.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { Buzz.tap(context); onClick() }.semantics { selected = on }.padding(vertical = 5.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 32.dp).clip(CircleShape).background(mark), Alignment.Center) {
             Glyph(icon, 22.dp, if (on) p.fg else p.muted)

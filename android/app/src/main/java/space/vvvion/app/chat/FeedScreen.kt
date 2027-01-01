@@ -122,7 +122,7 @@ internal fun SlidingTabs(tabs: List<Pair<String, String>>, current: String, modi
     val at by androidx.compose.animation.core.animateFloatAsState(tabs.indexOfFirst { it.first == current }.toFloat(), Motion.firm(), label = "tab")
     BoxWithConstraints(modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).padding(4.dp)) {
         val step = maxWidth / tabs.size
-        if (at > -.99f) Box(Modifier.offset(x = step * at).width(step).fillMaxHeight().clip(RoundedCornerShape(19.dp)).background(androidx.compose.ui.graphics.lerp(p.isle, p.accent, .24f)))
+        if (at > -.99f) Box(Modifier.offset(x = step * at).width(step).fillMaxHeight().clip(RoundedCornerShape(19.dp)).background(androidx.compose.ui.graphics.lerp(p.isle, p.wash, if (p.light) .3f else .25f)))
         Row(Modifier.fillMaxSize()) { for ((id, name) in tabs) {
             val ink by animateColorAsState(if (id == current) p.fg else p.muted, label = "tab ink")
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(19.dp)).clickable(role = Role.Tab) { onPick(id) }.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = id == current }, Alignment.Center) { Text(name, color = ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }

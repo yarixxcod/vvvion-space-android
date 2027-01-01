@@ -180,7 +180,7 @@ internal fun ProjectsScreen(store: ProjectsStore, low: Dp, onBack: () -> Unit, o
 @Composable
 private fun Choice(name: String, count: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onPick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.height(44.dp).clip(CircleShape).background(if (on) lerp(p.isle, p.accent, .26f) else p.soft).clickable(role = Role.Checkbox, onClick = onPick).semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.height(44.dp).clip(CircleShape).background(if (on) lerp(p.isle, p.wash, if (p.light) .3f else .25f) else p.soft).clickable(role = Role.Checkbox, onClick = onPick).semantics { selected = on }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         if (icon != null) Glyph(icon, 15.dp, if (on) p.fg else p.muted)
         Text(name, color = if (on) p.fg else p.muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         if (count.isNotEmpty()) Text(count, color = p.faint, fontSize = 13.sp, lineHeight = 17.sp)

@@ -147,7 +147,7 @@ private fun Tile(door: ServiceDoor, deeds: List<Deed>) {
     val ink = door.hue.ink(p)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).holds({ doorMenu(context, wire, p, door, deeds) }, role = Role.Button, onClick = door.run).padding(horizontal = 2.dp, vertical = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
         Box {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(ink.copy(alpha = .15f)), Alignment.Center) { Glyph(door.icon, 25.dp, ink) }
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(LocalPalette.current.haze(ink)), Alignment.Center) { Glyph(door.icon, 25.dp, ink) }
             if (door.fresh) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(12.dp).clip(CircleShape).background(p.bg).padding(2.dp).clip(CircleShape).background(p.accent))
         }
         Text(door.title, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

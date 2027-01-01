@@ -320,7 +320,7 @@ class ConnectPanel(private val view: ComposeView, tokens: String?, light: Boolea
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(17.dp)).background(p.soft).padding(4.dp)) {
             names.forEachIndexed { index, name ->
                 val chosen = now.mode == index
-                Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(if (chosen) lerp(p.isle, p.accent, .26f) else Color.Transparent).clickable(role = Role.RadioButton) { actions.mode(index) }.semantics { selected = chosen }.padding(horizontal = 4.dp), Alignment.Center) {
+                Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(if (chosen) lerp(p.isle, p.wash, if (p.light) .3f else .25f) else Color.Transparent).clickable(role = Role.RadioButton) { actions.mode(index) }.semantics { selected = chosen }.padding(horizontal = 4.dp), Alignment.Center) {
                     Text(name, color = if (chosen) p.fg else p.muted, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
             }

@@ -208,9 +208,9 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.28.0" to listOf(
-    tr("Светлая тема включается сразу и может следовать за телефоном", "The light theme turns on at once and can follow the phone", "Жарық тақырып бірден қосылады және телефонға ілесе алады"),
-    tr("Один плеер на сайте и в приложении: видно, что играет, и можно управлять отсюда", "One player for the site and the app: see what plays and steer it from here", "Сайт пен қолданбада бір ойнатқыш: не ойнап тұрғаны көрінеді, осыдан басқаруға болады"),
-    tr("Новая карточка исполнителя", "A new card of a musician", "Орындаушының жаңа карточкасы"),
-    tr("ИИ-диджей собирает музыку под настроение", "The AI DJ picks music for your mood", "ЖИ-диджей көңіл күйге қарай музыка жинайды"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.29.0" to listOf(
+    tr("Светлая тема стала чище: цвета вместо серого", "The light theme is cleaner: colours instead of grey", "Жарық тақырып тазара түсті: сұрдың орнына түстер"),
+    tr("Посты читаются в любой теме", "Posts can be read in any theme", "Жазбалар кез келген тақырыпта оқылады"),
+    tr("Когда сеть возвращается, приложение обновляется и говорит об этом", "When the network is back, the app updates and says so", "Желі қайта қосылғанда, қолданба жаңарып, хабарлайды"),
+    tr("Исправлены мелкие ошибки", "Small bugs are fixed", "Ұсақ қателер түзетілді"),
 )

@@ -121,7 +121,9 @@ internal fun readable(ink: Color, grounds: List<Color>): Color {
     if (grounds.isEmpty() || worst(ink, grounds) >= SEEN) return ink
     val end = if (worst(Color.White, grounds) >= worst(Color(0xFF17161A), grounds)) Color.White else Color(0xFF17161A)
     val solid = ink.copy(alpha = 1f)
-    for (step in 1..9) lerp(solid, end, step / 10f).let { if (worst(it, grounds) >= SEEN) return it }
+    // White or grey words become plain words of the other theme, and a colour keeps its hue.
+    val need = if (maxOf(ink.red, ink.green, ink.blue) - minOf(ink.red, ink.green, ink.blue) < .11f) 9f else SEEN
+    for (step in 1..9) lerp(solid, end, step / 10f).let { if (worst(it, grounds) >= need) return it }
     return end
 }
 /** On a dark card of a light theme the words, links and lines are those of the night, and the other way round. */

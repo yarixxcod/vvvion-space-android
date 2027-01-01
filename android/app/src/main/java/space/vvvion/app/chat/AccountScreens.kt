@@ -165,7 +165,7 @@ private fun Entry(icon: ImageVector, title: String, note: String = "", tint: Col
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).then(if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         val color = if (danger) p.danger else tint ?: p.accentText
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(color.copy(alpha = .14f)), Alignment.Center) { Glyph(icon, 20.dp, color) }
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(LocalPalette.current.haze(color)), Alignment.Center) { Glyph(icon, 20.dp, color) }
         Column(Modifier.weight(1f)) { Text(title, color = if (danger) p.danger else p.fg, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp); if (note.isNotEmpty()) Text(note, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         if (trailing != null) trailing() else if (onClick != null) Glyph(Lucide.Next, 17.dp, p.faint)
     }
@@ -551,7 +551,7 @@ private fun ColumnScope.AwayScreen(store: AccountStore, away: Away) {
     val stays = away.kept || away.months == 0
     Card { Row(Modifier.fillMaxWidth().padding(12.dp, 14.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
         val color = if (stays) p.ok else p.accentText
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = .14f)), Alignment.Center) { Glyph(if (stays) Lucide.Shield else Lucide.Clock, 23.dp, color) }
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(LocalPalette.current.haze(color)), Alignment.Center) { Glyph(if (stays) Lucide.Shield else Lucide.Clock, 23.dp, color) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(if (stays) tr("Аккаунт хранится всегда", "The account is kept forever", "Аккаунт әрқашан сақталады") else tr("Удалится ", "Will be deleted on ", "Жойылады: ") + date(away.due), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(if (away.kept) tr("У администратора он сам не удаляется", "An administrator's one is never deleted by itself", "Әкімшінікі өздігінен жойылмайды") else if (stays) tr("Сколько бы вы ни отсутствовали", "However long you are away", "Қанша уақыт кірмесеңіз де")
