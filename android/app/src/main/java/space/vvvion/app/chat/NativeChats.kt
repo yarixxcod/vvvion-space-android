@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
@@ -213,7 +214,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                 // One menu over every section: it stays in its place while the sections change under it, and steps aside for the list of dialogs.
                 androidx.compose.animation.AnimatedVisibility(desk.menu && !desk.keyboard && !desk.doors.listOpen, Modifier.align(Alignment.BottomCenter), enter = rise, exit = sink) {
                     // What scrolls dissolves under the menu and is not cut at the edge of the screen.
-                    Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, desk.palette.bg.copy(alpha = .94f)))).padding(top = 18.dp, bottom = 12.dp), Alignment.Center) { MainMenu(desk.place, desk.unread, quickDeeds(desk, menus)) { menus.tab(it) } }
+                    Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, desk.palette.bg.copy(alpha = .94f)))).padding(top = 18.dp, bottom = 12.dp), Alignment.Center) { MainMenu(desk.place, desk.unread, quickDeeds(desk, menus)) { menus.tab(it) } }
                 }
             }
             // Not [ChatDesk.visible]: while a photo is being chosen the app is paused, and a sheet that leaves loses everything that was done in it.

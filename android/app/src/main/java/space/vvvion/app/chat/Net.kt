@@ -31,10 +31,10 @@ internal object Net {
         } catch (_: RuntimeException) { on = true }
     }
     private fun change(now: Boolean) {
-        val back = now && !on
+        val returned = now && !on
         on = now
         if (!now) back = ""
-        if (back) for (call in waiting.toList()) call()
+        if (returned) for (call in waiting.toList()) call()
     }
     /** Called on the main thread every time the network comes back. */
     fun hear(call: () -> Unit) { waiting += call }
