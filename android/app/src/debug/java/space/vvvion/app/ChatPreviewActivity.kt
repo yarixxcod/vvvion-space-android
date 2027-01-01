@@ -121,7 +121,7 @@ class ChatPreviewActivity : OwnScreen() {
             } } } } })
             "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
             "me", "edit", "away", "away-kept", "settings", "app", "about", "gift" -> { desk.place = "people"; if (screen == "away-kept") SAMPLE_KEPT = true; desk.scope.launch { delay(1_200); desk.sheet = screen.removeSuffix("-kept") } }
-            "theme" -> { desk.place = "people"; desk.scope.launch { delay(2_500); LookChange.play(this@ChatPreviewActivity, 300f, 500f) { desk.palette = paperPalette("cosmos", true) } } }
+            "theme" -> { desk.place = "people"; desk.scope.launch { delay(900); desk.sheet = "look"; delay(2_600); LookChange.play(this@ChatPreviewActivity, 300f, 500f) { desk.palette = paperPalette("cosmos", true) } } }
             "guest" -> desk.place = "ai"
             "login" -> desk.scope.launch { delay(1_200); desk.sheet = "login" }
             "code" -> start("chat-code")

@@ -102,7 +102,8 @@ internal fun AccountScreens(desk: ChatDesk, menus: Menus, first: String, onClose
     Dialog(::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(window, p.light) { if (window != null) androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = p.light; isAppearanceLightNavigationBars = p.light } }
-        Box(Modifier.fillMaxSize().background(p.bg).tapBuzz(context).safeDrawingPadding().imePadding()) {
+        DisposableEffect(window) { LookChange.stand(window); onDispose { LookChange.stand(null) } }
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull()?.let { if (it.pressed && !it.previousPressed) LookChange.touched(it.position.x, it.position.y) } } }.background(p.bg).tapBuzz(context).safeDrawingPadding().imePadding()) {
             Stages(Stage(path.last(), path.size - 1)) { stage ->
                 Box(Modifier.fillMaxSize().background(p.bg).then(if (stage.key == "me") Modifier.drawBehind { drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.light) .26f else .22f), Color.Transparent), Offset(size.width / 2, size.height * .12f), size.width.coerceAtMost(900f) * .85f)) } else Modifier), Alignment.TopCenter) { Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
