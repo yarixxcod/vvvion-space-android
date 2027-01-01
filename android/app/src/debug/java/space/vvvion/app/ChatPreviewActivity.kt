@@ -34,6 +34,8 @@ class ChatPreviewActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val light = intent.getBooleanExtra("light", false)
         ChatShelf.off = true
+        // A timer that Android itself has to wake the app for. Nothing else is drawn: the sample list would take its place.
+        if (intent.getStringExtra("screen") == "alarm-real") { AlarmBook.save(this, Alarm("11111111-1111-4111-8111-111111111111", timer = true, seconds = 14, label = "Паста", rising = false)); finish(); return }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         window.decorView.setBackgroundColor(if (light) 0xFFFFFCF8.toInt() else 0xFF141417.toInt())
@@ -74,8 +76,6 @@ class ChatPreviewActivity : ComponentActivity() {
             "welcome" -> desk.place = "ai"
             "bank", "shop", "weather", "fx", "studio", "news", "speed", "grab", "api", "calendar", "alarm" -> desk.place = screen
             "alarm-ring", "alarm-timer" -> { AlarmService.pretend(Alarm("a", screen == "alarm-timer", 7, 30, 31, seconds = 600, label = if (screen == "alarm-ring") "На работу" else "Паста")); startActivity(android.content.Intent(this, AlarmActivity::class.java)) }
-            // A timer that Android itself has to wake the app for.
-            "alarm-real" -> { AlarmBook.save(this, Alarm("11111111-1111-4111-8111-111111111111", timer = true, seconds = 14, label = "Паста", rising = false)); finish() }
             "drawer" -> { desk.ai.open("chat-sample-1"); desk.scope.launch { delay(1_500); desk.doors.openList?.invoke() } }
             "shop-food" -> { desk.place = "shop"; desk.money.shelf = "food" }
             "calendar-event" -> { desk.place = "calendar"; desk.calendar.wanted = "e2" }
@@ -157,7 +157,7 @@ class ChatPreviewActivity : ComponentActivity() {
         setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { if (screen == "mini") Box(Modifier.safeDrawingPadding()) { MiniPlayer(store, stage) } else FullPlayer(store, stage) } } })
     }
     private fun granted(what: String) = checkSelfPermission(what) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    override fun onDestroy() { desk.close(); super.onDestroy() }
+    override fun onDestroy() { if (::desk.isInitialized) desk.close(); super.onDestroy() }
 }
 
 /** Everything an answer may hold, one inside another. */

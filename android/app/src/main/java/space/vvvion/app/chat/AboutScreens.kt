@@ -208,7 +208,9 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.25.0" to listOf(
-    tr("Новая игра «Белая ночь»: новелла для взрослых, где всё решает ваш выбор. Четыре концовки, наряды и награды в вублях", "A new game, White Night: a visual novel for adults where your choice decides everything. Four endings, dresses and prizes in Vubli", "Жаңа ойын «Ақ түн»: бәрін сіздің таңдауыңыз шешетін ересектерге арналған новелла. Төрт соңы, көйлектер және вубльмен сыйлықтар"),
-    tr("ИИ в приложении снова ставит события в календарь, пишет друзьям по времени и ищет по вашим чатам", "The AI in the app adds events to the calendar again, writes to friends at a set time and searches your chats", "Қолданбадағы ЖИ қайтадан күнтізбеге оқиға қосады, достарға уақытымен жазады және чаттарыңыздан іздейді"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.26.0" to listOf(
+    tr("Будильник, таймер и секундомер. Звонят и без интернета, поставить можно словами: «Разбуди меня завтра в 7»", "Alarm clock, timer and stopwatch. They ring without the internet, and you can set them in words: “Wake me tomorrow at 7”", "Оятқыш, таймер және секундомер. Интернетсіз де шырылдайды, сөзбен қоюға болады: «Ертең 7-де оят»"),
+    tr("Файлы загружаются быстрее и без рывков, видна скорость", "Files upload faster and without stops, and you see the speed", "Файлдар жылдамырақ әрі үзіліссіз жүктеледі, жылдамдығы көрінеді"),
+    tr("Последние чаты открываются без интернета", "Recent chats open without the internet", "Соңғы чаттар интернетсіз ашылады"),
+    tr("Чарт VVVion и число прослушиваний песен", "The VVVion chart and how many times songs were played", "VVVion чарты және әндердің тыңдалу саны"),
 )

@@ -184,7 +184,7 @@ adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || tru
 adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen alarm-real >/dev/null
 sleep 2; adb shell dumpsys alarm > shots/alarm-set.txt; grep -q "space.vvvion.app.ALARM" shots/alarm-set.txt || { echo "Android has no alarm of ours"; bad=1; }
 adb shell input keyevent KEYCODE_SLEEP; sleep 18
-adb shell dumpsys activity services space.vvvion.app > shots/alarm-service.txt; grep -q "AlarmService" shots/alarm-service.txt || { echo "The alarm does not ring"; bad=1; }
+adb shell dumpsys activity services space.vvvion.app > shots/alarm-service.txt; grep -q "AlarmService" shots/alarm-service.txt || { echo "The alarm does not ring"; bad=1; adb logcat -d -t 400 > shots/alarm-log.txt || true; }
 adb shell dumpsys audio | grep -q "USAGE_ALARM" || { echo "No sound of an alarm"; bad=1; }
 adb exec-out screencap -p > shots/alarm-real.png
 hit "Turn off|Выключить"
