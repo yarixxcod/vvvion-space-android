@@ -80,7 +80,7 @@ private class GuestJar(context: Context) : okhttp3.CookieJar {
 
 /** backend.vvvion.space, the address made for the native app. The account is the one of the page inside this app. */
 /** Sections that are worth opening without a network. Money, codes and what is asked for again every moment are not among them. */
-private val LATER = Regex("^/(?:music(?:\\?what=(?:catalog|charts|library|list|recent|lyrics|artist|songs|tracks)\\b.*)?|leisure\\?.*|article\\?.*|calendar\\?from=.*|circle/wall.*|circle/stickers|account|projects.*|pet|models|voice|ai/settings|storage\\?place=(?!find).*|services(?:\\?news=.*)?|shop)$")
+private val LATER = Regex("^/(?:music(?:\\?what=(?:catalog|charts|library|list|recent|lyrics|artist|songs|tracks)\\b.*)?|leisure\\?what=(?:podcasts|episodes|books|games|screen)\\b.*|article\\?.*|calendar\\?from=.*|circle/wall.*|circle/stickers|account|projects.*|pet|models|voice|ai/settings|storage\\?place=(?!find).*|services(?:\\?(?:news|base)=.*)?|shop)$")
 internal fun readsLater(path: String) = LATER.matches(path)
 
 internal class BackendWire(context: Context) : ChatWire {
