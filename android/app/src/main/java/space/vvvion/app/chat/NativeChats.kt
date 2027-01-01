@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -250,7 +251,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     private val prefs = activity.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val backend = BackendWire(activity)
     private val loader = ImageLoader.Builder(activity).okHttpClient(backend.pictures).components { add(SvgDecoder.Factory()) }
-        .diskCache { DiskCache.Builder().directory(File(activity.cacheDir, "chat-pictures")).maxSizeBytes(80L * 1024 * 1024).build() }.respectCacheHeaders(false).crossfade(true).build()
+        .diskCache { DiskCache.Builder().directory(File(activity.cacheDir, "chat-pictures")).maxSizeBytes(700L * 1024 * 1024).build() }.respectCacheHeaders(false).crossfade(true).build()
     /** Another account is another desk: nothing of the previous person stays on it. */
     private var desk by mutableStateOf(ChatDesk(activity, backend, loader))
     private var who = backend.who()
@@ -326,8 +327,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** Something the page does for the app. It may be behind the chats; it still hears. */
     private fun ask(name: String, value: String) {
         if (name == "lang") { ownLang = value; prefs.edit().putString(LANG, value).apply(); if (android.os.Build.VERSION.SDK_INT >= 33) try { activity.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales = android.os.LocaleList.forLanguageTags(value) } catch (_: RuntimeException) { } }
+        if (name == "theme") { wear(value.substringBefore(':'), value.substringAfter(':', "plain"), true); return }
         act(name, value)
-        if (name == "theme") for (after in listOf(250L, 900L)) activity.ui.postDelayed({ if (!closed) syncTheme() }, after)
         if (name == "web-login") { webLogin = true; section("/login") }
         if (name == "signed-in") { syncWho(); activity.navigateTo(Uri.parse(MainActivity.HOME)); activity.web?.reload() }
         if (name == "sign-out" || name == "signed-out") {
@@ -337,8 +338,38 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             activity.ui.postDelayed({ if (!closed && backend.signedIn()) desk.scope.launch { desk.door.leave(); syncWho(); activity.web?.loadUrl(MainActivity.HOME) } }, 2_600)
         }
     }
+    /** The look the person chose. The app keeps it itself: the page only repeats it. Null: nothing was chosen here yet. */
+    private fun chosenLook(): PageLook? = prefs.getString("lookMode", null)?.let { PageLook(it, prefs.getString("lookPaper", null) ?: "plain") }
+    private fun phoneLight() = activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_YES
+    private fun wear(mode: String, paper: String, show: Boolean) {
+        prefs.edit().putString("lookMode", mode).putString("lookPaper", paper).apply()
+        dressUp(show)
+    }
+    /** Every part of the app and the page under it take the chosen colours at once. */
+    private fun dressUp(show: Boolean) {
+        val look = chosenLook() ?: return
+        val next = paperPalette(look.paper, lightNow(look.mode, phoneLight()))
+        val change = {
+            if (!closed) {
+                desk.palette = next
+                prefs.edit().putString(TOKENS, next.record()).apply()
+                activity.dressed(next.bg.toArgb(), next.light)
+                dressPage()
+            }
+        }
+        if (show && next != desk.palette) LookChange.play(activity, activity.touchX, activity.touchY, change) else change()
+    }
+    private fun dressPage() {
+        val look = chosenLook() ?: return
+        activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript(pageDress(lightNow(look.mode, phoneLight()), look.paper), null)
+    }
+    /** The phone went from day to night, or back. */
+    fun dayNight() { val look = chosenLook() ?: return; if (lightNow(look.mode, phoneLight()) != desk.palette.light) dressUp(true) }
+    /** The page came with another look than the one chosen here. True: the app does not take it over. */
+    fun ownLook(): Boolean { if (chosenLook() == null) return false; dressPage(); return true }
     private fun pageLook(back: (PageLook) -> Unit) {
-        activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("(function(){try{var r=document.documentElement;return (localStorage.getItem('yaronetic.theme.auto')==='1'?'system':r.classList.contains('light')?'light':'dark')+':'+(r.dataset.paper||'plain')}catch(e){return ''}})()") { raw ->
+        chosenLook()?.let { back(it); return }
+        activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript("(function(){try{var r=document.documentElement;return (localStorage.getItem('yaronetic.theme.auto')==='1'||!localStorage.getItem('yaronetic.theme')?'system':r.classList.contains('light')?'light':'dark')+':'+(r.dataset.paper||'plain')}catch(e){return ''}})()") { raw ->
             val parts = raw.orEmpty().trim('"').split(':')
             if (parts.size == 2 && parts[1].isNotEmpty()) back(PageLook(parts[0], parts[1]))
         }
@@ -401,7 +432,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         Crashes.send(activity, backend)
         ownLang = prefs.getString(LANG, "").orEmpty()
         dress()
-        desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
+        desk.palette = chosenLook()?.let { paperPalette(it.paper, lightNow(it.mode, phoneLight())) } ?: ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
+        if (chosenLook() != null) activity.dressed(desk.palette.bg.toArgb(), desk.palette.light)
         view.visibility = View.GONE
         view.setContent { androidx.compose.runtime.key(desk) {
             LaunchedEffect(desk.people.missing) { if (desk.people.missing) hide() }
@@ -808,14 +840,17 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (!desk.back()) activity.moveTaskToBack(true)
         return true
     }
-    fun resumed(on: Boolean) { if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); if (on) syncWho(); if (on) GooglePush.settle(activity, false); desk.visible = on && active(); if (!on) desk.rest() }
+    fun resumed(on: Boolean) { MusicSync.front(on); if (on) fitRail(); CallCenter.listen(activity, on && backend.signedIn()); if (on) syncWho(); if (on) GooglePush.settle(activity, false); desk.visible = on && active(); if (!on) desk.rest() }
     fun keyboard(on: Boolean) { if (desk.keyboard != on) { desk.keyboard = on; free() } }
 
     /** Takes the colours of the theme from the open page and remembers them for the next start. */
     fun syncTheme() {
+        if (chosenLook() != null) { dressUp(false); return }
         val web = activity.web
         val light = activity.themeLight
         desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), light)
+        // From now on the app remembers the look itself; what the page had before is taken over once.
+        pageLook { if (!closed && chosenLook() == null && it.mode in setOf("system", "light", "dark")) wear(it.mode, it.paper, false) }
         if (web == null || !NativeUrlPolicy.isTrusted(web.url)) return
         web.evaluateJavascript(ChatPalette.READ) { raw ->
             val text = try { org.json.JSONTokener(raw ?: "null").nextValue() as? String } catch (_: org.json.JSONException) { null } ?: return@evaluateJavascript

@@ -1,6 +1,7 @@
 package space.vvvion.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -71,6 +72,7 @@ internal fun SoundRoom(store: LeisureStore, low: Dp) {
             item(key = "tabs") { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) { for ((id, name) in tabs) Chip(name, id == part) { part = id }; if (music != null) Chip(tr("Таймер сна", "Sleep timer", "Ұйқы таймері"), music.sleepAt != 0L, Lucide.Moon) { sleep = true } } }
             if (music != null && (part == "all" || part == "mine")) {
                 item(key = "wave") { WaveCard(music) }
+                item(key = "dj") { DjCard(music) }
                 if (part == "all" && music.recent.size > 1) item(key = "recent") { Strip(tr("Недавно слушали", "Listened recently", "Жақында тыңдалған"), music.recent, { it.id }) { song -> Disc(song.title, song.artist, song, music) { host.play(music.recent, music.recent.indexOf(song)) } } }
                 val lists = music.lists.filter { it.count > 0 }
                 if (lists.isNotEmpty()) item(key = "my-lists") { Strip(tr("Мои плейлисты", "My playlists", "Плейлисттерім"), lists, { it.id }) { list -> Disc(listName(list), tracks(list.count), list.face, music, if (list.liked) Lucide.HeartFull else Lucide.Queue) { store.run { music.songsOf(list).takeIf { it.isNotEmpty() }?.let { host.play(it, 0) } } } } }
@@ -116,6 +118,47 @@ private fun WaveCard(music: MusicStore) {
                 val song = music.song
                 Text(if (on && song != null) listOf(music.title(song), music.artist(song)).filter { it.isNotEmpty() }.joinToString(" · ") else tr("Музыка без конца по вашему вкусу", "Endless music to your taste", "Талғамыңызға сай шексіз музыка"), color = Color.White.copy(alpha = .9f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+/** Any words about a mood or an occasion, and a model puts the songs together from what is here. */
+@Composable
+private fun DjCard(music: MusicStore) {
+    val p = LocalPalette.current
+    val host = LocalHost.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var wish by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf("") }
+    var mix by remember { mutableStateOf<SongMix?>(null) }
+    var kept by remember { mutableStateOf(false) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun ask(words: String) {
+        val clean = words.trim()
+        if (clean.length < 2 || busy.isNotEmpty()) return
+        busy = clean; focus.clearFocus()
+        scope.launch { try { val next = music.mix(clean); mix = next; kept = false; wish = ""; if (next.songs.isNotEmpty()) host.play(next.songs, 0) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { busy = "" } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        val hint = tr("ИИ-диджей: что поставить?", "AI DJ: what shall I play?", "ЖИ-диджей: не қояйын?")
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(54.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).padding(start = 18.dp, end = 5.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Glyph(Icons.Spark, 20.dp, p.accentText)
+            androidx.compose.foundation.text.BasicTextField(wish, { wish = it.take(300) }, Modifier.weight(1f).semantics { contentDescription = hint }, enabled = busy.isEmpty(), textStyle = androidx.compose.ui.text.TextStyle(color = p.fg, fontSize = 16.sp), singleLine = true, cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Go), keyboardActions = androidx.compose.foundation.text.KeyboardActions { ask(wish) },
+                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (wish.isEmpty()) Text(busy.ifEmpty { hint }, color = p.muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } })
+            val on = wish.trim().length > 1
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) p.accent else p.soft).clickable(enabled = on && busy.isEmpty(), role = Role.Button) { ask(wish) }.semantics { contentDescription = tr("Подобрать музыку", "Pick the music", "Музыка таңдау") }, Alignment.Center) { if (busy.isNotEmpty()) Spinner(20.dp) else Glyph(Icons.Up, 19.dp, if (on) p.accentFg else p.faint) }
+        }
+        val ready = mix
+        if (ready == null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) {
+            for (idea in listOf(tr("Спокойное на вечер", "Calm for the evening", "Кешке тыныш әндер"), tr("Для тренировки", "For a workout", "Жаттығуға"), tr("В дорогу", "For the road", "Жолға"), tr("Сосредоточиться", "To focus", "Зейін қоюға"), tr("Когда грустно", "When it is sad", "Көңілсіз кезде"))) Chip(idea, false) { ask(idea) }
+        } else Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.soft).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 60.dp).clickable(role = Role.Button) { host.play(ready.songs, 0) }.padding(horizontal = 18.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Glyph(Lucide.PlayFull, 18.dp, p.accentText)
+                Column { Text(ready.name, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tracks(ready.songs.size), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
+            }
+            RoundButton(if (kept) Icons.Check else Lucide.ListAdd, tr("Сохранить как плейлист", "Save as a playlist", "Плейлист етіп сақтау"), { if (!kept) { kept = true; music.create(ready.name, ready.songs) { context.toast(tr("Плейлист сохранён", "Playlist saved", "Плейлист сақталды")) } } })
+            RoundButton(Icons.Close, tr("Убрать подборку", "Remove the mix", "Таңдаманы алу"), { mix = null }, tint = p.muted)
         }
     }
 }

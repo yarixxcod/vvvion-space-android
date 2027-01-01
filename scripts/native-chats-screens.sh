@@ -61,6 +61,9 @@ look me me false "Алматы"
 look me-light me true "Алматы"
 look edit edit false "Публичн\|ПУБЛИЧН\|PUBLIC"
 look away away false "18 мес\|18 months"
+look away-kept away-kept false "хранится всегда\|kept forever"
+look music-far music-far false "Слушать здесь\|Listen here"
+look theme theme false "Felmochka"
 # The photo of the profile moves here.
 adb shell settings put global animator_duration_scale 1; look me-moving me false "Алматы"; sleep 2; adb exec-out screencap -p > shots/me-moving.png; adb shell settings put global animator_duration_scale 0
 look app app false "WebView"

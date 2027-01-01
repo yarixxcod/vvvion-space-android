@@ -35,7 +35,7 @@ final class NativePlayer {
     interface Op { void run(MediaController c); }
 
     static final String EVENT = "vvvion-app-player";
-    static final int MAX_ITEMS = 300, ART_PX = 320;
+    static final int MAX_ITEMS = 300, ART_PX = 480;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Context app;
     private static MediaController ctl;

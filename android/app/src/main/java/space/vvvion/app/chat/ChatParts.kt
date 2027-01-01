@@ -97,7 +97,7 @@ internal val LocalVoice = staticCompositionLocalOf<VoicePlayback> { error("no vo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, /** The content reaches the edges and draws its own handle. */ edge: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Content that changes size while the sheet opens can leave it below the screen, with its window still catching every touch.
@@ -112,8 +112,8 @@ internal fun Sheet(title: String?, onClose: () -> Unit, scroll: Boolean = true, 
     var tall by remember { mutableIntStateOf(0) }
     LaunchedEffect(tall) { if (tall > 0) { delay(80); if (state.targetValue != SheetValue.Hidden) state.show() } }
     ModalBottomSheet(onClose, sheetState = state, containerColor = p.elev, contentColor = p.fg, scrimColor = Color.Black.copy(alpha = .55f),
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-        Column(Modifier.fillMaxWidth().tapBuzz(LocalContext.current).onSizeChanged { tall = it.height }.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 20.dp).imePadding()) {
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), dragHandle = if (edge) null else ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() })) {
+        Column(Modifier.fillMaxWidth().tapBuzz(LocalContext.current).onSizeChanged { tall = it.height }.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = if (edge) 0.dp else 16.dp, end = if (edge) 0.dp else 16.dp, bottom = 20.dp).imePadding()) {
             if (title != null) Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             content()
         }

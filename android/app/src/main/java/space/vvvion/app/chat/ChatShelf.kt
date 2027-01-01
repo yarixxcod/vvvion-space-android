@@ -27,7 +27,7 @@ internal class Seal(private val key: SecretKey) {
  * with a key of this phone, and leave together with the account. Without the key store of Android nothing is kept at all.
  */
 internal object ChatShelf {
-    private const val MOST = 90
+    private const val MOST = 500
     private const val BIG = 700_000
     private const val ALIAS = "vv_chat_shelf"
     private val written = HashMap<String, Int>()

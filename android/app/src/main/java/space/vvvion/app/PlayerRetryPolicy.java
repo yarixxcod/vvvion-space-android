@@ -54,6 +54,15 @@ final class PlayerRetryPolicy {
         }
     }
 
+    /** The network itself is gone, and the song is not to blame: the service waits for it to come back instead of giving the music up. */
+    static final int PATIENT_RETRIES = 60;
+    static boolean networkGone(int errorCode, int httpStatus) {
+        return httpStatus <= 0 && (errorCode == ERROR_CODE_IO_UNSPECIFIED || errorCode == ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || errorCode == ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT);
+    }
+    static int retries(boolean gone) { return gone ? PATIENT_RETRIES : MAX_RETRIES; }
+    /** 1, 2, 4, 8, 16 seconds, and then every half a minute. */
+    static long waitMs(int attempt, boolean gone) { return !gone || attempt <= MAX_RETRIES ? delayMs(attempt) : attempt == MAX_RETRIES + 1 ? 16_000L : 30_000L; }
+
     /** Delay before retry attempt {@code attempt} (1-based): 1 s, 2 s, 4 s, 8 s. */
     static long delayMs(int attempt) {
         int n = Math.max(1, Math.min(attempt, MAX_RETRIES));

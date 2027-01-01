@@ -46,7 +46,7 @@ internal const val NO_TINT = 0xFF2A2440.toInt()
 /** Reads names and covers on the phone itself, so that the player does not depend on the page. Every file is read once and kept. */
 @OptIn(UnstableApi::class)
 internal class MusicTags(private val context: Context, private val fetch: suspend (String, File) -> Unit) {
-    private val folder = File(context.cacheDir, "music-tags").apply { mkdirs() }
+    private val folder = File(context.noBackupFilesDir, "music-tags").apply { if (!exists()) File(context.cacheDir, "music-tags").renameTo(this); mkdirs() }
     private val turns = Semaphore(2)
 
     private fun name(url: String): String {
@@ -59,39 +59,59 @@ internal class MusicTags(private val context: Context, private val fetch: suspen
     suspend fun of(url: String): SongTags? = withContext(Dispatchers.IO) {
         if (!PlayerCache.keeps(Uri.parse(url))) return@withContext null
         val id = name(url)
-        kept(id) ?: turns.withPermit { kept(id) ?: if (Uri.parse(url).path in PICTURES) picture(url, id) else read(url, id) }
+        kept(id, url) ?: turns.withPermit { kept(id, url) ?: if (Uri.parse(url).path in PICTURES) picture(url, id) else if (SONG.matches(Uri.parse(url).path.orEmpty())) song(url, id) else read(url, id) }
     }
     /** A cover that is a picture of its own: that of a playlist or of a podcast. */
     private suspend fun picture(url: String, id: String): SongTags? {
         val raw = File(folder, "$id.part")
         try {
             fetch(url, raw)
-            val tint = shrink(raw.readBytes())?.let { keep(it, id) } ?: return null
+            val tint = keep(raw.readBytes(), id) ?: return null
             return note(SongTags("", "", "", "", File(folder, "$id.jpg").takeIf { it.isFile }, tint), id)
         } catch (_: IOException) { return null } finally { raw.delete() }
     }
-    private fun keep(picture: Bitmap, id: String): Int {
-        try { File(folder, "$id.jpg").outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 88, it) } } catch (_: IOException) { }
+    /** A song of VVVion: an administrator may have given it other words and another cover than the file has. */
+    private suspend fun song(url: String, id: String): SongTags? {
+        val raw = File(folder, "$id.part")
+        try {
+            val row = try { fetch(url.substringBefore('?') + "?info=1", raw); JSONObject(raw.readText()) } catch (_: JSONException) { null } catch (_: IOException) { null } ?: return kept(id, "") ?: read(url, id)
+            fun word(name: String) = if (row.isNull(name)) "" else row.optString(name).trim()
+            val cover = word("cover").takeIf { it.startsWith("/api/") }
+            var tint: Int? = null
+            if (cover != null) try { fetch(SITE + cover, raw); tint = keep(raw.readBytes(), id) } catch (_: IOException) { }
+            // The file is opened only for what the catalogue does not say.
+            val file = if (tint != null && word("title").isNotEmpty()) null else read(url, id, tint != null)
+            return note(SongTags(word("title").ifEmpty { file?.title.orEmpty() }, word("artist").ifEmpty { file?.artist.orEmpty() }, word("album").ifEmpty { file?.album.orEmpty() }, word("genre").ifEmpty { file?.genre.orEmpty() }, File(folder, "$id.jpg").takeIf { it.isFile }, tint ?: file?.tint ?: NO_TINT), id)
+        } finally { raw.delete() }
+    }
+    /** The picture is kept as it came; only a huge one becomes smaller. Returns the colour of it, or null when it is not a picture. */
+    private fun keep(bytes: ByteArray, id: String): Int? {
+        val picture = shrink(bytes) ?: return null
+        val whole = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }.let { maxOf(it.outWidth, it.outHeight) <= COVER }
+        try { File(folder, "$id.jpg").let { file -> if (whole) file.writeBytes(bytes) else file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 94, it) } } } catch (_: IOException) { }
         return Bitmap.createScaledBitmap(picture, 16, 16, true).let { small -> IntArray(256).also { small.getPixels(it, 0, 16, 0, 0, 16, 16) } }.let(::tintOf)
     }
     private fun note(tags: SongTags, id: String): SongTags {
-        try { File(folder, "$id.json").writeText(JSONObject().put("title", tags.title).put("artist", tags.artist).put("album", tags.album).put("genre", tags.genre).put("tint", tags.tint).toString()) } catch (_: IOException) { }
+        try { File(folder, "$id.json").writeText(JSONObject().put("title", tags.title).put("artist", tags.artist).put("album", tags.album).put("genre", tags.genre).put("tint", tags.tint).put("v", 2).toString()) } catch (_: IOException) { }
         tidy()
         return tags
     }
 
-    private fun kept(id: String): SongTags? {
+    /** [url] of a song of VVVion: its words and cover are asked about again in a day, in case they were changed on the site. */
+    private fun kept(id: String, url: String): SongTags? {
         val note = File(folder, "$id.json")
         if (!note.isFile) return null
         return try {
             val row = JSONObject(note.readText())
-            note.setLastModified(System.currentTimeMillis())
+            val ours = url.isNotEmpty() && SONG.matches(Uri.parse(url).path.orEmpty())
+            if (ours && Net.on && (row.optInt("v") < 2 || System.currentTimeMillis() - note.lastModified() > 86_400_000L)) return null
+            if (!ours) note.setLastModified(System.currentTimeMillis())
             SongTags(row.optString("title"), row.optString("artist"), row.optString("album"), row.optString("genre"), File(folder, "$id.jpg").takeIf { it.isFile }, row.optInt("tint", NO_TINT))
         } catch (_: JSONException) { note.delete(); null } catch (_: IOException) { null }
     }
 
     @Suppress("DEPRECATION")
-    private fun read(url: String, id: String): SongTags? {
+    private fun read(url: String, id: String, dressed: Boolean = false): SongTags? {
         val meta = MediaMetadata.Builder()
         try {
             val groups = MetadataRetriever.retrieveMetadata(DefaultMediaSourceFactory(context).setDataSourceFactory(NativePlayerService.sources(context)), MediaItem.fromUri(url)).get(20, TimeUnit.SECONDS)
@@ -99,9 +119,8 @@ internal class MusicTags(private val context: Context, private val fetch: suspen
         } catch (_: ExecutionException) { return null } catch (_: TimeoutException) { return null } catch (_: InterruptedException) { return null }
         val found = meta.build()
         fun clean(value: CharSequence?) = value?.toString().orEmpty().replace(Regex("\\s+"), " ").trim().take(200)
-        val picture = found.artworkData?.let(::shrink)
-        val tint = picture?.let { keep(it, id) } ?: NO_TINT
-        return note(SongTags(clean(found.title), clean(found.artist).ifEmpty { clean(found.albumArtist) }, clean(found.albumTitle), clean(found.genre), File(folder, "$id.jpg").takeIf { picture != null && it.isFile }, tint), id)
+        val tint = if (dressed) null else found.artworkData?.let { keep(it, id) }
+        return note(SongTags(clean(found.title), clean(found.artist).ifEmpty { clean(found.albumArtist) }, clean(found.albumTitle), clean(found.genre), File(folder, "$id.jpg").takeIf { (dressed || tint != null) && it.isFile }, tint ?: NO_TINT), id)
     }
     private fun shrink(bytes: ByteArray): Bitmap? {
         val box = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -115,10 +134,10 @@ internal class MusicTags(private val context: Context, private val fetch: suspen
     }
     private fun tidy() {
         val all = folder.listFiles().orEmpty()
-        if (all.size > 1_600) all.sortedBy { it.lastModified() }.take(all.size - 1_200).forEach { it.delete() }
+        if (all.size > 4_000) all.sortedBy { it.lastModified() }.take(all.size - 3_200).forEach { it.delete() }
     }
     fun forget() { Thread({ folder.listFiles()?.forEach { it.delete() } }, "music-tags-clear").start() }
-    private companion object { const val COVER = 720; val PICTURES = setOf("/api/music/cover", "/api/link-preview") }
+    private companion object { const val COVER = 1600; val SONG = Regex("^/api/music/[A-Za-z0-9_-]{8,80}$"); val PICTURES = setOf("/api/music/cover", "/api/link-preview") }
 }
 
 // ---------- words of a song ----------

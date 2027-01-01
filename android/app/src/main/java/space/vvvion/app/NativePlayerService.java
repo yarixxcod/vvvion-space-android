@@ -56,6 +56,8 @@ public class NativePlayerService extends MediaSessionService {
     void applySound() { ExoPlayer p = player; if (p != null) sound.apply(this, p.getAudioSessionId()); }
 
     private static DataSource.Factory network;
+    /** The same source without the storage of the phone. */
+    static synchronized DataSource.Factory raw(android.content.Context context) { if (network == null) network = network(context.getApplicationContext()); return network; }
     /** Where music comes from: the site with the account of the person, kept on the phone. The reader of tags uses the same. */
     static synchronized DataSource.Factory sources(android.content.Context context) {
         final android.content.Context c = context.getApplicationContext();
@@ -114,7 +116,11 @@ public class NativePlayerService extends MediaSessionService {
         inst = this;
         Diag.init(this);
         AppNotifier.ensureChannels(this);
+        Net.INSTANCE.start(this);
+        Net.INSTANCE.hear(back);
         player = new ExoPlayer.Builder(this)
+            // A song comes whole at once and then the next one: with the screen off Android slows the network down, and the music does not notice it.
+            .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(180_000, 900_000, 1_500, 3_000).setPrioritizeTimeOverSizeThresholds(true).build())
             .setMediaSourceFactory(new DefaultMediaSourceFactory(this)
                 .setDataSourceFactory(sources(this))
                 .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(5)))
@@ -178,7 +184,7 @@ public class NativePlayerService extends MediaSessionService {
                 s.items.add(new PlayerStore.Entry(it.mediaId, String.valueOf(it.localConfiguration.uri), str(md.title), str(md.artist), str(md.albumTitle), md.artworkUri == null ? "" : md.artworkUri.toString()));
             }
             s.index = Math.max(0, Math.min(p.getCurrentMediaItemIndex(), Math.max(0, s.items.size() - 1)));
-            s.positionMs = Math.max(0, p.getCurrentPosition());
+            s.positionMs = Math.max(0, p.getCurrentPosition()); s.lengthMs = p.getDuration() == C.TIME_UNSET ? 0 : Math.max(0, p.getDuration());
             s.repeat = NativePlayer.repeatName(p.getRepeatMode()); s.shuffle = p.getShuffleModeEnabled(); s.savedAt = System.currentTimeMillis();
             PlayerStore.save(this, s);
         } catch (Throwable ignored) {}
@@ -237,6 +243,7 @@ public class NativePlayerService extends MediaSessionService {
     @Override public void onDestroy() {
         clearRetry("destroy");
         sound.release();
+        Net.INSTANCE.forget(back);
         h.removeCallbacksAndMessages(null);
         if (!explicitStop) saveNow();
         inst = null;
@@ -269,12 +276,14 @@ public class NativePlayerService extends MediaSessionService {
         int http = httpStatus(e);
         if (index != retryItemIndex) { retryItemIndex = index; retryAttempt = 0; }
         boolean retryable = PlayerRetryPolicy.isRetryable(e.errorCode, http);
-        if (retryable && retryAttempt < PlayerRetryPolicy.MAX_RETRIES) {
+        boolean gone = PlayerRetryPolicy.networkGone(e.errorCode, http);
+        if (gone && !Net.INSTANCE.getOn() && goOnFromPhone(index)) return true;
+        if (retryable && retryAttempt < PlayerRetryPolicy.retries(gone)) {
             retryAttempt++;
             retrying = true;
             Diag.count("exoRetry");
             h.removeCallbacks(retryR);
-            h.postDelayed(retryR, PlayerRetryPolicy.delayMs(retryAttempt));
+            h.postDelayed(retryR, PlayerRetryPolicy.waitMs(retryAttempt, gone));
             rearm();
             updateLocks();
             return true;
@@ -302,6 +311,26 @@ public class NativePlayerService extends MediaSessionService {
         }
         giveUp(e.errorCode, e.getErrorCodeName(), e.getMessage());
         return true;
+    }
+
+    /** The network is back: the song that waited for it goes on at once. */
+    private final kotlin.jvm.functions.Function0<kotlin.Unit> back = () -> { if (retrying) { h.removeCallbacks(retryR); h.postDelayed(retryR, 400); } return kotlin.Unit.INSTANCE; };
+    /** Without a network the next song that lies on the phone plays. */
+    private boolean goOnFromPhone(int index) {
+        Player p = player;
+        if (p == null || p.getRepeatMode() == Player.REPEAT_MODE_ONE) return false;
+        int count = p.getMediaItemCount();
+        for (int step = 1; step < count; step++) {
+            int at = (index + step) % count;
+            if (at < index && p.getRepeatMode() != Player.REPEAT_MODE_ALL) return false;
+            MediaItem item = p.getMediaItemAt(at);
+            if (item.localConfiguration == null || !PlayerCache.whole(this, String.valueOf(item.localConfiguration.uri))) continue;
+            lastPositionMs = 0; retryAttempt = 0; retryItemIndex = -1;
+            p.seekTo(at, 0); p.prepare(); p.setPlayWhenReady(true);
+            rearm(); updateLocks();
+            return true;
+        }
+        return false;
     }
 
     private void runRetry() {

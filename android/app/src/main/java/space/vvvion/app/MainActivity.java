@@ -498,11 +498,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         try { c = 0xFF000000 | (Color.parseColor(color) & 0xFFFFFF); } catch (Exception e) { return; }
         if (color == null || color.length() != 7) return;
         if (c == themeColor && light == themeLight) return;
+        if (nativeChats != null && nativeChats.ownLook()) return;   // the look is chosen in the app, the page takes it over
+        dressed(c, light);
+        if (nativeChats != null) nativeChats.syncTheme();
+    }
+    /** Where the finger was last: a new look opens from there. */
+    float touchX, touchY;
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { touchX = e.getX(); touchY = e.getY(); } return super.dispatchTouchEvent(e); }
+    /** The bars, the loader and the menus in the colours of the theme. */
+    void dressed(int c, boolean light) {
         themeColor = c; themeLight = light;
         if (loader != null) loader.setLight(light);
         getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("themeColor", c).putBoolean("themeLight", light).apply();
         if (nativeShell != null) nativeShell.refreshChrome();
-        if (nativeChats != null) nativeChats.syncTheme();
+        if (vpnScreen != null) vpnScreen.onConfigurationChanged();
         applyBarColors();
         if (Build.VERSION.SDK_INT < 30) applySystemBars();   // re-sets the legacy system-UI flags including the light-icon bits
     }
@@ -622,6 +631,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     /** Rotation / split-screen / fold: the manifest keeps the activity alive (no recreate, no WebView reload); tell the page. */
     @Override public void onConfigurationChanged(android.content.res.Configuration nc) {
         super.onConfigurationChanged(nc);
+        if (nativeChats != null) nativeChats.dayNight();
         if (vpnScreen != null) vpnScreen.onConfigurationChanged();
         if (web != null) applyTextZoom(web.getSettings());
         if (nativeShell != null) nativeShell.refreshChrome();

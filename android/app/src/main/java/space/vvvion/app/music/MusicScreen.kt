@@ -130,7 +130,7 @@ internal fun MiniPlayer(store: MusicStore, stage: MusicStage) {
         Column(Modifier.weight(1f).padding(start = 9.dp)) {
             Text(store.title(song), color = p.fg, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val by = store.artist(song)
-            Text(if (MusicSync.elsewhere.isNotEmpty()) tr("Сейчас играет: ", "Playing on ", "Қазір ойнап тұр: ") + MusicSync.elsewhere else if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (MusicSync.elsewhere.isNotEmpty()) tr("Играет: ", "Playing on ", "Ойнап тұр: ") + MusicSync.elsewhere else if (store.trouble) tr("Не загрузился", "Did not load", "Жүктелмеді") else if (store.live) tr("Эфир", "Live", "Эфир") + " · " + by else by.ifEmpty { tr("Музыка", "Music", "Музыка") }, color = if (store.trouble) p.danger else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             MiniLine(store, Modifier.padding(top = 5.dp))
         }
         val touch = remember { MutableInteractionSource() }
@@ -184,7 +184,11 @@ internal fun FullPlayer(store: MusicStore, stage: MusicStage) {
             Column(Modifier.fillMaxSize().onGloballyPositioned { frame = it }.graphicsLayer { translationY = top(size.height) }.padding(stage.pads)) {
                 Row(Modifier.fillMaxWidth().then(fade).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Key(Icons.ArrowDown, tr("Свернуть", "Minimise", "Жию"), 44.dp, 22.dp) { stage.fold() }
-                    Text(MusicSync.elsewhere.ifEmpty { if (MusicSync.wave) tr("Моя волна", "My wave", "Менің толқыным") else tr("Сейчас играет", "Now playing", "Қазір ойнап тұр") }, Modifier.weight(1f).padding(horizontal = 8.dp), color = SNOW.copy(alpha = .72f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (MusicSync.elsewhere.isNotEmpty()) Box(Modifier.weight(1f).padding(horizontal = 8.dp), Alignment.Center) { Row(Modifier.height(44.dp).clip(CircleShape).background(SNOW.copy(alpha = .12f)).clickable(role = Role.Button) { MusicSync.here() }.padding(start = 14.dp, end = 18.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Glyph(Lucide.Device, 18.dp, SNOW)
+                        Column(Modifier.weight(1f, fill = false)) { Text(MusicSync.elsewhere, color = SNOW.copy(alpha = .72f), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tr("Слушать здесь", "Listen here", "Осында тыңдау"), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    } } else
+                    Text(if (MusicSync.wave) tr("Моя волна", "My wave", "Менің толқыным") else tr("Сейчас играет", "Now playing", "Қазір ойнап тұр"), Modifier.weight(1f).padding(horizontal = 8.dp), color = SNOW.copy(alpha = .72f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Key(Icons.Close, tr("Закрыть", "Close", "Жабу"), 44.dp, 20.dp) { stage.fold(); store.close() }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -414,12 +418,32 @@ private fun Lyrics(store: MusicStore, song: Song) {
         try { words = store.words(song) } catch (_: WireError) { lost = true }
     }
     val text = words
+    if (text != null && (text.lines.isNotEmpty() || text.plain.isNotEmpty())) { Column(Modifier.fillMaxSize()) { Meaning(store, song); Box(Modifier.weight(1f)) { Words(store, text) } }; return }
     if (text == null || text.lines.isEmpty() && text.plain.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             Text(when { text?.music == true -> tr("Это инструментал, слов нет.", "Instrumental, no words here.", "Бұл аспаптық музыка, сөзі жоқ."); lost || text != null -> tr("Текст не нашёлся.", "No lyrics found.", "Мәтін табылмады."); else -> tr("Ищем текст…", "Looking for the lyrics…", "Мәтін ізделуде…") }, color = SNOW.copy(alpha = .72f), textAlign = TextAlign.Center)
         }
-        return
     }
+}
+/** What the song is about, told by a model once the person asks. */
+@Composable
+private fun Meaning(store: MusicStore, song: Song) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var text by remember(song.url) { mutableStateOf("") }
+    var busy by remember(song.url) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Row(Modifier.height(44.dp).clip(CircleShape).background(SNOW.copy(alpha = .12f)).clickable(enabled = !busy, role = Role.Button) {
+            if (text.isNotEmpty()) text = "" else { busy = true; scope.launch { try { text = store.meaning(song) } catch (error: WireError) { context.toast(error.message.orEmpty()) } finally { busy = false } } }
+        }.padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+            if (busy) Spinner(17.dp, SNOW) else Glyph(if (text.isEmpty()) Icons.Spark else Icons.Close, 17.dp, SNOW)
+            Text(if (text.isEmpty()) tr("О чём песня", "What it is about", "Ән не туралы") else tr("Скрыть", "Hide", "Жасыру"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+        if (text.isNotEmpty()) Text(text, Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = .3f)).verticalScroll(rememberScrollState()).padding(16.dp, 13.dp), fontSize = 15.sp, lineHeight = 22.sp)
+    }
+}
+@Composable
+private fun Words(store: MusicStore, text: SongText) {
     if (text.lines.isEmpty()) { Text(text.plain, Modifier.fillMaxSize().softEdges().verticalScroll(rememberScrollState()).padding(vertical = 40.dp), color = SNOW.copy(alpha = .88f), fontSize = 17.sp, lineHeight = 28.sp); return }
     val at by moment(store, 90)
     val seconds = at / 1000f
@@ -464,13 +488,13 @@ private fun QueuePanel(store: MusicStore, stage: MusicStage) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Text(tr("Очередь", "Queue", "Кезек") + " · " + store.songs.size, Modifier.weight(1f).semantics { heading() }, fontWeight = FontWeight.SemiBold)
             if (store.ready && !store.live) Row(Modifier.height(44.dp).clip(CircleShape).clickable(role = Role.Button) { stage.adding = store.songs }.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(Lucide.ListAdd, 19.dp, SNOW.copy(alpha = .85f)); Text(tr("В плейлист", "To a playlist", "Плейлистке"), color = SNOW.copy(alpha = .85f), fontSize = 14.sp) }
-            val rest = store.index < store.songs.lastIndex
+            val rest = store.index < store.songs.lastIndex && !store.away
             Key(Icons.Trash, tr("Убрать всё, что дальше", "Clear what is next", "Келесілерін тазарту"), 44.dp, 19.dp, tint = SNOW.copy(alpha = if (rest) .85f else .35f), enabled = rest) { store.clearNext() }
         }
         Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(false, PointerEventPass.Initial)
-                if (down.position.x < size.width - 48.dp.toPx() || count < 2) return@awaitEachGesture
+                if (store.away || down.position.x < size.width - 48.dp.toPx() || count < 2) return@awaitEachGesture
                 val at = (content(down.position.y) / row).toInt()
                 if (at !in 0 until count) return@awaitEachGesture
                 down.consume(); finger = down.position.y; grab = content(finger) - at * row; from = at
@@ -506,7 +530,7 @@ private fun QueueRow(store: MusicStore, item: Song, at: Int, modifier: Modifier)
             Text(store.title(item), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(store.artist(item).ifEmpty { noArtist() }, color = SNOW.copy(alpha = .65f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!store.away) Row(verticalAlignment = Alignment.CenterVertically) {
             Key(Icons.Close, tr("Убрать из очереди", "Remove from the queue", "Кезектен алып тастау"), 40.dp, 17.dp, tint = SNOW.copy(alpha = .56f)) { store.drop(at) }
             Box(Modifier.size(40.dp, 44.dp), Alignment.Center) { Glyph(Lucide.Grip, 18.dp, SNOW.copy(alpha = .56f)) }
         }
@@ -676,7 +700,7 @@ private fun AddSheet(store: MusicStore, songs: List<Song>, onClose: () -> Unit) 
 // ---------- the artist ----------
 
 @Composable
-internal fun ArtistSheet(store: MusicStore, name: String, onLink: (String) -> Unit, onClose: () -> Unit) = Sheet(null, onClose) {
+internal fun ArtistSheet(store: MusicStore, name: String, onLink: (String) -> Unit, onClose: () -> Unit) = Sheet(null, onClose, edge = true) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var card by remember { mutableStateOf<ArtistCard?>(null) }
@@ -684,7 +708,7 @@ internal fun ArtistSheet(store: MusicStore, name: String, onLink: (String) -> Un
     LaunchedEffect(name) { try { card = store.card(name) } catch (error: WireError) { problem = error.message } }
     fun heart() { val now = card ?: return; val on = now.liked != true; card = now.copy(liked = on); scope.launch { try { store.heart(name, on) } catch (error: WireError) { card = card?.copy(liked = !on); context.toast(error.message.orEmpty()) } } }
     val menu = rememberSongMenu(store, artist = false)
-    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }, onLink, ::heart, { song -> LaunchedEffect(song.url) { store.describe(song) }; store.face(song)?.cover }, { songs, at -> menu(songs[at], emptyList(), onPlay = { store.play(songs, at); onClose() }) }) { store.title(it) }
+    ArtistFace(card, problem, name, { songs, at -> store.play(songs, at); onClose() }, onLink, ::heart, { song -> LaunchedEffect(song.url) { store.describe(song) }; store.face(song)?.cover }, { songs, at -> menu(songs[at], emptyList(), onPlay = { store.play(songs, at); onClose() }) }, onClose) { store.title(it) }
 }
 /** Listeners as people say it: 1,2 млн. */
 internal fun people(count: Int): String {
@@ -696,79 +720,105 @@ internal fun albumsOf(count: Int): String {
     val word = when { count % 100 in 11..14 -> "альбомов"; count % 10 == 1 -> "альбом"; count % 10 in 2..4 -> "альбома"; else -> "альбомов" }
     return tr("$count $word", if (count == 1) "1 album" else "$count albums", "$count альбом")
 }
-/** The card of a musician: the photo and the name, what to play, who it is and the songs. [cover] gives the picture of a song when its file has one. */
+/** Hands the card of a musician to another app as a link to the site. */
+private fun shareArtist(context: android.content.Context, title: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "$title\n$SITE/?place=play&view=listen&artist=${escape(title)}")
+    try { context.startActivity(android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: android.content.ActivityNotFoundException) { }
+}
+/** The three dots of a song: the same menu that opens when it is held. */
+@Composable
+private fun MenuDots(menu: () -> HoldMenu?) {
+    var open by remember { mutableStateOf(false) }
+    RoundButton(Lucide.Dots, tr("Действия", "Actions", "Әрекеттер"), { open = true }, tint = LocalPalette.current.muted)
+    if (open) menu()?.let { HoldSheet(it) { open = false } } ?: SideEffect { open = false }
+}
+private val PORTRAIT = androidx.compose.ui.BiasAlignment(0f, -.6f)
+/** The card of a musician: a big photo that melts into the sheet, the name over it, what to play, the songs and who it is. [cover] gives the picture of a song when its file has one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay: (List<Song>, Int) -> Unit, onLink: (String) -> Unit, onHeart: () -> Unit = {}, cover: @Composable (Song) -> Any? = { null }, menu: (List<Song>, Int) -> HoldMenu? = { _, _ -> null }, title: (Song) -> String = { it.title }) {
+internal fun ArtistFace(now: ArtistCard?, problem: String?, name: String, onPlay: (List<Song>, Int) -> Unit, onLink: (String) -> Unit, onHeart: () -> Unit = {}, cover: @Composable (Song) -> Any? = { null }, menu: (List<Song>, Int) -> HoldMenu? = { _, _ -> null }, onClose: () -> Unit = {}, title: (Song) -> String = { it.title }) {
     val p = LocalPalette.current
     val wire = LocalWire.current
+    val context = LocalContext.current
     var whole by remember { mutableStateOf(false) }
     var all by remember { mutableStateOf(false) }
     val loader = LocalPictures.current
     val photo = now?.image?.ifEmpty { null }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(136.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .5f), lerp(p.elev, p.ok, .28f)))), Alignment.Center) {
-            Text((now?.title ?: name).take(1).uppercase(), color = Color.White.copy(alpha = .5f), fontSize = 58.sp, lineHeight = 64.sp, fontWeight = FontWeight.Bold)
-            if (photo != null && loader != null) AsyncImage(wire.picture(photo), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.55f))
+    val side = Modifier.padding(horizontal = 18.dp)
+    Box(Modifier.fillMaxWidth().height(if (now != null && photo == null) 230.dp else 372.dp)) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(p.elev, p.accent, .5f), lerp(p.elev, p.ok, .28f)))), Alignment.Center) {
+            Text((now?.title ?: name).take(1).uppercase(), color = Color.White.copy(alpha = .4f), fontSize = 110.sp, lineHeight = 120.sp, fontWeight = FontWeight.Bold)
+            if (photo != null && loader != null) AsyncImage(wire.picture(photo), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = PORTRAIT)
         }
-        Column(Modifier.weight(1f)) {
-            Text(now?.title ?: name, Modifier.semantics { heading() }, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            val facts = if (now == null) emptyList() else listOfNotNull(if (now.fans >= 1_000) people(now.fans) + tr(" слушателей", " listeners", " тыңдаушы") else null, if (now.albums > 0) albumsOf(now.albums) else null)
-            if (facts.isNotEmpty()) Text(facts.joinToString(" • "), Modifier.padding(top = 5.dp), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
-            if (!now?.genres.isNullOrEmpty()) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(7.dp), Arrangement.spacedBy(7.dp)) {
-                for (genre in now!!.genres.take(3)) Text(genre, Modifier.clip(CircleShape).background(p.soft).border(1.dp, p.hair, CircleShape).padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
-            }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .2f), .2f to Color.Transparent, .42f to Color.Transparent, .78f to p.elev.copy(alpha = .76f), 1f to p.elev)))
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(44.dp, 4.dp).clip(CircleShape).background(SNOW.copy(alpha = .6f)))
+        Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(44.dp).clip(CircleShape).background(NIGHT.copy(alpha = .5f)).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = tr("Закрыть", "Close", "Жабу") }, Alignment.Center) { Glyph(Icons.Close, 20.dp, SNOW) }
+        Column(Modifier.align(Alignment.BottomStart).then(side)) {
+            Text(now?.title ?: name, Modifier.semantics { heading() }, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            val facts = if (now == null) emptyList() else listOfNotNull(if (now.fans > 0) people(now.fans) + tr(" слушателей", " listeners", " тыңдаушы") else null, if (now.albums > 0) albumsOf(now.albums) else null)
+            if (facts.isNotEmpty()) Text(facts.joinToString(" · "), Modifier.padding(top = 5.dp), color = p.muted, fontSize = 15.sp, lineHeight = 20.sp)
         }
     }
     if (now == null && problem == null) Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Spinner(28.dp) }
-    problem?.let { Text(it, Modifier.padding(top = 16.dp), color = p.danger, fontSize = 14.sp) }
+    problem?.let { Text(it, side.padding(top = 16.dp), color = p.danger, fontSize = 14.sp) }
     if (now == null) return
-    Row(Modifier.padding(top = 24.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    if (now.agent) Column(side.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.danger.copy(alpha = .1f)).border(1.dp, p.danger.copy(alpha = .5f), RoundedCornerShape(14.dp)).padding(14.dp, 10.dp)) {
+        Text(tr("Иностранный агент", "Foreign agent", "Шетелдік агент"), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+        Text(tr("В реестре Минюста России", "In the register of the Russian Ministry of Justice", "Ресей Әділет министрлігінің тізілімінде"), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+    if (now.genres.isNotEmpty()) FlowRow(side.padding(top = 14.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        for (genre in now.genres.take(4)) Text(genre, Modifier.border(1.dp, p.line, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
+    }
+    Row(side.padding(top = 18.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         val some = now.songs.isNotEmpty()
-        val light = lerp(p.fg, p.accent, .16f)
         val touch = remember { MutableInteractionSource() }
-        Row(Modifier.weight(1f).height(56.dp).springy(touch, .97f).graphicsLayer { alpha = if (some) 1f else .45f }.clip(CircleShape).background(light).clickable(touch, ripple(), some, role = Role.Button) { onPlay(now.songs, 0) }, Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            Glyph(Lucide.PlayFull, 19.dp, p.bg)
-            Text(tr("Слушать", "Play", "Тыңдау"), color = p.bg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.weight(1f).height(52.dp).springy(touch, .97f).graphicsLayer { alpha = if (some) 1f else .45f }.clip(CircleShape).background(p.accent).clickable(touch, ripple(), some, role = Role.Button) { onPlay(now.songs, 0) }, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Glyph(Lucide.PlayFull, 18.dp, p.accentFg)
+            Text(tr("Слушать", "Play", "Тыңдау"), color = p.accentFg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        @Composable fun round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, on: Boolean, act: () -> Unit) {
+        @Composable fun round(icon: ImageVector, label: String, tint: Color, on: Boolean, act: () -> Unit) {
             val press = remember { MutableInteractionSource() }
-            Box(Modifier.size(56.dp).springy(press, .88f).graphicsLayer { alpha = if (on) 1f else .45f }.clip(CircleShape).background(p.soft).border(1.dp, p.hair, CircleShape).clickable(press, ripple(), on, role = Role.Button, onClick = act).semantics { contentDescription = label }, Alignment.Center) { MorphGlyph(icon, 23.dp, tint) }
+            Box(Modifier.size(52.dp).springy(press, .88f).graphicsLayer { alpha = if (on) 1f else .45f }.clip(CircleShape).border(1.dp, p.line, CircleShape).clickable(press, ripple(), on, role = Role.Button, onClick = act).semantics { contentDescription = label }, Alignment.Center) { MorphGlyph(icon, 21.dp, tint) }
         }
         round(Lucide.Shuffle, tr("Вперемешку", "Shuffle", "Араластыру"), p.fg, now.songs.size > 1) { onPlay(now.songs.shuffled(), 0) }
         if (now.liked != null) round(if (now.liked) Lucide.HeartFull else Lucide.Heart, if (now.liked) tr("Убрать из любимых", "Remove from favourites", "Сүйіктілерден алып тастау") else tr("Любимый исполнитель", "Favourite artist", "Сүйікті орындаушы"), if (now.liked) p.danger else p.fg, true, onHeart)
+        round(Lucide.ShareAll, tr("Поделиться", "Share", "Бөлісу"), p.fg, true) { shareArtist(context, now.title) }
     }
-    Column(Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.soft).padding(18.dp, 16.dp)) {
-        Text(tr("Об исполнителе", "About the artist", "Орындаушы туралы"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-        val long = now.text.length > 260
-        Text(now.text.ifEmpty { tr("Описания пока нет.", "No description yet.", "Әзірге сипаттама жоқ.") }, Modifier.padding(top = 7.dp), color = p.muted, fontSize = 15.sp, lineHeight = 22.sp, maxLines = if (long && !whole) 5 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-        if (long || now.url.isNotEmpty()) Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(22.dp)) {
-            if (long) Text(if (whole) tr("Свернуть", "Less", "Жию") else tr("Читать дальше", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { whole = !whole }.padding(vertical = 12.dp), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            if (now.url.isNotEmpty()) Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onLink(now.url) }.padding(vertical = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Text(if ("deezer.com" in now.url) "Deezer" else tr("Википедия", "Wikipedia", "Уикипедия"), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Glyph(Lucide.Away, 15.dp, p.accentText)
+    if (now.songs.isNotEmpty()) {
+        Row(side.padding(top = 20.dp).fillMaxWidth().heightIn(min = 44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(tr("Популярные треки", "Popular tracks", "Танымал тректер"), Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+            if (now.songs.size > FIRST_SONGS) Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { all = !all }.padding(start = 10.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { Text(if (all) tr("Свернуть", "Less", "Жию") else tr("Все", "All", "Барлығы"), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium); Glyph(Lucide.Next, 15.dp, p.accentText) }
+        }
+        now.songs.take(if (all) 200 else FIRST_SONGS).forEachIndexed { at, song ->
+            val deeds = { menu(now.songs, at) }
+            Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp)).holds(deeds) { onPlay(now.songs, at) }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${at + 1}", Modifier.width(22.dp), color = p.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Box(Modifier.padding(start = 10.dp).size(56.dp).clip(RoundedCornerShape(12.dp)).background(p.soft), Alignment.Center) {
+                    Glyph(Lucide.Music, 21.dp, p.faint)
+                    val own = cover(song)
+                    if (own != null) AsyncImage(own, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else if (photo != null && loader != null) AsyncImage(wire.picture(photo), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = PORTRAIT)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(title(song), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(song.album.ifEmpty { song.artist.ifEmpty { now.title } }, song.year.takeIf { it > 0 }?.toString()).joinToString(" · "), Modifier.padding(top = 2.dp), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (song.seconds > 0) Text(songClock(song.seconds * 1000L), color = p.muted, fontSize = 14.sp)
+                MenuDots(deeds)
             }
         }
     }
-    if (now.songs.isEmpty()) { Text(tr("Его песен здесь пока нет.", "None of the songs are here yet.", "Әндері әзірге жоқ."), Modifier.padding(top = 18.dp, start = 4.dp), color = p.muted, fontSize = 15.sp); return }
-    Row(Modifier.padding(top = 20.dp, start = 4.dp).fillMaxWidth().heightIn(min = 44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(tr("Треки", "Tracks", "Тректер"), Modifier.semantics { heading() }, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
-        if (now.songs.size > FIRST_SONGS) Text(if (all) tr("Свернуть", "Less", "Жию") else tr("Все", "All", "Барлығы"), Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { all = !all }.padding(horizontal = 12.dp, vertical = 11.dp), color = p.muted, fontSize = 15.sp)
-    }
-    now.songs.take(if (all) 200 else FIRST_SONGS).forEachIndexed { at, song ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).holds({ menu(now.songs, at) }) { onPlay(now.songs, at) }.padding(horizontal = 4.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Text("${at + 1}", Modifier.width(22.dp), color = p.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(p.soft), Alignment.Center) {
-                Glyph(Lucide.Music, 21.dp, p.faint)
-                val own = cover(song)
-                if (own != null) AsyncImage(own, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else if (photo != null && loader != null) AsyncImage(wire.picture(photo), null, loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.55f))
+    val story = now.text.ifEmpty { now.line }
+    if (story.isNotEmpty()) Column(side.padding(top = 18.dp).fillMaxWidth().border(1.dp, p.line, RoundedCornerShape(20.dp)).padding(18.dp, 16.dp)) {
+        Text(tr("Об исполнителе", "About the artist", "Орындаушы туралы"), Modifier.semantics { heading() }, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+        val long = story.length > 220
+        Text(story, Modifier.padding(top = 7.dp), color = p.muted, fontSize = 15.sp, lineHeight = 22.sp, maxLines = if (long && !whole) 4 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+        if (long || now.url.isNotEmpty()) Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(22.dp)) {
+            if (long) Text(if (whole) tr("Свернуть", "Less", "Жию") else tr("Читать дальше", "Read more", "Толығырақ"), Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { whole = !whole }.padding(vertical = 12.dp), color = p.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (now.url.isNotEmpty()) Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onLink(now.url) }.padding(vertical = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Text(if ("deezer.com" in now.url) "Deezer" else if ("discogs.com" in now.url) "Discogs" else tr("Википедия", "Wikipedia", "Уикипедия"), color = p.muted, fontSize = 15.sp)
+                Glyph(Lucide.Away, 15.dp, p.muted)
             }
-            Column(Modifier.weight(1f)) {
-                Text(title(song), fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist.ifEmpty { now.title }, Modifier.padding(top = 2.dp), color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Glyph(Lucide.PlayFull, 16.dp, p.muted)
         }
     }
 }

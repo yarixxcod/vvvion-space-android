@@ -546,20 +546,25 @@ internal fun awayWord(months: Int) = if (months == 0) tr("Никогда", "Neve
 private fun ColumnScope.AwayScreen(store: AccountStore, away: Away) {
     val p = LocalPalette.current
     var ask by remember(away) { mutableIntStateOf(0) }
-    Card {
-        Note(when {
-            away.kept -> tr("Аккаунт администратора сам не удаляется, сколько бы вы ни отсутствовали.", "An administrator's account is never deleted by itself.", "Әкімші аккаунты өздігінен жойылмайды.")
-            away.months == 0 -> tr("Сейчас выключено: аккаунт хранится всегда.", "Off now: the account is kept forever.", "Қазір өшірулі: аккаунт әрқашан сақталады.")
-            else -> tr("Если больше не заходить, день удаления: ", "If you never come back, the account will be deleted on ", "Енді кірмесеңіз, жойылатын күні: ") + date(away.due) + tr(" Каждый вход его отодвигает. За месяц и за неделю придёт письмо.", ". Every visit moves this day. An email comes a month and a week before.", " Әр кіру бұл күнді кейінге жылжытады. Бір ай және бір апта бұрын хат келеді.")
-        })
-        if (!away.kept) for (months in AWAY_MONTHS) ChoiceRow(awayWord(months), "", if (ask > 0) ask == months else away.months == months) {
-            if (store.busy.isEmpty()) { if (months == 0) { if (away.months > 0) store.act("away", "months" to 0) else ask = 0 } else ask = if (months == away.months) 0 else months }
+    val stays = away.kept || away.months == 0
+    Card { Row(Modifier.fillMaxWidth().padding(12.dp, 14.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
+        val color = if (stays) p.ok else p.accentText
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = .14f)), Alignment.Center) { Glyph(if (stays) Lucide.Shield else Lucide.Clock, 23.dp, color) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(if (stays) tr("Аккаунт хранится всегда", "The account is kept forever", "Аккаунт әрқашан сақталады") else tr("Удалится ", "Will be deleted on ", "Жойылады: ") + date(away.due), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (away.kept) tr("У администратора он сам не удаляется", "An administrator's one is never deleted by itself", "Әкімшінікі өздігінен жойылмайды") else if (stays) tr("Сколько бы вы ни отсутствовали", "However long you are away", "Қанша уақыт кірмесеңіз де")
+                else tr("Каждый вход отодвигает этот день. Письмо придёт за месяц и за неделю.", "Every visit moves this day. An email comes a month and a week before.", "Әр кіру бұл күнді кейінге жылжытады. Хат бір ай және бір апта бұрын келеді."), color = p.muted, fontSize = 14.sp, lineHeight = 19.sp)
         }
-    }
-    if (ask > 0) Card {
-        Text(tr("Через $ask мес без входа исчезнут чаты, файлы, музыка и переписка. Вернуть их будет нельзя.", "After $ask months without a visit your chats, files, music and messages will be gone for good.", "$ask ай кірмесеңіз, чаттар, файлдар, музыка және хаттар біржола жойылады."), Modifier.padding(10.dp), color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
+    } }
+    if (away.kept) return
+    Caps(tr("Удалить, если не захожу", "Delete if I am away for", "Кірмесем, жою"))
+    Card { for (months in AWAY_MONTHS) ChoiceRow(awayWord(months), "", if (ask > 0) ask == months else away.months == months) {
+        if (store.busy.isEmpty()) { if (months == 0) { if (away.months > 0) store.act("away", "months" to 0) else ask = 0 } else ask = if (months == away.months) 0 else months }
+    } }
+    if (ask > 0) Card { Column(Modifier.padding(8.dp), Arrangement.spacedBy(12.dp)) {
+        Text(tr("Через $ask мес без входа исчезнут чаты, файлы, музыка и переписка. Вернуть их будет нельзя.", "After $ask months without a visit your chats, files, music and messages will be gone for good.", "$ask ай кірмесеңіз, чаттар, файлдар, музыка және хаттар біржола жойылады."), Modifier.padding(horizontal = 4.dp), color = p.muted, fontSize = 15.sp, lineHeight = 21.sp)
         Save(store, "away", tr("Включить", "Turn on", "Қосу"), true, true) { store.act("away", "months" to ask) }
-    }
+    } }
 }
 @Composable
 private fun ColumnScope.Farewell(store: AccountStore) {

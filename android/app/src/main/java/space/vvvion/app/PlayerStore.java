@@ -26,7 +26,7 @@ final class PlayerStore {
 
     static final class Saved {
         final List<Entry> items = new ArrayList<>();
-        int index; long positionMs; String repeat = "off"; boolean shuffle; long savedAt;
+        int index; long positionMs; /** Of the song that stands there, so that its line is drawn before it is opened. */ long lengthMs; String repeat = "off"; boolean shuffle; long savedAt;
         boolean usable() { return !items.isEmpty() && index >= 0 && index < items.size(); }
     }
 
@@ -47,7 +47,7 @@ final class PlayerStore {
                 arr.put(new JSONObject().put("id", clip(e.id, 300)).put("url", e.url).put("title", clip(e.title, 200)).put("artist", clip(e.artist, 200))
                     .put("album", clip(e.album, 200)).put("art", httpsUrl(e.art) ? e.art : ""));
             }
-            return new JSONObject().put("items", arr).put("index", s.index).put("pos", Math.max(0, s.positionMs)).put("repeat", s.repeat)
+            return new JSONObject().put("items", arr).put("index", s.index).put("pos", Math.max(0, s.positionMs)).put("length", Math.max(0, s.lengthMs)).put("repeat", s.repeat)
                 .put("shuffle", s.shuffle).put("at", s.savedAt).toString();
         } catch (Exception e) { return ""; }
     }
@@ -67,6 +67,7 @@ final class PlayerStore {
             }
             s.index = Math.max(0, Math.min(o.optInt("index", 0), Math.max(0, s.items.size() - 1)));
             s.positionMs = Math.max(0, o.optLong("pos", 0));
+            s.lengthMs = Math.max(0, o.optLong("length", 0));
             String r = o.optString("repeat", "off"); s.repeat = "one".equals(r) || "all".equals(r) ? r : "off";
             s.shuffle = o.optBoolean("shuffle");
             s.savedAt = o.optLong("at", 0);

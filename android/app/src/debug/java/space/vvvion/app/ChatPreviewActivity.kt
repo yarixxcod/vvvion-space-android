@@ -27,6 +27,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/** An administrator looks at the term of the account. */
+private var SAMPLE_KEPT = false
 /** Debug visual fixture of the native chats: sample answers, no account and no network. */
 class ChatPreviewActivity : OwnScreen() {
     private lateinit var desk: ChatDesk
@@ -113,11 +115,12 @@ class ChatPreviewActivity : OwnScreen() {
             "notes.md" -> desk.scope.launch { Viewer.openText(this@ChatPreviewActivity, "Бетон из мочи", listOf("document.md" to "# Бетон из мочи\n\nВыросшие **кирпичи** и [источник](https://vvvion.space/legal).\n\n" + (1..300).joinToString("\n\n") { "## Слайд $it\n\n- пункт раз\n- пункт два с `кодом`\n\n| Год | Итог |\n|---|---|\n| 201$it | да |" }), "document.md"); finish() }
             "long.txt" -> desk.scope.launch { Viewer.openText(this@ChatPreviewActivity, "Журнал", listOf("journal.log" to (1..40_000).joinToString("\n") { "строка $it: всё идёт по плану" } + "z".repeat(300_000)), "journal.log"); finish() }
             "stream" -> { desk.ai.draft = "Расскажи про поток"; desk.ai.submit() }
-            "artist" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, coil.ImageLoader.Builder(this@ChatPreviewActivity).build(), desk.wire) { androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) { Sheet(null, { }) {
-                ArtistFace(ArtistCard("Группа Прибой", "Прибой играет мелодичный рок у моря с 2009 года. ".repeat(9), "https://ru.wikipedia.org/wiki/X", "/x?id=pic-tall", listOf("рок", "инди"), (1..9).map { Song("s$it", "", "Северный ветер $it", "Прибой", "") }, 31_800, 95, true), null, "Прибой", { _, _ -> }, { })
+            "artist" -> setContentView(ComposeView(this).apply { setContent { ChatTheme(desk.palette, coil.ImageLoader.Builder(this@ChatPreviewActivity).build(), desk.wire) { androidx.compose.runtime.CompositionLocalProvider(LocalHost provides host) { Sheet(null, { }, edge = true) {
+                ArtistFace(ArtistCard("Группа Прибой", "Прибой играет мелодичный рок у моря с 2009 года. ".repeat(9), "https://ru.wikipedia.org/wiki/X", "/x?id=pic-tall", listOf("рок", "инди", "постпанк"), (1..9).map { Song("s$it", "", "Северный ветер $it", "Прибой", "Тихие берега", year = 2016 + it, seconds = 181 + it * 7) }, 1_300_000, 55, true, agent = light), null, "Прибой", { _, _ -> }, { })
             } } } } })
             "report.pdf" -> desk.scope.launch { val file = File(cacheDir, screen); file.outputStream().use { out -> android.graphics.pdf.PdfDocument().run { for (n in 1..3) startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n).create()).let { page -> page.canvas.drawText("Page $n", 60f, 90f, android.graphics.Paint().apply { textSize = 36f }); finishPage(page) }; writeTo(out); close() } }; Viewer.open(this@ChatPreviewActivity, screen, listOf(screen to file)); finish() }
-            "me", "edit", "away", "settings", "app", "about", "gift" -> { desk.place = "people"; desk.scope.launch { delay(1_200); desk.sheet = screen } }
+            "me", "edit", "away", "away-kept", "settings", "app", "about", "gift" -> { desk.place = "people"; if (screen == "away-kept") SAMPLE_KEPT = true; desk.scope.launch { delay(1_200); desk.sheet = screen.removeSuffix("-kept") } }
+            "theme" -> { desk.place = "people"; desk.scope.launch { delay(2_500); LookChange.play(this@ChatPreviewActivity, 300f, 500f) { desk.palette = paperPalette("cosmos", true) } } }
             "guest" -> desk.place = "ai"
             "login" -> desk.scope.launch { delay(1_200); desk.sheet = "login" }
             "code" -> start("chat-code")
@@ -137,7 +140,7 @@ class ChatPreviewActivity : OwnScreen() {
             "voice" -> start("chat-voice")
             "agent" -> { desk.place = "people"; desk.agent = true }
             "connect", "connect-on" -> { space.vvvion.app.vpn.ConnectPreview.show(this, light, screen == "connect-on"); return }
-            "music", "music-queue", "music-sound", "mini" -> music(screen)
+            "music", "music-queue", "music-sound", "music-far", "mini" -> music(screen)
             "notice" -> { desk.place = "people"; desk.scope.launch { delay(900); addContentView(ComposeView(this@ChatPreviewActivity).apply { setContent { ChatTheme(desk.palette, null, desk.wire) { Banners.Sample(Banner("n", "Айгерим", "Макеты готовы, посмотри новую главную. Лавандовый акцент оставила, кнопки стали крупнее.", Lucide.Bubble, null, "Айгерим", "notice", ms = 60_000)) } } }, android.view.ViewGroup.LayoutParams(-1, -2)) } }
             "drawing" -> { desk.ai.format = "image"; desk.ai.web = true }
         }
@@ -154,6 +157,7 @@ class ChatPreviewActivity : OwnScreen() {
         PlayerStore.save(this, PlayerStore.Saved().apply { for ((title, artist) in listOf("Полночный эфир" to "Айгерим Сейтова, Дос", "Северный ветер" to "Группа Прибой", "Lavender" to "Felmochka", "Дорога домой" to "Прибой")) items.add(PlayerStore.Entry(title, "https://vvvion.space/api/disk/sample-" + title.hashCode(), title, artist, "Тихие берега", "")); index = 1; positionMs = 83_000; savedAt = System.currentTimeMillis() })
         val store = MusicStore(this, desk.scope, desk.wire)
         store.attach { }
+        if (screen == "music-far") MusicSync.pretend(Far(listOf(Song("/api/music/abcdefgh", "https://vvvion.space/api/music/abcdefgh", "End of You", "Poppy", "")), 0, 61_000, android.os.SystemClock.elapsedRealtime(), 192_000, true, "Chrome, Windows", "m", "w", false))
         val stage = MusicStage(androidx.compose.animation.core.Animatable(if (screen == "mini") 0f else 1f), { }, { }, { }, { }, { }, { })
         stage.pads = androidx.compose.foundation.layout.PaddingValues(top = 30.dp, bottom = 16.dp)
         stage.panel = when (screen) { "music-queue" -> "queue"; "music-sound" -> "sound"; else -> "cover" }
@@ -273,7 +277,7 @@ internal class SampleWire(private val context: android.content.Context, private 
         path == "/account" -> JSONObject("""{"person":{"id":"me","name":"Ярослав","image":"/api/avatar/me?v=17987616000001","handle":"yaroslav","country":"Казахстан","city":"Алматы","birthDate":"2003-07-25","joinedAt":"2026-09-02T10:00:00Z","admin":true,"premium":true,"gifts":[{"sku":"gift:cat","title":"Космокот","count":2},{"sku":"gift:rose","title":"Роза","count":1}]},
             "facts":{"country":"Казахстан","city":"Алматы","birthDate":"2003-07-25"},"mail":{"email":"me@example.com","verified":true},"achievements":{"items":[{"code":"a","title":"Первый чат","text":"Напишите ИИ","reward":50,"done":true},{"code":"b","title":"Щедрость","text":"Подарите подарок","reward":100,"done":false}]},
             "gifts":[{"id":"g1","sku":"gift:cat","title":"Космокот","fromName":"Айгерим","note":"С праздником","resaleValue":120}],"telegram":{"configured":true,"linked":true,"handle":"yaroslav","username":"vvvion_bot"},"push":{"messages":true,"ai":true,"subs":true,"money":true,"system":false,"calendar":true,"preview":true,"quietFrom":23,"quietTo":8},
-            "away":{"months":6,"due":"2027-07-01T09:00:00Z"},"premium":{"until":"2027-01-26T10:00:00Z"},"counts":{"posts":12,"friends":24,"roles":4},"sessions":[{"id":"s1","label":"Android","at":"2026-12-26T10:00:00Z","current":true},{"id":"s2","label":"Windows, Chrome","at":"2026-12-24T10:00:00Z","current":false}]}""")
+            "away":${if (SAMPLE_KEPT) """{"months":0,"due":null,"kept":true}""" else """{"months":6,"due":"2027-07-01T09:00:00Z"}"""},"premium":{"until":"2027-01-26T10:00:00Z"},"counts":{"posts":12,"friends":24,"roles":4},"sessions":[{"id":"s1","label":"Android","at":"2026-12-26T10:00:00Z","current":true},{"id":"s2","label":"Windows, Chrome","at":"2026-12-24T10:00:00Z","current":false}]}""")
         path.startsWith("/ai/chat?id=chat-code") -> JSONObject().put("title", "Страница").put("messages", JSONArray().put(JSONObject().put("id", "q").put("role", "user").put("text", "Сделай страницу кафе").put("at", 1))
             .put(JSONObject().put("id", "w").put("role", "assistant").put("modelLabel", "GPT-5").put("at", 2).put("text", "Готово, страница работает сразу.\n\n```html\n<!doctype html>\n<html><head><title>Кафе Прибой</title><style>body{font-family:sans-serif;background:#123;color:#fff}</style></head>\n<body><h1>Кафе Прибой</h1><p>Открыто до 22:00</p><button onclick=\"this.textContent='Стол ваш'\">Забронировать</button></body></html>\n```\n\nЦвета меняются в стилях.")))
         path.startsWith("/projects?item=") -> JSONObject().put("key", "k").put("title", "Кафе").put("fileName", "cafe.html").put("version", 1).put("history", JSONArray().put(1798300000000L).put(1798310000000L)).put("code", "<!doctype html><title>Кафе</title><body style='margin:0;font:22px sans-serif;background:linear-gradient(135deg,#1b1464,#0b4f6c);color:#fff'><div style='padding:36px'><h1>Кафе Прибой</h1><p>Открыто до 22:00</p><b style='background:#ffc27a;color:#222;padding:12px 20px;border-radius:14px'>Меню</b></div>")

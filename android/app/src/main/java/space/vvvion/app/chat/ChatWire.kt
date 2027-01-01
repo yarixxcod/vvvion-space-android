@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -78,6 +79,10 @@ private class GuestJar(context: Context) : okhttp3.CookieJar {
 }
 
 /** backend.vvvion.space, the address made for the native app. The account is the one of the page inside this app. */
+/** Sections that are worth opening without a network. Money, codes and what is asked for again every moment are not among them. */
+private val LATER = Regex("^/(?:music(?:\\?what=(?:catalog|charts|library|list|recent|lyrics|artist|songs|tracks)\\b.*)?|leisure\\?.*|article\\?.*|calendar\\?from=.*|circle/wall.*|circle/stickers|account|projects.*|pet|models|voice|ai/settings|storage\\?place=(?!find).*|services(?:\\?news=.*)?|shop)$")
+internal fun readsLater(path: String) = LATER.matches(path)
+
 internal class BackendWire(context: Context) : ChatWire {
     private val app = context.applicationContext
     private val json = "application/json; charset=utf-8".toMediaType()
@@ -130,10 +135,17 @@ internal class BackendWire(context: Context) : ChatWire {
         throw WireError(response.code, body.optString("message").ifBlank { httpText(response.code) })
     }
 
-    override suspend fun get(path: String) = call(http, request(path).build())
+    /** What can be read without a network: the last answer stays on the phone, sealed like the chats, and leaves together with the account. */
+    private val shelf = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+    override suspend fun get(path: String): JSONObject {
+        if (!readsLater(path)) return call(http, request(path).build())
+        val key = "get|${chatLang()}|$path"
+        return try { call(http, request(path).build()).also { row -> shelf.launch { ChatShelf.keep(app, key, row.toString()) } } }
+        catch (error: WireError) { if (!error.offline) throw error; ChatShelf.read(app, key)?.let { try { JSONObject(it) } catch (_: org.json.JSONException) { null } } ?: throw error }
+    }
 
     override suspend fun post(path: String, body: JSONObject, key: String) = call(
-        if (path == "/circle/ask" || path == "/studio") patient else http,
+        if (path == "/circle/ask" || path == "/studio" || path == "/music" && body.optString("action") in setOf("mix", "meaning")) patient else http,
         request(path).header("Idempotency-Key", key).post(body.toString().toRequestBody(json)).build(),
     )
 
