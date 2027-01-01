@@ -187,8 +187,7 @@ internal fun FullPlayer(store: MusicStore, stage: MusicStage) {
                     if (MusicSync.elsewhere.isNotEmpty()) Box(Modifier.weight(1f).padding(horizontal = 8.dp), Alignment.Center) { Row(Modifier.height(44.dp).clip(CircleShape).background(SNOW.copy(alpha = .12f)).clickable(role = Role.Button) { MusicSync.here() }.padding(start = 14.dp, end = 18.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         Glyph(Lucide.Device, 18.dp, SNOW)
                         Column(Modifier.weight(1f, fill = false)) { Text(MusicSync.elsewhere, color = SNOW.copy(alpha = .72f), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tr("Слушать здесь", "Listen here", "Осында тыңдау"), fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-                    } } else
-                    Text(if (MusicSync.wave) tr("Моя волна", "My wave", "Менің толқыным") else tr("Сейчас играет", "Now playing", "Қазір ойнап тұр"), Modifier.weight(1f).padding(horizontal = 8.dp), color = SNOW.copy(alpha = .72f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } } else Text(if (MusicSync.wave) tr("Моя волна", "My wave", "Менің толқыным") else tr("Сейчас играет", "Now playing", "Қазір ойнап тұр"), Modifier.weight(1f).padding(horizontal = 8.dp), color = SNOW.copy(alpha = .72f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Key(Icons.Close, tr("Закрыть", "Close", "Жабу"), 44.dp, 20.dp) { stage.fold(); store.close() }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

@@ -63,7 +63,12 @@ look edit edit false "Публичн\|ПУБЛИЧН\|PUBLIC"
 look away away false "18 мес\|18 months"
 look away-kept away-kept false "хранится всегда\|kept forever"
 look music-far music-far false "Слушать здесь\|Listen here"
-look theme theme false "Felmochka"
+# The new look opens from under the finger; with animations on, as on a real phone.
+adb shell settings put global animator_duration_scale 1; adb shell am force-stop space.vvvion.app; sleep 1
+adb shell screenrecord --time-limit 9 --bit-rate 6000000 --size 540x1200 /sdcard/theme.mp4 & film=$!
+sleep 1; adb shell am start -W -n space.vvvion.app/.ChatPreviewActivity --es screen theme --ez light false >/dev/null
+wait $film || true; sleep 1; adb pull /sdcard/theme.mp4 shots/theme.mp4 >/dev/null 2>&1 || true
+adb exec-out screencap -p > shots/theme.png; adb shell settings put global animator_duration_scale 0
 # The photo of the profile moves here.
 adb shell settings put global animator_duration_scale 1; look me-moving me false "Алматы"; sleep 2; adb exec-out screencap -p > shots/me-moving.png; adb shell settings put global animator_duration_scale 0
 look app app false "WebView"
