@@ -208,9 +208,9 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.27.0" to listOf(
-    tr("Живое фото профиля: GIF или видео играет в кружке", "A moving profile photo: a GIF or a video plays in the circle", "Қозғалатын профиль фотосы: GIF немесе бейне дөңгелекте ойнайды"),
-    tr("Код на входе больше не мешает выбирать файлы и снимать фото", "The app lock no longer gets in the way of choosing files and taking photos", "Кіру коды енді файл таңдауға және фото түсіруге кедергі жасамайды"),
-    tr("Видеосообщения остаются кружками и во вложениях", "Video messages stay round in the files too", "Бейнехабарлар тіркемелерде де дөңгелек"),
-    tr("Можно выбрать срок, после которого пустой аккаунт удалится сам", "Choose how long you may be away before the account deletes itself", "Кірмесеңіз, аккаунт өздігінен жойылатын мерзімді таңдауға болады"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.28.0" to listOf(
+    tr("Светлая тема включается сразу и может следовать за телефоном", "The light theme turns on at once and can follow the phone", "Жарық тақырып бірден қосылады және телефонға ілесе алады"),
+    tr("Один плеер на сайте и в приложении: видно, что играет, и можно управлять отсюда", "One player for the site and the app: see what plays and steer it from here", "Сайт пен қолданбада бір ойнатқыш: не ойнап тұрғаны көрінеді, осыдан басқаруға болады"),
+    tr("Новая карточка исполнителя", "A new card of a musician", "Орындаушының жаңа карточкасы"),
+    tr("ИИ-диджей собирает музыку под настроение", "The AI DJ picks music for your mood", "ЖИ-диджей көңіл күйге қарай музыка жинайды"),
 )
