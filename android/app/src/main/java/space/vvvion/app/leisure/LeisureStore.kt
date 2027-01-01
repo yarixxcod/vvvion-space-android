@@ -47,6 +47,11 @@ internal fun readChart(row: JSONObject): MusicChart {
     fun part(name: String) = row.optJSONArray(name).each { one -> one.text("src")?.let { ChartSong(Song(it, SITE + it, one.optString("title").ifEmpty { one.optString("file") }, one.optString("artist"), ""), one.optInt("plays"), if (one.isNull("move")) null else one.optInt("move")) } }
     return MusicChart(part("week"), part("all"))
 }
+internal data class OnlineAlbum(val id: String, val name: String, val artist: String, val image: String)
+internal data class OnlineShelf(val chart: List<Song>, val fresh: List<OnlineAlbum>, val liked: Int)
+internal data class OnlineFound(val songs: List<Song>, /** A name and a picture. */ val artists: List<Pair<String, String>>)
+internal fun readOnline(row: JSONObject): OnlineShelf? = if (!row.optBoolean("on")) null else OnlineShelf(readSongs(row.optJSONArray("chart")), row.optJSONArray("fresh").each { one -> one.text("id")?.let { OnlineAlbum(it, one.optString("name"), one.optString("artist"), one.text("image").orEmpty()) } }, row.optInt("liked"))
+internal fun readOnlineFound(row: JSONObject) = OnlineFound(readSongs(row.optJSONArray("songs")), row.optJSONArray("artists").each { one -> one.text("name")?.let { it to one.text("image").orEmpty() } })
 /** 42, 1,2 тыс., 3,4 млн. */
 internal fun countText(n: Int): String {
     fun short(x: Double) = String.format(java.util.Locale.getDefault(), if (x < 10) "%.1f" else "%.0f", x).removeSuffix(",0").removeSuffix(".0")
@@ -201,6 +206,10 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
     var mine by mutableStateOf<MusicShelf?>(null); private set
     var chart by mutableStateOf<MusicChart?>(null); private set
     var left by mutableStateOf(0); private set
+    /** The big catalogue of the person who has connected it; for everybody else it is null. */
+    var online by mutableStateOf<OnlineShelf?>(null); private set
+    suspend fun findOnline(text: String): OnlineFound = readOnlineFound(wire.get("/music?what=online-find&q=" + escape(text)))
+    suspend fun onlineSongs(pick: String): List<Song> = readSongs(wire.get("/music?what=online-songs&pick=" + escape(pick)).optJSONArray("songs"))
     private var scanning: Job? = null
     private fun takeShows(row: JSONObject) {
         shows = row.optJSONArray("podcasts").each { one -> PodcastShow(one.optString("id"), one.optString("title"), one.optString("author"), one.text("image").orEmpty(), one.optInt("episodes")) }
@@ -208,6 +217,7 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
     }
     suspend fun loadSound() {
         try { takeShows(ask("podcasts")); soundTrouble = null } catch (error: WireError) { soundTrouble = error.message }
+        try { online = readOnline(wire.get("/music?what=online")) } catch (error: WireError) { if (!error.offline) online = null }
         try { catalog = readMusicShelf(wire.get("/music?what=catalog")) } catch (_: WireError) { }
         try { chart = readChart(wire.get("/music?what=charts")) } catch (_: WireError) { }
         try { mine = readMusicShelf(wire.get("/music?what=library")); scan() } catch (_: WireError) { }

@@ -35,7 +35,7 @@ final class PlayerCache {
     static boolean whole(Context c, String url) {
         try {
             Uri u = Uri.parse(url);
-            if (!keeps(u)) return false;
+            if (!stores(u)) return false;
             SimpleCache all = open(c);
             long length = androidx.media3.datasource.cache.ContentMetadata.getContentLength(all.getContentMetadata(keyOf(u)));
             return length > 0 && all.isCached(keyOf(u), 0, length);
@@ -45,7 +45,7 @@ final class PlayerCache {
     static boolean fetch(Context c, DataSource.Factory network, String url) {
         try {
             Uri u = Uri.parse(url);
-            if (!keeps(u)) return false;
+            if (!stores(u)) return false;
             CacheDataSource source = new CacheDataSource.Factory().setCache(open(c)).setUpstreamDataSourceFactory(network).setCacheKeyFactory(spec -> keyOf(spec.uri)).createDataSource();
             new androidx.media3.datasource.cache.CacheWriter(source, new androidx.media3.datasource.DataSpec(u), null, null).cache();
             return true;
@@ -66,6 +66,9 @@ final class PlayerCache {
         return () -> new Split(network.createDataSource(), cached.createDataSource());
     }
 
+    /** Songs of a subscription are only played: they belong to another service and never stay on the phone. */
+    static boolean passing(String path) { return path != null && path.startsWith("/api/yandex/"); }
+    static boolean stores(Uri uri) { return keeps(uri) && !passing(uri.getPath()); }
     static boolean keeps(Uri uri) { return uri != null && NativeUrlPolicy.isTrusted(uri.toString()); }
 
     private static final class Split implements DataSource {
@@ -73,7 +76,7 @@ final class PlayerCache {
         private DataSource now;
         Split(DataSource network, DataSource cached) { this.network = network; this.cached = cached; }
         @Override public void addTransferListener(androidx.media3.datasource.TransferListener listener) { network.addTransferListener(listener); cached.addTransferListener(listener); }
-        @Override public long open(androidx.media3.datasource.DataSpec spec) throws java.io.IOException { now = keeps(spec.uri) ? cached : network; return now.open(spec); }
+        @Override public long open(androidx.media3.datasource.DataSpec spec) throws java.io.IOException { now = stores(spec.uri) ? cached : network; return now.open(spec); }
         @Override public int read(byte[] buffer, int offset, int length) throws java.io.IOException { return now.read(buffer, offset, length); }
         @Override public Uri getUri() { return now == null ? null : now.getUri(); }
         @Override public java.util.Map<String, java.util.List<String>> getResponseHeaders() { return now == null ? java.util.Collections.emptyMap() : now.getResponseHeaders(); }

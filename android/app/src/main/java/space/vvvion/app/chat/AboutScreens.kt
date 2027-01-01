@@ -208,9 +208,6 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.29.0" to listOf(
-    tr("Светлая тема стала чище: цвета вместо серого", "The light theme is cleaner: colours instead of grey", "Жарық тақырып тазара түсті: сұрдың орнына түстер"),
-    tr("Посты читаются в любой теме", "Posts can be read in any theme", "Жазбалар кез келген тақырыпта оқылады"),
-    tr("Когда сеть возвращается, приложение обновляется и говорит об этом", "When the network is back, the app updates and says so", "Желі қайта қосылғанда, қолданба жаңарып, хабарлайды"),
-    tr("Исправлены мелкие ошибки", "Small bugs are fixed", "Ұсақ қателер түзетілді"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.30.0" to listOf(
+    tr("Слушальня готова к личному каталогу музыки", "Audio is ready for a personal music catalogue", "Аудио жеке музыка каталогына дайын"),
 )

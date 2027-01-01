@@ -160,6 +160,11 @@ adb shell input tap 540 1200; sleep 1; adb exec-out screencap -p > shots/reader-
 look leisure-watch leisure-watch false "Как устроен маяк"
 look leisure-listen leisure-listen false "Radio Record"
 look leisure-listen-light leisure-listen true "Radio Record"
+look leisure-online leisure-online false "Ночной поезд"
+adb shell input swipe 540 1500 540 800 300; sleep 1; adb exec-out screencap -p > shots/leisure-online-down.png
+hit "Песня, исполнитель|A song, an artist"; adb shell input text "Leya"; sleep 3; adb exec-out screencap -p > shots/leisure-online-find.png; adb shell input keyevent 4
+adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; grep -q "Artist\|Исполнитель" shots/w.xml || { echo "The big catalogue finds nothing"; bad=1; }
+look leisure-online-light leisure-online true "Ночной поезд"
 adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/leisure-listen-down.png
 look leisure-play leisure-play false "Звёздный сад\|Star Garden"
 look leisure-play-light leisure-play true "Звёздный сад\|Star Garden"

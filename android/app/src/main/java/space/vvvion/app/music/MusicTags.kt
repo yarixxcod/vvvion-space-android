@@ -73,14 +73,15 @@ internal class MusicTags(private val context: Context, private val fetch: suspen
     /** A song of VVVion: an administrator may have given it other words and another cover than the file has. */
     private suspend fun song(url: String, id: String): SongTags? {
         val raw = File(folder, "$id.part")
+        val passing = PlayerCache.passing(Uri.parse(url).path)
         try {
-            val row = try { fetch(url.substringBefore('?') + "?info=1", raw); JSONObject(raw.readText()) } catch (_: JSONException) { null } catch (_: IOException) { null } ?: return kept(id, "") ?: read(url, id)
+            val row = try { fetch(url.substringBefore('?') + "?info=1", raw); JSONObject(raw.readText()) } catch (_: JSONException) { null } catch (_: IOException) { null } ?: return kept(id, "") ?: if (passing) null else read(url, id)
             fun word(name: String) = if (row.isNull(name)) "" else row.optString(name).trim()
             val cover = word("cover").takeIf { it.startsWith("/api/") }
             var tint: Int? = null
             if (cover != null) try { fetch(SITE + cover, raw); tint = keep(raw.readBytes(), id) } catch (_: IOException) { }
             // The file is opened only for what the catalogue does not say.
-            val file = if (tint != null && word("title").isNotEmpty()) null else read(url, id, tint != null)
+            val file = if (passing || tint != null && word("title").isNotEmpty()) null else read(url, id, tint != null)
             return note(SongTags(word("title").ifEmpty { file?.title.orEmpty() }, word("artist").ifEmpty { file?.artist.orEmpty() }, word("album").ifEmpty { file?.album.orEmpty() }, word("genre").ifEmpty { file?.genre.orEmpty() }, File(folder, "$id.jpg").takeIf { it.isFile }, tint ?: file?.tint ?: NO_TINT), id)
         } finally { raw.delete() }
     }
@@ -137,7 +138,7 @@ internal class MusicTags(private val context: Context, private val fetch: suspen
         if (all.size > 4_000) all.sortedBy { it.lastModified() }.take(all.size - 3_200).forEach { it.delete() }
     }
     fun forget() { Thread({ folder.listFiles()?.forEach { it.delete() } }, "music-tags-clear").start() }
-    private companion object { const val COVER = 1600; val SONG = Regex("^/api/music/[A-Za-z0-9_-]{8,80}$"); val PICTURES = setOf("/api/music/cover", "/api/link-preview") }
+    private companion object { const val COVER = 1600; val SONG = Regex("^/api/(?:music/[A-Za-z0-9_-]{8,80}|yandex/[0-9]{1,14})$"); val PICTURES = setOf("/api/music/cover", "/api/link-preview") }
 }
 
 // ---------- words of a song ----------

@@ -80,6 +80,7 @@ public class NativePlayerService extends MediaSessionService {
                 if (NativeUrlPolicy.isTrusted(request.url().toString()) && request.url().encodedPath().startsWith("/api/")) {
                     String cookie = CookieManager.getInstance().getCookie(MainActivity.HOME);
                     if (cookie != null && !cookie.isEmpty()) clean.header("Cookie", cookie);
+                    if (PlayerCache.passing(request.url().encodedPath())) clean.header("X-VV-Stream", "1");
                 }
                 return chain.proceed(clean.build());
             }).build();
