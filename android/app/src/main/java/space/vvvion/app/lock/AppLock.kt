@@ -28,7 +28,7 @@ import javax.crypto.spec.PBEKeySpec
 
 /** The process of the app: the code at the entrance looks after every screen of it. */
 class VvApp : Application() {
-    override fun onCreate() { super.onCreate(); AppLock.watch(this) }
+    override fun onCreate() { super.onCreate(); Crashes.watch(this); AppLock.watch(this) }
     override fun startActivity(intent: Intent) { AppLock.errand(); super.startActivity(intent) }
     override fun startActivity(intent: Intent, options: Bundle?) { AppLock.errand(); super.startActivity(intent, options) }
 }
@@ -105,7 +105,7 @@ object AppLock {
         })
     }
     /** A call and the screen of the code itself are seen without the code. */
-    private fun free(activity: Activity) = activity is LockActivity || activity is CallActivity
+    private fun free(activity: Activity) = activity is LockActivity || activity is CallActivity || activity is AlarmActivity
 
     private val covers = java.util.WeakHashMap<Activity, ColorDrawable>()
     /** Left for a moment: the list of open apps takes its picture now. */

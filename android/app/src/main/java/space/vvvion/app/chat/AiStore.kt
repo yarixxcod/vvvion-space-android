@@ -242,13 +242,16 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     suspend fun refreshChats() {
         if (guest) return
         val asked = edits
+        if (chats == null) ChatShelf.read(context, "ai")?.let { text -> try { if (chats == null) chats = readChats(JSONObject(text)).map { it.copy(live = false) } } catch (_: JSONException) { } }
         try {
             val answer = wire.get("/ai/chats" + if (mark.isEmpty() || chats == null) "" else "?stamp=" + escape(mark))
             if (answer.optBoolean("same") || asked != edits) return
-            chats = answer.optJSONArray("chats").each { AiChatRow(it.optString("id"), it.optString("title"), it.optString("preview"), it.optLong("at"), it.optBoolean("unread"), it.optBoolean("live"), it.optBoolean("pinned")) }.filter { it.id !in gone }
+            chats = readChats(answer).filter { it.id !in gone }
+            scope.launch { ChatShelf.keep(context, "ai", answer.toString()) }
             mark = answer.optString("stamp")
         } catch (error: WireError) { if (chats == null) problem = error.message }
     }
+    private fun readChats(answer: JSONObject) = answer.optJSONArray("chats").each { AiChatRow(it.optString("id"), it.optString("title"), it.optString("preview"), it.optLong("at"), it.optBoolean("unread"), it.optBoolean("live"), it.optBoolean("pinned")) }
     private var beating: Job? = null
     /** When the open talk was changed last, as the list says; what is older has been read already. */
     private var readAt = 0L
@@ -306,9 +309,14 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     /** [mine]: asked by the answer that is being written here; anyone else must not touch the talk then. */
     private suspend fun load(id: String, mine: Boolean = false) {
         val asked = edits
+        if (turns.isEmpty() && !mine) ChatShelf.read(context, "ai:$id")?.let { text ->
+            val read = withContext(Dispatchers.Default) { try { JSONObject(text).optJSONArray("messages").each(::readTurn).filter { !it.live } } catch (_: JSONException) { emptyList() } }
+            if (chatId == id && turns.isEmpty() && read.isNotEmpty() && asked == edits) { turns = read; loading = false }
+        }
         try {
             val answer = wire.get("/ai/chat?id=${escape(id)}")
             if (chatId != id) return
+            scope.launch { ChatShelf.keep(context, "ai:$id", answer.toString()) }
             title = answer.optString("title")
             // The answers are read beside the screen first: then the talk opens and scrolls without jumps.
             val read = withContext(Dispatchers.Default) { answer.optJSONArray("messages").each(::readTurn).also { all -> for (turn in all.takeLast(40)) if (!turn.question && !turn.live && turn.text.length < 60_000) for (piece in answerPieces(turn.text)) if (piece is AnswerPiece.Words) ReadBlocks.read(piece.text) } }
@@ -329,7 +337,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
     fun pin(row: AiChatRow, on: Boolean) = turn(row, body("action" to "pin", "chatId" to row.id, "on" to on)) { all -> all.map { if (it.id == row.id) it.copy(pinned = on) else it }.sortedWith(compareByDescending<AiChatRow> { it.pinned }.thenByDescending { it.at }) }
     fun unread(row: AiChatRow, on: Boolean) = turn(row, body("action" to "unread", "chatId" to row.id, "on" to on)) { all -> all.map { if (it.id == row.id) it.copy(unread = on) else it } }
     /** The talk leaves at once here, and the server tells the browser and the other devices. */
-    fun delete(row: AiChatRow) { gone += row.id; if (chatId == row.id) fresh(); turn(row, body("action" to "delete", "chatId" to row.id)) { all -> all.filter { it.id != row.id } } }
+    fun delete(row: AiChatRow) { gone += row.id; ChatShelf.drop(context, "ai:" + row.id); if (chatId == row.id) fresh(); turn(row, body("action" to "delete", "chatId" to row.id)) { all -> all.filter { it.id != row.id } } }
     private fun turn(row: AiChatRow, request: JSONObject, look: (List<AiChatRow>) -> List<AiChatRow>) {
         val before = chats
         edits++

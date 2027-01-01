@@ -53,20 +53,35 @@ internal fun GamesRoom(store: LeisureStore, low: Dp) {
         val wide = maxWidth >= 640.dp; val columns = if (maxWidth >= 900.dp) 5 else if (wide) 4 else 2
         Refreshable({ games.load() }, Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().softTop().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = low + 16.dp), Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip(tr("Игры", "Games", "Ойындар"), games.part == "big") { games.part = "big" }; Chip(tr("Мини-игры", "Mini games", "Шағын ойындар"), games.part == "mini") { games.part = "mini" } }
-            if (games.part == "big") { NovellaDoor(wide) { games.open = "novella" }; CareerDoor(games, wide) { games.open = "career" } }
+            if (games.part == "big") {
+                val seen = listOf("novella", "career").filter(games::shows)
+                for (id in seen) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { if (id == "novella") NovellaDoor(wide) { games.open = "novella" } else CareerDoor(games, wide) { games.open = "career" }; HideRow(games, id) }
+                if (seen.isEmpty()) Hint(tr("Большие игры на доработке", "The big games are being improved", "Үлкен ойындар жетілдірілуде"), tr("Загляните в мини-игры", "Try the mini games", "Шағын ойындарды көріңіз"))
+            }
             else {
                 val arena = games.arena
                 if (arena == null) RoomWait(games.trouble) { scope.launch { games.load() } }
                 else if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { DayRun(arena, Modifier.weight(1f).fillMaxHeight()) { games.open = "daily" }; StreakCard(arena, Modifier.weight(1f).fillMaxHeight()) }
                 else { DayRun(arena, Modifier.fillMaxWidth()) { games.open = "daily" }; StreakCard(arena, Modifier.fillMaxWidth()) }
                 PartHead(tr("Все мини-игры", "All mini games", "Барлық шағын ойын"))
-                for (row in MINI.chunked(columns)) Doors(row, columns, games)
+                for (row in MINI.filter(games::shows).chunked(columns)) Doors(row, columns, games)
                 if (arena != null) LeagueCard(arena, games)
             }
         } }
     }
 }
 private val MINI = listOf("stall", "snake", "tiles", "mine", "garden", "blocks", "slide", "memory", "lights", "quiz")
+/** Only for the admins: a game that is being worked on is taken away from everybody else. */
+@Composable
+private fun HideRow(games: GamesStore, id: String) {
+    if (!games.admin) return
+    val p = LocalPalette.current
+    val away = siteGame(id) in games.hidden
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { games.hide(id, !away) }.padding(horizontal = 13.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Glyph(if (away) Icons.Eye else Icons.Hide, 16.dp, if (away) p.accentText else p.muted)
+        Text(if (away) tr("Скрыта, показать всем", "Hidden, show to all", "Жасырын, бәріне көрсету") else tr("Скрыть от людей", "Hide from people", "Адамдардан жасыру"), color = if (away) p.accentText else p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
+    }
+}
 /** One family of covers for every small game, the same as on the site. */
 internal fun gameCover(id: String): Int = when (id) { "stall" -> R.drawable.game_stall; "snake" -> R.drawable.game_snake; "tiles" -> R.drawable.game_tiles; "mine" -> R.drawable.game_mine; "garden" -> R.drawable.game_garden; "blocks" -> R.drawable.game_blocks; "slide" -> R.drawable.game_slide; "memory" -> R.drawable.game_memory; "lights" -> R.drawable.game_lights; else -> R.drawable.game_trivia }
 @Composable
@@ -77,6 +92,7 @@ private fun Doors(ids: List<String>, columns: Int, games: GamesStore) = Row(Modi
             Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), Arrangement.spacedBy(2.dp)) { Text(note.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val side = PRIZES[id]?.let { tr("до ${it.cap} в сутки", "up to ${it.cap} a day", "тәулігіне ${it.cap} дейін") } ?: if (id == "stall") games.purse?.let { tr("сегодня ${it.today} из ${it.cap}", "today ${it.today} of ${it.cap}", "бүгін ${it.cap} ішінен ${it.today}") }.orEmpty() else note.help
                 if (side.isNotEmpty()) Text(side, color = p.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            HideRow(games, id)
         } }
     repeat(columns - ids.size) { Spacer(Modifier.weight(1f)) }
 }

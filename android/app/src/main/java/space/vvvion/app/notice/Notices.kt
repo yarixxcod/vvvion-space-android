@@ -10,6 +10,8 @@ internal object Notices {
         when (data["kind"]) {
             "call" -> { if (call != null) CallCenter.pushed(app, call, data["url"].orEmpty().removePrefix("/messages/"), data["title"].orEmpty(), data["icon"], data["video"] == "1"); return }
             "ping" -> { GooglePush.heard(app); return }
+            // Set, changed or taken away on the site, in the bot or by the agent.
+            "alarms" -> { AlarmBook.hear(app); return }
             // Read on another device.
             "read" -> { AppNotifier.cancelRead(app, data["id"].orEmpty(), data["ts"]?.toLongOrNull() ?: 0L); Deck.touch(app, Deck.TALKS); return }
             "call_over" -> { if (call != null) CallCenter.silence(app, call); return }

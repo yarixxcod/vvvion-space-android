@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-internal class AiDoors { /** The list of dialogs is over the talk. */ var listOpen by mutableStateOf(false); /** Set by the screen so that Back closes the list first. */ var closeList: (() -> Boolean)? = null }
+internal class AiDoors { /** The list of dialogs is over the talk. */ var listOpen by mutableStateOf(false); /** Set by the screen so that Back closes the list first. */ var closeList: (() -> Boolean)? = null; /** The same the other way. */ var openList: (() -> Unit)? = null }
 
 /** The conversation with a model. Everything here is drawn by the phone; the account keeps the text. */
 @Composable
@@ -83,7 +83,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     val context = LocalContext.current
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400
     val opened by remember { derivedStateOf { store.turns.isNotEmpty() || store.chatId != null } }
-    DisposableEffect(drawer) { doors.closeList = { if (drawer.isOpen) { scope.launch { drawer.close() }; true } else false }; onDispose { doors.closeList = null; doors.listOpen = false } }
+    DisposableEffect(drawer) { doors.openList = { scope.launch { drawer.open() } }; doors.closeList = { if (drawer.isOpen) { scope.launch { drawer.close() }; true } else false }; onDispose { doors.closeList = null; doors.openList = null; doors.listOpen = false } }
     LaunchedEffect(drawer.targetValue) { doors.listOpen = drawer.targetValue == DrawerValue.Open }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) store.refreshChats() }
     // A wide tablet has room for the list of the dialogs beside the talk; the same button folds it.

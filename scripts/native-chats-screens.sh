@@ -32,6 +32,7 @@ look digest digest false "hh.kz"
 look ai ai false "martinfowler"
 hit "AI limits|Лимиты ИИ"; adb exec-out screencap -p > shots/ai-limits.png
 look ai-light ai true "martinfowler"
+look drawer drawer false "New chat\|Новый чат"
 look ask ask false "11:00"
 look welcome none true "VVVion"
 look account account false "Магазин\|Shop"
@@ -171,6 +172,24 @@ hit "Event|Событие"; sleep 1; adb exec-out screencap -p > shots/calendar-
 look calendar-light calendar true "Стоматолог"
 hit "Free time|Свободное время"; sleep 2; adb exec-out screencap -p > shots/calendar-free.png
 look calendar-event calendar-event false "Абая 52"
+look alarm alarm false "На работу"
+hit "Add|Добавить"; adb exec-out screencap -p > shots/alarm-new.png
+look alarm-light alarm true "На работу"
+hit "Timer|Таймер"; adb exec-out screencap -p > shots/alarm-timers.png
+hit "Stopwatch|Секундомер"; hit "Start|Старт"; adb exec-out screencap -p > shots/alarm-watch.png
+look alarm-ring alarm-ring false "На работу"
+look alarm-over alarm-timer false "Паста"
+# A timer for real: the phone sleeps, Android wakes the app, and the screen comes over everything with its sound.
+adb shell pm grant space.vvvion.app android.permission.POST_NOTIFICATIONS || true
+adb shell am start -W -S -n space.vvvion.app/.ChatPreviewActivity --es screen alarm-real >/dev/null
+sleep 2; adb shell dumpsys alarm > shots/alarm-set.txt; grep -q "space.vvvion.app.ALARM" shots/alarm-set.txt || { echo "Android has no alarm of ours"; bad=1; }
+adb shell input keyevent KEYCODE_SLEEP; sleep 18
+adb shell dumpsys activity services space.vvvion.app > shots/alarm-service.txt; grep -q "AlarmService" shots/alarm-service.txt || { echo "The alarm does not ring"; bad=1; }
+adb shell dumpsys audio | grep -q "USAGE_ALARM" || { echo "No sound of an alarm"; bad=1; }
+adb exec-out screencap -p > shots/alarm-real.png
+hit "Turn off|Выключить"
+adb shell dumpsys activity services space.vvvion.app | grep -q "AlarmService" && { echo "The alarm goes on after it was turned off"; bad=1; } || true
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 1
 look lock lock false "Make up a code\|Придумать код"
 hit "Make up a code|Придумать код"; sleep 1; adb exec-out screencap -p > shots/lock-new.png
 look lock-on lock-on true "Turn the lock off\|Выключить защиту"

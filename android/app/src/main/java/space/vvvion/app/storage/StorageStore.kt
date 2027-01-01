@@ -13,8 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,11 +49,11 @@ internal fun kind(name: String, mime: String): String {
 }
 internal data class Shelf(
     val place: String, val used: Long, val quota: Long, val price: Int, val step: Long, val days: Int, val until: Long, val active: Boolean, val verified: Boolean, val ready: Boolean,
-    val most: Long, val chunk: Int, val crumbs: List<Pair<String, String>>, val share: String?, val items: List<Stored>,
+    val most: Long, val chunk: Int, val crumbs: List<Pair<String, String>>, val share: String?, val items: List<Stored>, /** The server takes a file without stops. */ val flow: Boolean = false,
 )
 internal fun readStored(row: JSONObject, place: String) = Stored(row.optString("id"), row.optBoolean("folder"), row.optString("name"), row.optLong("size"), row.optString("mime"), serverTime(row.optString("at")), row.optInt("count"), row.text("link"), row.optString("place").ifEmpty { place }, row.text("parent"), row.text("parentName"), row.optBoolean("sent"))
 internal fun readShelfOf(row: JSONObject): Shelf { val place = row.optString("place"); return Shelf(place, row.optLong("used"), row.optLong("quota"), row.optInt("price"), row.optLong("step"), row.optInt("days", 30), serverTime(row.optString("until")), row.optBoolean("active"), row.optBoolean("verified", true), row.optBoolean("ready", true),
-    row.optLong("uploadMax"), row.optInt("chunk", 1536 * 1024).coerceIn(64 * 1024, 4 * 1024 * 1024), row.optJSONArray("crumbs").each { it.optString("id") to it.optString("name") }, row.text("share"), row.optJSONArray("items").each { readStored(it, place) }) }
+    row.optLong("uploadMax"), row.optInt("chunk", 1536 * 1024).coerceIn(64 * 1024, 4 * 1024 * 1024), row.optJSONArray("crumbs").each { it.optString("id") to it.optString("name") }, row.text("share"), row.optJSONArray("items").each { readStored(it, place) }, row.optBoolean("flow")) }
 
 /** How a folder is put in order. Folders always go first. */
 internal fun inOrder(items: List<Stored>, by: String, filter: String): List<Stored> {
@@ -76,7 +76,7 @@ internal fun freeName(name: String, taken: Set<String>): String {
 }
 
 /** A file on its way. [part]: how much of it is on the server. */
-internal data class Sending(val id: String, val picked: Picked, val name: String, val place: String, val folder: String?, val part: Float = 0f, val waiting: Boolean = false, val problem: String? = null, val done: Boolean = false)
+internal data class Sending(val id: String, val picked: Picked, val name: String, val place: String, val folder: String?, val part: Float = 0f, val waiting: Boolean = false, val problem: String? = null, val done: Boolean = false, /** Bytes a second. */ val speed: Long = 0, /** Its turn has come. */ val going: Boolean = false)
 
 /** The Disk and the Megadisk: folders are remembered, so a step back shows them at once and reads them again behind. */
 internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
@@ -203,7 +203,7 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
 
     // ---------- sending files ----------
 
-    private val line = Mutex()
+    private val line = Semaphore(3)
     private val jobs = HashMap<String, Job>()
     /** The person's own files live on the Megadisk; the Disk is filled by the work with the AI. */
     fun send(uris: List<Uri>) { scope.launch {
@@ -217,7 +217,7 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
     private fun start(one: Sending) {
         val at = sending.indexOfFirst { it.id == one.id }
         if (at < 0) sending.add(one) else sending[at] = one
-        jobs[one.id] = scope.launch { line.withLock { carry(one) } }
+        jobs[one.id] = scope.launch { line.withPermit { carry(one) } }
     }
     fun again(one: Sending) = start(one.copy(problem = null, waiting = false))
     fun stop(one: Sending) {
@@ -233,8 +233,13 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
         try {
             val size = one.picked.size
             val chunk = shelves[key("mega", one.folder)]?.chunk ?: (1536 * 1024)
+            note(one.id) { it.copy(going = true) }
             var at = steady(one.id) { ask("mega-begin", "id" to one.id, "name" to one.name, "folder" to one.folder, "mime" to one.picked.mime, "size" to size) }.optLong("received")
-            withContext(Dispatchers.IO) { java.io.RandomAccessFile(one.picked.file, "r") }.use { source ->
+            if (shelves.values.none { it.place == "mega" }) load("mega", null)
+            if (shelves.values.any { it.place == "mega" && it.flow }) {
+                streamOut(size, at, have = { try { ask("mega-status", "id" to one.id).optLong("received") } catch (error: WireError) { if (error.passing) null else throw error } },
+                    carry = { from, length, onBytes, left -> wire.piece("/storage/upload?place=mega&flow=1&id=${one.id}&offset=$from", one.picked.file, from, length, onBytes, left) }) { now -> note(one.id) { it.copy(part = now.part, waiting = now.waiting, speed = now.speed) } }
+            } else withContext(Dispatchers.IO) { java.io.RandomAccessFile(one.picked.file, "r") }.use { source ->
                 while (at < size) {
                     val piece = withContext(Dispatchers.IO) { ByteArray(minOf(chunk.toLong(), size - at).toInt()).also { source.seek(at); source.readFully(it) } }
                     val from = at
@@ -253,7 +258,7 @@ internal class StorageStore(val scope: CoroutineScope, private val wire: ChatWir
             load(one.place, one.folder)
             scope.launch { delay(900); sending.removeAll { it.id == one.id } }
         } catch (stopped: CancellationException) { throw stopped }
-        catch (error: WireError) { Buzz.fail(context); note(one.id) { it.copy(problem = error.message.orEmpty(), waiting = false) } }
+        catch (error: WireError) { Buzz.fail(context); note(one.id) { it.copy(problem = error.message.orEmpty(), waiting = false, going = false) } }
         catch (_: java.io.IOException) { note(one.id) { it.copy(problem = tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")) } }
     }
 }

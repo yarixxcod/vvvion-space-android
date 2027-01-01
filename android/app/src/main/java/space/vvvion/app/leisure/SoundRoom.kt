@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -151,6 +153,7 @@ private fun LazyListScope.shelf(store: LeisureStore, own: Boolean, shelf: MusicS
     item(key = "$id-tools") { ShelfTools(store, own) }
     if (own && store.left > 0) item(key = "$id-left") { Text(tr("Разбираю музыку: осталось ${store.left}", "Sorting the music: ${store.left} left", "Музыканы реттеудемін: ${store.left} қалды"), Modifier.padding(horizontal = 20.dp), color = LocalPalette.current.muted, fontSize = 14.sp) }
     if (shelf.lists.isNotEmpty()) item(key = "$id-lists") { Strip(tr("Плейлисты VVVion", "VVVion playlists", "VVVion плейлистері"), shelf.lists, { it.id }) { list -> Disc(list.name, list.about.ifEmpty { tracks(list.count) }, list.cover, Lucide.Queue, false) { start(store, own, "list=" + list.id, host) } } }
+    store.chart?.takeIf { !own && it.all.isNotEmpty() }?.let { chart -> item(key = "$id-chart") { Chart(chart) } }
     if (shelf.fresh.isNotEmpty()) { item(key = "$id-new") { Head(tr("Новое", "New", "Жаңа")) }; itemsIndexed(shelf.fresh.take(6), key = { _, it -> "$id-new-" + it.src }) { at, song -> SongLine(song, shelf.fresh, at) } }
     if (shelf.faces.isNotEmpty()) item(key = "$id-faces") { Strip(tr("Исполнители", "Artists", "Орындаушылар"), shelf.faces, { it.key }) { one -> Disc(one.name, one.about.ifEmpty { tracks(one.count) }, one.image, Lucide.Person, true) { onArtist(one.name) } } }
     val mixes = shelf.mixes.filter { it.id != "day" }
@@ -160,6 +163,28 @@ private fun LazyListScope.shelf(store: LeisureStore, own: Boolean, shelf: MusicS
 private fun tracks(count: Int) = tr("Треков: $count", "Tracks: $count", "Трек: $count")
 private fun start(store: LeisureStore, own: Boolean, pick: String, host: ChatHost, mixed: Boolean = false, done: () -> Unit = {}) = store.run(done) { val songs = store.songs(own, pick); if (songs.isEmpty()) store.context.toast(tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос")) else host.play(if (mixed) songs.shuffled() else songs, 0) }
 
+/** What everybody listens to: the last seven days and all the time. */
+@Composable
+private fun Chart(chart: MusicChart) {
+    val p = LocalPalette.current
+    val host = LocalHost.current
+    var week by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(chart.week.isNotEmpty()) }
+    var whole by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val rows = if (week) chart.week else chart.all
+    val songs = remember(rows) { rows.map { it.song } }
+    Column(Modifier.fillMaxWidth()) {
+        Head(tr("Чарт VVVion", "VVVion chart", "VVVion чарты")) { Chip(tr("Неделя", "Week", "Апта"), week) { week = true }; Chip(tr("Всё время", "All time", "Барлық уақыт"), !week) { week = false } }
+        if (rows.isEmpty()) Hint(null, tr("На этой неделе ещё никто не слушал", "Nobody has listened this week yet", "Бұл аптада әлі ешкім тыңдаған жоқ"))
+        rows.take(if (whole) 50 else 5).forEachIndexed { at, one -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.padding(start = 14.dp).width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${at + 1}", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = if (at < 3) p.accentText else p.fg)
+                if (week) { val move = one.move; Text(if (move == null) tr("нов.", "new", "жаңа") else if (move > 0) "▲$move" else if (move < 0) "▼${-move}" else "–", color = if (move == null) p.accentText else if (move > 0) p.ok else if (move < 0) p.danger else p.faint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            }
+            Box(Modifier.weight(1f)) { SongLine(one.song, songs, at, countText(one.plays)) }
+        } }
+        if (rows.size > 5) Box(Modifier.padding(start = 16.dp, top = 4.dp)) { Chip(if (whole) tr("Свернуть", "Show less", "Жию") else tr("Весь чарт: ${rows.size}", "The whole chart: ${rows.size}", "Бүкіл чарт: ${rows.size}"), false) { whole = !whole } }
+    }
+}
 @Composable
 private fun ShelfTools(store: LeisureStore, own: Boolean) {
     val host = LocalHost.current
@@ -213,7 +238,7 @@ private fun Album(one: LibraryDisc, onClick: () -> Unit) {
     if (music == null) Disc(one.name, one.artist, "", Lucide.Disc, false, onClick) else Disc(one.name, one.artist, one.song, music, onClick = onClick)
 }
 @Composable
-private fun SongLine(song: Song, around: List<Song>, at: Int) {
+private fun SongLine(song: Song, around: List<Song>, at: Int, /** How many times it was listened to. */ plays: String = "") {
     val p = LocalPalette.current
     val host = LocalHost.current
     val music = LocalMusic.current
@@ -222,6 +247,7 @@ private fun SongLine(song: Song, around: List<Song>, at: Int) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(if (on) p.tint else Color.Transparent).holds(menu?.let { all -> { all.of(song, emptyList(), on) { host.play(around, at) } } }) { if (on) music?.toggle() else host.play(around, at) }.padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (music != null) Cover(music, song, Modifier.size(46.dp), 12.dp, 18.dp) else Art("", Lucide.Music, Modifier.size(46.dp))
         Column(Modifier.weight(1f)) { Text(song.title, color = if (on) p.accentText else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (song.artist.isNotEmpty()) Text(song.artist, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (plays.isNotEmpty()) Row(Modifier.semantics(true) { contentDescription = tr("Прослушиваний: ", "Listens: ", "Тыңдалды: ") + plays }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Glyph(Lucide.Headset, 13.dp, p.faint); Text(plays, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
         if (on) Glyph(if (music?.playing == true) Icons.Pause else Icons.Play, 17.dp, p.accentText, Modifier.padding(end = 6.dp))
     }
 }

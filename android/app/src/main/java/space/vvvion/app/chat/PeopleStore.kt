@@ -53,12 +53,16 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
 
     suspend fun refresh() {
         val asked = turned
+        // The list of the last time is here at once, also without a network.
+        if (rooms == null) ChatShelf.read(context, ROOMS)?.let { text -> try { val home = JSONObject(text); if (rooms == null) { me = home.optJSONObject("me")?.let(::readPerson); rooms = home.optJSONArray("rooms").each(::readRoom); friends = home.optJSONArray("friends").each(::readPerson); back() } } catch (_: org.json.JSONException) { } }
         try {
             val home = wire.get("/circle/rooms")
+            scope.launch { ChatShelf.keep(context, ROOMS, home.toString()) }
             val who = home.optJSONObject("me")?.let(::readPerson)
             FaceMarks.read(home.optJSONObject("marks")); FaceMarks.keep(context)
             if (who != null && me != null && who.id != me?.id) { kept.values.forEach { it.stop() }; kept.clear(); open = null }
             me = who
+            who?.id?.let { AlarmBook.belongs(context, it) }
             // What was changed here while the answer was on its way is newer than the answer.
             if (asked == turned) rooms = home.optJSONArray("rooms").each(::readRoom)
             friends = home.optJSONArray("friends").each(::readPerson)
@@ -69,15 +73,20 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
             if (heard in 0 until waiting && polling?.isActive == true) NotifySound.touch(context)
             heard = waiting
             for (store in kept.values) fresh[store.room.id]?.let(store::update)
-            val owner = me?.id.orEmpty()
-            if (owner.isNotEmpty() && restored != owner) {
-                restored = owner
-                for ((id, items) in outbox.all(owner).groupBy { it.roomId }) fresh[id]?.let { room -> kept.getOrPut(id) { RoomStore(this, room) }.restore(items) }
-            }
+            back()
         } catch (error: WireError) {
             if (error.status == 404 && rooms == null) missing = true
             problem = error.message
         }
+    }
+
+    /** What was not sent the last time is back on its place. */
+    private fun back() {
+        val owner = me?.id.orEmpty()
+        if (owner.isEmpty() || restored == owner) return
+        restored = owner
+        val all = rooms.orEmpty().associateBy { it.id }
+        for ((id, items) in outbox.all(owner).groupBy { it.roomId }) all[id]?.let { room -> kept.getOrPut(id) { RoomStore(this, room) }.restore(items) }
     }
 
     fun watch(on: Boolean) {
@@ -125,7 +134,7 @@ internal class PeopleStore(val scope: CoroutineScope, val wire: ChatWire, val co
         val before = rooms
         rooms = rooms?.let { all -> turnedRooms(all, room.id, action, on) }
         if (action == "drop" && open?.room?.id == room.id) { open?.watch(false); open = null }
-        if (action == "drop") kept.remove(room.id)?.stop()
+        if (action == "drop") { kept.remove(room.id)?.stop(); ChatShelf.drop(context, "room:" + room.id) }
         scope.launch {
             try { wire.post("/circle/act", body("action" to action, "roomId" to room.id, "on" to on)); turned++; refresh() }
             catch (error: WireError) { turned++; rooms = before; context.toast(if (error.status == 400) tr("Сервер ещё не обновлён", "The server is not updated yet", "Сервер әлі жаңармаған") else error.message.orEmpty()); refresh() }
@@ -208,8 +217,11 @@ internal class RoomStore(private val people: PeopleStore, first: Room) {
     fun update(next: Room) { room = next }
 
     suspend fun refresh() {
+        val key = "room:" + room.id
+        if (messages.orEmpty().none { !it.local }) ChatShelf.read(people.context, key)?.let { text -> try { val page = JSONObject(text); if (messages.orEmpty().none { !it.local }) { messages = mergeMessages(messages.orEmpty(), page.optJSONArray("rows").each(::readMessage), confirmed, begun.values.toSet()); more = page.optBoolean("hasMore") } } catch (_: org.json.JSONException) { } }
         try {
             val page = wire.get("/circle/room?id=${escape(room.id)}")
+            scope.launch { ChatShelf.keep(people.context, key, page.toString()) }
             val fresh = page.optJSONArray("rows").each(::readMessage)
             val had = messages.orEmpty()
             messages = mergeMessages(had, fresh, confirmed, begun.values.toSet())
@@ -465,6 +477,7 @@ private fun isoTime(value: String): Long = try {
     java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(value)?.time ?: 0
 } catch (_: java.text.ParseException) { 0 }
 
+private const val ROOMS = "rooms"
 internal val PAUSES = longArrayOf(1_500, 3_000, 6_000, 12_000, 20_000)
 /** Repeats a step that the network interrupted. A refusal by the server is final. */
 internal suspend fun <T> patiently(onWait: () -> Unit = {}, step: suspend () -> T): T {
@@ -487,9 +500,14 @@ internal suspend fun upload(wire: ChatWire, file: Picked, place: JSONObject, onP
     if (!file.file.isFile) throw WireError(400, tr("Файла больше нет в телефоне. Приложите его заново", "The file is no longer on this phone. Attach it again", "Файл телефонда жоқ. Оны қайта тіркеңіз"))
     if (size <= 0) throw WireError(400, tr("Файл пустой", "The file is empty", "Файл бос"))
     if (size > 200L * 1024 * 1024) throw WireError(413, tr("Файл больше 200 МБ", "The file exceeds 200 MB", "Файл 200 МБ-тан үлкен"))
-    val id = patiently({ onProgress(0f, true) }) {
-        wire.post("/circle/upload", JSONObject(place.toString()).put("op", "start").put("name", file.name).put("mime", file.mime).put("size", size)).optString("id")
+    val begun = patiently({ onProgress(0f, true) }) { wire.post("/circle/upload", JSONObject(place.toString()).put("op", "start").put("name", file.name).put("mime", file.mime).put("size", size)) }
+    val id = begun.optString("id")
+    if (begun.optBoolean("flow")) {
+        streamOut(size, have = { try { wire.post("/circle/upload", body("op" to "status", "id" to id)).optLong("received") } catch (error: WireError) { if (error.passing) null else throw error } },
+            carry = { at, length, onBytes, left -> wire.piece("/circle/upload?id=$id&offset=$at", file.file, at, length, onBytes, left) }) { onProgress(it.part, it.waiting) }
+        return id
     }
+    // A server that is older than this app.
     try {
         withContext(Dispatchers.IO) {
             java.io.RandomAccessFile(file.file, "r").use { source ->

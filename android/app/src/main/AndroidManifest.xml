@@ -30,6 +30,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <!-- 4.26.0: the alarm clock rings at its very minute, also after a restart of the phone -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Notifications in the shade (Android 13+ runtime permission) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Downloads to the public Downloads folder: needed only on Android 9 and older -->
@@ -118,6 +122,17 @@
         <activity android:name=".CallActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="space.vvvion.app.call" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale"/>
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera"/>
+        <activity android:name=".AlarmActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="space.vvvion.app.alarm" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale"/>
+        <service android:name=".AlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <receiver android:name=".AlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <receiver android:name=".CallReceiver" android:exported="false"/>
         <!-- 4.5.0: the photo editor. Opens only files of the app's own cache. -->
         <activity android:name=".PhotoActivity" android:exported="false" android:windowSoftInputMode="adjustResize"

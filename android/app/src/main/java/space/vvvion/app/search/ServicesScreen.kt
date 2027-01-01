@@ -47,7 +47,7 @@ internal const val MAKERS = 3
 /** What the app has as a section of its own: the same service of the site is not shown a second time. */
 private val OWN = setOf("vpn", "voice", "studio")
 private fun look(id: String): Pair<ImageVector, Hue> = when (id) {
-    "voice" -> Icons.Mic to Hue.Rose; "calendar" -> Lucide.Days to Hue.Blue; "weather" -> Lucide.CloudSun to Hue.Amber; "news" -> Icons.News to Hue.Blue; "fx" -> Lucide.Swap to Hue.Green; "bench" -> Lucide.Robot to Hue.Violet
+    "voice" -> Icons.Mic to Hue.Rose; "calendar" -> Lucide.Days to Hue.Blue; "alarm" -> Lucide.Timer to Hue.Rose; "weather" -> Lucide.CloudSun to Hue.Amber; "news" -> Icons.News to Hue.Blue; "fx" -> Lucide.Swap to Hue.Green; "bench" -> Lucide.Robot to Hue.Violet
     "vpn" -> Lucide.Key to Hue.Violet; "grab" -> Lucide.Fetch to Hue.Rose; "speed" -> Lucide.Gauge to Hue.Amber; "api" -> Lucide.Plug to Hue.Green; else -> Lucide.Compass to Hue.Violet
 }
 /** What the site sends becomes an icon too; one this app has not heard of gets a compass. */

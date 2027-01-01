@@ -160,7 +160,7 @@ internal fun chatPlace(address: String?): ChatPlace? {
         path == "/studio" || path == "/c/studio" -> if (query.isEmpty()) ChatPlace.Inner("studio") else null
         path == "/projects" || path == "/artifacts" -> if ((query - "item").isEmpty()) ChatPlace.Projects(query["item"]?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: IllegalArgumentException) { null } }?.take(300)) else null
         path == "/" && query["place"] == "services" && query["svc"] == "calendar" -> if ((query - "place" - "svc" - "event").isEmpty()) ChatPlace.Inner("calendar", item = query["event"]?.takeIf(NativeCalendarContract::eventId)) else null
-        path == "/" && query["place"] == "services" && query["svc"] in setOf("weather", "fx", "voice", "speed", "news", "grab", "api") -> if ((query - "place" - "svc").isEmpty()) ChatPlace.Inner(query.getValue("svc")) else null
+        path == "/" && query["place"] == "services" && query["svc"] in setOf("weather", "fx", "voice", "speed", "news", "grab", "api", "alarm") -> if ((query - "place" - "svc").isEmpty()) ChatPlace.Inner(query.getValue("svc")) else null
         path == "/c/services" || path == "/" && query["place"] == "services" -> if ((query - "place").isEmpty()) ChatPlace.Services else null
         path == "/c/bank" || path == "/" && query["place"] == "bank" -> if ((query - "place").isEmpty()) ChatPlace.Inner("bank") else null
         path == "/c/play" || path == "/" && query["place"] == "play" -> if ((query - "place" - "view" - "book").isEmpty() && query["view"].orEmpty() in setOf("", "read", "watch", "listen", "play")) ChatPlace.Inner("play", query["view"].orEmpty(), query["book"]?.takeIf(id::matches)) else null

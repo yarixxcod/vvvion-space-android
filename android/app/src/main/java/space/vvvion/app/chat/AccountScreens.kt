@@ -168,7 +168,7 @@ private fun Entry(icon: ImageVector, title: String, note: String = "", tint: Col
     }
 }
 @Composable
-private fun Toggle(on: Boolean) {
+internal fun Toggle(on: Boolean) {
     val p = LocalPalette.current
     val at by animateDpAsState(if (on) 22.dp else 3.dp, Motion.lively(), label = "knob")
     Box(Modifier.size(50.dp, 31.dp).clip(CircleShape).background(if (on) p.accent else p.line)) { Box(Modifier.offset(x = at, y = 3.dp).size(25.dp).clip(CircleShape).background(if (on) p.accentFg else p.fg)) }

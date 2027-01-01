@@ -131,6 +131,8 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
     ChatTheme(desk.palette, desk.pictures, desk.wire) {
         CompositionLocalProvider(LocalHost provides host, LocalMusic provides desk.music, LocalVoice provides desk.voice, LocalSpeaker provides desk.speaker, LocalShown provides desk.visible, LocalRail provides desk.rail, LocalDock provides desk.dock) {
             val p = LocalPalette.current
+            val now = androidx.compose.ui.platform.LocalContext.current
+            LaunchedEffect(desk.visible, desk.ai.running) { if (desk.visible && !desk.ai.running && !desk.ai.guest) AlarmBook.sync(now.applicationContext, desk.wire) }
             LaunchedEffect(desk.visible) { desk.people.watch(desk.visible && !desk.ai.guest); desk.ai.watch(desk.visible); if (desk.visible) desk.ai.start() else { desk.voice.stop(); desk.speaker.stop() } }
             LaunchedEffect(desk.visible, desk.people.open) { desk.people.open?.watch(desk.visible) }
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().tapBuzz(androidx.compose.ui.platform.LocalContext.current).background(p.bg)) {
@@ -194,6 +196,7 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
                                 "play" -> LeisureScreen(desk.leisure, low)
                                 "news" -> NewsScreen(desk.news, low, guest)
                                 "calendar" -> CalendarScreen(desk.calendar, low)
+                                "alarm" -> AlarmScreen(low)
                                 "weather" -> WeatherScreen(desk.day, desk.account.account?.city.orEmpty(), low, guest)
                                 else -> RatesScreen(desk.day, low)
                             }
@@ -218,9 +221,9 @@ internal fun ChatRoot(desk: ChatDesk, host: ChatHost, menus: Menus) {
 }
 
 /** What needs an account: a guest sees what it is and the way in. */
-private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice", "grab", "api", "play", "calendar")
+private val GATED = setOf("chats", "feed", "disk", "projects", "bank", "studio", "voice", "grab", "api", "play", "calendar", "alarm")
 /** The sections inside "Сервисы" that the app draws itself, besides the storage and the projects. */
-internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice", "speed", "news", "grab", "api", "play", "calendar")
+internal val INNER = setOf("bank", "shop", "weather", "fx", "studio", "voice", "speed", "news", "grab", "api", "play", "calendar", "alarm")
 /** Said once for the whole screen, so that nobody guesses why nothing changes. */
 @Composable
 private fun Offline() {
@@ -367,6 +370,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         before.day.wipe()
         before.money.wipe()
         before.leisure.forget()
+        ChatShelf.wipe(activity)
+        if (now.isEmpty()) AlarmBook.wipe(activity)
         before.close()
         place?.let(::attach)
         music.signed()
@@ -383,13 +388,17 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk.reach = ::reach
     }
 
-    private val connected: () -> Unit = { if (!closed) { desk.people.connected(); desk.ai.start() } }
+    private val connected: () -> Unit = { if (!closed) { desk.people.connected(); desk.ai.start(); AlarmBook.pull(activity) } }
     init {
         // The switches of the first versions are gone: nobody stays with an app that is half switched off.
         prefs.edit().remove("nativeChats").remove("nativeInterface").remove("nativeCalendar").apply()
         activity.savedStateRegistry.registerSavedStateProvider(KEPT, ::keep)
         Net.start(activity)
         Net.hear(connected)
+        // Signed out while the app was closed: nothing of the person is left here.
+        if (!backend.signedIn()) ChatShelf.wipe(activity)
+        AlarmBook.arm(activity); AlarmBook.pull(activity)
+        Crashes.send(activity, backend)
         ownLang = prefs.getString(LANG, "").orEmpty()
         dress()
         desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
@@ -422,9 +431,10 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         val quiet = closed || desk.keyboard || activity.loaderVisible || activity.offlineVisible || activity.splashHeld || activity.customView != null
         val chats = active()
         val menu = chats && desk.menu
-        val low = when { quiet -> null; finder.opened -> 2; chats -> if (menu) 81 else 2; now?.full == true || now?.cover == true || peek > 0 -> null; else -> ((now?.mini ?: now?.low?.takeIf { now.tabs.isNotEmpty() && !desk.rail }?.plus(74) ?: 12) - 6).coerceAtLeast(0) }
+        // The list of dialogs covers the whole screen, the player with it.
+        val low = when { quiet || chats && desk.place == "ai" && desk.doors.listOpen && !desk.rail -> null; finder.opened -> 2; chats -> if (menu) 81 else 2; now?.full == true || now?.cover == true || peek > 0 -> null; else -> ((now?.mini ?: now?.low?.takeIf { now.tabs.isNotEmpty() && !desk.rail }?.plus(74) ?: 12) - 6).coerceAtLeast(0) }
         music.settle(low, if (rail.visibility == View.VISIBLE) rail.layoutParams.width else 0)
-        desk.dock = if (music.shown && menu) MINI_DP.dp else 0.dp
+        desk.dock = if (menu && music.store.songs.isNotEmpty() && (music.shown || desk.doors.listOpen)) MINI_DP.dp else 0.dp
         val margin = if (music.shown && chats && !menu && !finder.opened) (MINI_DP * activity.resources.displayMetrics.density).toInt() else 0
         (view.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != margin) { it.bottomMargin = margin; view.layoutParams = it } }
     }
@@ -585,7 +595,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         desk.order.visit(where)
         bars?.expect(where, sectionTitle(where))
         bars?.cover(active()) { it.tab == where && it.back != "service" }
-        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where in setOf("voice", "speed", "news", "grab", "api", "calendar")) "/?place=services&svc=$where" else "/?place=$where")
+        if (inside) act("tab", where) else section(if (where in SiteBars.WORK) "/$where" else if (where in setOf("voice", "speed", "news", "grab", "api", "calendar", "alarm")) "/?place=services&svc=$where" else "/?place=$where")
     }
     /** The page under the chats goes back to its own chat, so that its panels can open there. */
     private fun followPage(path: String) {

@@ -384,7 +384,7 @@ private fun Uploads(store: StorageStore) {
     AnimatedVisibility(store.sending.isNotEmpty(), enter = expandVertically(Motion.firm()) + fadeIn(), exit = shrinkVertically(Motion.firm()) + fadeOut()) {
         val shape = RoundedCornerShape(22.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(p.elev).border(1.dp, p.edge, shape).animateContentSize(Motion.firm()).padding(vertical = 6.dp)) { for (one in store.sending.take(8)) key(one.id) {
-            val part by animateFloatAsState(one.part, androidx.compose.animation.core.tween(700, easing = Motion.ease), label = "sent")
+            val part by animateFloatAsState(one.part, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearEasing), label = "sent")
             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 14.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp), Alignment.Center) {
                     if (one.problem == null && !one.done && part < .02f) Spinner(34.dp) else CircularProgressIndicator({ part }, Modifier.size(36.dp), if (one.problem != null) p.danger else p.accent, 3.dp, p.hair)
@@ -392,7 +392,7 @@ private fun Uploads(store: StorageStore) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(one.name, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                    Text(one.problem ?: if (one.done) tr("Загружено", "Uploaded", "Жүктелді") else if (one.waiting) tr("Ждёт сеть, продолжит сам", "Waits for the network and goes on", "Желіні күтуде, өзі жалғастырады") else sizeText((one.picked.size * part).toLong()) + " / " + sizeText(one.picked.size), color = if (one.problem != null) p.danger else p.muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(one.problem ?: if (one.done) tr("Загружено", "Uploaded", "Жүктелді") else if (one.waiting) tr("Ждёт сеть, продолжит сам", "Waits for the network and goes on", "Желіні күтуде, өзі жалғастырады") else if (!one.going) tr("В очереди", "In the queue", "Кезекте") else sizeText((one.picked.size * part).toLong()) + " / " + sizeText(one.picked.size) + if (one.speed > 0) ", " + sizeText(one.speed) + tr("/с", "/s", "/с") else "", color = if (one.problem != null) p.danger else p.muted, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (one.problem != null) RoundButton(Icons.Again, tr("Повторить", "Try again", "Қайталау"), { store.again(one) })
                 if (!one.done) RoundButton(Icons.Close, tr("Отменить загрузку", "Cancel the upload", "Жүктеуді тоқтату") + ": " + one.name, { store.stop(one) })

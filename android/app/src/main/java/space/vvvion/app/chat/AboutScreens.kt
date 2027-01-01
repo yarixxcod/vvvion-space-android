@@ -131,6 +131,8 @@ internal fun ColumnScope.AppScreen(desk: ChatDesk, care: AppCare, /** Null: a gu
     Caps(tr("На этом телефоне", "On this phone", "Осы телефонда"))
     Card {
         PlateRow(Icons.Trash, tr("Очистить кэш", "Clear the cache", "Кэшті тазалау"), cache?.let { DownloadNotes.size(context, it) } ?: "…", trailing = { }) { scope.launch { cache = withContext(Dispatchers.IO) { care.wipe(); care.cache() }; Buzz.done(context); context.toast(tr("Кэш очищен", "The cache is cleared", "Кэш тазартылды")) } }
+        var reports by remember { mutableStateOf(Crashes.on(context)) }
+        SwitchRow(Lucide.Headset, tr("Отчёты о вылетах", "Crash reports", "Ақау есептері"), tr("Место ошибки в коде и модель телефона, без личных данных", "The place of the error in the code and the phone model, nothing personal", "Кодтағы қате орны мен телефон моделі, жеке деректерсіз"), reports) { reports = it; Crashes.turn(context, it) }
         PlateRow(Lucide.Shield, tr("Лицензии Connect", "Licences of Connect", "Connect лицензиялары"), "sing-box, AmneziaWG", onClick = care.licences)
     }
 }

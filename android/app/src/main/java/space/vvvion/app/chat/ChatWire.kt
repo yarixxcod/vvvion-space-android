@@ -49,6 +49,8 @@ internal interface ChatWire {
     suspend fun send(path: String, bytes: ByteArray, mime: String): JSONObject = throw WireError(0, "")
     /** The same for a big file: it is read while it goes. */
     suspend fun sendFile(path: String, file: File, mime: String): JSONObject = throw WireError(0, "")
+    /** A part of a file as the whole body. [onBytes]: how many bytes have left; [left]: all of them have, the answer is still on its way. */
+    suspend fun piece(path: String, file: File, offset: Long, length: Long, onBytes: (Long) -> Unit, left: () -> Unit): JSONObject = throw WireError(0, "")
     /** A file of the site by its own address. */
     suspend fun fetch(address: String, into: File) { throw WireError(0, "") }
     /** A form with files, as the site sends a post. */
@@ -92,6 +94,10 @@ internal class BackendWire(context: Context) : ChatWire {
     private val live = http.newBuilder().readTimeout(35, TimeUnit.SECONDS).build()
     private val slow = http.newBuilder().readTimeout(100, TimeUnit.SECONDS).build()
     private val patient = http.newBuilder().readTimeout(150, TimeUnit.SECONDS).build()
+
+    /** Files go by connections of their own: several streams inside one connection share a window that holds back a fast network. */
+    private val uploads = http.newBuilder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).writeTimeout(45, TimeUnit.SECONDS).readTimeout(130, TimeUnit.SECONDS)
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 12 }).connectionPool(okhttp3.ConnectionPool(6, 2, TimeUnit.MINUTES)).build()
 
     /** Pictures of people live on the site itself and need its cookie. */
     val pictures: OkHttpClient = http.newBuilder().followRedirects(true).addNetworkInterceptor { chain -> // for every hop, so a redirect to another host gets no cookie
@@ -213,6 +219,28 @@ internal class BackendWire(context: Context) : ChatWire {
     }
     override suspend fun send(path: String, bytes: ByteArray, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(bytes.toRequestBody(mime.toMediaType())).build())
     override suspend fun sendFile(path: String, file: File, mime: String) = call(slow, request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(file.asRequestBody(mime.toMediaType())).build())
+    override suspend fun piece(path: String, file: File, offset: Long, length: Long, onBytes: (Long) -> Unit, left: () -> Unit): JSONObject {
+        val body = object : okhttp3.RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = length
+            override fun writeTo(sink: okio.BufferedSink) = java.io.RandomAccessFile(file, "r").use { source ->
+                source.seek(offset)
+                val buffer = ByteArray(64 * 1024)
+                var gone = 0L
+                while (gone < length) { val n = source.read(buffer, 0, minOf(buffer.size.toLong(), length - gone).toInt()); if (n < 0) throw IOException("The file became shorter"); sink.write(buffer, 0, n); gone += n; onBytes(gone) }
+                sink.flush()
+                left()
+            }
+        }
+        val call = uploads.newCall(request(path).post(body).build())
+        return kotlinx.coroutines.suspendCancellableCoroutine { waiter ->
+            waiter.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: IOException) { waiter.resumeWith(Result.failure(if (file.isFile && file.length() >= offset + length) WireError(0, tr("Нет связи", "No connection", "Байланыс жоқ")) else WireError(400, tr("Файл не читается", "The file cannot be read", "Файл оқылмайды")))) }
+                override fun onResponse(call: okhttp3.Call, response: Response) { waiter.resumeWith(runCatching { response.use(::answer) }.recoverCatching { throw it as? WireError ?: WireError(0, tr("Нет связи", "No connection", "Байланыс жоқ")) }) }
+            })
+        }
+    }
     override suspend fun form(path: String, fields: Map<String, String>, files: List<Picked>, onProgress: (Float) -> Unit): JSONObject {
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         var sent = 0L

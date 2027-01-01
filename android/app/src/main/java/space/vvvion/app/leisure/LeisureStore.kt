@@ -40,6 +40,12 @@ internal fun readBook(row: JSONObject): ShelfBook? = row.text("id")?.let { Shelf
 internal fun readVideo(row: JSONObject): ShowVideo? = row.text("id")?.let { ShowVideo(it, row.optString("provider"), row.optString("title"), row.text("thumb").orEmpty(), row.optString("embedUrl"), row.optString("createdAt")) }
 internal fun readEpisode(row: JSONObject): Episode? = row.text("id")?.let { Episode(it, row.optString("podcast"), row.text("image").orEmpty(), row.optString("title"), row.optInt("seconds"), row.opt("at").let { at -> (at as? Number)?.toLong() ?: serverTime(at?.toString().orEmpty()) }, row.text("notes").orEmpty(), row.optJSONArray("chapters").each { one -> one.optInt("at") to one.optString("title") }, row.text("digest").orEmpty()) }
 internal fun readSongs(all: JSONArray?): List<Song> = all.each { row -> row.text("src")?.let { Song(it, if (it.startsWith("/")) SITE + it else it, row.optString("title").ifEmpty { row.optString("file") }, row.optString("artist"), "", row.text("art").orEmpty(), row.text("spare").orEmpty()) } }.distinctBy { it.id }
+/** A song of the chart. [move]: how far it went up since the week before; null: new here. */
+internal data class ChartSong(val song: Song, val plays: Int, val move: Int?)
+internal data class MusicChart(val week: List<ChartSong>, val all: List<ChartSong>)
+internal fun readChart(row: JSONObject): MusicChart { fun part(name: String) = row.optJSONArray(name).each { one -> one.text("src")?.let { ChartSong(Song(it, SITE + it, one.optString("title").ifEmpty { one.optString("file") }, one.optString("artist"), ""), one.optInt("plays"), if (one.isNull("move")) null else one.optInt("move")) } }; return MusicChart(part("week"), part("all")) }
+/** 42, 1,2 тыс., 3,4 млн. */
+internal fun countText(n: Int): String { fun short(x: Double) = String.format(java.util.Locale.getDefault(), if (x < 10) "%.1f" else "%.0f", x).removeSuffix(",0").removeSuffix(".0"); return if (n < 1_000) "$n" else if (n < 1_000_000) short(n / 1_000.0) + tr(" тыс.", "K", " мың") else short(n / 1_000_000.0) + tr(" млн", "M", " млн") }
 internal fun readMusicShelf(row: JSONObject) = MusicShelf(row.optInt("total"), row.optInt("left"),
     row.optJSONArray("artists").each { one -> LibraryFace(one.optString("key"), one.optString("name"), one.optInt("count"), one.text("image").orEmpty(), one.text("about") ?: one.optJSONArray("genres").let { all -> (0 until (all?.length() ?: 0)).joinToString(", ") { at -> all!!.optString(at) } }) },
     row.optJSONArray("albums").each { one -> one.text("src")?.let { src -> LibraryDisc(one.optString("key"), one.optString("name"), one.optString("artist"), Song(src, SITE + src, one.optString("name"), one.optString("artist"), one.optString("name"))) } },
@@ -48,6 +54,9 @@ internal fun readMusicShelf(row: JSONObject) = MusicShelf(row.optInt("total"), r
 
 /** The pictures of strangers go through the site, so that nobody else learns who looks. */
 internal fun through(address: String) = if (address.startsWith("http")) "/api/link-preview?image=" + escape(address) else address
+
+/** The site knows the quiz by another name. */
+internal fun siteGame(id: String) = if (id == "quiz") "trivia" else id
 
 internal const val LEISURE = "/leisure"
 
@@ -184,6 +193,7 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
     /** The music VVVion offers to everybody, and the person's own one from the disks. */
     var catalog by mutableStateOf<MusicShelf?>(null); private set
     var mine by mutableStateOf<MusicShelf?>(null); private set
+    var chart by mutableStateOf<MusicChart?>(null); private set
     var left by mutableStateOf(0); private set
     private var scanning: Job? = null
     private fun takeShows(row: JSONObject) {
@@ -193,6 +203,7 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
     suspend fun loadSound() {
         try { takeShows(ask("podcasts")); soundTrouble = null } catch (error: WireError) { soundTrouble = error.message }
         try { catalog = readMusicShelf(wire.get("/music?what=catalog")) } catch (_: WireError) { }
+        try { chart = readChart(wire.get("/music?what=charts")) } catch (_: WireError) { }
         try { mine = readMusicShelf(wire.get("/music?what=library")); scan() } catch (_: WireError) { }
     }
     /** The server reads a few files at a time; the shelf shows what is ready. */
@@ -259,7 +270,13 @@ internal class GamesStore(private val home: LeisureStore) {
     var part by mutableStateOf("big")
     val career = CareerStore(home) { paid() }
     val novella = NovellaStore(home) { paid() }
-    suspend fun load() { try { val row = home.ask("games"); arena = readArena(row); row.optJSONObject("stall")?.let { purse = readPurse(it) }; trouble = null } catch (error: WireError) { trouble = error.message } }
+    /** Games that are being worked on. The server keeps them closed for everybody but the admins. */
+    var hidden by mutableStateOf<Set<String>>(emptySet()); private set
+    var admin by mutableStateOf(false); private set
+    fun shows(id: String) = admin || siteGame(id) !in hidden
+    private fun takeHidden(row: JSONObject) { hidden = row.optJSONArray("hidden").let { all -> (0 until (all?.length() ?: 0)).map { all!!.optString(it) }.toSet() } }
+    fun hide(id: String, on: Boolean) = home.run { takeHidden(home.tell("game-hide", "id" to siteGame(id), "hide" to on)); home.context.toast(if (on) tr("Игра скрыта от людей", "The game is hidden from people", "Ойын адамдардан жасырылды") else tr("Игра снова видна всем", "Everyone can see the game again", "Ойын қайтадан бәріне көрінеді")) }
+    suspend fun load() { try { val row = home.ask("games"); takeHidden(row); admin = row.optBoolean("admin"); arena = readArena(row); row.optJSONObject("stall")?.let { purse = readPurse(it) }; trouble = null } catch (error: WireError) { trouble = error.message } }
     private fun readPurse(row: JSONObject) = StallPurse(row.optInt("today"), row.optInt("cap"), row.optLong("balance"))
     suspend fun start(game: String): Triple<String, String, Long> = (if (game == "daily") home.tell("run-open", "daily" to true) else home.tell("run-open", "game" to game)).let { Triple(it.optString("id"), it.optString("game"), it.optLong("seed")) }
     suspend fun close(id: String, log: String): RunEnd {
