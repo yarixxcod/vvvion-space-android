@@ -116,7 +116,7 @@ internal fun applyEvent(turn: AiTurn, event: ServerEvent): AiTurn? {
 }
 
 /** Songs that came with an answer, and whether they go on as the wave. Only addresses of the site itself. */
-internal fun readPlayed(data: String): Pair<List<Song>, Boolean>? = try { JSONObject(data).let { row -> readSongs(row.optJSONArray("songs")).filter { it.src.startsWith("/api/") }.takeIf { it.isNotEmpty() }?.let { it to row.optBoolean("wave") } } } catch (_: JSONException) { null }
+internal fun readPlayed(data: String): Pair<List<Song>, Boolean>? = try { JSONObject(data).let { row -> readSongs(row.optJSONArray("songs")).filter { it.id.startsWith("/api/") }.takeIf { it.isNotEmpty() }?.let { it to row.optBoolean("wave") } } } catch (_: JSONException) { null }
 
 /** The conversation with a model and the list of earlier ones, all kept in the account. */
 internal class AiStore(private val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
