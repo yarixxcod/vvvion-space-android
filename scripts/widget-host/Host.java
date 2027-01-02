@@ -22,8 +22,11 @@ public class Host extends Activity {
     private AppWidgetHost host;
     private static void say(boolean ok, String name, String what) { Log.i(TAG, (ok ? "ok " : "bad ") + name + " " + what); }
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
+    @Override public void onCreate(Bundle state) { super.onCreate(state); show(); }
+    /** The same running launcher after the app under it has been updated: nothing is started anew. */
+    @Override protected void onNewIntent(android.content.Intent next) { super.onNewIntent(next); setIntent(next); say(true, "----", "again in the same process"); show(); }
+
+    private void show() {
         boolean previews = getIntent().getBooleanExtra("previews", false);
         int from = getIntent().getIntExtra("from", 0), to = getIntent().getIntExtra("to", 99), grow = getIntent().getIntExtra("grow", 0);
         float dp = getResources().getDisplayMetrics().density;
@@ -38,7 +41,7 @@ public class Host extends Activity {
                 };
             }
         };
-        host.deleteHost(); host.startListening();
+        if (getIntent().getBooleanExtra("again", false)) host.startListening(); else { host.deleteHost(); host.startListening(); }
         int at = -1;
         for (AppWidgetProviderInfo info : manager.getInstalledProviders()) {
             if (!"space.vvvion.app".equals(info.provider.getPackageName())) continue;
@@ -47,6 +50,7 @@ public class Host extends Activity {
             int wide = (int) (Math.max(info.minWidth / dp, 110) + 90), tall = (int) (info.minHeight / dp + 24 + grow);
             LinearLayout.LayoutParams box = new LinearLayout.LayoutParams((int) (Math.min(wide, 380) * dp), (int) (tall * dp)); box.setMargins((int) (12 * dp), (int) (8 * dp), 0, 0);
             try {
+                say(new java.io.File(info.getActivityInfo().applicationInfo.sourceDir).exists(), name, "apk " + info.getActivityInfo().applicationInfo.sourceDir);
                 Context there = createPackageContext(info.provider.getPackageName(), Context.CONTEXT_RESTRICTED);
                 Drawable image = info.loadPreviewImage(this, 0);
                 say(image != null, name, "preview image " + (image == null ? "none id=" + Integer.toHexString(info.previewImage) : image.getIntrinsicWidth() + "x" + image.getIntrinsicHeight()));
@@ -58,6 +62,9 @@ public class Host extends Activity {
                     if (shown == null) { ImageView picture = new ImageView(this); picture.setImageDrawable(image); shown = picture; }
                     FrameLayout frame = new FrameLayout(this); frame.addView(shown, new FrameLayout.LayoutParams(-1, -1)); wall.addView(frame, box); continue;
                 }
+                int have = 0;
+                if (getIntent().getBooleanExtra("again", false)) for (int old : host.getAppWidgetIds()) { AppWidgetProviderInfo known = manager.getAppWidgetInfo(old); if (known != null && known.provider.equals(info.provider)) have = old; }
+                if (have != 0) { wall.addView(host.createView(getApplicationContext(), have, manager.getAppWidgetInfo(have)), box); say(true, name, "the one placed before"); continue; }
                 int id = host.allocateAppWidgetId();
                 Bundle size = new Bundle();
                 size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, wide); size.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, wide); size.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, tall); size.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, tall);

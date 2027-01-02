@@ -4,6 +4,6 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <queries><package android:name="space.vvvion.app"/></queries>
     <application android:label="Widget host" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-        <activity android:name=".Host" android:exported="true"/>
+        <activity android:name=".Host" android:launchMode="singleTop" android:exported="true"/>
     </application>
 </manifest>
