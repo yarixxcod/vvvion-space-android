@@ -1,0 +1,21 @@
+ACTIVITY MANAGER SERVICES (dumpsys activity services)
+  User 0 active services:
+  * ServiceRecord{7869cc8 u0 space.vvvion.app/.AlarmService}
+    intent={cmp=space.vvvion.app/.AlarmService}
+    packageName=space.vvvion.app
+    processName=space.vvvion.app
+    baseDir=/data/app/~~eOiMXrLg85YlSdjrRPtjAA==/space.vvvion.app-S4EgVdJdExeWF6h4NrG5Bg==/base.apk
+    dataDir=/data/user/0/space.vvvion.app
+    app=ProcessRecord{d015bbf 3529:space.vvvion.app/u0a141}
+    mAllowWhileInUsePermissionInFgsReason=DENIED
+    allowUiJobScheduling=false
+    recentCallingPackage=space.vvvion.app
+    recentCallingUid=10141
+    allowStartForeground=ALARM_MANAGER_ALARM_CLOCK
+    startForegroundCount=1
+    infoAllowStartForeground=[callingPackage: space.vvvion.app; callingUid: 10141; uidState: RCVR; uidBFSL: n/a; intent: Intent { cmp=space.vvvion.app/.AlarmService }; code:ALARM_MANAGER_ALARM_CLOCK; tempAllowListReason:<52574f space.vvvion.app.ALARM/u0,reasonCode:ALARM_MANAGER_ALARM_CLOCK,duration:10000,callingUid:10141>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+    isForeground=true foregroundId=4210 types=00000002 foregroundNoti=Notification(channel=alarm_ring shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0xe2 color=0xffc4b5e8 category=alarm actions=2 vis=PUBLIC)
+    createTime=-6s131ms startingBgTimeout=--
+    lastActivity=-6s131ms restartTime=-6s131ms createdFromFg=false
+    startRequested=true delayedStop=false stopIfKilled=true callStart=true lastStartId=1
+ startCommandResult=2
