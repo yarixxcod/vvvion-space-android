@@ -51,6 +51,7 @@
     <string name="ch_calendar">Күнтізбе</string>
     <string name="ch_calendar_description">Күнтізбе оқиғаларының еске салғыштары</string>
     <string name="wl_city">Алматы</string>
+    <string name="wl_wallet">Әмиян</string>
     <string name="wl_sub">вубль</string>
     <string name="wl_add">Толтыру</string>
     <string name="wl_send">Аудару</string>

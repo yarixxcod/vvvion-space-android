@@ -52,6 +52,7 @@
     <string name="ch_calendar">Calendar</string>
     <string name="ch_calendar_description">Calendar event reminders</string>
     <string name="wl_city">Almaty</string>
+    <string name="wl_wallet">Wallet</string>
     <string name="wl_sub">vubles</string>
     <string name="wl_add">Top up</string>
     <string name="wl_send">Send</string>

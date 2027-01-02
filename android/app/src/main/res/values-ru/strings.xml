@@ -51,6 +51,7 @@
     <string name="ch_calendar">Календарь</string>
     <string name="ch_calendar_description">Напоминания о событиях календаря</string>
     <string name="wl_city">Алматы</string>
+    <string name="wl_wallet">Кошелёк</string>
     <string name="wl_sub">вублей на счёте</string>
     <string name="wl_add">Пополнить</string>
     <string name="wl_send">Перевести</string>

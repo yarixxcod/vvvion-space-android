@@ -60,6 +60,8 @@ internal object MusicSync {
     private var begin = false
     private var mark = ""
     private var feeding = false
+    /** The song more was asked for at: an empty answer is not asked for again and again while it plays. */
+    private var fedAt: String? = null
     private var looked = 0L
     private var beat: Job? = null
     private var later: Job? = null
@@ -109,7 +111,7 @@ internal object MusicSync {
         val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
         if (playing && far != null) { far = null; NativePlayer.watcher?.accept("queue") }
         if (!ready) return
-        if (wave && playing && !feeding && waveHungry(player.currentMediaItemIndex, player.mediaItemCount)) feed()
+        if (wave && playing && !feeding && fedAt != player.currentMediaItem?.mediaId && waveHungry(player.currentMediaItemIndex, player.mediaItemCount)) { fedAt = player.currentMediaItem?.mediaId; feed() }
         val next = "${player.mediaItemCount}|${player.currentMediaItem?.mediaId}|${player.currentMediaItemIndex}|$playing"
         if (next == told) return
         val before = told
@@ -285,7 +287,7 @@ internal object MusicSync {
                 val more = readSongs(by.get("/music?what=wave").optJSONArray("songs"))
                 val player = NativePlayer.controller()
                 if (wave && player != null && more.isNotEmpty()) join(player, more)
-            } catch (_: WireError) { delay(5_000) } finally { feeding = false }
+            } catch (_: WireError) { delay(8_000); fedAt = null } finally { feeding = false }
         }
     }
     private fun join(player: MediaController, more: List<Song>) {

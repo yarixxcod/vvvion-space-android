@@ -160,8 +160,8 @@ look reader reader false "Лестница"
 look reader-light reader true "Лестница"
 adb shell input tap 540 1200; sleep 1; adb exec-out screencap -p > shots/reader-clean.png
 look leisure-watch leisure-watch false "Как устроен маяк"
-look leisure-listen leisure-listen false "Radio Record"
-look leisure-listen-light leisure-listen true "Radio Record"
+look leisure-listen leisure-listen false "Северный ветер"
+look leisure-listen-light leisure-listen true "Северный ветер"
 look leisure-online leisure-online false "Ночной поезд"
 hit "Песня, исполнитель|A song, an artist"; adb shell input text "Leya"; sleep 3; adb exec-out screencap -p > shots/leisure-online-find.png; adb shell input keyevent 4
 adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/w.xml > shots/w.xml; grep -q "Artist\|Исполнитель" shots/w.xml || { echo "The big catalogue finds nothing"; bad=1; }
