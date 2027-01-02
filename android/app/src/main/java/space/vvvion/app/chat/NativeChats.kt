@@ -362,7 +362,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         val next = paperPalette(look.paper, lightNow(look.mode, phoneLight()))
         val change = {
             if (!closed) {
-                desk.palette = next
+                desk.palette = next; keepLook()
                 prefs.edit().putString(TOKENS, next.record()).apply()
                 activity.dressed(next.bg.toArgb(), next.light)
                 dressPage()
@@ -370,6 +370,8 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         }
         if (show && next != desk.palette) LookChange.play(activity, activity.touchX, activity.touchY, change) else change()
     }
+    /** The dialogs that are not drawn here, as the one of an update, wear the same colours. */
+    private fun keepLook() = desk.palette.run { VvDialog.keepLook(activity, light, elev.toArgb(), line.toArgb(), fg.toArgb(), muted.toArgb(), faint.toArgb(), accent.toArgb(), accentFg.toArgb()) }
     private fun dressPage() {
         val look = chosenLook() ?: return
         activity.web?.takeIf { NativeUrlPolicy.isTrusted(it.url) }?.evaluateJavascript(pageDress(lightNow(look.mode, phoneLight()), look.paper), null)
@@ -466,6 +468,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         ownLang = prefs.getString(LANG, "").orEmpty()
         dress()
         desk.palette = chosenLook()?.let { paperPalette(it.paper, lightNow(it.mode, phoneLight())) } ?: ChatPalette.parse(prefs.getString(TOKENS, null), activity.themeLight)
+        keepLook()
         if (chosenLook() != null) activity.dressed(desk.palette.bg.toArgb(), desk.palette.light)
         view.visibility = View.GONE
         view.setContent { androidx.compose.runtime.key(desk) {
@@ -881,7 +884,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         if (chosenLook() != null) { dressUp(false); return }
         val web = activity.web
         val light = activity.themeLight
-        desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), light)
+        desk.palette = ChatPalette.parse(prefs.getString(TOKENS, null), light); keepLook()
         // From now on the app remembers the look itself; what the page had before is taken over once.
         pageLook { if (!closed && chosenLook() == null && it.mode in setOf("system", "light", "dark")) wear(it.mode, it.paper, false) }
         if (web == null || !NativeUrlPolicy.isTrusted(web.url)) return
@@ -889,7 +892,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
             val text = try { org.json.JSONTokener(raw ?: "null").nextValue() as? String } catch (_: org.json.JSONException) { null } ?: return@evaluateJavascript
             if (closed) return@evaluateJavascript
             prefs.edit().putString(TOKENS, text).apply()
-            desk.palette = ChatPalette.parse(text, activity.themeLight)
+            desk.palette = ChatPalette.parse(text, activity.themeLight); keepLook()
             if (active()) activity.chatsShown(true)
         }
     }

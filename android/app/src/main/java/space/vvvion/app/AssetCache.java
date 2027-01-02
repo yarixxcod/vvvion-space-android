@@ -273,7 +273,9 @@ final class AssetCache {
             long expected = conn.getContentLengthLong();
             if (expected >= 0 && expected != n) { //noinspection ResultOfMethodCallIgnored
                 tmp.delete(); return; }
-            io.execute(() -> commit(tmp, key, meta, n));
+            try { io.execute(() -> commit(tmp, key, meta, n)); }
+            catch (java.util.concurrent.RejectedExecutionException closed) { //noinspection ResultOfMethodCallIgnored
+                tmp.delete(); }   // the screen was closed while the page was still reading
         }
         private void fail() {
             if (bad) return;

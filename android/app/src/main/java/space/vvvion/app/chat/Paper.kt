@@ -94,16 +94,21 @@ internal class LookChange private constructor(activity: Activity, private val ol
         /** The settings are a window of their own over the app: the new look opens in the window the person sees. */
         private var over: java.lang.ref.WeakReference<android.view.Window>? = null
         private var at = 0f to 0f
+        private var until = 0L
         fun stand(window: android.view.Window?) { over = window?.let { java.lang.ref.WeakReference(it) } }
         fun touched(x: Float, y: Float) { at = x to y }
         /** [change] always runs, with the animation or without it. */
         fun play(activity: Activity, hitX: Float, hitY: Float, change: () -> Unit) {
+            // A second press while the first look still opens changes the colours under the same picture.
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now < until) { change(); return }
             val front = over?.get()?.takeIf { it.decorView.isAttachedToWindow }
             val window = front ?: activity.window
             val (x, y) = if (front != null) at else hitX to hitY
             val root = window.decorView as? ViewGroup
             val secret = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
             if (Build.VERSION.SDK_INT < 26 || root == null || secret || root.width <= 0 || root.height <= 0 || !activity.hasWindowFocus() && !root.isShown || !ValueAnimator.areAnimatorsEnabled()) { change(); return }
+            until = now + 750
             val picture = try { Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888) } catch (_: OutOfMemoryError) { change(); return }
             try {
                 PixelCopy.request(window, picture, { result ->

@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.webkit.CookieManager;
 import java.io.IOException;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -92,8 +91,9 @@ public final class NotifyReply extends BroadcastReceiver {
         try { bearer = DesktopQrProtocol.sessionBearer(CookieManager.getInstance().getCookie(DesktopQrProtocol.ORIGIN)); }
         catch (RuntimeException e) { bearer = null; }
         if (bearer == null) return c.getString(R.string.notify_sign_in);
-        String lang = Locale.getDefault().getLanguage();
-        try (Response r = HTTP.newCall(request(bearer, url, text, lang.equals("kk") || lang.equals("en") ? lang : "ru", UUID.randomUUID().toString())).execute()) {
+        String lang = c.getSharedPreferences("app", Context.MODE_PRIVATE).getString("appLang", "");   // chosen in the app, otherwise the one of the phone
+        if (lang.isEmpty()) lang = ChatKitKt.chatLang();
+        try (Response r = HTTP.newCall(request(bearer, url, text, lang, UUID.randomUUID().toString())).execute()) {
             if (r.isSuccessful()) return null;
             if (r.code() == 401) return c.getString(R.string.notify_sign_in);
             try { String said = DesktopQrClient.read(r).optString("message"); if (!said.isEmpty()) return NotifySpec.clip(said, 160); } catch (JSONException ignored) {}

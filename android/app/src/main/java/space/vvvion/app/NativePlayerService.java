@@ -98,7 +98,9 @@ public class NativePlayerService extends MediaSessionService {
         sleepAt = minutes == 0 ? 0 : minutes < 0 ? -1 : System.currentTimeMillis() + minutes * 60_000L;
         if (minutes > 0) SLEEP.postDelayed(NativePlayerService::fallAsleep, minutes * 60_000L);
         NativePlayerService s = inst;
-        if (s != null && s.player != null) s.player.setPauseAtEndOfMediaItems(minutes < 0);
+        if (s == null || s.player == null) return;
+        s.player.setVolume(1f);   // the music may have been fading out already
+        s.player.setPauseAtEndOfMediaItems(minutes < 0);
     }
     /** Ten quiet seconds instead of a cut. */
     private static void fallAsleep() {

@@ -77,12 +77,28 @@ final class VvDialog {
     EditText input;
     boolean closing = false, acted = false;
 
+    private static final String LOOK = "dialogLook";
+    /** The colours of the chosen background, kept by the chats whenever they change: card, line, text, quiet, quieter, accent, text on it. */
+    static void keepLook(Context c, boolean light, int... colors) {
+        StringBuilder all = new StringBuilder(light ? "1" : "0");
+        for (int one : colors) all.append(',').append(one | 0xFF000000);
+        android.content.SharedPreferences p = c.getSharedPreferences("app", Context.MODE_PRIVATE);
+        if (!all.toString().equals(p.getString(LOOK, null))) p.edit().putString(LOOK, all.toString()).apply();
+    }
+    private static int[] worn(Context c, boolean light) {
+        int[] own = light ? new int[]{L_CARD, L_LINE, L_FG, L_MUTED, L_FAINT, L_ACC, L_ACCFG} : new int[]{D_CARD, D_LINE, D_FG, D_MUTED, D_FAINT, D_ACC, D_ACCFG};
+        String[] kept = c.getSharedPreferences("app", Context.MODE_PRIVATE).getString(LOOK, "").split(",");
+        if (kept.length != own.length + 1 || !kept[0].equals(light ? "1" : "0")) return own;
+        try { int[] out = new int[own.length]; for (int i = 0; i < out.length; i++) out[i] = Integer.parseInt(kept[i + 1]); return out; }
+        catch (NumberFormatException broken) { return own; }
+    }
+
     VvDialog(Activity a) {
         this.a = a;
         d = a.getResources().getDisplayMetrics().density;
         light = a.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("themeLight", false);
-        card = light ? L_CARD : D_CARD; line = light ? L_LINE : D_LINE; fg = light ? L_FG : D_FG; muted = light ? L_MUTED : D_MUTED;
-        faint = light ? L_FAINT : D_FAINT; acc = light ? L_ACC : D_ACC; accFg = light ? L_ACCFG : D_ACCFG;
+        int[] worn = worn(a, light);
+        card = worn[0]; line = worn[1]; fg = worn[2]; muted = worn[3]; faint = worn[4]; acc = worn[5]; accFg = worn[6];
     }
 
     VvDialog title(String s) { title = s; return this; }
@@ -145,7 +161,7 @@ final class VvDialog {
     /** ScrollView that never grows beyond maxPx. */
     static final class MaxScroll extends ScrollView {
         final int max;
-        MaxScroll(Context c, int max) { super(c); this.max = max; setOverScrollMode(OVER_SCROLL_NEVER); setVerticalScrollBarEnabled(false); }
+        MaxScroll(Context c, int max) { super(c); this.max = max; setOverScrollMode(OVER_SCROLL_NEVER); setVerticalScrollBarEnabled(true); setScrollbarFadingEnabled(false); }   // the bar is seen only when there is more to read
         @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST)); }
     }
 
@@ -260,12 +276,11 @@ final class VvDialog {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.topMargin = dp(20);
             col.addView(b, bp);
         }
-        boolean two = secondary != null && tertiary != null;
         if (secondary != null || tertiary != null) {
             LinearLayout row = new LinearLayout(a);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            if (secondary != null) row.addView(button(secondary, false, 14.5f, muted, onSecondary), new LinearLayout.LayoutParams(two ? 0 : -1, -2, two ? 1f : 0f));
-            if (tertiary != null) row.addView(button(tertiary, false, 13f, faint, onTertiary), new LinearLayout.LayoutParams(two ? 0 : -1, -2, two ? 1.25f : 0f));
+            row.setOrientation(LinearLayout.VERTICAL);   // one under another: long words need the whole width
+            if (secondary != null) row.addView(button(secondary, false, 14.5f, muted, onSecondary), new LinearLayout.LayoutParams(-1, -2));
+            if (tertiary != null) row.addView(button(tertiary, false, 13f, faint, onTertiary), new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = dp(4);
             col.addView(row, rp);
         }
@@ -286,7 +301,7 @@ final class VvDialog {
         w.setDimAmount(0f);
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         w.setGravity(Gravity.BOTTOM);
-        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | (withInput ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE : 0));
         final View cardView = build();
         FrameLayout root = new FrameLayout(a);
         root.setClipChildren(false); root.setClipToPadding(false);
@@ -308,6 +323,7 @@ final class VvDialog {
         dlg.setOnCancelListener(x -> { if (!acted) fireDismiss(); });
         dlg.setOnDismissListener(x -> { if (!acted) fireDismiss(); });
         dlg.show();
+        if (input != null) { input.requestFocus(); input.setSelection(input.getText().length()); }
         ViewCompat.requestApplyInsets(root);
         active = this;
         animateIn(cardView);

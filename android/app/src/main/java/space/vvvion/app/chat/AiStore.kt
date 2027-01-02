@@ -296,7 +296,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         editing = null; chatId = null; title = ""; turns = emptyList(); problem = null; loading = false
     }
     /** Leaving an answer does not stop it: the server finishes and saves it. */
-    private fun detach() { opening?.cancel(); job?.cancel(); job = null; running = false; preparing = null }
+    private fun detach() { redoing = null; opening?.cancel(); job?.cancel(); job = null; running = false; preparing = null }
 
     fun open(id: String) {
         if (id == chatId && turns.isNotEmpty()) { if (!running) scope.launch { load(id) }; return }
@@ -328,6 +328,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
             if (chatId != id || running && !mine || asked != edits) return
             turns = closeLive(read, read.lastOrNull()?.takeIf { System.currentTimeMillis() - it.at < ANSWER_LIMIT_MS }?.id).let { keepUnsent(turns, it) }
             problem = null
+            giveBack(id)
         } catch (error: WireError) {
             if (chatId != id) return
             // Deleted on another device: the talk leaves this screen too.
@@ -426,12 +427,25 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
         turns = turns.take(at)
         if (guest || id == null) { ask(text, all, old = old); return }
         running = true
+        val mine = Any()
+        redoing = mine
+        // The old question leaves the account before the new one is there: until then the words stay in this phone.
+        owed.edit().putString(id, text).apply()
         scope.launch {
             // A question that never reached the account has nothing to remove there.
             try { wire.post("/ai/act", body("action" to "trim", "chatId" to id, "messageId" to question.id)) } catch (_: WireError) { }
-            running = false
-            if (chatId == id) ask(text, all, old = old)
+            if (redoing === mine) { redoing = null; running = false; owed.edit().remove(id).apply(); ask(text, all, old = old) } else giveBack(id)
         }
+    }
+    private val owed get() = context.getSharedPreferences("ai_owed", Context.MODE_PRIVATE)
+    private var redoing: Any? = null
+    /** The talk was left in the middle of asking again: the question waits in its field, and nothing of it is lost. */
+    private fun giveBack(id: String) {
+        if (chatId != id || running || redoing != null) return
+        val text = owed.getString(id, null) ?: return
+        owed.edit().remove(id).apply()
+        if (turns.lastOrNull { it.question }?.text == text) return
+        if (draft.isBlank()) { draft = text; context.toast(tr("Вопрос вернулся в поле ввода", "The question is back in the field", "Сұрақ енгізу өрісіне қайтты")) }
     }
     fun goOn() { say(tr("Продолжи последний ответ с места обрыва. Не повторяй начало и не запускай инструменты заново.", "Go on with the last answer from where it stopped. Do not repeat the beginning and do not run the tools again.", "Соңғы жауапты үзілген жерінен жалғастыр. Басын қайталама және құралдарды қайта іске қоспа.")) }
 

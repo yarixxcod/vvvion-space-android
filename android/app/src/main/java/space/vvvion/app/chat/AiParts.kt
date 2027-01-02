@@ -49,6 +49,9 @@ import kotlin.coroutines.resume
 
 // ---------- text of an answer ----------
 
+/** A reaction of the model is shown at the question; its mark is never words, also in answers that were saved with it. */
+private val MARK = Regex("[ \\t]*(?<!`)\\[\\[\\s*(?:like|reaction\\s*:[^\\[\\]\\n]{1,24}?)\\s*]](?!`)", RegexOption.IGNORE_CASE)
+internal fun withoutMarks(text: String): String = if ("[[" in text) text.replace(MARK, "") else text
 private val STICKER = Regex("\\[\\[sticker:([A-Za-z0-9_-]{3,80})]]")
 /** The picture of a sticker by its code, as the site names its files. */
 internal fun stickerAddress(code: String) = when {
@@ -79,7 +82,8 @@ private val ASK = Regex("```vvvion-question[^\\n]*\\n([\\s\\S]*?)(```|$)", Regex
 /** An answer may hold stickers and one card with a question between its words. */
 internal fun answerPieces(text: String): List<AnswerPiece> {
     val out = ArrayList<AnswerPiece>()
-    fun words(part: String) {
+    fun words(whole: String) {
+        val part = withoutMarks(whole)
         var from = 0
         for (m in STICKER.findAll(part)) { part.substring(from, m.range.first).takeIf { it.isNotBlank() }?.let { out += AnswerPiece.Words(it.trim('\n')) }; out += AnswerPiece.Sticker(m.groupValues[1]); from = m.range.last + 1 }
         part.substring(from).takeIf { it.isNotBlank() }?.let { out += AnswerPiece.Words(it.trim('\n')) }
@@ -90,7 +94,7 @@ internal fun answerPieces(text: String): List<AnswerPiece> {
     return out
 }
 /** Words without marks: to copy, to select and to read aloud. */
-internal fun plainText(text: String): String = text.replace(ASK, "").replace(STICKER, "").replace(Regex("```[^\\n]*\\n?"), "").replace(Regex("(?m)^#{1,6}\\s+"), "").replace(Regex("(\\*\\*|__|`)"), "")
+internal fun plainText(text: String): String = withoutMarks(text).replace(ASK, "").replace(STICKER, "").replace(Regex("```[^\\n]*\\n?"), "").replace(Regex("(?m)^#{1,6}\\s+"), "").replace(Regex("(\\*\\*|__|`)"), "")
     .replace(Regex("!?\\[([^\\]]+)]\\([^)]+\\)"), "$1").replace(Regex("(?m)^\\|?[\\s:|-]{5,}\\|?$"), "").replace(Regex("(?m)^\\s*[-*]\\s+"), "• ").replace(Regex("\\n{3,}"), "\n\n").trim()
 
 // ---------- a question of the model ----------

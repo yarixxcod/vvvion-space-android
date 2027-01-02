@@ -88,7 +88,7 @@ final class VpnProfile {
     static VpnProfile fetch(String url, okhttp3.Call[] active) throws IOException, JSONException {
         if (!validUrl(url)) throw new IOException("Invalid subscription URL");
         Request request = new Request.Builder().url(url)
-                .header("User-Agent", "VVVionAndroid/4.32.0").build();
+                .header("User-Agent", "VVVionAndroid/4.33.0").build();
         var call = HTTP.newCall(request);
         if (active != null) synchronized (active) {
             if (active[0] != null) throw new IOException("Subscription refresh already running");
@@ -150,7 +150,7 @@ final class VpnProfile {
 
     private static void append(List<Node> nodes, List<Skipped> skipped, Node node) throws JSONException {
         if (node == null) return;
-        if (nodes.size() + skipped.size() > MAX_NODES) throw new JSONException("Too many nodes");
+        if (nodes.size() + skipped.size() >= MAX_NODES) throw new JSONException("Too many nodes");
         nodes.add(node);
     }
 

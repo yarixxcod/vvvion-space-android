@@ -224,7 +224,7 @@ internal fun Face(name: String, image: String?, size: Dp, online: Boolean = fals
     val circle = if (ring && size >= 24.dp) faceRing(admin, premium) else null
     Box(Modifier.size(size).then(if (circle == null) Modifier else Modifier.drawBehind { val line = 2.dp.toPx(); drawCircle(circle, this.size.minDimension / 2 + 1.dp.toPx() + line / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(line)) })) {
         Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(p.accent, lerp(p.accent, Color.Black, .4f)))), Alignment.Center) {
-            Text(name.trim().take(1).uppercase(), color = p.accentFg, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.Bold)
+            Text(name.trim().take(1).uppercase(), color = p.accentFg, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * .4f).toSp() }, fontWeight = FontWeight.Bold)
             if (image != null && loader != null) AsyncImage(wire.picture(image), null, loader, Modifier.size(size).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             if (live) faceClip(image)?.let { MovingFace(it, size) }
         }

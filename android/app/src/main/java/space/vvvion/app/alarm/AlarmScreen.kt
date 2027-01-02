@@ -144,6 +144,8 @@ private fun Wheel(count: Int, value: Int, name: String, modifier: Modifier = Mod
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val tall = 58.dp
+    // As big as the wheel, whatever size of letters the phone has: larger ones would be cut.
+    val digits = with(androidx.compose.ui.platform.LocalDensity.current) { 38.dp.toSp() }
     val middle = remember(count) { (100_000 / count) * count }
     val list = rememberLazyListState(middle + value - 1)
     val told by rememberUpdatedState(onChange)
@@ -155,7 +157,7 @@ private fun Wheel(count: Int, value: Int, name: String, modifier: Modifier = Mod
         Box(Modifier.height(tall * 3).fillMaxWidth().semantics(true) { contentDescription = name; stateDescription = "$value"; customActions = listOf(CustomAccessibilityAction(tr("Больше", "More", "Көбірек")) { scope.launch { list.scrollToItem(list.firstVisibleItemIndex + 1) }; true }, CustomAccessibilityAction(tr("Меньше", "Less", "Азырақ")) { scope.launch { list.scrollToItem(list.firstVisibleItemIndex - 1) }; true }) }, Alignment.Center) {
             Box(Modifier.fillMaxWidth().height(tall).clip(RoundedCornerShape(18.dp)).background(p.soft))
             LazyColumn(Modifier.fillMaxSize().clearAndSetSemantics { }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, .34f to Color.Black, .66f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }, list, flingBehavior = rememberSnapFlingBehavior(list), horizontalAlignment = Alignment.CenterHorizontally) {
-                items(200_000) { at -> val n = at % count; Box(Modifier.fillMaxWidth().height(tall).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { scope.launch { list.animateScrollToItem(at - 1) } }, Alignment.Center) { Text("%02d".format(n), fontSize = 38.sp, lineHeight = 46.sp, fontWeight = FontWeight.Medium, maxLines = 1) } }
+                items(200_000) { at -> val n = at % count; Box(Modifier.fillMaxWidth().height(tall).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { scope.launch { list.animateScrollToItem(at - 1) } }, Alignment.Center) { Text("%02d".format(n), fontSize = digits, lineHeight = digits * 1.2f, fontWeight = FontWeight.Medium, maxLines = 1) } }
             }
         }
         Text(name, Modifier.padding(top = 4.dp), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
@@ -181,7 +183,8 @@ private fun AlarmEdit(first: Alarm, onClose: () -> Unit) {
             Wheel(24, row.hour, tr("часы", "hours", "сағат"), Modifier.weight(1f)) { row = row.copy(hour = it, day = null) }
             Wheel(60, row.minute, tr("минуты", "minutes", "минут"), Modifier.weight(1f)) { row = row.copy(minute = it, day = null) }
         }
-        Text(tr("Зазвонит через ", "Rings in ", "Шырылдайды: ") + untilWords(nextRing(row.copy(on = true, day = onceDay(row.hour, row.minute, System.currentTimeMillis())), System.currentTimeMillis()) - System.currentTimeMillis()), Modifier.fillMaxWidth(), color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        val moment = System.currentTimeMillis()
+        Text(tr("Зазвонит через ", "Rings in ", "Шырылдайды: ") + untilWords(nextRing(row.copy(on = true, day = onceDay(row.hour, row.minute, moment)), moment) - moment), Modifier.fillMaxWidth(), color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { weekdays().forEachIndexed { at, name -> val on = row.days and (1 shl at) != 0
             Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) p.accent else p.soft).clickable(role = Role.Checkbox) { row = row.copy(days = row.days xor (1 shl at), day = null) }.semantics { selected = on }, Alignment.Center) { Text(name, color = if (on) p.accentFg else p.fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } } }
         Line(tr("Название", "Name", "Атауы"), row.label, tr("Например, «На работу»", "For example, “Work”", "Мысалы, «Жұмысқа»")) { row = row.copy(label = it.take(80)) }
@@ -249,7 +252,7 @@ private fun Stopwatch() {
     val runs = book.since > 0
     LaunchedEffect(runs) { while (runs) { withFrameMillis { }; now = SystemClock.elapsedRealtime() } }
     val gone = book.before + if (runs) (now - book.since).coerceAtLeast(0) else 0
-    fun fine(ms: Long) = timerClock(ms / 1_000) + "," + "%02d".format(ms / 10 % 100)
+    fun fine(ms: Long) = timerClock(ms / 1_000) + tr(",", ".", ",") + "%02d".format(ms / 10 % 100)
     Column(Modifier.fillMaxWidth().plate(p, p.accent, 28.dp).padding(20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
         Text(fine(gone), Modifier.padding(vertical = 18.dp), fontSize = 56.sp, lineHeight = 64.sp, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {

@@ -539,11 +539,18 @@ final class Widgets {
     static boolean playerPlaying(Context c) { return sp(c).getBoolean("p_playing", false); }
 
     /** The cover of the track that plays now; the player gives it together with the name. */
-    static android.graphics.Bitmap cover;
+    static volatile android.graphics.Bitmap cover;
+    private static final java.util.concurrent.atomic.AtomicInteger COVER = new java.util.concurrent.atomic.AtomicInteger();
     static void cover(Context c, byte[] jpeg) {
         if (c == null || !any(c, PlayerWidget.class)) return;
         final Context a = c.getApplicationContext();
-        Thread t = new Thread(() -> { cover = Deck.cover(jpeg); renderPlayer(a); }, "vv-widget-cover");
+        final int turn = COVER.incrementAndGet();
+        // The cover of a track that was skipped meanwhile must not come after the one that plays.
+        Thread t = new Thread(() -> {
+            android.graphics.Bitmap made = Deck.cover(jpeg);
+            synchronized (COVER) { if (turn != COVER.get()) return; cover = made; }
+            renderPlayer(a);
+        }, "vv-widget-cover");
         t.setDaemon(true); t.start();
     }
 

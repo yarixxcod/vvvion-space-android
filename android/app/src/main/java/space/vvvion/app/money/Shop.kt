@@ -14,7 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -40,7 +44,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.style.TextAlign
 
 /** What the shop shows: everything, or one shelf. "ai" of the chips is the limits, "look" the characters. */
-private fun chips() = listOf("" to tr("Все", "All", "Бәрі"), "subs" to tr("Подписки", "Subscriptions", "Жазылымдар"), "food" to tr("Еда", "Food", "Тағам"), "storage" to tr("Диск", "Disk", "Диск"), "ai" to tr("ИИ", "AI", "ЖИ"), "look" to tr("Персонажи", "Characters", "Кейіпкерлер"))
+private fun chips() = listOf("" to tr("Все", "All", "Бәрі"), "subs" to tr("Подписки", "Subscriptions", "Жазылымдар"), "storage" to tr("Диск", "Disk", "Диск"), "ai" to tr("ИИ", "AI", "ЖИ"), "look" to tr("Персонажи", "Characters", "Кейіпкерлер"), "food" to tr("Еда", "Food", "Тағам"))
 private const val LOOKS_SHOWN = 3
 /** Cards of a full list in rows of [most]. The last rows share what is left, and no card stands alone with a hole beside it: 13 by three is 3, 3, 3, 2, 2. */
 internal fun <T> evenRows(all: List<T>, most: Int): List<List<T>> {
@@ -104,22 +108,30 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, m
             return@Refreshable
         }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-        val shelves = remember(wares) { wares.groupBy { it.shelf }.toList().sortedBy { (shelf, _) -> listOf("subs", "food", "storage", "ai", "look").indexOf(shelf).let { if (it < 0) 9 else it } } }
+        // What can still be bought goes first. Characters that are all here already stand under the food.
+        val shelves = remember(wares, roles) {
+            val sold = wares.filter { it.shelf == "look" }.all(::owned)
+            val order = if (sold) listOf("subs", "storage", "ai", "food", "look") else listOf("subs", "storage", "ai", "look", "food")
+            wares.groupBy { it.shelf }.mapValues { (shelf, some) -> if (shelf == "look") some.sortedBy(::owned) else some }.toList().sortedBy { (shelf, _) -> order.indexOf(shelf).let { if (it < 0) 9 else it } }
+        }
         val chips = chips().filter { (id, _) -> id.isEmpty() || shelves.any { it.first == id } }
         val now = store.shelf.takeIf { some -> chips.any { it.first == some } }.orEmpty()
         LazyColumn(Modifier.fillMaxSize().softTop(), list, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, low + 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            store.balance?.let { sum -> item(key = "sum") { Row(Modifier.fillMaxWidth().plate(p, p.accent, 24.dp).clickable(role = Role.Button) { menus.go("bank") }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Mark(Lucide.Bank, p.accentText)
-                Column(Modifier.weight(1f)) { Text(vubles(sum), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(tr("В кошельке", "In the wallet", "Әмиянда"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp) }
-                IconButton(Icons.Plus, tr("Пополнить", "Top up", "Толтыру"), round = 24.dp) { store.sheet = "topup" }
-            } } }
+            store.balance?.let { sum -> item(key = "sum") {
+                val shape = RoundedCornerShape(24.dp)
+                Row(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(p.elev, p.elev, lerp(p.elev, p.fg, .2f)))).border(1.dp, p.line, shape).clickable(role = Role.Button) { menus.go("bank") }.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)), Alignment.Center) { Glyph(Lucide.Bank, 23.dp, p.fg) }
+                    Column(Modifier.weight(1f)) { CoinText(coins(sum), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(tr("Вублей в кошельке", "Vubles in the wallet", "Әмияндағы вубль"), color = p.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Row(Modifier.height(48.dp).clip(CircleShape).background(p.fg).clickable(role = Role.Button) { store.sheet = "topup" }.padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Glyph(Icons.Plus, 18.dp, p.bg); Text(tr("Пополнить", "Top up", "Толтыру"), color = p.bg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
+            } }
             store.bill?.let { bill -> item(key = "bill") { BillCard(store, bill) } }
             item(key = "chips") { ShopChips(chips, now) { store.shelf = it } }
             for ((shelf, some) in shelves) {
                 if (now.isNotEmpty() && shelf != now) continue
                 val whole = now == shelf
                 val columns = if (shelf == "food") if (wide) 6 else 3 else if (wide) 4 else 2
-                item(key = "h-$shelf") { PartHead(shelfName(shelf)) { if (!whole && (shelf == "food" && some.size > columns || shelf == "look" && some.size > LOOKS_SHOWN)) AllOf(if (shelf == "food") some.size else 0) { store.shelf = shelf } } }
+                item(key = "h-$shelf") { PartHead(shelfName(shelf)) { if (!whole && (shelf == "food" && some.size > columns || shelf == "look" && some.size > LOOKS_SHOWN)) AllOf(some.size) { store.shelf = shelf } } }
                 when (shelf) {
                     "subs", "storage" -> items(evenRows(some, columns), key = { it.first().sku }) { row -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
                         for (ware in row) WareCard(ware, until(ware), { face(ware, 46.dp) }, Modifier.weight(1f)) { open = ware }
@@ -127,8 +139,10 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, m
                     "food" -> items(if (whole) evenRows(some, columns) else listOf(some.take(columns)), key = { it.first().sku }) { row -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
                         for (ware in row) FoodCard(ware, pet.now?.foods?.firstOrNull { "food:${it.id}" == ware.sku }?.count ?: 0, Modifier.weight(1f)) { if (onSignIn != null) onSignIn() else eat = ware }
                     } }
-                    "ai" -> items(some, key = { it.sku }) { ware -> Column(Modifier.fillMaxWidth().plate(p, wareHue(ware).ink(p), 24.dp).clickable(role = Role.Button) { open = ware }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { face(ware, 46.dp); Text(wareName(ware), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Price(ware.price) }
+                    "ai" -> items(some, key = { it.sku }) { ware -> Column(Modifier.fillMaxWidth().glowing(p, wareHue(ware).ink(p), .2f).clickable(role = Role.Button) { open = ware }.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                        // On a narrow phone the price stands under the name: beside it both would break.
+                        val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380 || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { face(ware, 46.dp); Column(Modifier.weight(1f)) { Text(wareName(ware), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); if (slim) Price(ware.price) }; if (!slim) Price(ware.price) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (part in boostParts(ware.note)) Tag(part, p.muted) }
                     } }
                     else -> item(key = "l-$shelf") { Column(Modifier.fillMaxWidth().plate(p, round = 24.dp).padding(6.dp)) {
@@ -180,14 +194,15 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, m
 @Composable
 private fun ShopChips(all: List<Pair<String, String>>, now: String, onPick: (String) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { for ((id, name) in all) { val on = id == now
-        Box(Modifier.height(44.dp).clip(CircleShape).background(if (on) p.accent else p.elev).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable(role = Role.Tab) { onPick(id) }.semantics { selected = on }.padding(horizontal = 14.dp), Alignment.Center) { Text(name, color = if (on) p.accentFg else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    val at = rememberScrollState()
+    Row(Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); if (at.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - 48.dp.toPx(), size.width), blendMode = BlendMode.DstIn) }.horizontalScroll(at), Arrangement.spacedBy(8.dp)) { for ((id, name) in all) { val on = id == now
+        Box(Modifier.height(44.dp).clip(CircleShape).background(if (on) p.fg else p.elev).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable(role = Role.Tab) { onPick(id) }.semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) { Text(name, color = if (on) p.bg else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
     } }
 }
 @Composable
 private fun AllOf(count: Int, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Text(tr("Все", "All", "Бәрі") + if (count > 0) " $count" else "", color = p.accentText, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium); Glyph(Lucide.Next, 17.dp, p.accentText) }
+    Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Text(tr("Все", "All", "Бәрі") + if (count > 0) " $count" else "", color = p.muted, fontSize = 15.sp, lineHeight = 20.sp); Glyph(Lucide.Next, 17.dp, p.muted) }
 }
 @Composable
 private fun FoodCard(ware: Ware, count: Int, modifier: Modifier, onClick: () -> Unit) {
@@ -199,24 +214,41 @@ private fun FoodCard(ware: Ware, count: Int, modifier: Modifier, onClick: () -> 
             Box(Modifier.heightIn(min = 20.dp), Alignment.Center) { Text(foodTitle(id), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2) }
             Price(ware.price)
         }
-        if (count > 0) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Tag("$count", p.accentText) }
+        if (count > 0) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Tag("×$count", p.muted) }
     }
 }
 /** The price with the coin. [term]: what it is paid for, "/ мес". */
 @Composable
 private fun Price(value: Long, term: String = "") {
     val p = LocalPalette.current
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { CoinText(coins(value), color = p.accentText, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1); if (term.isNotEmpty()) Text(term, color = p.muted, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1) }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { CoinText(coins(value), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1); if (term.isNotEmpty()) Text(term, color = p.muted, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1) }
 }
+/** A card lit by the colour of its shelf. */
+private fun Modifier.glowing(p: ChatPalette, ink: Color, strength: Float): Modifier {
+    val shape = RoundedCornerShape(24.dp)
+    return clip(shape).background(Brush.linearGradient(listOf(lerp(p.elev, ink, strength), lerp(p.elev, ink, strength * .3f)))).border(1.dp, if (strength > .1f) ink.copy(alpha = .34f) else p.line, shape)
+}
+/** What is already paid for speaks of its date, what is not of its price: nothing here looks as if it has to be bought again. */
 @Composable
 private fun WareCard(ware: Ware, until: Long?, face: @Composable () -> Unit, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     val ink = wareHue(ware).ink(p)
-    val shape = RoundedCornerShape(24.dp)
-    val glow = if (until != null || ware.sku == "premium") .16f else .07f
-    Column(modifier.fillMaxHeight().clip(shape).background(Brush.linearGradient(listOf(lerp(p.elev, ink, glow), p.elev))).border(1.dp, if (glow > .1f) ink.copy(alpha = .28f) else p.hair, shape).clickable(role = Role.Button, onClick = onClick).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) { face(); if (until != null) Tag(if (ware.sku == "mega") tr("Активен", "Active", "Белсенді") else tr("Активна", "Active", "Белсенді"), p.ok) else if (ware.sku == "premium") Tag(tr("Хит", "Hit", "Хит"), ink) }
-        Column(Modifier.weight(1f)) { Text(wareName(ware), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(if (until != null) tr("до ", "until ", "мерзімі ") + dateWord(until) else if (ware.sku == "disk") wareNote(ware.note).let { if ("навсегда" in it) it else it + tr(" навсегда", " for good", " біржола") } else wareNote(ware.note), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        Price(ware.price, if (ware.sku == "disk") "" else tr("/ мес", "/ mo", "/ ай"))
+    val month = tr("/ мес", "/ mo", "/ ай")
+    Column(modifier.fillMaxHeight().glowing(p, ink, if (until != null || ware.sku == "premium") .18f else .07f).clickable(role = Role.Button, onClick = onClick).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) { face(); when {
+            until != null -> Tag(if (ware.sku == "mega") tr("Активен", "Active", "Белсенді") else tr("Активна", "Active", "Белсенді"), p.ok)
+            ware.sku == "premium" -> Tag(tr("Хит", "Hit", "Хит"), ink)
+            ware.sku == "disk" -> Regex("\\+\\d+ МБ").find(ware.note)?.let { Tag(wareNote(it.value), ink) }
+        } }
+        Column(Modifier.weight(1f)) {
+            Text(wareName(ware), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (until != null) CoinText(tr("до ", "until ", "мерзімі ") + dateWord(until) + " · " + coins(ware.price) + "\u00a0" + month.replace(' ', '\u00a0'), color = p.muted, fontSize = 13.sp, lineHeight = 19.sp)
+            else Text(if (ware.sku == "disk") wareNote(ware.note).let { if ("навсегда" in it) it else it + tr(" навсегда", " for good", " біржола") } else wareNote(ware.note), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (until == null) Price(ware.price, if (ware.sku == "disk") "" else month)
+        else if (ware.shelf == "subs") Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(tr("Управлять", "Manage", "Басқару"), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1); Glyph(Lucide.Next, 17.dp, p.muted) }
+        }
     }
 }

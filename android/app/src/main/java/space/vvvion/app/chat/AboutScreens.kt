@@ -208,6 +208,10 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.32.0" to listOf(
-    tr("Музыка готова к новой версии сайта", "Music is ready for the new version of the site", "Музыка сайттың жаңа нұсқасына дайын"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.33.0" to listOf(
+    tr("Магазин выглядит по-новому: подписки, место для файлов и ИИ сверху", "The shop has a new look: subscriptions, space for files and the AI come first", "Дүкен жаңарды: жазылымдар, файл орны және ЖИ жоғарыда"),
+    tr("ИИ ставит реакции и стикеры по смыслу, вместо кодов в тексте", "The AI puts reactions and stickers where they fit, with no codes in the text", "ЖИ реакциялар мен стикерлерді мағынасына қарай қояды, мәтінде код болмайды"),
+    tr("Три загрузки идут сразу, «Отмена» срабатывает мгновенно", "Three downloads go at once, and Cancel works immediately", "Үш жүктеу қатар жүреді, «Болдырмау» бірден істейді"),
+    tr("Звонки, будильник и таймер сна стали надёжнее", "Calls, the alarm and the sleep timer are more reliable", "Қоңыраулар, оятқыш және ұйқы таймері сенімдірек болды"),
+    tr("Экран «Нет сети» и окна приложения в цветах вашей темы", "The offline screen and the dialogs wear the colours of your theme", "«Желі жоқ» экраны мен терезелер тақырыбыңыздың түсінде"),
 )

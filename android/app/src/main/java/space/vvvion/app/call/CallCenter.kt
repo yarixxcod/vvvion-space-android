@@ -31,6 +31,8 @@ internal fun readCall(row: JSONObject): CallInfo {
     val peer = row.optJSONObject("peer") ?: JSONObject()
     return CallInfo(row.optString("id"), row.optString("roomId"), row.optBoolean("video"), row.optString("state"), row.text("reason"), row.optBoolean("mine"), CallPeer(peer.optString("id"), peer.optString("name"), peer.text("image")))
 }
+/** The notification carries its call: Android may have closed the app while it was ringing. */
+private fun writeCall(call: CallInfo) = JSONObject().put("id", call.id).put("roomId", call.roomId).put("video", call.video).put("state", call.state).put("mine", call.mine).put("peer", JSONObject().put("id", call.peer.id).put("name", call.peer.name).put("image", call.peer.image ?: JSONObject.NULL)).toString()
 internal enum class CallPhase { INCOMING, DIALING, CONNECTING, TALKING, WEAK, OVER }
 /** What the screen of a call shows. */
 internal data class CallLook(
@@ -42,6 +44,7 @@ internal data class CallLook(
 /** One call at a time for the whole app. It lives longer than any screen: the talk goes on while the person walks around the app. */
 internal object CallCenter {
     const val EXTRA = "call"
+    private const val WHOLE = "callWhole"
     private const val CHANNEL = "calls_1"
     private const val QUIET = "calls_now"
     const val NOTE = 4100
@@ -104,9 +107,32 @@ internal object CallCenter {
         scope.launch {
             if (id == past || busy) return@launch
             ring(app, CallInfo(id, roomId, video, "ringing", null, false, CallPeer("", name, image)))
-            // The call may have ended while the notification was on its way.
-            try { val now = wire(app).get("/calls").optJSONObject("call")?.let(::readCall); if (now?.id != id) silence(app, id) else if (look?.call?.id == id) patch { copy(call = now) } } catch (_: WireError) { }
+            check(app, id)
         }
+    }
+    /** The call may have ended while the notification was on its way. */
+    private suspend fun check(app: Context, id: String) {
+        try { val now = wire(app).get("/calls").optJSONObject("call")?.let(::readCall); if (now?.id != id) silence(app, id) else if (look?.call?.id == id) patch { copy(call = now) } } catch (_: WireError) { }
+    }
+    /** A button of the notification opens the app that was closed meanwhile: the call is taken from the notification itself. */
+    fun revive(context: Context, intent: Intent) {
+        if (look != null) return
+        val call = carried(intent) ?: return
+        if (call.mine || call.id.isEmpty() || call.id == past) return
+        val app = context.applicationContext
+        look = CallLook(call, CallPhase.INCOMING, camera = call.video, peerCamera = call.video, loud = call.video)
+        ringing?.cancel()
+        ringing = scope.launch { launch { check(app, call.id) }; delay(47_000); silence(app, call.id) }
+    }
+    private fun carried(intent: Intent): CallInfo? = intent.getStringExtra(WHOLE)?.let { try { readCall(JSONObject(it)) } catch (_: org.json.JSONException) { null } }
+    /** "Decline" or "End" in the notification. [done]: the server knows, or cannot be told. */
+    fun refuse(context: Context, intent: Intent, done: () -> Unit) {
+        val call = if (look == null) carried(intent) else null
+        if (call == null) { hangUp(context); done(); return }
+        val app = context.applicationContext
+        past = call.id
+        CallNotes.clear(app)
+        hush(app, call.id).invokeOnCompletion { done() }
     }
     private fun ring(app: Context, call: CallInfo) {
         if (call.id == past || busy) return
@@ -221,8 +247,8 @@ internal object CallCenter {
             })
             manager.createNotificationChannel(NotificationChannel(QUIET, tr("Текущий звонок", "Current call", "Ағымдағы қоңырау"), NotificationManager.IMPORTANCE_LOW))
         }
-        private fun activity(app: Context, what: String, code: Int) = PendingIntent.getActivity(app, code, screen(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA, what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        private fun end(app: Context) = PendingIntent.getBroadcast(app, 4103, Intent(app, CallReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        private fun activity(app: Context, what: String, code: Int, call: CallInfo? = null) = PendingIntent.getActivity(app, code, screen(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA, what).apply { if (call != null) putExtra(WHOLE, writeCall(call)) }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        private fun end(app: Context, call: CallInfo) = PendingIntent.getBroadcast(app, 4103, Intent(app, CallReceiver::class.java).putExtra(WHOLE, writeCall(call)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         private fun builder(app: Context, channel: String): Notification.Builder {
             channels(app)
             return (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(app, channel) else @Suppress("DEPRECATION") Notification.Builder(app)).setSmallIcon(R.drawable.ic_stat_logo).setColor(AppNotifier.ACCENT).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
@@ -231,14 +257,14 @@ internal object CallCenter {
         private fun what(call: CallInfo) = if (call.video) tr("Входящий видеозвонок", "Incoming video call", "Кіріс бейнеқоңырау") else tr("Входящий звонок", "Incoming call", "Кіріс қоңырау")
 
         fun incoming(app: Context, call: CallInfo, face: android.graphics.Bitmap?) {
-            val take = activity(app, "answer", 4101)
-            val show = activity(app, "show", 4102)
+            val take = activity(app, "answer", 4101, call)
+            val show = activity(app, "show", 4102, call)
             val note = builder(app, CHANNEL).setContentTitle(name(call)).setContentText(what(call)).setContentIntent(show).setFullScreenIntent(show, true).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(face != null)
             if (Build.VERSION.SDK_INT >= 26) note.setTimeoutAfter(47_000)
-            if (Build.VERSION.SDK_INT >= 31) note.setStyle(Notification.CallStyle.forIncomingCall(Caller.Builder().setName(name(call)).setImportant(true).apply { if (face != null) setIcon(Icon.createWithBitmap(face)) }.build(), end(app), take).setIsVideo(call.video))
+            if (Build.VERSION.SDK_INT >= 31) note.setStyle(Notification.CallStyle.forIncomingCall(Caller.Builder().setName(name(call)).setImportant(true).apply { if (face != null) setIcon(Icon.createWithBitmap(face)) }.build(), end(app, call), take).setIsVideo(call.video))
             else {
                 if (face != null) note.setLargeIcon(face)
-                note.addAction(Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_at_close), tr("Отклонить", "Decline", "Қабылдамау"), end(app)).build())
+                note.addAction(Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_at_close), tr("Отклонить", "Decline", "Қабылдамау"), end(app, call)).build())
                 note.addAction(Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_at_reply), tr("Ответить", "Answer", "Жауап беру"), take).build())
                 if (Build.VERSION.SDK_INT < 26) @Suppress("DEPRECATION") note.setPriority(Notification.PRIORITY_MAX).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)).setVibrate(longArrayOf(0, 700, 500, 700))
             }
@@ -251,8 +277,8 @@ internal object CallCenter {
             val call = now?.call ?: CallInfo("", "", false, "", null, true, CallPeer("", "VVVion", null))
             val note = builder(app, QUIET).setContentTitle(name(call)).setContentText(tr("Идёт звонок", "Call in progress", "Қоңырау жүріп жатыр")).setContentIntent(activity(app, "show", 4102)).setOnlyAlertOnce(true)
             if (now != null && now.since > 0) note.setUsesChronometer(true).setWhen(System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - now.since)).setShowWhen(true)
-            if (Build.VERSION.SDK_INT >= 31) note.setStyle(Notification.CallStyle.forOngoingCall(Caller.Builder().setName(name(call)).setImportant(true).build(), end(app)))
-            else note.addAction(Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_at_close), tr("Завершить", "End", "Аяқтау"), end(app)).build())
+            if (Build.VERSION.SDK_INT >= 31) note.setStyle(Notification.CallStyle.forOngoingCall(Caller.Builder().setName(name(call)).setImportant(true).build(), end(app, call)))
+            else note.addAction(Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_at_close), tr("Завершить", "End", "Аяқтау"), end(app, call)).build())
             return note.build()
         }
         fun clear(app: Context) = app.getSystemService(NotificationManager::class.java)?.cancel(NOTE)
@@ -265,4 +291,4 @@ internal object CallCenter {
 }
 
 /** "Decline" and "End" of the notifications. */
-class CallReceiver : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = CallCenter.hangUp(context) }
+class CallReceiver : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { val waiting = goAsync(); CallCenter.refuse(context, intent) { waiting.finish() } } }

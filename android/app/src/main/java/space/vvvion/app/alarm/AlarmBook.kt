@@ -77,6 +77,8 @@ internal object AlarmBook {
         armed = next
         keep(app)
     }
+    /** Changed by the person at the very moment it was due: the old ring is called off, only the new time counts. */
+    private fun unset(context: Context, id: String) { if (id in armed) { context.applicationContext.let { it.getSystemService(AlarmManager::class.java)?.cancel(door(it, id)) }; armed = armed - id } }
     fun exact(context: Context) = Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() != false
 
     /** It is time: what rings once goes off. Null: this alarm is gone. */
@@ -104,18 +106,18 @@ internal object AlarmBook {
             val now = System.currentTimeMillis()
             val ready = if (row.timer) row.copy(endsAt = if (row.on) now + row.seconds * 1_000L else 0) else if (row.days != 0) row.copy(day = null) else if (row.day != null && nextRing(row.copy(on = true), now) > 0) row else row.copy(day = onceDay(row.hour, row.minute, now))
             rows = (rows.filter { it.id != row.id } + ready).sortedWith(compareBy({ it.timer }, { it.hour }, { it.minute }))
-            later = later - row.id
+            later = later - row.id; unset(context, row.id)
             todo = queued(todo, writeAlarm(ready).put("action", "alarm-save").put("tz", TimeZone.getDefault().id))
             arm(context)
         }
         pull(context)
     }
     fun drop(context: Context, id: String) {
-        synchronized(this) { wake(context); rows = rows.filter { it.id != id }; later = later - id; todo = queued(todo, JSONObject().put("action", "alarm-drop").put("id", id)); arm(context) }
+        synchronized(this) { wake(context); rows = rows.filter { it.id != id }; later = later - id; unset(context, id); todo = queued(todo, JSONObject().put("action", "alarm-drop").put("id", id)); arm(context) }
         pull(context)
     }
     /** The next ring after "later" is not wanted any more. */
-    fun calm(context: Context, id: String) { synchronized(this) { wake(context); later = later - id; arm(context) } }
+    fun calm(context: Context, id: String) { synchronized(this) { wake(context); later = later - id; unset(context, id); arm(context) } }
 
     // ---------- the server ----------
 

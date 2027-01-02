@@ -35,6 +35,6 @@ internal object Notices {
 
 /**
  * Whether a notice is shown while the app is closed. [seen]: the server thinks the person is on the site now. The page inside this very app
- * counts as the site for half a minute after it was left, so that mark says nothing right after it; and a message always comes.
+ * counts as the site for a minute after it was left, so that mark says nothing right after it; and a message always comes.
  */
 internal fun showsAway(seen: Boolean, channel: String, sinceFront: Long) = !seen || channel == AppNotifier.CH_MESSAGES || channel == AppNotifier.CH_SECURITY || sinceFront in 0..60_000

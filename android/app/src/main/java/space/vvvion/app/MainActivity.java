@@ -482,16 +482,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (web.getVisibility() != want) web.setVisibility(want);
     }
 
-    /** Match the active overlay; the offline screen and fullscreen video still use a dark background. */
+    /** Match the active overlay; fullscreen video still uses a dark background. */
     int barColor() {
         if (chatsOnTop()) return nativeChats.barColor();
-        if (splashHeld || offlineVisible || customView != null) return BG;
+        if (splashHeld || customView != null) return BG;
+        if (offlineVisible) return offline.tone;
         if (loaderVisible) return themeLight ? VvDialog.L_CARD : BG;
         return themeColor;
     }
     /** For VVVion Connect, which is drawn over everything in its own colours. */
     public void barsChanged() { applyBarColors(); if (Build.VERSION.SDK_INT < 30) applySystemBars(); }
-    boolean barLight() { if (vpnScreen != null && vpnScreen.light() != null) return vpnScreen.light(); return (nativeChats == null || !nativeChats.playerOpen()) && (chatsOnTop() ? themeLight : !(splashHeld || offlineVisible || customView != null) && themeLight); }
+    boolean barLight() { if (vpnScreen != null && vpnScreen.light() != null) return vpnScreen.light(); return (nativeChats == null || !nativeChats.playerOpen()) && (chatsOnTop() ? themeLight : !(splashHeld || customView != null) && themeLight); }
 
     /** Site theme from the injected script (meta[name=theme-color] / html.light). Untrusted pages are filtered in Bridge. */
     void setTheme(String color, boolean light) {
@@ -1043,8 +1044,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (web == null) { moveTaskToBack(true); return; }
         if (nativeChats != null && nativeChats.pageBack()) return;   // one step up in the section, then the previous tab
         if (web.canGoBack()) web.goBack();
-        else if (MediaPlaybackService.active() && MediaPlaybackService.state.playing) moveTaskToBack(true);   // keep the music going
-        else moveTaskToBack(true);
+        else moveTaskToBack(true);   // the music goes on
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -1486,7 +1486,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (web == null || !animationsOn()) { if (web != null) web.setAlpha(1f); return; }
         web.animate().cancel();
         web.setAlpha(from);
-        web.animate().alpha(1f).setDuration(ms).setInterpolator(new DecelerateInterpolator()).withEndAction(() -> web.setAlpha(1f)).start();
+        web.animate().alpha(1f).setDuration(ms).setInterpolator(new DecelerateInterpolator()).withEndAction(() -> { if (web != null) web.setAlpha(1f); }).start();
     }
 
     /** The page comes forward a little while the loader fades: one movement instead of a cut. */
@@ -1569,6 +1569,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         releaseSplash(false);
         hideLoaderNow();
         if (!offlineVisible) {
+            offline.wear(new VvDialog(this));
             offlineVisible = true; applyBarColors();
             offline.animate().cancel();
             offline.setVisibility(View.VISIBLE);

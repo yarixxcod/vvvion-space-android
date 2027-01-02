@@ -76,6 +76,7 @@ class CallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A call may come before any chat was opened.
         FaceMarks.wake(this)
+        CallCenter.revive(this, intent)
         if (CallCenter.look == null) { finish(); return }
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)

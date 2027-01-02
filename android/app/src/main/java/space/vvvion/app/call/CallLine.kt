@@ -351,7 +351,7 @@ internal class CallSound(private val app: Context) {
 
     fun begin(video: Boolean) {
         val manager = audio ?: return
-        before = manager.mode
+        if (manager.mode != AudioManager.MODE_IN_COMMUNICATION) before = manager.mode
         if (Build.VERSION.SDK_INT >= 26) focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build().also { manager.requestAudioFocus(it) }
         else @Suppress("DEPRECATION") manager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         manager.mode = AudioManager.MODE_IN_COMMUNICATION

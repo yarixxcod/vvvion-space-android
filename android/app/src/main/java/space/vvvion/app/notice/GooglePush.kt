@@ -23,6 +23,7 @@ internal object GooglePush {
     private const val PAUSE = 30 * 60_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val turn = Mutex()
+    private var tries = 0
 
     private fun prefs(context: Context) = context.getSharedPreferences("notices", Context.MODE_PRIVATE)
     private fun mark(token: String) = Integer.toHexString(token.hashCode()) + token.length
@@ -49,9 +50,16 @@ internal object GooglePush {
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
         val name = mark(token) + "/" + wire.who().hashCode() + "/" + version
         val passed = System.currentTimeMillis() - kept.getLong(AT, 0)
-        if (!force && kept.getString(FOR, "") == name && passed in 0 until (if (works(app)) DAY else PAUSE)) return
+        val pause = if (works(app)) DAY else PAUSE
+        if (!force && kept.getString(FOR, "") == name && passed in 0 until pause) return
         kept.edit().putString(FOR, name).putLong(AT, System.currentTimeMillis()).apply()
-        val answer = wire.post("/account", body("action" to "push-token", "token" to token, "version" to version))
+        val answer = try { wire.post("/account", body("action" to "push-token", "token" to token, "version" to version)) } catch (error: WireError) {
+            // The network was away: in a minute it is tried again, not after the whole pause.
+            kept.edit().putLong(AT, System.currentTimeMillis() - pause + 60_000).apply()
+            if (error.offline && tries < 5) { tries++; scope.launch { kotlinx.coroutines.delay(61_000); settle(app, false) } }
+            throw error
+        }
+        tries = 0
         kept.edit().putBoolean(READY, answer.optBoolean("ready")).apply()
     }
     /** The silent word of the server came over Google. */

@@ -207,7 +207,11 @@ object AppLock {
     }
     internal fun waiting(): Long = lockLeft(prefs.getLong("wait", 0), prefs.getLong("from", 0), SystemClock.elapsedRealtime())
     internal fun unlock() { errand = 0; prefs.edit().putInt("fails", 0).putLong("wait", 0).apply(); locked = false; left = 0 }
-    internal fun off() { prefs.edit().clear().commit(); on = false; locked = false }
+    /** With the lock its rules go too, at once: screenshots are allowed and the widgets show their words again. */
+    internal fun off() {
+        prefs.edit().clear().commit(); on = false; locked = false
+        hand.post { again(MainActivity.inst); Deck.draw(app, Deck.ALL); Widgets.renderBalance(app) }
+    }
     /** For the pictures of the screens in the tests. */
     internal fun show(state: Boolean) { on = state }
 }

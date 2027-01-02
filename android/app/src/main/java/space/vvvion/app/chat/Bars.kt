@@ -140,7 +140,9 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
         // The mark slides to the chosen place on a spring; nothing is marked while another section is open.
         val chosen = items.indexOfFirst { it.id == current }
         val at = remember { androidx.compose.animation.core.Animatable(chosen.coerceAtLeast(0).toFloat()) }
-        LaunchedEffect(chosen) { if (chosen >= 0) at.animateTo(chosen.toFloat(), Motion.firm()) }
+        var hidden by remember { mutableStateOf(chosen < 0) }
+        // After a section without a place here the mark appears where it belongs; it does not fly over the menu.
+        LaunchedEffect(chosen) { if (chosen < 0) hidden = true else if (hidden) { at.snapTo(chosen.toFloat()); hidden = false } else at.animateTo(chosen.toFloat(), Motion.firm()) }
         val pill = lerp(p.isle, p.wash, if (p.light) .3f else .24f)
         Row(Modifier.widthIn(max = widest.dp).fillMaxWidth().isle(p, shape).padding(if (squat) 0.dp else 5.dp).drawBehind {
             if (chosen < 0) return@drawBehind
@@ -156,7 +158,7 @@ private fun IsleMenu(items: List<MenuItem>, current: String, widest: Int, onPick
                     Arrangement.spacedBy(if (squat) 1.dp else 4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Box {
                         Glyph(item.icon, 22.dp, if (on) p.fg else p.muted)
-                        if (item.count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).clip(CircleShape).background(p.accent).padding(horizontal = 4.dp), Alignment.Center) {
+                        if (item.count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(CircleShape).background(p.isle).padding(1.5.dp).clip(CircleShape).background(p.accent).padding(horizontal = 4.dp), Alignment.Center) {
                             Text(if (item.count > 99) "99+" else "${item.count}", color = p.accentFg, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }

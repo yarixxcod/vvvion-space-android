@@ -32,6 +32,7 @@ import org.json.JSONObject;
 
 /** Only reachable from the app's settings. Scanning can never approve a login. */
 public final class DesktopQrActivity extends OwnScreen {
+    private static String tr(String ru, String en, String kk) { return ChatKitKt.tr(ru, en, kk); }
     private final DesktopQrFlow flow = new DesktopQrFlow();
     private FrameLayout root;
     private DecoratedBarcodeView scanner;
@@ -51,9 +52,9 @@ public final class DesktopQrActivity extends OwnScreen {
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (flow.permissionResult(granted)) showScanner();
-                else showPanel("Камера недоступна",
-                        "Чтобы отсканировать QR-код, разрешите доступ к камере в настройках Android.",
-                        "Закрыть", this::finish, false);
+                else showPanel(tr("Камера недоступна", "The camera is not available", "Камера қолжетімсіз"),
+                        tr("Чтобы отсканировать QR-код, разрешите доступ к камере в настройках Android.", "To scan the QR code, allow the camera in the settings of Android.", "QR-кодты сканерлеу үшін Android баптауларында камераға рұқсат беріңіз."),
+                        tr("Закрыть", "Close", "Жабу"), this::finish, false);
             });
 
     @Override protected void onCreate(Bundle state) {
@@ -78,8 +79,8 @@ public final class DesktopQrActivity extends OwnScreen {
         if (session() == null) { showSignIn(); return; }
         DesktopQrClient.warm();
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            showPanel("Камера недоступна", "На этом устройстве нет камеры для сканирования QR-кода.",
-                    "Закрыть", this::finish, false);
+            showPanel(tr("Камера недоступна", "The camera is not available", "Камера қолжетімсіз"), tr("На этом устройстве нет камеры для сканирования QR-кода.", "This device has no camera to scan a QR code.", "Бұл құрылғыда QR-код сканерлейтін камера жоқ."),
+                    tr("Закрыть", "Close", "Жабу"), this::finish, false);
             return;
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -256,7 +257,7 @@ public final class DesktopQrActivity extends OwnScreen {
         if (digits != null) panel.addView(digitRow(digits), new LinearLayout.LayoutParams(-1, -2));
         if (action != null) button(panel, actionTitle, true, action);
         else panel.addView(new ProgressBar(this), new LinearLayout.LayoutParams(palette.dp(36), palette.dp(36)));
-        if (cancel) button(panel, "Отмена", false, this::finish);
+        if (cancel) button(panel, tr("Отмена", "Cancel", "Болдырмау"), false, this::finish);
         scroller.addView(panel, new FrameLayout.LayoutParams(-1, -2));
         root.addView(scroller, new FrameLayout.LayoutParams(-1, -1));
         safeArea = scroller;
@@ -288,18 +289,18 @@ public final class DesktopQrActivity extends OwnScreen {
     }
 
     private void showConfirm() {
-        showPanel("Подтверждение входа",
-                "Аккаунт: " + accountName + (device.isEmpty() ? "" : "\nГде входят: " + device) + "\n\nНа том экране должны быть такие же цифры:", flow.displayCode(),
-                "Разрешить вход", this::approve, true);
+        showPanel(tr("Подтверждение входа", "Confirm the sign-in", "Кіруді растау"),
+                tr("Аккаунт: ", "Account: ", "Аккаунт: ") + accountName + (device.isEmpty() ? "" : tr("\nГде входят: ", "\nSigning in on: ", "\nКіретін жер: ") + device) + tr("\n\nНа том экране должны быть такие же цифры:", "\n\nThe other screen must show the same digits:", "\n\nБасқа экранда дәл осы сандар болуы керек:"), flow.displayCode(),
+                tr("Разрешить вход", "Allow the sign-in", "Кіруге рұқсат беру"), this::approve, true);
     }
 
     private void showSignIn() {
         inspectedBearer = null;
         accountName = null;
         flow.cancel();
-        showPanel("Сначала войдите в аккаунт",
-                "Войдите в существующий аккаунт VVVion Space на Android, затем снова откройте «Войти на другом экране».",
-                "Вернуться в приложение", this::finish, false);
+        showPanel(tr("Сначала войдите в аккаунт", "Sign in first", "Алдымен аккаунтқа кіріңіз"),
+                tr("Войдите в существующий аккаунт VVVion Space на Android, затем снова откройте «Войти на другом экране».", "Sign in to your VVVion Space account on Android, then open “Sign in on another screen” again.", "Android-та VVVion Space аккаунтыңызға кіріп, «Басқа экранда кіру» бөлімін қайта ашыңыз."),
+                tr("Вернуться в приложение", "Back to the app", "Қолданбаға оралу"), this::finish, false);
     }
 
     private void inspect() {
@@ -307,14 +308,14 @@ public final class DesktopQrActivity extends OwnScreen {
         inspectedBearer = session();
         accountName = null;
         if (inspectedBearer == null) { showSignIn(); return; }
-        showPanel("Проверка кода", "Проверяем код с другого экрана.", null, null, true);
+        showPanel(tr("Проверка кода", "Checking the code", "Кодты тексеру"), tr("Проверяем код с другого экрана.", "Checking the code from the other screen.", "Басқа экрандағы кодты тексеріп жатырмыз."), null, null, true);
         send(DesktopQrClient.Step.INSPECT);
     }
 
     private void approve() {
         if (pending != null || !flow.approve() || isFinishing() || isDestroyed()) return;
         if (inspectedBearer == null || !inspectedBearer.equals(session())) { showSignIn(); return; }
-        showPanel("Подтверждаем вход", "Отправляем подтверждение на сервер.", null, null, true);
+        showPanel(tr("Подтверждаем вход", "Confirming the sign-in", "Кіруді растап жатырмыз"), tr("Отправляем подтверждение на сервер.", "Sending the confirmation to the server.", "Растауды серверге жіберіп жатырмыз."), null, null, true);
         send(DesktopQrClient.Step.APPROVE);
     }
 
@@ -363,8 +364,8 @@ public final class DesktopQrActivity extends OwnScreen {
                 inspectedBearer = null;
                 accountName = null;
                 root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                showPanel("Вход подтверждён", "Вернитесь к тому экрану: он уже открывает VVVion Space.",
-                        "Готово", this::finish, false);
+                showPanel(tr("Вход подтверждён", "The sign-in is confirmed", "Кіру расталды"), tr("Вернитесь к тому экрану: он уже открывает VVVion Space.", "Go back to the other screen: it is opening VVVion Space.", "Басқа экранға оралыңыз: ол VVVion Space-ті ашып жатыр."),
+                        tr("Готово", "Done", "Дайын"), this::finish, false);
                 return;
             }
         }
@@ -379,16 +380,16 @@ public final class DesktopQrActivity extends OwnScreen {
             case EXPIRED:
                 inspectedBearer = null;
                 accountName = null;
-                showPanel("Код истёк или уже использован", "Обновите QR-код на том экране и отсканируйте снова.",
-                        "Вернуться к сканеру", () -> { flow.resetScanner(); showScanner(); }, true);
+                showPanel(tr("Код истёк или уже использован", "The code has expired or was used", "Кодтың мерзімі өтті немесе қолданылған"), tr("Обновите QR-код на том экране и отсканируйте снова.", "Refresh the QR code on the other screen and scan it again.", "Басқа экрандағы QR-кодты жаңартып, қайта сканерлеңіз."),
+                        tr("Вернуться к сканеру", "Back to the scanner", "Сканерге оралу"), () -> { flow.resetScanner(); showScanner(); }, true);
                 break;
             case RATE_LIMIT:
-                showPanel("Слишком много попыток", "Повторите через минуту с новым QR-кодом.",
-                        "Закрыть", this::finish, false);
+                showPanel(tr("Слишком много попыток", "Too many attempts", "Тым көп әрекет"), tr("Повторите через минуту с новым QR-кодом.", "Try again in a minute with a new QR code.", "Бір минуттан кейін жаңа QR-кодпен қайталаңыз."),
+                        tr("Закрыть", "Close", "Жабу"), this::finish, false);
                 break;
             default:
-                showPanel("Не удалось связаться с сервером", "Проверьте интернет и попробуйте ещё раз.",
-                        "Повторить", () -> {
+                showPanel(tr("Не удалось связаться с сервером", "The server did not answer", "Сервермен байланыс болмады"), tr("Проверьте интернет и попробуйте ещё раз.", "Check the internet and try again.", "Интернетті тексеріп, қайталап көріңіз."),
+                        tr("Повторить", "Try again", "Қайталау"), () -> {
                             if (step == DesktopQrClient.Step.INSPECT) inspect();
                             else if (flow.retryApprove()) showConfirm();
                         }, true);
