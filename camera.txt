@@ -1,0 +1,400 @@
+01-02 17:10:08.921  5318  5318 D VideoCapture: Surface processing is enabled.
+01-02 17:10:08.924  5318  5381 D Camera2CameraImpl: {Camera@979c7f1[id=1]} closing camera
+01-02 17:10:08.925   439  5016 D Camera2ClientBase: Camera 1: start to disconnect
+01-02 17:10:08.925   439  5016 D Camera2ClientBase: Camera 1: serializationLock acquired
+01-02 17:10:08.925   439  5016 D Camera2ClientBase: Camera 1: Shutting down
+01-02 17:10:08.925   439  5016 D Camera2ClientBase: Camera 1: start to cacheDump
+01-02 17:10:08.943  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482 ACTIVE
+01-02 17:10:08.944  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732 ACTIVE
+01-02 17:10:09.145  5318  5318 D VideoCapture: camera timebase = REALTIME, processing timebase = REALTIME
+01-02 17:10:09.153  5318  5318 D Recorder: Surface is requested in state: RECORDING, Current surface: 11076660
+01-02 17:10:09.155  5318  5397 D Recorder: Using supported quality of ConstantQuality{value=5, name=HD, typicalSizes=[1280x720]} for surface size 1280x720
+01-02 17:10:09.155  5318  5397 D Recorder: Try to safely release video encoder: androidx.camera.video.internal.encoder.EncoderImpl@69e17d2
+01-02 17:10:09.155  5318  5397 D Recorder: Video source has transitioned to state: ACTIVE_NON_STREAMING
+01-02 17:10:09.155  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732 ACTIVE
+01-02 17:10:09.156  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use cases [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] now ATTACHED
+01-02 17:10:09.157  5318  5383 D Camera2CameraControlImp: setActive: isActive = true
+01-02 17:10:09.157  5318  5383 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.158  5318  5383 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.160  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Resetting Capture Session
+01-02 17:10:09.160  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Skipping Capture Session state check due to current camera state: INITIALIZED and previous session status: false
+01-02 17:10:09.160  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Releasing session in state INITIALIZED
+01-02 17:10:09.160  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Attempting to force open the camera.
+01-02 17:10:09.161  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} No cameras available. Waiting for available camera before opening camera.
+01-02 17:10:09.161  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Transitioning camera internal state: INITIALIZED --> PENDING_OPEN
+01-02 17:10:09.163  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482 ACTIVE
+01-02 17:10:09.164  5318  5383 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.168  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732 ACTIVE
+01-02 17:10:09.169  5318  5383 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.171  5318  5383 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.180  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:09.181  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:09.183  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:09.193  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:09.201   439  5016 I CameraService: onTorchStatusChangedLocked: Torch status changed for cameraId=1, newStatus=1
+01-02 17:10:09.221   439  5016 I CameraService: disconnect: Disconnected client for camera 1 for PID 5318
+01-02 17:10:09.227  5318  5428 W pace.vvvion.app: Long monitor contention with owner CameraX-core_camera_0 (5381) at void android.hardware.camera2.impl.CameraDeviceImpl.close()(CameraDeviceImpl.java:1457) waiters=0 in void android.hardware.camera2.impl.CameraDeviceImpl$CameraDeviceCallbacks.onCaptureStarted(android.hardware.camera2.impl.CaptureResultExtras, long) for 279ms
+01-02 17:10:09.232  5318  5381 D Camera2CameraImpl: {Camera@979c7f1[id=1]} CameraDevice.onClosed()
+01-02 17:10:09.235  5318  5381 D Camera2CameraImpl: {Camera@979c7f1[id=1]} Transitioning camera internal state: CLOSING --> INITIALIZED
+01-02 17:10:09.243  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Attempting to open the camera.
+01-02 17:10:09.246  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Opening camera.
+01-02 17:10:09.246  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Transitioning camera internal state: PENDING_OPEN --> OPENING
+01-02 17:10:09.250  5318  5383 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.257   506  3167 W System.err: 	at com.android.server.camera.CameraServiceProxy$2.isCameraDisabled(CameraServiceProxy.java:622)
+01-02 17:10:09.257   506  3167 W System.err: 	at android.hardware.ICameraServiceProxy$Stub.onTransact(ICameraServiceProxy.java:174)
+01-02 17:10:09.261   439  5016 I CameraService: CameraService::connect call (PID 5318 "space.vvvion.app", camera ID 0) and Camera API version 2
+01-02 17:10:09.262   439  5016 I Camera2ClientBase: Camera 0: Opened. Client: space.vvvion.app (PID 5318, UID 10141)
+01-02 17:10:09.262   439  5016 I CameraService: makeClient: Camera2 API, override to portrait 0
+01-02 17:10:09.263  5318  5381 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@bac0d0] onClosed()
+01-02 17:10:09.266  5318  5318 D VideoCapture: Stream info update: old: StreamInfo{id=11076660, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}} new: StreamInfo{id=11076660, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}}
+01-02 17:10:09.277  5318  5422 D Recorder: VideoEncoder can be released: androidx.camera.video.internal.encoder.EncoderImpl@69e17d2
+01-02 17:10:09.277  5318  5422 D Recorder: Transitioning streamId: 11076660 --> 0
+01-02 17:10:09.283   439  5016 I CameraService: onTorchStatusChangedLocked: Torch status changed for cameraId=0, newStatus=0
+01-02 17:10:09.284  5318  5422 D Recorder: Releasing video encoder.
+01-02 17:10:09.284  5318  5422 D Recorder: Releasing video encoder: androidx.camera.video.internal.encoder.EncoderImpl@69e17d2
+01-02 17:10:09.382  5318  5422 D Recorder: VideoEncoder is created. androidx.camera.video.internal.encoder.EncoderImpl@a2f463c
+01-02 17:10:09.390  5318  5422 D Recorder: Transitioning streamId: 0 --> 58002958
+01-02 17:10:09.404   506  2901 V CameraService_proxy: The activity is N or above and claims to support resizeable-activity. Crop-rotate-scale is disabled.
+01-02 17:10:09.410  5318  5318 D VideoCapture: Stream info update: old: StreamInfo{id=11076660, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}} new: StreamInfo{id=58002958, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}}
+01-02 17:10:09.422  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} CameraDevice.onOpened()
+01-02 17:10:09.422  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Transitioning camera internal state: OPENING --> OPENED
+01-02 17:10:09.423  5318  5397 D Recorder: VideoEncoder can be released: androidx.camera.video.internal.encoder.EncoderImpl@a2f463c
+01-02 17:10:09.423  5318  5397 D Recorder: Transitioning streamId: 58002958 --> 0
+01-02 17:10:09.423  5318  5397 D Recorder: Releasing video encoder.
+01-02 17:10:09.423  5318  5397 D Recorder: Releasing video encoder: androidx.camera.video.internal.encoder.EncoderImpl@a2f463c
+01-02 17:10:09.425  5318  5318 D VideoCapture: camera timebase = REALTIME, processing timebase = UPTIME
+01-02 17:10:09.428  5318  5318 D Recorder: Surface is requested in state: RECORDING, Current surface: 0
+01-02 17:10:09.429  5318  5318 D VideoCapture: A newer surface update is requested. Previous surface update cancelled.
+01-02 17:10:09.433  5318  5422 D Recorder: Using supported quality of ConstantQuality{value=5, name=HD, typicalSizes=[1280x720]} for surface size 1280x720
+01-02 17:10:09.434  5318  5422 D Recorder: Try to safely release video encoder: null
+01-02 17:10:09.434  5318  5318 D VideoCapture: Stream info update: old: StreamInfo{id=0, streamState=INACTIVE, inProgressTransformationInfo=null} new: StreamInfo{id=0, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}}
+01-02 17:10:09.434  5318  5318 D VideoCapture: A newer surface update is requested. Previous surface update cancelled.
+01-02 17:10:09.447  5318  5383 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.452  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732 RESET
+01-02 17:10:09.462  5318  5383 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.463  5318  5383 D Camera2CameraImpl: No need to remove a previous mMeteringRepeating, SessionConfig Surfaces: 2, CaptureConfig Surfaces: 1
+01-02 17:10:09.465  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Resetting Capture Session
+01-02 17:10:09.465  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Releasing session in state OPENED
+01-02 17:10:09.467  5318  5383 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.469  5318  5383 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.478  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Use case androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732 UPDATED
+01-02 17:10:09.481  5318  5383 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-b7862aa0-d54b-4d54-b38c-1d365daabf5d259324482, androidx.camera.video.VideoCapture-39f30a17-2b33-4180-90d4-151d63fd8e71241037732] for camera: 0
+01-02 17:10:09.489  5318  5383 D Camera2CameraImpl: {Camera@43fc8ac[id=0]} Unable to configure camera cancelled
+01-02 17:10:09.520  5318  5381 D SyncCaptureSessionBase: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@e63fc78] getSurface done with results: [Surface(name=android.graphics.SurfaceTexture@dd7c529)/@0x3e89e4f, Surface(name=null)/@0x9443163]
+01-02 17:10:09.521  5318  5381 D Camera2CaptureRequestBuilder: template type = 3
+01-02 17:10:09.522  5318  5381 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@e63fc78] start openCaptureSession
+01-02 17:10:09.525  5318  5397 D Recorder: VideoEncoder is created. androidx.camera.video.internal.encoder.EncoderImpl@7b5c8b7
+01-02 17:10:09.526  5318  5397 D Recorder: Transitioning streamId: 0 --> 155464035
+01-02 17:10:09.529  5318  5318 D VideoCapture: Stream info update: old: StreamInfo{id=0, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}} new: StreamInfo{id=155464035, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}}
+01-02 17:10:09.560  5318  5381 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@e63fc78] Session onConfigured()
+01-02 17:10:09.560  5318  5381 D Camera2CaptureRequestBuilder: createCaptureRequest
+01-02 17:10:09.687  5318  5381 D VideoCapture: cameraCaptureResult timestampNs = 391775766762, current system uptimeMs = 391813, current system realtimeMs = 391813
+01-02 17:10:09.770  5318  5397 D Recorder: Video source has transitioned to state: ACTIVE_STREAMING
+01-02 17:10:09.777  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.053  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.059  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.059  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.707  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.708  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.901  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.910  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:10.911  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.201  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.205  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.207  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.207  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.349  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.370  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.370  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.371  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.479  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.480  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.605  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.606  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.805  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.813  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.815  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.822  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.896  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:11.896  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.056  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.254  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.279  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.352  5318  5397 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.368  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.503  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.505  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.512  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.522  5318  5422 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:12.783   439   489 D Camera2ClientBase: Camera 0: start to disconnect
+01-02 17:10:12.783   439   489 D Camera2ClientBase: Camera 0: serializationLock acquired
+01-02 17:10:12.783   439   489 D Camera2ClientBase: Camera 0: Shutting down
+01-02 17:10:12.783   439   489 D Camera2ClientBase: Camera 0: start to cacheDump
+01-02 17:10:12.815   439   439 D Camera2ClientBase: Camera 1: start to disconnect
+01-02 17:10:12.815   439   439 D Camera2ClientBase: Camera 1: serializationLock acquired
+01-02 17:10:12.815   439   439 D Camera2ClientBase: Camera 1: Shutting down
+01-02 17:10:12.815   439   439 I Camera2ClientBase: ~Camera2ClientBase: Client object's dtor for Camera Id 1 completed. Client was: space.vvvion.app (PID 5318, UID 10141)
+01-02 17:10:12.828   439  5016 D Camera2ClientBase: Camera 0: start to disconnect
+01-02 17:10:12.831   506   869 W AudioService.RecordingActivityMonitor: 	at com.android.server.audio.RecordingActivityMonitor.releaseRecorder(RecordingActivityMonitor.java:217)
+01-02 17:10:12.831   506   869 W AudioService.RecordingActivityMonitor: 	at com.android.server.audio.RecordingActivityMonitor$RecorderDeathHandler.binderDied(RecordingActivityMonitor.java:571)
+01-02 17:10:13.036   439   489 I CameraService: onTorchStatusChangedLocked: Torch status changed for cameraId=0, newStatus=1
+01-02 17:10:13.057   439   489 I CameraService: disconnect: Disconnected client for camera 0 for PID 0
+01-02 17:10:13.057   439  5016 D Camera2ClientBase: Camera 0: serializationLock acquired
+01-02 17:10:13.057   439  5016 D Camera2ClientBase: Camera 0: Shutting down
+01-02 17:10:13.057   439  5016 E CameraServiceProxyWrapper: logClose: SessionStatsMap should contain camera 0 before it's closed
+01-02 17:10:13.057   439  5016 D Camera2ClientBase: Camera 0: start to disconnect
+01-02 17:10:13.057   439  5016 D Camera2ClientBase: Camera 0: serializationLock acquired
+01-02 17:10:13.057   439  5016 D Camera2ClientBase: Camera 0: Shutting down
+01-02 17:10:13.057   439  5016 I Camera2ClientBase: ~Camera2ClientBase: Client object's dtor for Camera Id 0 completed. Client was: space.vvvion.app (PID 5318, UID 10141)
+01-02 17:10:13.057   439  5016 E CameraService: binderDied: Java client's binder died, removing it from the list of active clients
+01-02 17:10:19.893  5724  5724 D CameraX : QuirkSettings from app metadata: null
+01-02 17:10:19.893  5724  5724 D CameraX : QuirkSettings by default: QuirkSettings{enabledWhenDeviceHasQuirk=true, forceEnabledQuirks=[], forceDisabledQuirks=[]}
+01-02 17:10:19.898  5724  5788 D DeviceQuirks: camera2 DeviceQuirks = 
+01-02 17:10:19.916  5724  5788 D CameraQuirks: camera2 CameraQuirks = 
+01-02 17:10:19.920  5724  5788 I Camera2CameraInfo: Device Level: INFO_SUPPORTED_HARDWARE_LEVEL_3
+01-02 17:10:19.924  5724  5788 D CameraQuirks: camera2 CameraQuirks = 
+01-02 17:10:19.924  5724  5788 I Camera2CameraInfo: Device Level: INFO_SUPPORTED_HARDWARE_LEVEL_FULL
+01-02 17:10:20.265  5724  5724 D VideoCapture: Found selectedQualities [ConstantQuality{value=5, name=HD, typicalSizes=[1280x720]}] by QualitySelector{preferredQualities=[ConstantQuality{value=4, name=SD, typicalSizes=[720x480, 640x480]}], fallbackStrategy=RuleStrategy{fallbackQuality=ConstantQuality{value=4, name=SD, typicalSizes=[720x480, 640x480]}, fallbackRule=3}}
+01-02 17:10:20.266  5724  5724 D VideoCapture: Set custom ordered resolutions = [1280x720]
+01-02 17:10:20.272  5724  5724 D CameraQuirks: camera2 CameraQuirks = 
+01-02 17:10:20.273  5724  5724 D CameraQuirks: camera2 CameraQuirks = 
+01-02 17:10:20.289  5724  5724 D VideoCapture: Found selectedQualities [ConstantQuality{value=5, name=HD, typicalSizes=[1280x720]}] by QualitySelector{preferredQualities=[ConstantQuality{value=4, name=SD, typicalSizes=[720x480, 640x480]}], fallbackStrategy=RuleStrategy{fallbackQuality=ConstantQuality{value=4, name=SD, typicalSizes=[720x480, 640x480]}, fallbackRule=3}}
+01-02 17:10:20.290  5724  5724 D VideoCapture: Set custom ordered resolutions = [1280x720]
+01-02 17:10:20.290  5724  5724 D VideoCapture: onSuggestedStreamSpecUpdated: StreamSpec{resolution=1280x720, dynamicRange=DynamicRange@75a8410{encoding=SDR, bitDepth=8}, expectedFrameRateRange=[0, 0], implementationOptions=androidx.camera.camera2.impl.Camera2ImplConfig@40ed17d, zslDisabled=true}
+01-02 17:10:20.291  5724  5788 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use case androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732 ACTIVE
+01-02 17:10:20.294  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use case androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445 INACTIVE
+01-02 17:10:20.296  5724  5724 D VideoCapture: VideoCapture#onStateAttached: cameraID = 1
+01-02 17:10:20.310  5724  5724 D VideoCapture: camera timebase = REALTIME, processing timebase = UPTIME
+01-02 17:10:20.314  5724  5724 D Recorder: Surface is requested in state: CONFIGURING, Current surface: 0
+01-02 17:10:20.317  5724  5788 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use case androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445 ACTIVE
+01-02 17:10:20.319  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use cases [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] now ATTACHED
+01-02 17:10:20.320  5724  5790 D Camera2CameraControlImp: setActive: isActive = true
+01-02 17:10:20.321  5724  5790 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.321  5724  5790 D Camera2CameraImpl: No need to remove a previous mMeteringRepeating, SessionConfig Surfaces: 2, CaptureConfig Surfaces: 1
+01-02 17:10:20.322  5724  5790 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.325  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Resetting Capture Session
+01-02 17:10:20.325  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Skipping Capture Session state check due to current camera state: INITIALIZED and previous session status: false
+01-02 17:10:20.325  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Releasing session in state INITIALIZED
+01-02 17:10:20.326  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Attempting to force open the camera.
+01-02 17:10:20.333  5724  5724 D Recorder: Transitioning Recorder internal state: CONFIGURING --> PENDING_RECORDING
+01-02 17:10:20.342  5724  5724 D VideoCapture: Stream info update: old: StreamInfo{id=0, streamState=INACTIVE, inProgressTransformationInfo=null} new: StreamInfo{id=0, streamState=INACTIVE, inProgressTransformationInfo=null}
+01-02 17:10:20.345  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Opening camera.
+01-02 17:10:20.345  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Transitioning camera internal state: INITIALIZED --> OPENING
+01-02 17:10:20.347  5724  5803 D Recorder: Using supported quality of ConstantQuality{value=5, name=HD, typicalSizes=[1280x720]} for surface size 1280x720
+01-02 17:10:20.347  5724  5803 D Recorder: Try to safely release video encoder: null
+01-02 17:10:20.347  5724  5803 D Recorder: Video source has transitioned to state: ACTIVE_NON_STREAMING
+01-02 17:10:20.354  5724  5790 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.412   506  3855 W System.err: 	at com.android.server.camera.CameraServiceProxy$2.isCameraDisabled(CameraServiceProxy.java:622)
+01-02 17:10:20.412   506  3855 W System.err: 	at android.hardware.ICameraServiceProxy$Stub.onTransact(ICameraServiceProxy.java:174)
+01-02 17:10:20.413   439  5035 I CameraService: CameraService::connect call (PID 5724 "space.vvvion.app", camera ID 1) and Camera API version 2
+01-02 17:10:20.415   439  5035 I Camera2ClientBase: Camera 1: Opened. Client: space.vvvion.app (PID 5724, UID 10141)
+01-02 17:10:20.415   439  5035 I CameraService: makeClient: Camera2 API, override to portrait 0
+01-02 17:10:20.481   439  5035 I CameraService: onTorchStatusChangedLocked: Torch status changed for cameraId=1, newStatus=0
+01-02 17:10:20.511  5724  5803 D Recorder: VideoEncoder is created. androidx.camera.video.internal.encoder.EncoderImpl@69e17d2
+01-02 17:10:20.511  5724  5803 D Recorder: Transitioning streamId: 0 --> 11076660
+01-02 17:10:20.512  5724  5724 D VideoCapture: Stream info update: old: StreamInfo{id=0, streamState=INACTIVE, inProgressTransformationInfo=null} new: StreamInfo{id=11076660, streamState=INACTIVE, inProgressTransformationInfo=null}
+01-02 17:10:20.514  5724  5803 D Recorder: Transitioning Recorder internal state: PENDING_RECORDING --> RECORDING
+01-02 17:10:20.515  5724  5724 D VideoCapture: Stream info update: old: StreamInfo{id=11076660, streamState=INACTIVE, inProgressTransformationInfo=null} new: StreamInfo{id=11076660, streamState=ACTIVE, inProgressTransformationInfo=null}
+01-02 17:10:20.515  5724  5724 D VideoCapture: A newer surface update is requested. Previous surface update cancelled.
+01-02 17:10:20.516  5724  5803 D Recorder: Duration limit in nanoseconds: 60000000000
+01-02 17:10:20.562  5724  5803 D Recorder: Set up new audio source: 0x5f6f015
+01-02 17:10:20.574   506  3855 V CameraService_proxy: The activity is N or above and claims to support resizeable-activity. Crop-rotate-scale is disabled.
+01-02 17:10:20.577  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use case androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732 ACTIVE
+01-02 17:10:20.578  5724  5790 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.580  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use case androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445 ACTIVE
+01-02 17:10:20.581  5724  5790 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.587  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use case androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445 UPDATED
+01-02 17:10:20.588  5724  5790 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.591  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} CameraDevice.onOpened()
+01-02 17:10:20.592  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Transitioning camera internal state: OPENING --> OPENED
+01-02 17:10:20.595  5724  5790 D UseCaseAttachState: All use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.598  5724  5790 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.602  5724  5790 D UseCaseAttachState: Active and attached use case: [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] for camera: 1
+01-02 17:10:20.605  5724  5790 D SyncCaptureSessionBase: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@c124bce] getSurface done with results: [Surface(name=android.graphics.SurfaceTexture@6809d9c)/@0x224937a, Surface(name=null)/@0xa90434]
+01-02 17:10:20.608  5724  5790 D Camera2CaptureRequestBuilder: template type = 3
+01-02 17:10:20.613  5724  5803 D Recorder: Transitioning audio state: INITIALIZING --> ENABLED
+01-02 17:10:20.614  5724  5790 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@c124bce] start openCaptureSession
+01-02 17:10:20.622  5724  5803 D Recorder: Sending VideoRecordEvent Start
+01-02 17:10:20.642  5724  5790 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@c124bce] Session onConfigured()
+01-02 17:10:20.642  5724  5790 D Camera2CaptureRequestBuilder: createCaptureRequest
+01-02 17:10:20.783  5724  5803 W Recorder: Audio source silenced transitions to the same state false
+01-02 17:10:20.911  5724  5827 D Recorder: Cached audio data while we wait for video keyframe before starting muxer.
+01-02 17:10:21.142  5724  5790 D VideoCapture: cameraCaptureResult timestampNs = 402853800773, current system uptimeMs = 403268, current system realtimeMs = 403268
+01-02 17:10:21.333  5724  5827 D Recorder: Received video keyframe. Starting muxer...
+01-02 17:10:21.346  5724  5827 D Recorder: Update stream transformation info: TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}
+01-02 17:10:21.377  5724  5827 D Recorder: First video time: 402853800 (00:06:42.853)
+01-02 17:10:21.518  5724  5724 D VideoCapture: Stream info update: old: StreamInfo{id=11076660, streamState=ACTIVE, inProgressTransformationInfo=null} new: StreamInfo{id=11076660, streamState=ACTIVE, inProgressTransformationInfo=TransformationInfo{getCropRect=Rect(0, 0 - 1280, 720), getRotationDegrees=270, getTargetRotation=-1, hasCameraTransform=true, getSensorToBufferTransform=Matrix{[0.6666667, 0.0, -0.0][0.0, 0.6666667, -120.0][0.0, 0.0, 1.0]}, isMirroring=false}}
+01-02 17:10:21.518  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:21.525  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:21.527  5724  5827 D Recorder: First audio time: 402873141 (00:06:42.873)
+01-02 17:10:21.590  5724  5827 D Recorder: Video source has transitioned to state: ACTIVE_STREAMING
+01-02 17:10:21.606  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:21.714  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:21.715  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.238  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.338  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.338  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.341  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.564  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.713  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.714  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.792  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.792  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.923  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:22.924  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.085  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.087  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.087  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.087  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.228  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.228  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.365  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.601  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.603  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.604  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.728  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.873  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.877  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.885  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:23.886  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.144  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.159  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.227  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.229  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.378  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.397  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.475  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.476  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.495  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.617  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.626  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.628  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.844  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:24.867  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.046  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.054  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.186  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.191  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.199  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.200  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.349  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.350  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.497  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.514  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.639  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.724  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.870  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.871  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.873  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.874  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.924  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:25.930  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.028  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.029  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.032  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.047  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.048  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.048  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.102  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.193  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.200  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.370  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.379  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.380  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.385  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.448  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.456  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.474  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.765  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.766  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.766  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:26.769  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.051  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.058  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.060  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.061  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.216  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.220  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.220  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.222  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.361  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.384  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.384  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.502  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.684  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.727  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.734  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.803  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.929  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:27.931  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.011  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.077  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.078  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.087  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.116  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.194  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.229  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.363  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.371  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.372  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.457  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.495  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.533  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.595  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.782  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.793  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.814  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:28.981  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.030  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.046  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.047  5724  5827 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.168  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.173  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.174  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.202  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.382  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.387  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.443  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.475  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.595  5724  5724 D Recorder: Transitioning Recorder internal state: RECORDING --> STOPPING
+01-02 17:10:29.599  5724  5724 D VideoCapture: VideoCapture#onStateDetached
+01-02 17:10:29.604  5724  5724 D VideoCapture: SourceStreamRequirementObserver#close: mIsSourceStreamRequired = true
+01-02 17:10:29.606  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Use cases [androidx.camera.core.Preview-4e20418f-aceb-49ae-b647-f715524a450c241037732, androidx.camera.video.VideoCapture-52e744a6-0673-4d5f-9449-22b67095d5b9108530445] now DETACHED for camera
+01-02 17:10:29.606  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Resetting Capture Session
+01-02 17:10:29.606  5724  5790 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@c124bce] Session call close()
+01-02 17:10:29.612  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Releasing session in state OPENED
+01-02 17:10:29.614  5724  5803 D Recorder: Video source has transitioned to state: INACTIVE
+01-02 17:10:29.615  5724  5790 D Camera2CameraControlImp: setActive: isActive = false
+01-02 17:10:29.621  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Closing camera.
+01-02 17:10:29.621  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Transitioning camera internal state: OPENED --> CLOSING
+01-02 17:10:29.632  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Resetting Capture Session
+01-02 17:10:29.632  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Skipping Capture Session state check due to current camera state: CLOSING and previous session status: false
+01-02 17:10:29.633  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Releasing session in state CLOSING
+01-02 17:10:29.635  5724  5790 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@c124bce] Session call super.close()
+01-02 17:10:29.639  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} closing camera
+01-02 17:10:29.639   439  5056 D Camera2ClientBase: Camera 1: start to disconnect
+01-02 17:10:29.640   439  5056 D Camera2ClientBase: Camera 1: serializationLock acquired
+01-02 17:10:29.640   439  5056 D Camera2ClientBase: Camera 1: Shutting down
+01-02 17:10:29.640   439  5056 D Camera2ClientBase: Camera 1: start to cacheDump
+01-02 17:10:29.747  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.749  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.750  5724  5803 D Recorder: Sending VideoRecordEvent Status
+01-02 17:10:29.846  5724  5803 D Recorder: Encodings end successfully.
+01-02 17:10:29.861  5724  5803 D Recorder: Sending VideoRecordEvent Finalize
+01-02 17:10:29.861  5724  5803 D Recorder: Update stream transformation info: null
+01-02 17:10:29.861  5724  5803 D Recorder: Transitioning audio state: ENABLED --> IDLING
+01-02 17:10:29.861  5724  5803 D Recorder: Transitioning Recorder internal state: STOPPING --> IDLING
+01-02 17:10:29.874   439  5056 I CameraService: onTorchStatusChangedLocked: Torch status changed for cameraId=1, newStatus=1
+01-02 17:10:29.879   439  5056 I CameraService: disconnect: Disconnected client for camera 1 for PID 5724
+01-02 17:10:29.882  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} CameraDevice.onClosed()
+01-02 17:10:29.882  5724  5790 D Camera2CameraImpl: {Camera@d434d03[id=1]} Transitioning camera internal state: CLOSING --> INITIALIZED
+01-02 17:10:29.883  5724  5790 D SyncCaptureSessionImpl: [androidx.camera.camera2.internal.SynchronizedCaptureSessionImpl@c124bce] onClosed()
+01-02 17:10:29.883  5724  5803 D Recorder: VideoEncoder can be released: androidx.camera.video.internal.encoder.EncoderImpl@69e17d2
+01-02 17:10:29.883  5724  5803 D Recorder: Transitioning streamId: 11076660 --> 0
+01-02 17:10:29.883  5724  5803 D Recorder: Releasing audio encoder.
+01-02 17:10:29.883  5724  5803 D Recorder: Releasing audio source: 0x5f6f015
+01-02 17:10:29.883  5724  5803 D Recorder: Transitioning audio state: IDLING --> INITIALIZING
+01-02 17:10:29.883  5724  5803 D Recorder: Releasing video encoder.
+01-02 17:10:29.884  5724  5803 D Recorder: Releasing video encoder: androidx.camera.video.internal.encoder.EncoderImpl@69e17d2
+01-02 17:10:29.884  5724  5803 D Recorder: Transitioning Recorder internal state: IDLING --> CONFIGURING
+01-02 17:10:29.885  5724  5827 D Recorder: Released audio source successfully: 0x5f6f015
