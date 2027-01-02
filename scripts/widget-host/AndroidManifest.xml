@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tiny launcher for the check: the widgets must be drawn by another app, as on a phone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="space.vvvion.widgethost">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <queries><package android:name="space.vvvion.app"/></queries>
+    <application android:label="Widget host" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name=".Host" android:exported="true"/>
+    </application>
+</manifest>
