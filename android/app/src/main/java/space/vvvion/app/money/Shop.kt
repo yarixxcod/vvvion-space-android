@@ -40,6 +40,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.style.TextAlign
 
@@ -191,12 +192,15 @@ internal fun ShopScreen(store: MoneyStore, pet: PetStore, roles: List<AiRole>, m
     MoneySheets(store, menus)
 }
 /** The shelves as chips; the row goes under the edge of the screen, so that it is seen that it scrolls. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ShopChips(all: List<Pair<String, String>>, now: String, onPick: (String) -> Unit) {
     val p = LocalPalette.current
     val at = rememberScrollState()
+    val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(now) { seen.bringIntoView() }
     Row(Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); if (at.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - 48.dp.toPx(), size.width), blendMode = BlendMode.DstIn) }.horizontalScroll(at), Arrangement.spacedBy(8.dp)) { for ((id, name) in all) { val on = id == now
-        Box(Modifier.height(44.dp).clip(CircleShape).background(if (on) p.fg else p.elev).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable(role = Role.Tab) { onPick(id) }.semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) { Text(name, color = if (on) p.bg else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+        Box(Modifier.then(if (on) Modifier.bringIntoViewRequester(seen) else Modifier).height(44.dp).clip(CircleShape).background(if (on) p.fg else p.elev).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).clickable(role = Role.Tab) { onPick(id) }.semantics { selected = on }.padding(horizontal = 16.dp), Alignment.Center) { Text(name, color = if (on) p.bg else p.fg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
     } }
 }
 @Composable
@@ -242,7 +246,7 @@ private fun WareCard(ware: Ware, until: Long?, face: @Composable () -> Unit, mod
         } }
         Column(Modifier.weight(1f)) {
             Text(wareName(ware), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (until != null) CoinText(tr("до ", "until ", "мерзімі ") + dateWord(until) + " · " + coins(ware.price) + "\u00a0" + month.replace(' ', '\u00a0'), color = p.muted, fontSize = 13.sp, lineHeight = 19.sp)
+            if (until != null) CoinText(tr("до ", "until ", "мерзімі ") + dateWord(until) + "\n" + coins(ware.price) + "\u00a0" + month.replace(' ', '\u00a0'), color = p.muted, fontSize = 13.sp, lineHeight = 19.sp)
             else Text(if (ware.sku == "disk") wareNote(ware.note).let { if ("навсегда" in it) it else it + tr(" навсегда", " for good", " біржола") } else wareNote(ware.note), color = p.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (until == null) Price(ware.price, if (ware.sku == "disk") "" else month)
