@@ -9,7 +9,7 @@ class Release4310Test {
     @Test fun theAssistantPlaysOnlySongsOfTheSite() {
         val (songs, wave) = readPlayed("""{"name":"Грусть","wave":false,"songs":[{"src":"/api/music/abcdefgh","file":"a.mp3","title":"Маяк","artist":"Лея"},{"src":"https://example.com/a.mp3","file":"b.mp3","title":"Чужая","artist":""}]}""")!!
         assertEquals("Маяк", songs.single().title); assertEquals(false, wave)
-        assertTrue(readPlayed("""{"wave":true,"songs":[{"src":"/api/yandex/1","file":"a.mp3","title":"A","artist":"B"}]}""")!!.second)
+        assertTrue(readPlayed("""{"wave":true,"songs":[{"src":"/api/online/1","file":"a.mp3","title":"A","artist":"B"}]}""")!!.second)
         assertNull(readPlayed("""{"songs":[]}""")); assertNull(readPlayed("broken"))
     }
     @Test fun theSkyFollowsTheWeather() {

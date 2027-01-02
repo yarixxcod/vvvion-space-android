@@ -138,7 +138,7 @@ internal class MusicTags(private val context: Context, private val fetch: suspen
         if (all.size > 4_000) all.sortedBy { it.lastModified() }.take(all.size - 3_200).forEach { it.delete() }
     }
     fun forget() { Thread({ folder.listFiles()?.forEach { it.delete() } }, "music-tags-clear").start() }
-    private companion object { const val COVER = 1600; val SONG = Regex("^/api/(?:music/[A-Za-z0-9_-]{8,80}|yandex/[0-9]{1,14})$"); val PICTURES = setOf("/api/music/cover", "/api/link-preview") }
+    private companion object { const val COVER = 1600; val SONG = Regex("^/api/(?:music/[A-Za-z0-9_-]{8,80}|online/[0-9]{1,14})$"); val PICTURES = setOf("/api/music/cover", "/api/link-preview") }
 }
 
 // ---------- words of a song ----------

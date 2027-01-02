@@ -67,7 +67,7 @@ final class PlayerCache {
     }
 
     /** Songs of a subscription are only played: they belong to another service and never stay on the phone. */
-    static boolean passing(String path) { return path != null && path.startsWith("/api/yandex/"); }
+    static boolean passing(String path) { return path != null && path.startsWith("/api/online/"); }
     static boolean stores(Uri uri) { return keeps(uri) && !passing(uri.getPath()); }
     static boolean keeps(Uri uri) { return uri != null && NativeUrlPolicy.isTrusted(uri.toString()); }
 

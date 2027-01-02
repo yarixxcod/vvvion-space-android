@@ -24,7 +24,7 @@ import java.util.UUID
 /** The cover a song wears where it stands: [art] of the album or the playlist wins, [spare] helps a file without a picture. */
 internal data class Clothes(val art: String, val spare: String)
 
-private val TRAVELS = Regex("^/api/(?:mega|disk|circle-file|post-file|podcast|music|yandex)/[A-Za-z0-9_-]{1,120}(?:\\?.*)?$")
+private val TRAVELS = Regex("^/api/(?:mega|disk|circle-file|post-file|podcast|music|online)/[A-Za-z0-9_-]{1,120}(?:\\?.*)?$")
 /** What another device can play too (listSrc and isLive of the site). */
 internal fun travels(src: String) = TRAVELS.matches(src) || src.startsWith("https://") && stationOf(src) != null
 /** One short word for the whole queue: the server asks for the songs again only when it changes. */
