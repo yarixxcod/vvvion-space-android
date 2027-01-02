@@ -1,0 +1,365 @@
+01-02 11:40:41.077  3002  3002 I WHOST   : ok .WeatherWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.085  3002  3002 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:40:41.096  3002  3002 I WHOST   : ok .WeatherWidget first layout
+01-02 11:40:41.133  3002  3002 I WHOST   : ok .WeatherWidget bound
+01-02 11:40:41.136  3002  3002 I WHOST   : ok .RatesWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.140  3002  3002 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:40:41.141  3002  3002 I WHOST   : ok .RatesWidget first layout
+01-02 11:40:41.151  3002  3002 I WHOST   : ok .RatesWidget bound
+01-02 11:40:41.153  3002  3002 I WHOST   : ok .BalanceWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.160  3002  3002 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:40:41.166  3002  3002 I WHOST   : ok .BalanceWidget first layout
+01-02 11:40:41.177  3002  3002 I WHOST   : ok .BalanceWidget bound
+01-02 11:40:41.177  3002  3002 I WHOST   : ok .PlayerWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.179  3002  3002 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:40:41.182  3002  3002 I WHOST   : ok .PlayerWidget first layout
+01-02 11:40:41.207  3002  3002 I WHOST   : ok .PlayerWidget bound
+01-02 11:40:41.207  3002  3002 I WHOST   : ok .AskWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.208  3002  3002 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:40:41.214  3002  3002 I WHOST   : ok .AskWidget first layout
+01-02 11:40:41.235  3002  3002 I WHOST   : ok .AskWidget bound
+01-02 11:40:41.235  3002  3002 I WHOST   : ok .TalksWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.243  3002  3002 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:40:41.244  3002  3002 I WHOST   : ok .TalksWidget first layout
+01-02 11:40:41.271  3002  3002 I WHOST   : ok .TalksWidget bound
+01-02 11:40:41.276  3002  3002 I WHOST   : ok .DayWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.286  3002  3002 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:40:41.287  3002  3002 I WHOST   : ok .DayWidget first layout
+01-02 11:40:41.330  3002  3002 I WHOST   : ok .DayWidget bound
+01-02 11:40:41.331  3002  3002 I WHOST   : ok .ConnectWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.335  3002  3002 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:40:41.336  3002  3002 I WHOST   : ok .ConnectWidget first layout
+01-02 11:40:41.370  3002  3002 I WHOST   : ok .ConnectWidget bound
+01-02 11:40:41.370  3002  3002 I WHOST   : ok .VionWidget apk /data/app/~~CXg9k1WkQ8U5GByMyyCc_g==/space.vvvion.app-3xgl7QB7E6f9myx_CnzPWQ==/base.apk
+01-02 11:40:41.382  3002  3002 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:40:41.387  3002  3002 I WHOST   : ok .VionWidget first layout
+01-02 11:40:41.500  3002  3002 I WHOST   : ok .VionWidget bound
+01-02 11:40:41.501  3002  3002 I WHOST   : ok all providers 9
+01-02 11:41:06.709  3002  3002 I WHOST   : ok ---- again in the same process
+01-02 11:41:06.719  3002  3002 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.737  3002  3002 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:41:06.749  3002  3002 I WHOST   : ok .WeatherWidget first layout
+01-02 11:41:06.753  3002  3002 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:41:06.821  3002  3002 I WHOST   : ok .WeatherWidget the one placed before
+01-02 11:41:06.821  3002  3002 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.827  3002  3002 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:41:06.828  3002  3002 I WHOST   : ok .RatesWidget first layout
+01-02 11:41:06.834  3002  3002 I WHOST   : ok .RatesWidget preview layout
+01-02 11:41:06.859  3002  3002 I WHOST   : ok .RatesWidget the one placed before
+01-02 11:41:06.859  3002  3002 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.864  3002  3002 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:41:06.877  3002  3002 I WHOST   : ok .BalanceWidget first layout
+01-02 11:41:06.877  3002  3002 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:41:06.903  3002  3002 I WHOST   : ok .BalanceWidget the one placed before
+01-02 11:41:06.903  3002  3002 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.904  3002  3002 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:41:06.904  3002  3002 I WHOST   : ok .PlayerWidget first layout
+01-02 11:41:06.912  3002  3002 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:41:06.916  3002  3002 I WHOST   : ok .PlayerWidget the one placed before
+01-02 11:41:06.916  3002  3002 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.924  3002  3002 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:41:06.924  3002  3002 I WHOST   : ok .AskWidget first layout
+01-02 11:41:06.931  3002  3002 I WHOST   : ok .AskWidget preview layout
+01-02 11:41:06.934  3002  3002 I WHOST   : ok .AskWidget the one placed before
+01-02 11:41:06.938  3002  3002 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.940  3002  3002 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:41:06.941  3002  3002 I WHOST   : ok .TalksWidget first layout
+01-02 11:41:06.949  3002  3002 I WHOST   : ok .TalksWidget preview layout
+01-02 11:41:06.958  3002  3002 I WHOST   : ok .TalksWidget the one placed before
+01-02 11:41:06.958  3002  3002 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.965  3002  3002 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:41:06.973  3002  3002 I WHOST   : ok .DayWidget first layout
+01-02 11:41:06.974  3002  3002 I WHOST   : ok .DayWidget preview layout
+01-02 11:41:06.995  3002  3002 I WHOST   : ok .DayWidget the one placed before
+01-02 11:41:06.995  3002  3002 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:06.996  3002  3002 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:41:06.997  3002  3002 I WHOST   : ok .ConnectWidget first layout
+01-02 11:41:07.007  3002  3002 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:41:07.008  3002  3002 I WHOST   : ok .ConnectWidget the one placed before
+01-02 11:41:07.008  3002  3002 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:07.013  3002  3002 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:41:07.027  3002  3002 I WHOST   : ok .VionWidget first layout
+01-02 11:41:07.027  3002  3002 I WHOST   : ok .VionWidget preview layout
+01-02 11:41:07.100  3002  3002 I WHOST   : ok .VionWidget the one placed before
+01-02 11:41:07.100  3002  3002 I WHOST   : ok all providers 9
+01-02 11:41:10.357  3002  3002 I WHOST   : ok ---- again in the same process
+01-02 11:41:10.362  3002  3002 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:10.368  3002  3002 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:41:10.369  3002  3002 I WHOST   : ok .WeatherWidget first layout
+01-02 11:41:10.371  3002  3002 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:41:10.388  3002  3002 I WHOST   : ok .WeatherWidget the one placed before
+01-02 11:41:10.388  3002  3002 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:10.395  3002  3002 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:41:10.397  3002  3002 I WHOST   : ok .RatesWidget first layout
+01-02 11:41:10.399  3002  3002 I WHOST   : ok .RatesWidget preview layout
+01-02 11:41:10.408  3002  3002 I WHOST   : ok .RatesWidget the one placed before
+01-02 11:41:10.408  3002  3002 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:10.415  3002  3002 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:41:10.416  3002  3002 I WHOST   : ok .BalanceWidget first layout
+01-02 11:41:10.417  3002  3002 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:41:10.428  3002  3002 I WHOST   : ok .BalanceWidget the one placed before
+01-02 11:41:10.428  3002  3002 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:10.431  3002  3002 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:41:10.432  3002  3002 I WHOST   : ok .PlayerWidget first layout
+01-02 11:41:10.433  3002  3002 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:41:10.441  3002  3002 I WHOST   : ok .PlayerWidget the one placed before
+01-02 11:41:10.441  3002  3002 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:10.444  3002  3002 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:41:10.447  3002  3002 I WHOST   : ok .AskWidget first layout
+01-02 11:41:10.451  3002  3002 I WHOST   : ok .AskWidget preview layout
+01-02 11:41:10.457  3002  3002 I WHOST   : ok .AskWidget the one placed before
+01-02 11:41:10.457  3002  3002 I WHOST   : ok all providers 9
+01-02 11:41:30.660  3002  3002 I WHOST   : ok ---- again in the same process
+01-02 11:41:30.664  3002  3002 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:30.668  3002  3002 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:41:30.669  3002  3002 I WHOST   : ok .TalksWidget first layout
+01-02 11:41:30.670  3002  3002 I WHOST   : ok .TalksWidget preview layout
+01-02 11:41:30.672  3002  3002 I WHOST   : ok .TalksWidget the one placed before
+01-02 11:41:30.672  3002  3002 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:30.675  3002  3002 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:41:30.675  3002  3002 I WHOST   : ok .DayWidget first layout
+01-02 11:41:30.676  3002  3002 I WHOST   : ok .DayWidget preview layout
+01-02 11:41:30.678  3002  3002 I WHOST   : ok .DayWidget the one placed before
+01-02 11:41:30.678  3002  3002 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:30.679  3002  3002 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:41:30.680  3002  3002 I WHOST   : ok .ConnectWidget first layout
+01-02 11:41:30.680  3002  3002 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:41:30.682  3002  3002 I WHOST   : ok .ConnectWidget the one placed before
+01-02 11:41:30.682  3002  3002 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:30.685  3002  3002 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:41:30.686  3002  3002 I WHOST   : ok .VionWidget first layout
+01-02 11:41:30.687  3002  3002 I WHOST   : ok .VionWidget preview layout
+01-02 11:41:30.688  3002  3002 I WHOST   : ok .VionWidget the one placed before
+01-02 11:41:30.688  3002  3002 I WHOST   : ok all providers 9
+01-02 11:41:36.881  3002  3002 I WHOST   : ok ---- again in the same process
+01-02 11:41:36.883  3002  3002 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:36.884  3002  3002 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:41:36.885  3002  3002 I WHOST   : ok .WeatherWidget first layout
+01-02 11:41:36.887  3002  3002 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:41:36.887  3002  3002 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:36.887  3002  3002 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:41:36.888  3002  3002 I WHOST   : ok .RatesWidget first layout
+01-02 11:41:36.889  3002  3002 I WHOST   : ok .RatesWidget preview layout
+01-02 11:41:36.890  3002  3002 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:36.890  3002  3002 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:41:36.890  3002  3002 I WHOST   : ok .BalanceWidget first layout
+01-02 11:41:36.892  3002  3002 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:41:36.892  3002  3002 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:36.892  3002  3002 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:41:36.892  3002  3002 I WHOST   : ok .PlayerWidget first layout
+01-02 11:41:36.893  3002  3002 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:41:36.893  3002  3002 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:36.893  3002  3002 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:41:36.894  3002  3002 I WHOST   : ok .AskWidget first layout
+01-02 11:41:36.895  3002  3002 I WHOST   : ok .AskWidget preview layout
+01-02 11:41:36.895  3002  3002 I WHOST   : ok all providers 9
+01-02 11:41:43.110  3002  3002 I WHOST   : ok ---- again in the same process
+01-02 11:41:43.111  3002  3002 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:43.117  3002  3002 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:41:43.118  3002  3002 I WHOST   : ok .TalksWidget first layout
+01-02 11:41:43.119  3002  3002 I WHOST   : ok .TalksWidget preview layout
+01-02 11:41:43.119  3002  3002 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:43.122  3002  3002 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:41:43.123  3002  3002 I WHOST   : ok .DayWidget first layout
+01-02 11:41:43.123  3002  3002 I WHOST   : ok .DayWidget preview layout
+01-02 11:41:43.123  3002  3002 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:43.124  3002  3002 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:41:43.125  3002  3002 I WHOST   : ok .ConnectWidget first layout
+01-02 11:41:43.125  3002  3002 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:41:43.125  3002  3002 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:43.129  3002  3002 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:41:43.129  3002  3002 I WHOST   : ok .VionWidget first layout
+01-02 11:41:43.130  3002  3002 I WHOST   : ok .VionWidget preview layout
+01-02 11:41:43.130  3002  3002 I WHOST   : ok all providers 9
+01-02 11:41:49.769  4440  4440 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:49.803  4440  4440 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:41:49.807  4440  4440 I WHOST   : ok .WeatherWidget first layout
+01-02 11:41:49.821  4440  4440 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:41:49.837  4440  4440 I WHOST   : ok .WeatherWidget bound
+01-02 11:41:49.839  4440  4440 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:49.842  4440  4440 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:41:49.845  4440  4440 I WHOST   : ok .RatesWidget first layout
+01-02 11:41:49.850  4440  4440 I WHOST   : ok .RatesWidget preview layout
+01-02 11:41:49.855  4440  4440 I WHOST   : ok .RatesWidget bound
+01-02 11:41:49.855  4440  4440 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:49.862  4440  4440 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:41:49.866  4440  4440 I WHOST   : ok .BalanceWidget first layout
+01-02 11:41:49.866  4440  4440 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:41:49.874  4440  4440 I WHOST   : ok .BalanceWidget bound
+01-02 11:41:49.875  4440  4440 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:49.877  4440  4440 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:41:49.889  4440  4440 I WHOST   : ok .PlayerWidget first layout
+01-02 11:41:49.889  4440  4440 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:41:49.903  4440  4440 I WHOST   : ok .PlayerWidget bound
+01-02 11:41:49.903  4440  4440 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:41:49.911  4440  4440 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:41:49.918  4440  4440 I WHOST   : ok .AskWidget first layout
+01-02 11:41:49.920  4440  4440 I WHOST   : ok .AskWidget preview layout
+01-02 11:41:49.924  4440  4440 I WHOST   : ok .AskWidget bound
+01-02 11:41:49.924  4440  4440 I WHOST   : ok all providers 9
+01-02 11:42:16.069  4499  4499 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:16.076  4499  4499 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:42:16.079  4499  4499 I WHOST   : ok .TalksWidget first layout
+01-02 11:42:16.081  4499  4499 I WHOST   : ok .TalksWidget preview layout
+01-02 11:42:16.084  4499  4499 I WHOST   : ok .TalksWidget bound
+01-02 11:42:16.084  4499  4499 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:16.090  4499  4499 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:42:16.093  4499  4499 I WHOST   : ok .DayWidget first layout
+01-02 11:42:16.096  4499  4499 I WHOST   : ok .DayWidget preview layout
+01-02 11:42:16.101  4499  4499 I WHOST   : ok .DayWidget bound
+01-02 11:42:16.101  4499  4499 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:16.103  4499  4499 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:42:16.105  4499  4499 I WHOST   : ok .ConnectWidget first layout
+01-02 11:42:16.105  4499  4499 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:42:16.109  4499  4499 I WHOST   : ok .ConnectWidget bound
+01-02 11:42:16.109  4499  4499 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:16.113  4499  4499 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:42:16.114  4499  4499 I WHOST   : ok .VionWidget first layout
+01-02 11:42:16.120  4499  4499 I WHOST   : ok .VionWidget preview layout
+01-02 11:42:16.123  4499  4499 I WHOST   : ok .VionWidget bound
+01-02 11:42:16.124  4499  4499 I WHOST   : ok all providers 9
+01-02 11:42:26.570  4547  4547 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:26.587  4547  4547 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:42:26.603  4547  4547 I WHOST   : ok .WeatherWidget first layout
+01-02 11:42:26.613  4547  4547 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:42:26.643  4547  4547 I WHOST   : ok .WeatherWidget bound
+01-02 11:42:26.643  4547  4547 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:26.646  4547  4547 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:42:26.647  4547  4547 I WHOST   : ok .RatesWidget first layout
+01-02 11:42:26.649  4547  4547 I WHOST   : ok .RatesWidget preview layout
+01-02 11:42:26.651  4547  4547 I WHOST   : ok .RatesWidget bound
+01-02 11:42:26.651  4547  4547 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:26.658  4547  4547 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:42:26.660  4547  4547 I WHOST   : ok .BalanceWidget first layout
+01-02 11:42:26.660  4547  4547 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:42:26.662  4547  4547 I WHOST   : ok .BalanceWidget bound
+01-02 11:42:26.662  4547  4547 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:26.665  4547  4547 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:42:26.666  4547  4547 I WHOST   : ok .PlayerWidget first layout
+01-02 11:42:26.667  4547  4547 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:42:26.668  4547  4547 I WHOST   : ok .PlayerWidget bound
+01-02 11:42:26.668  4547  4547 I WHOST   : ok all providers 9
+01-02 11:42:37.035  4598  4598 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:37.050  4598  4598 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:42:37.092  4598  4598 I WHOST   : ok .AskWidget first layout
+01-02 11:42:37.112  4598  4598 I WHOST   : ok .AskWidget preview layout
+01-02 11:42:37.120  4598  4598 I WHOST   : ok .AskWidget bound
+01-02 11:42:37.120  4598  4598 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:37.123  4598  4598 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:42:37.123  4598  4598 I WHOST   : ok .TalksWidget first layout
+01-02 11:42:37.124  4598  4598 I WHOST   : ok .TalksWidget preview layout
+01-02 11:42:37.130  4598  4598 I WHOST   : ok .TalksWidget bound
+01-02 11:42:37.130  4598  4598 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:37.139  4598  4598 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:42:37.139  4598  4598 I WHOST   : ok .DayWidget first layout
+01-02 11:42:37.140  4598  4598 I WHOST   : ok .DayWidget preview layout
+01-02 11:42:37.153  4598  4598 I WHOST   : ok .DayWidget bound
+01-02 11:42:37.154  4598  4598 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:37.156  4598  4598 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:42:37.159  4598  4598 I WHOST   : ok .ConnectWidget first layout
+01-02 11:42:37.160  4598  4598 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:42:37.166  4598  4598 I WHOST   : ok .ConnectWidget bound
+01-02 11:42:37.166  4598  4598 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:37.172  4598  4598 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:42:37.178  4598  4598 I WHOST   : ok .VionWidget first layout
+01-02 11:42:37.179  4598  4598 I WHOST   : ok .VionWidget preview layout
+01-02 11:42:37.182  4598  4598 I WHOST   : ok .VionWidget bound
+01-02 11:42:37.182  4598  4598 I WHOST   : ok all providers 9
+01-02 11:42:47.222  4698  4698 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:47.238  4698  4698 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:42:47.241  4698  4698 I WHOST   : ok .WeatherWidget first layout
+01-02 11:42:47.243  4698  4698 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:42:47.243  4698  4698 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:47.247  4698  4698 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:42:47.248  4698  4698 I WHOST   : ok .RatesWidget first layout
+01-02 11:42:47.249  4698  4698 I WHOST   : ok .RatesWidget preview layout
+01-02 11:42:47.249  4698  4698 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:47.252  4698  4698 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:42:47.252  4698  4698 I WHOST   : ok .BalanceWidget first layout
+01-02 11:42:47.253  4698  4698 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:42:47.253  4698  4698 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:47.254  4698  4698 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:42:47.254  4698  4698 I WHOST   : ok .PlayerWidget first layout
+01-02 11:42:47.255  4698  4698 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:42:47.255  4698  4698 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:47.257  4698  4698 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:42:47.257  4698  4698 I WHOST   : ok .AskWidget first layout
+01-02 11:42:47.259  4698  4698 I WHOST   : ok .AskWidget preview layout
+01-02 11:42:47.259  4698  4698 I WHOST   : ok all providers 9
+01-02 11:42:57.710  4760  4760 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:57.720  4760  4760 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:42:57.734  4760  4760 I WHOST   : ok .TalksWidget first layout
+01-02 11:42:57.735  4760  4760 I WHOST   : ok .TalksWidget preview layout
+01-02 11:42:57.735  4760  4760 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:57.739  4760  4760 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:42:57.739  4760  4760 I WHOST   : ok .DayWidget first layout
+01-02 11:42:57.740  4760  4760 I WHOST   : ok .DayWidget preview layout
+01-02 11:42:57.740  4760  4760 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:57.741  4760  4760 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:42:57.742  4760  4760 I WHOST   : ok .ConnectWidget first layout
+01-02 11:42:57.742  4760  4760 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:42:57.742  4760  4760 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:42:57.745  4760  4760 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:42:57.746  4760  4760 I WHOST   : ok .VionWidget first layout
+01-02 11:42:57.747  4760  4760 I WHOST   : ok .VionWidget preview layout
+01-02 11:42:57.751  4760  4760 I WHOST   : ok all providers 9
+01-02 11:43:07.520  4760  4760 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.520  4760  4760 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:43:07.521  4760  4760 I WHOST   : ok .TalksWidget first layout
+01-02 11:43:07.523  4760  4760 I WHOST   : ok .TalksWidget preview layout
+01-02 11:43:07.526  4760  4760 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.526  4760  4760 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:43:07.526  4760  4760 I WHOST   : ok .DayWidget first layout
+01-02 11:43:07.529  4760  4760 I WHOST   : ok .DayWidget preview layout
+01-02 11:43:07.530  4760  4760 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.534  4760  4760 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:43:07.535  4760  4760 I WHOST   : ok .ConnectWidget first layout
+01-02 11:43:07.542  4760  4760 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:43:07.542  4760  4760 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.908  4811  4811 I WHOST   : ok .WeatherWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.935  4811  4811 I WHOST   : ok .WeatherWidget preview image 600x384
+01-02 11:43:07.939  4811  4811 I WHOST   : ok .WeatherWidget first layout
+01-02 11:43:07.940  4811  4811 I WHOST   : ok .WeatherWidget preview layout
+01-02 11:43:07.944  4811  4811 I WHOST   : ok .WeatherWidget bound
+01-02 11:43:07.944  4811  4811 I WHOST   : ok .RatesWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.951  4811  4811 I WHOST   : ok .RatesWidget preview image 475x341
+01-02 11:43:07.953  4811  4811 I WHOST   : ok .RatesWidget first layout
+01-02 11:43:07.955  4811  4811 I WHOST   : ok .RatesWidget preview layout
+01-02 11:43:07.956  4811  4811 I WHOST   : ok .RatesWidget bound
+01-02 11:43:07.956  4811  4811 I WHOST   : ok .BalanceWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.960  4811  4811 I WHOST   : ok .BalanceWidget preview image 475x525
+01-02 11:43:07.961  4811  4811 I WHOST   : ok .BalanceWidget first layout
+01-02 11:43:07.962  4811  4811 I WHOST   : ok .BalanceWidget preview layout
+01-02 11:43:07.964  4811  4811 I WHOST   : ok .BalanceWidget bound
+01-02 11:43:07.964  4811  4811 I WHOST   : ok .PlayerWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.971  4811  4811 I WHOST   : ok .PlayerWidget preview image 600x187
+01-02 11:43:07.971  4811  4811 I WHOST   : ok .PlayerWidget first layout
+01-02 11:43:07.972  4811  4811 I WHOST   : ok .PlayerWidget preview layout
+01-02 11:43:07.976  4811  4811 I WHOST   : ok .PlayerWidget bound
+01-02 11:43:07.976  4811  4811 I WHOST   : ok .AskWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:07.980  4811  4811 I WHOST   : ok .AskWidget preview image 1575x635
+01-02 11:43:07.981  4811  4811 I WHOST   : ok .AskWidget first layout
+01-02 11:43:07.986  4811  4811 I WHOST   : ok .AskWidget preview layout
+01-02 11:43:07.988  4811  4811 I WHOST   : ok .AskWidget bound
+01-02 11:43:07.989  4811  4811 I WHOST   : ok all providers 9
+01-02 11:43:18.548  4871  4871 I WHOST   : ok .TalksWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:18.553  4871  4871 I WHOST   : ok .TalksWidget preview image 1575x974
+01-02 11:43:18.557  4871  4871 I WHOST   : ok .TalksWidget first layout
+01-02 11:43:18.561  4871  4871 I WHOST   : ok .TalksWidget preview layout
+01-02 11:43:18.579  4871  4871 I WHOST   : ok .TalksWidget bound
+01-02 11:43:18.579  4871  4871 I WHOST   : ok .DayWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:18.585  4871  4871 I WHOST   : ok .DayWidget preview image 1575x1110
+01-02 11:43:18.587  4871  4871 I WHOST   : ok .DayWidget first layout
+01-02 11:43:18.588  4871  4871 I WHOST   : ok .DayWidget preview layout
+01-02 11:43:18.590  4871  4871 I WHOST   : ok .DayWidget bound
+01-02 11:43:18.590  4871  4871 I WHOST   : ok .ConnectWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:18.591  4871  4871 I WHOST   : ok .ConnectWidget preview image 1575x331
+01-02 11:43:18.592  4871  4871 I WHOST   : ok .ConnectWidget first layout
+01-02 11:43:18.594  4871  4871 I WHOST   : ok .ConnectWidget preview layout
+01-02 11:43:18.598  4871  4871 I WHOST   : ok .ConnectWidget bound
+01-02 11:43:18.598  4871  4871 I WHOST   : ok .VionWidget apk /data/app/~~beWFFAjjuiaZA3jzPc_bLw==/space.vvvion.app-lwYyErsWOAwKy1BQlFjwHQ==/base.apk
+01-02 11:43:18.605  4871  4871 I WHOST   : ok .VionWidget preview image 1247x1378
+01-02 11:43:18.607  4871  4871 I WHOST   : ok .VionWidget first layout
+01-02 11:43:18.609  4871  4871 I WHOST   : ok .VionWidget preview layout
+01-02 11:43:18.625  4871  4871 I WHOST   : ok .VionWidget bound
+01-02 11:43:18.625  4871  4871 I WHOST   : ok all providers 9
