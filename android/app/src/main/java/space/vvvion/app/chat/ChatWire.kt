@@ -3,9 +3,14 @@ package space.vvvion.app
 import android.content.Context
 import android.webkit.CookieManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
@@ -121,9 +126,21 @@ internal class BackendWire(context: Context) : ChatWire {
         .header("Accept", "application/json").header("Origin", DesktopQrProtocol.ORIGIN)
         .header("X-VVVion-App", "1").header("X-VVVion-Lang", chatLang())
 
+    /** A socket does not hear that the thread is interrupted: whoever leaves closes the request itself, so nothing is loaded for nobody. */
+    private suspend fun <T> heard(client: OkHttpClient, request: Request, read: (Response) -> T): T {
+        val call = client.newCall(request)
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        try {
+            return coroutineScope {
+                val leaving = launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { if (!done.get()) call.cancel() } }
+                try { runInterruptible(Dispatchers.IO) { call.execute().use(read) } } finally { done.set(true); leaving.cancel() }
+            }
+        } catch (error: IOException) { currentCoroutineContext().ensureActive(); throw error }
+    }
+
     private suspend fun call(client: OkHttpClient, request: Request): JSONObject = withContext(Dispatchers.IO) {
         try {
-            runInterruptible { client.newCall(request).execute().use(::answer) }
+            heard(client, request, ::answer)
         } catch (error: WireError) { throw error }
         catch (error: IOException) { throw WireError(0, tr("Нет связи", "No connection", "Байланыс жоқ")) }
     }
@@ -173,10 +190,8 @@ internal class BackendWire(context: Context) : ChatWire {
 
     override suspend fun download(path: String, into: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val part = File(into.path + ".part")
-        val call = http.newCall(request(path).build())
         try {
-            runInterruptible {
-                call.execute().use { response ->
+            heard(http, request(path).build()) { response ->
                     if (!response.isSuccessful) answer(response)
                     val body = response.body ?: throw IOException("empty")
                     val total = body.contentLength()
@@ -193,22 +208,21 @@ internal class BackendWire(context: Context) : ChatWire {
                             if (total > 0) onProgress(done.toFloat() / total)
                         }
                     }
-                }
             }
             if (!part.renameTo(into)) throw IOException("rename")
-        } catch (error: CancellationException) { call.cancel(); part.delete(); throw error }
+        } catch (error: CancellationException) { part.delete(); throw error }
         catch (error: IOException) { part.delete(); throw error as? WireError ?: WireError(0, tr("Файл не загрузился", "The file did not load", "Файл жүктелмеді")) }
     }
 
     /** A file of the site by its own address, up to 80 MB. */
     override suspend fun fetch(address: String, into: File) = withContext(Dispatchers.IO) {
         try {
-            runInterruptible { pictures.newCall(Request.Builder().url(address).build()).execute().use { response ->
+            heard(pictures, Request.Builder().url(address).build()) { response ->
                 if (!response.isSuccessful) throw WireError(response.code, httpText(response.code))
                 into.parentFile?.mkdirs()
                 into.outputStream().use { out -> val input = (response.body ?: throw IOException("empty")).byteStream(); val buffer = ByteArray(64 * 1024); var total = 0L
                     while (true) { val n = input.read(buffer); if (n < 0) break; total += n; if (total > DOC_BYTES) throw WireError(413, httpText(413)); out.write(buffer, 0, n) } }
-            } }
+            }
         } catch (error: WireError) { throw error } catch (error: IOException) { throw WireError(0, tr("Файл не загрузился", "The file did not load", "Файл жүктелмеді")) }
     }
     override suspend fun transcribe(file: File, mime: String): String {
@@ -221,11 +235,11 @@ internal class BackendWire(context: Context) : ChatWire {
     override suspend fun make(path: String, body: JSONObject, into: File) = sound(request(path).header("Idempotency-Key", UUID.randomUUID().toString()).post(body.toString().toRequestBody(json)).build(), patient, into)
     private suspend fun sound(asked: Request, by: OkHttpClient, into: File) = withContext(Dispatchers.IO) {
         try {
-            runInterruptible { by.newCall(asked).execute().use { response ->
+            heard(by, asked) { response ->
                 if (!response.isSuccessful) answer(response)
                 into.parentFile?.mkdirs()
                 into.outputStream().use { out -> (response.body ?: throw IOException("empty")).byteStream().copyTo(out) }
-            } }
+            }
             Unit
         } catch (error: WireError) { throw error } catch (error: IOException) { throw WireError(0, tr("Озвучка не загрузилась", "The speech did not load", "Дыбыс жүктелмеді")) }
     }

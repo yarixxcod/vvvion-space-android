@@ -23,13 +23,15 @@ import java.util.concurrent.Executors;
  */
 final class HttpDownload implements Runnable {
     static final Map<Integer, HttpDownload> ACTIVE = new ConcurrentHashMap<>();
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(2, r -> { Thread t = new Thread(r, "vv-download"); t.setDaemon(true); return t; });
     static final int MAX_PARALLEL = 3;
+    private static final ExecutorService POOL = Executors.newFixedThreadPool(MAX_PARALLEL, r -> { Thread t = new Thread(r, "vv-download"); t.setDaemon(true); return t; });
 
     interface Ui { void toast(String msg); }
 
     final Context app; final String url, ua, mimeHint; final String nameHint; final int id; final Ui ui;
     volatile boolean cancelled;
+    private volatile HttpURLConnection line;
+    private final Object pause = new Object();
     private long lastNote = 0;
 
     private HttpDownload(Context app, String url, String ua, String name, String mime, Ui ui) {
@@ -45,8 +47,19 @@ final class HttpDownload implements Runnable {
         return true;
     }
 
-    static void cancel(int id) { HttpDownload d = ACTIVE.get(id); if (d != null) d.cancelled = true; }
-    static void cancelAll() { for (HttpDownload d : ACTIVE.values()) d.cancelled = true; }
+    static void cancel(int id) { HttpDownload d = ACTIVE.get(id); if (d != null) d.leave(); }
+    static void cancelAll() { for (HttpDownload d : ACTIVE.values()) d.leave(); }
+    /** A silent server would hold the reading for 25 seconds: the line is closed from the side, not on the main thread. */
+    private void leave() {
+        cancelled = true;
+        synchronized (pause) { pause.notifyAll(); }
+        HttpURLConnection c = line;
+        if (c != null) new Thread(() -> { try { c.disconnect(); } catch (RuntimeException ignored) {} }, "vv-download-stop").start();
+    }
+    private void rest(long ms) throws InterruptedException {
+        long until = SystemClock.elapsedRealtime() + ms;
+        synchronized (pause) { for (long left = ms; left > 0 && !cancelled; left = until - SystemClock.elapsedRealtime()) pause.wait(left); }
+    }
 
     private static final class Resp { HttpURLConnection c; int code; String url; }
 
@@ -55,6 +68,8 @@ final class HttpDownload implements Runnable {
         for (int hop = 0; hop <= DownloadPolicy.MAX_REDIRECTS; hop++) {
             if (!cur.startsWith("https://")) throw new IOException("https only");
             HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+            line = c;
+            if (cancelled) throw new IOException("cancelled");
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setConnectTimeout(15_000); c.setReadTimeout(25_000);
@@ -88,7 +103,8 @@ final class HttpDownload implements Runnable {
                 try {
                     long offset = sink == null ? 0 : sink.written;
                     Resp r = connect(offset); c = r.c;
-                    if (r.code == 416 && offset > 0 && total > 0 && offset >= total) { ok = true; break; }   // everything was already written
+                    // Everything was already written: the server says the size itself when it was not known before.
+                    if (r.code == 416 && offset > 0 && offset == (total > 0 ? total : DownloadPolicy.sizeOf416(c.getHeaderField("Content-Range")))) { ok = true; break; }
                     if (r.code == 200) {
                         if (offset > 0 && sink != null) sink.restart();        // server ignored Range: start over
                         total = c.getContentLengthLong();
@@ -98,7 +114,7 @@ final class HttpDownload implements Runnable {
                         total = cr[2];
                     } else if (DownloadPolicy.retryableStatus(r.code)) {
                         throw new IOException("http " + r.code);
-                    } else { failure = DownloadPolicy.statusMessage(r.code); break; }
+                    } else { failure = statusText(r.code); break; }
                     if (sink == null) {
                         String cd = c.getHeaderField("Content-Disposition");
                         String ct = c.getContentType(); if (ct != null) { int i = ct.indexOf(';'); ct = (i < 0 ? ct : ct.substring(0, i)).trim().toLowerCase(java.util.Locale.ROOT); }
@@ -119,10 +135,11 @@ final class HttpDownload implements Runnable {
                     if (total > 0 && sink.written < total) throw new IOException("short body " + sink.written + "/" + total);
                     ok = true; break;
                 } catch (IOException e) {
+                    if (cancelled) break;
                     if (attempt >= DownloadPolicy.MAX_ATTEMPTS) { failure = app.getString(R.string.dl_no_connection); break; }
                     DownloadNotes.progress(app, id, name == null ? app.getString(R.string.dl_file) : name, sink == null ? 0 : sink.written, total);
-                    try { Thread.sleep(DownloadPolicy.retryDelayMs(attempt)); } catch (InterruptedException ie) { cancelled = true; }
-                } finally { if (c != null) c.disconnect(); }
+                    try { rest(DownloadPolicy.retryDelayMs(attempt)); } catch (InterruptedException ie) { cancelled = true; }
+                } finally { line = null; if (c != null) c.disconnect(); }
             }
             if (cancelled) {
                 if (sink != null) sink.abort();
@@ -140,6 +157,13 @@ final class HttpDownload implements Runnable {
             if (sink != null) sink.abort();
             DownloadNotes.failed(app, id, name == null ? app.getString(R.string.dl_file) : name, app.getString(R.string.dl_failed)); Diag.count("dlFail"); ui.toast(app.getString(R.string.dl_failed));
         } finally { ACTIVE.remove(id); }
+    }
+
+    private String statusText(int code) {
+        return switch (DownloadPolicy.statusKind(code)) {
+            case "access" -> app.getString(R.string.dl_no_access); case "gone" -> app.getString(R.string.dl_gone); case "big" -> app.getString(R.string.dl_too_big);
+            default -> app.getString(R.string.dl_server_error, code);
+        };
     }
 
     private static long freeBytes() {

@@ -25,7 +25,7 @@ public final class CaptureProvider extends ContentProvider {
 
     /** A fresh, not yet existing file + the content:// URI that points to it. */
     static File newFile(Context c, String ext) {
-        return new File(dir(c), "cap_" + System.currentTimeMillis() + "_" + (int) (Math.random() * 9999) + "." + ext);
+        return new File(dir(c), "cap_" + System.currentTimeMillis() + "_" + java.util.UUID.randomUUID().toString().substring(0, 8) + "." + ext);
     }
 
     static Uri uriFor(Context c, File f) {

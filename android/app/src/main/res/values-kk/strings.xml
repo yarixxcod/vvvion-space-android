@@ -80,4 +80,7 @@
     <string name="wl_vion">Вион</string>
     <string name="wl_care">Қатарынан күн: 5</string>
     <string name="wl_pet">Сипау</string>
+    <string name="dl_no_access">Файлға қолжетімділік жоқ. Аккаунтқа кіріп, қайталаңыз.</string>
+    <string name="dl_gone">Файл табылмады немесе өшірілген.</string>
+    <string name="dl_server_error">Сервер %1$d қатесімен жауап берді.</string>
 </resources>

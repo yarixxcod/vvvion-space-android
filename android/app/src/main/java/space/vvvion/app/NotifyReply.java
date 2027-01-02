@@ -68,7 +68,8 @@ public final class NotifyReply extends BroadcastReceiver {
                 AppNotifier.replied(app, spec, message, error != null ? app.getString(R.string.notify_not_sent, error)
                     : app.getString(model ? R.string.notify_thinking : R.string.notify_sent));
                 Diag.count(error == null ? "replySent" : "replyFailed");
-            } catch (Throwable ignored) {
+            } catch (Throwable broken) {   // the notification must not say "sending" for ever
+                AppNotifier.replied(app, spec, message, app.getString(R.string.notify_not_sent, app.getString(R.string.notify_no_network)));
             } finally { pending.finish(); }
         }, "vv-reply").start();
     }

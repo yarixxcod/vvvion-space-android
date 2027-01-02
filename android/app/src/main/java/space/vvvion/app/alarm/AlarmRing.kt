@@ -112,7 +112,7 @@ class AlarmService : Service() {
         quiet()
         sound(row)
         if (MainActivity.isForeground()) try { startActivity(Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: RuntimeException) { }
-        val most = if (row.timer) 3 * 60_000L else 10 * 60_000L
+        val most = most(row)
         lock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vvvion:alarm")?.apply { setReferenceCounted(false); acquire(most + 10_000) }
         val from = System.currentTimeMillis()
         hand.postDelayed({ AlarmNotes.missed(this, row, from); end(this) }, most)
@@ -154,12 +154,18 @@ class AlarmService : Service() {
     companion object {
         /** What rings at this moment; the screen follows it. */
         internal var now by mutableStateOf<Alarm?>(null); private set
+        private fun most(row: Alarm) = if (row.timer) 3 * 60_000L else 10 * 60_000L
         internal fun start(app: Context, row: Alarm) {
             now = row
             val intent = Intent(app, AlarmService::class.java)
             try { if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent) else app.startService(intent) }
             // Android refused the service: at least the full-screen notification comes.
-            catch (_: RuntimeException) { try { app.getSystemService(NotificationManager::class.java)?.notify(AlarmNotes.NOTE, AlarmNotes.ringing(app, row)) } catch (_: RuntimeException) { } }
+            catch (_: RuntimeException) {
+                try { app.getSystemService(NotificationManager::class.java)?.notify(AlarmNotes.NOTE, AlarmNotes.ringing(app, row)) } catch (_: RuntimeException) { }
+                // There is no service to count the time: the screen must not stay for ever.
+                val from = System.currentTimeMillis()
+                Handler(Looper.getMainLooper()).postDelayed({ if (now === row) { AlarmNotes.missed(app, row, from); end(app) } }, most(row))
+            }
         }
         internal fun stop(app: Context) { now = null; app.stopService(Intent(app, AlarmService::class.java)); app.getSystemService(NotificationManager::class.java)?.cancel(AlarmNotes.NOTE) }
         internal fun end(app: Context) { stop(app); AlarmBook.pull(app) }

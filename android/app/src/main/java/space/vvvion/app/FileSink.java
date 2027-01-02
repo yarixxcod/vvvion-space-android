@@ -61,25 +61,30 @@ final class FileSink {
             if (gdir != null && !d.isDirectory()) { d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS); //noinspection ResultOfMethodCallIgnored
                 d.mkdirs(); gdir = null; }
             s.gallery = gdir != null;
-            s.finalFile = unique(d, name);
-            s.name = s.finalFile.getName();
-            s.file = new File(d, s.name + ".part");
-            s.out = new BufferedOutputStream(new FileOutputStream(s.file), 64 * 1024);
+            synchronized (NAMES) {   // two files of one name at the same time must not write into one ".part"
+                s.finalFile = unique(d, name);
+                s.name = s.finalFile.getName();
+                s.file = new File(d, s.name + ".part");
+                s.out = new BufferedOutputStream(new FileOutputStream(s.file), 64 * 1024);
+            }
             Pending.add(s.app, "f:" + s.file.getAbsolutePath());
         }
         return s;
     }
 
     static final String ALBUM = "VVVion";
+    private static final Object NAMES = new Object();
 
     /** 3.0.8: a temporary copy in cacheDir/captures for the share sheet (served by {@link CaptureProvider}, removed after a day). */
     boolean share;
     static FileSink openShare(Context app, String name, String mime) throws IOException {
         FileSink s = new FileSink(app.getApplicationContext(), name, mime);
         s.share = true;
-        s.file = unique(CaptureProvider.dir(s.app), name);
-        s.name = s.file.getName();
-        s.out = new BufferedOutputStream(new FileOutputStream(s.file), 64 * 1024);
+        synchronized (NAMES) {
+            s.file = unique(CaptureProvider.dir(s.app), name);
+            s.name = s.file.getName();
+            s.out = new BufferedOutputStream(new FileOutputStream(s.file), 64 * 1024);
+        }
         return s;
     }
 
@@ -153,12 +158,13 @@ final class FileSink {
         } catch (Exception ignored) {}
     }
 
+    private static boolean free(File f) { return !f.exists() && !new File(f.getPath() + ".part").exists(); }
     static File unique(File dir, String name) {
         File f = new File(dir, name);
-        if (!f.exists()) return f;
+        if (free(f)) return f;
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name, ext = dot > 0 ? name.substring(dot) : "";
-        for (int i = 1; i < 1000; i++) { f = new File(dir, base + " (" + i + ")" + ext); if (!f.exists()) return f; }
+        for (int i = 1; i < 1000; i++) { f = new File(dir, base + " (" + i + ")" + ext); if (free(f)) return f; }
         return new File(dir, base + "-" + System.currentTimeMillis() + ext);
     }
 

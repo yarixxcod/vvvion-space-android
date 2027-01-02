@@ -120,7 +120,7 @@ final class AssetCache {
         try {
             if (!"GET".equals(r.getMethod())) return null;
             Map<String, String> rh = r.getRequestHeaders();
-            if (rh != null && (rh.containsKey("Range") || rh.containsKey("range") || rh.containsKey("Authorization"))) return null;
+            if (rh != null && (rh.containsKey("Range") || rh.containsKey("range") || rh.containsKey("Authorization") || rh.containsKey("authorization"))) return null;
             Uri u = r.getUrl();
             int cls = classify(u);
             if (cls == 0) return null;
@@ -200,10 +200,13 @@ final class AssetCache {
         if (code != 200) { c.disconnect(); return null; }   // 3xx / 4xx / 5xx: let the WebView do the request itself
         String ct = c.getContentType();
         String mime = mimeOf(ct), charset = charsetOf(ct);
-        InputStream in = c.getInputStream();
-        if (!storable(c, mime, cls)) return response(mime == null ? "application/octet-stream" : mime, charset, in, 0, origin, false);
+        InputStream in; OutputStream out;
         File tmp = new File(dir, key + "." + System.nanoTime() + ".tmp");
-        OutputStream out = new BufferedOutputStream(new FileOutputStream(tmp));
+        try {
+            in = c.getInputStream();
+            if (!storable(c, mime, cls)) return response(mime == null ? "application/octet-stream" : mime, charset, in, 0, origin, false);
+            out = new BufferedOutputStream(new FileOutputStream(tmp));
+        } catch (IOException | RuntimeException e) { c.disconnect(); throw e; }   // a full disk: the line is not left open
         Properties m = new Properties();
         m.setProperty("mime", mime); if (charset != null) m.setProperty("charset", charset);
         putIf(m, "etag", c.getHeaderField("ETag")); putIf(m, "lm", c.getHeaderField("Last-Modified"));
@@ -368,7 +371,7 @@ final class AssetCache {
         try (InputStream in = new FileInputStream(f)) { Properties p = new Properties(); p.load(in); return p; } catch (IOException e) { return null; }
     }
     private static void writeMeta(File f, Properties p) throws IOException {
-        File t = new File(f.getPath() + ".tmp");
+        File t = new File(f.getPath() + "." + System.nanoTime() + ".tmp");   // two threads may write one description
         try (OutputStream o = new FileOutputStream(t)) { p.store(o, null); }
         if (!t.renameTo(f)) { //noinspection ResultOfMethodCallIgnored
             t.delete(); }

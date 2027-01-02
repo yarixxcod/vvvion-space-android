@@ -42,11 +42,18 @@ final class DownloadPolicy {
     /** Transient server/network statuses worth another attempt; 4xx (except 408/429) are final. */
     static boolean retryableStatus(int code) { return code == 408 || code == 429 || (code >= 500 && code <= 599); }
 
-    /** Human message for a final HTTP status. */
-    static String statusMessage(int code) {
-        if (code == 401 || code == 403) return "Нет доступа к файлу. Войдите в аккаунт и повторите.";
-        if (code == 404 || code == 410) return "Файл не найден или удалён.";
-        if (code == 413) return "Файл слишком большой.";
-        return "Сервер ответил ошибкой " + code + ".";
+    /** "bytes *&#47;1000" of a 416 answer: the size of the whole file; -1 when it is not said. */
+    static long sizeOf416(String h) {
+        if (h == null) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*bytes\\s+\\*/(\\d{1,18})\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(h);
+        return m.matches() ? Long.parseLong(m.group(1)) : -1;
+    }
+
+    /** Which words a final HTTP status needs; the words themselves are in the resources, in the language of the phone. */
+    static String statusKind(int code) {
+        if (code == 401 || code == 403) return "access";
+        if (code == 404 || code == 410) return "gone";
+        if (code == 413) return "big";
+        return "error";
     }
 }

@@ -19,7 +19,7 @@ cd android
 
 Результат: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-[GitHub Actions](https://github.com/yarixxcod/vvvion-space-android/actions/workflows/android-hybrid.yml) автоматически собирает Debug APK после изменений Android-кода в рабочей ветке, проверяет release/R8 и запускает тест установленного APK на Android 16. В завершённом запуске скачайте Artifact `vvvion-space-android-N`: внутри APK с версией в имени и `SHA256SUMS.txt`. Отдельные Artifacts содержат lint/test reports и снимки эмулятора. Повторить существующий запуск можно через **Re-run jobs**. Пока default branch репозитория — `main` с начальным README, открывайте исходники по ссылке на `uiux-polish-3.0.1`; основной `main` при переносе не изменялся.
+[GitHub Actions](https://github.com/yarixxcod/vvvion-space-android/actions/workflows/android-hybrid.yml) автоматически собирает Debug APK после изменений Android-кода в рабочей ветке, проверяет release/R8 и запускает тест установленного APK на Android 16. В завершённом запуске скачайте Artifact `vvvion-space-android-N`: внутри APK с версией в имени и `SHA256SUMS.txt`. Отдельные Artifacts содержат lint/test reports и снимки эмулятора. Повторить существующий запуск можно через **Re-run jobs**. В `main` лежит только начальный README. Код последней версии — в самой новой ветке `release/android-*`, что в ней и с чего продолжить, написано в `AGENTS.md`.
 
 Сборка не требует Node.js, веб-репозитория, Vercel, доступа к Neon или ключей серверных API.
 

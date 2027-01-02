@@ -81,4 +81,7 @@
     <string name="wl_vion">Vion</string>
     <string name="wl_care">Days of care: 5</string>
     <string name="wl_pet">Pet</string>
+    <string name="dl_no_access">No access to the file. Sign in and try again.</string>
+    <string name="dl_gone">The file was not found or was deleted.</string>
+    <string name="dl_server_error">The server answered with error %1$d.</string>
 </resources>

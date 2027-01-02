@@ -42,6 +42,7 @@ public class DownloadPolicyTest {
         assertEquals(20_000, DownloadPolicy.retryDelayMs(9));
         assertTrue(DownloadPolicy.retryableStatus(503)); assertTrue(DownloadPolicy.retryableStatus(429));
         assertFalse(DownloadPolicy.retryableStatus(404)); assertFalse(DownloadPolicy.retryableStatus(403));
-        assertTrue(DownloadPolicy.statusMessage(403).contains("доступа"));
+        assertEquals("access", DownloadPolicy.statusKind(403)); assertEquals("gone", DownloadPolicy.statusKind(404)); assertEquals("error", DownloadPolicy.statusKind(416));
+        assertEquals(1000, DownloadPolicy.sizeOf416("bytes */1000")); assertEquals(-1, DownloadPolicy.sizeOf416("bytes 0-9/1000")); assertEquals(-1, DownloadPolicy.sizeOf416(null));
     }
 }

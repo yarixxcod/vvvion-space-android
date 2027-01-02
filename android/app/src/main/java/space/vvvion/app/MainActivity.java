@@ -49,7 +49,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         + "(function w(){if(document.readyState!=='loading'&&(has()||Date.now()-t0>4000)){var d=0;function f(){if(!d){d=1;go()}}"
         + "if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);setTimeout(f,500)}else setTimeout(w,60)})()})()";
     static volatile MainActivity inst;
-    /** True while the top-level page is https://vvvion.space (or a subdomain). The JS bridge ignores calls otherwise. */
+    /** True while the top-level page is exactly https://vvvion.space. The JS bridge ignores calls otherwise. */
     static volatile boolean trustedPage = false;
     boolean resumed = false, webPaused = false;
     AssetCache cache;

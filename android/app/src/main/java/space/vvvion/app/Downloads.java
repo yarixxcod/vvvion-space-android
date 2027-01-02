@@ -139,7 +139,7 @@ final class Downloads {
             if (s.cancelled) throw new CancellationException();
             if (b64 == null || b64.length() > 512 * 1024) throw new IOException("chunk too big");
             byte[] b = Base64.decode(b64, Base64.DEFAULT);
-            if (s.fs.written + b.length > MAX_BLOB) throw new IOException("too big");
+            if (s.fs.written + b.length > s.expected) throw new IOException("more than was said");   // the size was checked at the beginning
             s.fs.write(b, 0, b.length);
             long now = android.os.SystemClock.uptimeMillis();
             if (!s.share && now - s.lastNote > 500) { s.lastNote = now; DownloadNotes.progress(a, s.nid, s.fs.name, s.fs.written, s.expected); }
@@ -149,8 +149,8 @@ final class Downloads {
             toast(a.getString(R.string.dl_cancelled));
             return false;
         } catch (Exception e) {
-            sinks.remove(id); boolean big = s.fs.written + 1 > MAX_BLOB; s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlFail");
-            toast(a.getString(big ? R.string.dl_too_big : R.string.dl_failed));
+            sinks.remove(id); s.fs.abort(); DownloadNotes.clear(a, s.nid); Diag.count("dlFail");
+            toast(a.getString(R.string.dl_failed));
             return false;
         }
     }
@@ -199,6 +199,7 @@ final class Downloads {
             boolean b64 = head.toLowerCase(Locale.ROOT).contains(";base64");
             String mt = head.split(";")[0];
             if (mt.isEmpty()) mt = mime != null && !mime.isEmpty() ? mime : "text/plain";
+            if (b64 ? body.length() / 4L * 3 > MAX_BLOB : body.length() / 3L > MAX_BLOB) { toast(a.getString(R.string.dl_too_big)); return; }   // before it takes the memory once more
             byte[] data = b64 ? Base64.decode(body, Base64.DEFAULT) : pctBytes(body);
             if (data.length > MAX_BLOB) { toast(a.getString(R.string.dl_too_big)); return; }
             String id = begin(fileName(null, cd, mt), mt, data.length);
@@ -209,7 +210,8 @@ final class Downloads {
                 try { s.fs.write(data, 0, data.length); } catch (IOException e) { fail(id); return; }
             }
             end(id);
-        } catch (Exception e) { toast(a.getString(R.string.dl_failed)); }
+        } catch (OutOfMemoryError e) { toast(a.getString(R.string.dl_too_big)); }
+        catch (Exception e) { toast(a.getString(R.string.dl_failed)); }
     }
 
     /** Gallery success text for photos and videos, Downloads success text otherwise. */

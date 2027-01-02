@@ -259,7 +259,6 @@ public final class VvVpnService extends VpnService implements PlatformInterface,
         VpnMeter.end();
         listen(false);
         noteEnd(VpnJournal.Kind.OFF, ending);
-        session.stop();
         cancelCalls();
         alwaysOn = false;
         lockdown = false;

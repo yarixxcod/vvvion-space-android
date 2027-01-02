@@ -82,10 +82,12 @@ final class VpnMeter implements CommandClientHandler {
     private final String token;
     private final SharedPreferences prefs;
     private final Sums sums = new Sums();
-    private final String source;
-    private final long upBefore, downBefore;
+    private String source = "";
+    private long upBefore, downBefore;
     private volatile CommandClient client;
     private volatile boolean open = true;
+    /** Only in the queue of the work. Without the sums of before nothing may be written. */
+    private boolean ready;
     private ScheduledFuture<?> keeper;
     private long sentAt;
 
@@ -93,6 +95,9 @@ final class VpnMeter implements CommandClientHandler {
         this.app = app;
         this.token = token;
         prefs = app.getSharedPreferences("vpnMeter", Context.MODE_PRIVATE);
+    }
+    /** In the queue of the work, after the meter before this one has written its last sums: read earlier, they would be lost. */
+    private synchronized void recall() {
         String mark = Integer.toHexString(token.hashCode());
         if (!mark.equals(prefs.getString("mark", null)) || prefs.getString("source", null) == null)
             prefs.edit().clear().putString("mark", mark).putString("source", UUID.randomUUID().toString()).apply();
@@ -117,6 +122,8 @@ final class VpnMeter implements CommandClientHandler {
 
     private void connect() {
         if (!open) return;
+        recall();
+        ready = true;
         try {
             Libbox.touch();
             CommandClientOptions options = new CommandClientOptions();
@@ -141,6 +148,7 @@ final class VpnMeter implements CommandClientHandler {
     }
     /** Keeps the sums, and reports them every five minutes, after every 20 MB and at the end. */
     private void keep(boolean last) {
+        if (!ready) return;
         long up, down;
         synchronized (this) { up = upBefore + sums.up; down = downBefore + sums.down; }
         long moved = up + down - prefs.getLong("up", 0) - prefs.getLong("down", 0);

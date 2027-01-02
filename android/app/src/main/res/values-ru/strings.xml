@@ -80,4 +80,7 @@
     <string name="wl_vion">Вион</string>
     <string name="wl_care">Дней заботы подряд: 5</string>
     <string name="wl_pet">Погладить</string>
+    <string name="dl_no_access">Нет доступа к файлу. Войдите в аккаунт и повторите.</string>
+    <string name="dl_gone">Файл не найден или удалён.</string>
+    <string name="dl_server_error">Сервер ответил ошибкой %1$d.</string>
 </resources>
