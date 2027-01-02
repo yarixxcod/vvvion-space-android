@@ -31,8 +31,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download android-4.30.0-signed-ci-53223063751-1 -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
-          gh release download android-4.27.0-signed-ci-53138579816-1 -R "$GITHUB_REPOSITORY" -p '*.apk' -O earlier.apk
+          gh release download android-4.31.0-signed-ci-53289188079-1 -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
+          gh release download android-4.30.0-signed-ci-53223063751-1 -R "$GITHUB_REPOSITORY" -p '*.apk' -O earlier.apk
           bash scripts/widget-host/build.sh "$PWD/host.apk"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
