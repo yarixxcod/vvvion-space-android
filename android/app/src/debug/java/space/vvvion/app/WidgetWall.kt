@@ -14,6 +14,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The widgets of the home screen as the launcher draws them, with sample data. */
+/** What the list of widgets of the launcher shows: the layouts of the previews. */
+internal fun widgetLooks(activity: Activity, light: Boolean): View {
+    val dp = activity.resources.displayMetrics.density
+    val dressed = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or if (light) Configuration.UI_MODE_NIGHT_NO else Configuration.UI_MODE_NIGHT_YES; setLocale(java.util.Locale.forLanguageTag("ru")) })
+    val wall = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding((14 * dp).toInt(), (48 * dp).toInt(), (14 * dp).toInt(), (14 * dp).toInt()) }
+    fun row(vararg all: Triple<Int, Int, Int>) = wall.addView(LinearLayout(activity).apply { for ((wide, tall, layout) in all) { val box = FrameLayout(dressed); box.addView(RemoteViews(dressed.packageName, layout).apply(dressed, box)); addView(box, LinearLayout.LayoutParams((wide * dp).toInt(), (tall * dp).toInt()).apply { setMargins(0, 0, (8 * dp).toInt(), (8 * dp).toInt()) }) } })
+    row(Triple(372, 150, R.layout.widget_look_weather)); row(Triple(372, 120, R.layout.widget_look_player)); row(Triple(372, 70, R.layout.widget_look_ask)); row(Triple(181, 140, R.layout.widget_look_rates), Triple(181, 140, R.layout.widget_look_balance))
+    row(Triple(272, 80, R.layout.widget_look_connect)); row(Triple(372, 222, R.layout.widget_look_talks)); row(Triple(222, 160, R.layout.widget_look_day), Triple(140, 180, R.layout.widget_look_vion))
+    return ScrollView(activity).apply { setBackgroundColor(0xFF4C6B4F.toInt()); addView(wall) }
+}
 internal fun widgetWall(activity: Activity, light: Boolean, more: Boolean): View {
     val app = activity.applicationContext
     ownLang = "ru"

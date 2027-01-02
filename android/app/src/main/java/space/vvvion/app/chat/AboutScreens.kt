@@ -208,6 +208,9 @@ internal fun Fold(title: String, icon: ImageVector? = null, open: Boolean = fals
     }
 }
 /** What this very version brought. It travels with the app, so it never tells of another version. */
-internal fun whatsNew(): Pair<String, List<String>> = "4.30.0" to listOf(
-    tr("Слушальня готова к личному каталогу музыки", "Audio is ready for a personal music catalogue", "Аудио жеке музыка каталогына дайын"),
+internal fun whatsNew(): Pair<String, List<String>> = "4.31.0" to listOf(
+    tr("Вся музыка в одном разделе, а в «Моей музыке» — любимое и песни, которые играют без сети", "All the music in one section, and your liked and offline songs in My music", "Барлық музыка бір бөлімде, ал «Менің музыкамда» — ұнайтындар мен желісіз әндер"),
+    tr("Попросите ИИ: «включи что-то грустное», и музыка заиграет", "Ask the AI to play something sad and the music starts", "ЖИ-ден «мұңды бірдеңе қос» деп сұраңыз, музыка ойнайды"),
+    tr("Нажмите на название чата вверху, чтобы переименовать его", "Tap the name of a chat at the top to rename it", "Чатты қайта атау үшін жоғарыдағы атауын басыңыз"),
+    tr("Виджеты: новый вид, превью в списке и обновление после установки", "Widgets: a new look, previews in the list and a refresh after an update", "Виджеттер: жаңа көрініс, тізімдегі алдын ала көру және жаңартудан кейін сергіту"),
 )

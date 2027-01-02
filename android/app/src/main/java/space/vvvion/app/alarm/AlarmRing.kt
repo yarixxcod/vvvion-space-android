@@ -64,6 +64,7 @@ class AlarmReceiver : BroadcastReceiver() {
             LATER -> AlarmService.put(app)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                 AlarmBook.arm(app)
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Widgets.renew(app) else if (intent.action == Intent.ACTION_BOOT_COMPLETED) Widgets.redraw(app)
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED) try { Reminders.rearm(app) } catch (_: RuntimeException) { }
             }
         }

@@ -57,7 +57,7 @@ internal fun SoundRoom(store: LeisureStore, low: Dp) {
     val host = LocalHost.current
     val music = LocalMusic.current
     val scope = rememberCoroutineScope()
-    var part by remember { mutableStateOf("all") }
+    var part by store::sound
     var adding by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf<PodcastShow?>(null) }
     var about by remember { mutableStateOf<Episode?>(null) }
@@ -66,31 +66,30 @@ internal fun SoundRoom(store: LeisureStore, low: Dp) {
     val catalog = store.catalog?.takeIf { it.total > 0 }
     val mine = store.mine?.takeIf { it.total > 0 || store.left > 0 }
     val online = store.online
-    val tabs = listOfNotNull("all" to tr("Всё", "All", "Бәрі"), ("online" to tr("Музыка", "Music", "Музыка")).takeIf { online != null }, "radio" to tr("Радио", "Radio", "Радио"), ("music" to tr("Музыка VVVion", "VVVion music", "VVVion музыкасы")).takeIf { catalog != null }, "mine" to tr("Моя музыка", "My music", "Менің музыкам"), "podcasts" to tr("Подкасты", "Podcasts", "Подкасттар"))
+    val tabs = listOfNotNull("all" to tr("Всё", "All", "Бәрі"), "music" to tr("Музыка", "Music", "Музыка"), "mine" to tr("Моя музыка", "My music", "Менің музыкам"), "radio" to tr("Радио", "Radio", "Радио"), "podcasts" to tr("Подкасты", "Podcasts", "Подкасттар"))
     fun wants(one: String) = part == "all" || part == one
     Refreshable({ store.loadSound() }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().softTop(), contentPadding = PaddingValues(top = 8.dp, bottom = low + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "tabs") { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) { for ((id, name) in tabs) Chip(name, id == part) { part = id }; if (music != null) Chip(tr("Таймер сна", "Sleep timer", "Ұйқы таймері"), music.sleepAt != 0L, Lucide.Moon) { sleep = true } } }
-            if (music != null && (part == "all" || part == "mine")) {
-                item(key = "wave") { WaveCard(music) }
-                item(key = "dj") { DjCard(music) }
+            if (music != null) {
+                if (part == "all" || part == "mine") item(key = "wave") { WaveCard(music) }
+                if (part == "all" || part == "music") item(key = "dj") { DjCard(music) }
                 if (part == "all" && music.recent.size > 1) item(key = "recent") { Strip(tr("Недавно слушали", "Listened recently", "Жақында тыңдалған"), music.recent, { it.id }) { song -> Disc(song.title, song.artist, song, music) { host.play(music.recent, music.recent.indexOf(song)) } } }
-                val lists = music.lists.filter { it.count > 0 }
+            }
+            if (wants("music")) {
+                item(key = "music") { CommonMusic(store, online, music, host, part == "all", { part = "music" }) { artist = it } }
+                if (catalog != null) shelf(store, false, catalog, "", host, part == "all") { artist = it }
+            }
+            if (part == "mine" && music != null) own(music, host)
+            if (music != null && (part == "all" || part == "mine")) {
+                val lists = music.lists.filter { it.count > 0 && (part == "all" || !it.liked) }
                 if (lists.isNotEmpty()) item(key = "my-lists") { Strip(tr("Мои плейлисты", "My playlists", "Плейлисттерім"), lists, { it.id }) { list -> Disc(listName(list), tracks(list.count), list.face, music, if (list.liked) Lucide.HeartFull else Lucide.Queue) { store.run { music.songsOf(list).takeIf { it.isNotEmpty() }?.let { host.play(it, 0) } } } } }
             }
-            if (online != null && wants("online")) {
-                item(key = "online") { OnlineRoom(store, online, music, host) { artist = it } }
-                if (part == "all") item(key = "online-own") { Row(Modifier.padding(horizontal = 16.dp)) { Chip(tr("Моя музыка с дисков", "My music from the disks", "Дискідегі музыкам"), false, Lucide.Music) { part = "mine" } } }
-            }
+            if (part == "mine" && mine != null) shelf(store, true, mine, tr("Из моего Хранилища", "From my Storage", "Менің Қоймамнан"), host) { artist = it }
             if (wants("radio")) {
                 item(key = "radio-head") { Head(tr("Прямой эфир", "On air", "Тікелей эфир")) }
                 if (part == "all") item(key = "radio") { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { itemsIndexed(RADIO, key = { _, it -> it.stream }) { at, one -> StationCard(one, music, Modifier.width(150.dp)) { if (music?.song?.url == one.stream) music.toggle() else host.play(RADIO.map { it.song }, at) } } } }
                 else items(RADIO.chunked(2), key = { it[0].stream }) { two -> Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { for (one in two) StationCard(one, music, Modifier.weight(1f)) { if (music?.song?.url == one.stream) music.toggle() else host.play(RADIO.map { it.song }, RADIO.indexOf(one)) } } }
-            }
-            if ((part == "music" || part == "all" && online == null) && catalog != null) shelf(store, false, catalog, tr("Музыка VVVion", "VVVion music", "VVVion музыкасы"), host) { artist = it }
-            if (part == "mine" || part == "all" && online == null) {
-                if (mine != null) shelf(store, true, mine, tr("Моя музыка с дисков", "My music from the disks", "Дискідегі музыкам"), host) { artist = it }
-                else if (part == "mine") item(key = "mine-none") { if (store.mine == null) RoomWait(store.soundTrouble) { scope.launch { store.loadSound() } } else Hint(tr("Вашей музыки пока нет", "None of your music yet", "Сіздің музыкаңыз әзірге жоқ"), tr("Загрузите песни на Диск или Мегадиск. Они сами разложатся по исполнителям, альбомам и жанрам.", "Upload songs to the Disk or the Megadisk. They sort themselves by artist, album and genre.", "Әндерді Дискіге не Мегадискіге жүктеңіз. Олар өздері реттеледі."), action = tr("Открыть Хранилище", "Open Storage", "Қойманы ашу")) { host.open("$SITE/disk") } }
             }
             if (wants("podcasts")) podcasts(store, music, host, { adding = true }, { show = it }) { about = it }
         }
@@ -195,14 +194,15 @@ private fun StationCard(one: RadioStation, music: MusicStore?, modifier: Modifie
 
 // ---------- the shelves of music ----------
 
-private fun LazyListScope.shelf(store: LeisureStore, own: Boolean, shelf: MusicShelf, title: String, host: ChatHost, onArtist: (String) -> Unit) {
+/** [brief]: among the other sections only the playlists and what is new. */
+private fun LazyListScope.shelf(store: LeisureStore, own: Boolean, shelf: MusicShelf, title: String, host: ChatHost, brief: Boolean = false, onArtist: (String) -> Unit) {
     val id = if (own) "own" else "site"
-    item(key = "$id-head") { Head(title) { Tag("${shelf.total}", LocalPalette.current.muted) } }
-    item(key = "$id-tools") { ShelfTools(store, own) }
+    if (title.isNotEmpty()) item(key = "$id-head") { Head(title) { Tag("${shelf.total}", LocalPalette.current.muted) } }
+    if (!brief) item(key = "$id-tools") { ShelfTools(store, own) }
     if (own && store.left > 0) item(key = "$id-left") { Text(tr("Разбираю музыку: осталось ${store.left}", "Sorting the music: ${store.left} left", "Музыканы реттеудемін: ${store.left} қалды"), Modifier.padding(horizontal = 20.dp), color = LocalPalette.current.muted, fontSize = 14.sp) }
-    if (shelf.lists.isNotEmpty()) item(key = "$id-lists") { Strip(tr("Плейлисты VVVion", "VVVion playlists", "VVVion плейлистері"), shelf.lists, { it.id }) { list -> Disc(list.name, list.about.ifEmpty { tracks(list.count) }, list.cover, Lucide.Queue, false) { start(store, own, "list=" + list.id, host) } } }
-    store.chart?.takeIf { !own && it.all.isNotEmpty() }?.let { chart -> item(key = "$id-chart") { Chart(chart) } }
-    if (shelf.fresh.isNotEmpty()) { item(key = "$id-new") { Head(tr("Новое", "New", "Жаңа")) }; itemsIndexed(shelf.fresh.take(6), key = { _, it -> "$id-new-" + it.src }) { at, song -> SongLine(song, shelf.fresh, at) } }
+    if (shelf.lists.isNotEmpty()) item(key = "$id-lists") { Strip(tr("Плейлисты", "Playlists", "Плейлисттер"), shelf.lists, { it.id }) { list -> Disc(list.name, list.about.ifEmpty { tracks(list.count) }, list.cover, Lucide.Queue, false) { start(store, own, "list=" + list.id, host) } } }
+    if (shelf.fresh.isNotEmpty()) { item(key = "$id-new") { Head(tr("Новое в VVVion", "New in VVVion", "VVVion жаңалығы")) }; itemsIndexed(shelf.fresh.take(6), key = { _, it -> "$id-new-" + it.src }) { at, song -> SongLine(song, shelf.fresh, at) } }
+    if (brief) return
     if (shelf.faces.isNotEmpty()) item(key = "$id-faces") { Strip(tr("Исполнители", "Artists", "Орындаушылар"), shelf.faces, { it.key }) { one -> Disc(one.name, one.about.ifEmpty { tracks(one.count) }, one.image, Lucide.Person, true) { onArtist(one.name) } } }
     val mixes = shelf.mixes.filter { it.id != "day" }
     if (mixes.isNotEmpty()) item(key = "$id-mixes") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Head(tr("Собрано по жанрам", "Made by genre", "Жанр бойынша")); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) { for (mix in mixes) Chip("${mix.name}  ${mix.count}", false, Icons.Play) { start(store, own, "mix=" + escape(mix.id), host) } } } }
@@ -211,9 +211,9 @@ private fun LazyListScope.shelf(store: LeisureStore, own: Boolean, shelf: MusicS
 private fun tracks(count: Int) = tr("Треков: $count", "Tracks: $count", "Трек: $count")
 private fun start(store: LeisureStore, own: Boolean, pick: String, host: ChatHost, mixed: Boolean = false, done: () -> Unit = {}) = store.run(done) { val songs = store.songs(own, pick); if (songs.isEmpty()) store.context.toast(tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос")) else host.play(if (mixed) songs.shuffled() else songs, 0) }
 
-/** Search, the chart and the new albums of the big catalogue. */
+/** All the music in one place: one search, one chart, then everything else. What is connected only adds to it and is not told apart. */
 @Composable
-private fun OnlineRoom(store: LeisureStore, shelf: OnlineShelf, music: MusicStore?, host: ChatHost, onArtist: (String) -> Unit) {
+private fun CommonMusic(store: LeisureStore, shelf: OnlineShelf?, music: MusicStore?, host: ChatHost, brief: Boolean, onWhole: () -> Unit, onArtist: (String) -> Unit) {
     val p = LocalPalette.current
     var find by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var found by remember { mutableStateOf<Pair<String, OnlineFound>?>(null) }
@@ -225,10 +225,11 @@ private fun OnlineRoom(store: LeisureStore, shelf: OnlineShelf, music: MusicStor
         trouble = null
         if (text.length < 2) { found = null; return@LaunchedEffect }
         kotlinx.coroutines.delay(400)
-        try { found = text to store.findOnline(text) } catch (error: WireError) { trouble = error.message }
+        try { found = text to store.findMusic(text) } catch (error: WireError) { trouble = error.message }
     }
     fun open(pick: String) = store.run({}) { val songs = store.onlineSongs(pick); if (songs.isEmpty()) store.context.toast(tr("Здесь пока пусто", "Nothing here yet", "Мұнда әзірге бос")) else host.play(songs, 0) }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        if (brief) Head(tr("Музыка", "Music", "Музыка")) { Chip(tr("Вся музыка", "All music", "Барлық музыка"), false) { onWhole() } }
         val hint = tr("Песня, исполнитель или альбом", "A song, an artist or an album", "Ән, орындаушы не альбом")
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(50.dp).clip(CircleShape).background(p.elev).border(1.dp, p.line, CircleShape).padding(start = 17.dp, end = 4.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
             Glyph(Lucide.Find, 18.dp, p.muted)
@@ -248,14 +249,32 @@ private fun OnlineRoom(store: LeisureStore, shelf: OnlineShelf, music: MusicStor
             }
             return@Column
         }
-        if (shelf.liked > 0) Row(Modifier.padding(horizontal = 16.dp)) { Chip(tr("Мне нравится: ", "Liked: ", "Ұнайтындар: ") + shelf.liked, false, Icons.Play) { open("liked") } }
-        if (shelf.chart.isNotEmpty()) {
+        if (shelf == null || shelf.chart.isEmpty()) store.chart?.takeIf { it.all.isNotEmpty() }?.let { Chart(it) }
+        else {
             Head(tr("Чарт", "Chart", "Чарт"))
             Column { shelf.chart.take(if (whole) 100 else 6).forEachIndexed { at, song -> SongLine(song, shelf.chart, at) } }
             if (shelf.chart.size > 6) Row(Modifier.padding(horizontal = 16.dp)) { Chip(if (whole) tr("Свернуть чарт", "Fold the chart", "Чартты жию") else tr("Весь чарт: ", "The whole chart: ", "Бүкіл чарт: ") + shelf.chart.size, false) { whole = !whole } }
         }
-        if (shelf.fresh.isNotEmpty()) Strip(tr("Новые альбомы", "New albums", "Жаңа альбомдар"), shelf.fresh, { it.id }) { one -> Disc(one.name, one.artist, one.image, Lucide.Queue, false) { open("album:" + one.id) } }
+        if (shelf != null && shelf.fresh.isNotEmpty()) Strip(tr("Новые альбомы", "New albums", "Жаңа альбомдар"), shelf.fresh, { it.id }) { one -> Disc(one.name, one.artist, one.image, Lucide.Queue, false) { open("album:" + one.id) } }
     }
+}
+
+/** Songs with a heart and those that lie on the phone. */
+private fun LazyListScope.own(music: MusicStore, host: ChatHost) {
+    item(key = "own-load") { LaunchedEffect(music.liked.size, music.lists.size, Net.on) { music.loadOwn() } }
+    fun part(id: String, title: String, songs: List<Song>?, none: String, note: String) {
+        item(key = "$id-head") { Head(title) { if (!songs.isNullOrEmpty()) Chip(tr("Смешать", "Shuffle", "Аралас"), false, Lucide.Shuffle) { host.play(songs.shuffled(), 0) } } }
+        if (songs == null) item(key = "$id-wait") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Spinner() } }
+        else if (songs.isEmpty()) item(key = "$id-none") { Text(none, Modifier.padding(horizontal = 20.dp), color = LocalPalette.current.muted, fontSize = 14.sp, lineHeight = 20.sp) }
+        else {
+            itemsIndexed(songs.take(if (id in music.unfolded) 400 else 6), key = { _, it -> "$id-" + it.src }) { at, song -> SongLine(song, songs, at) }
+            if (songs.size > 6) item(key = "$id-more") { Row(Modifier.padding(horizontal = 16.dp)) { Chip(if (id in music.unfolded) tr("Свернуть", "Show less", "Жию") else tr("Показать все: ", "Show all: ", "Бәрін көрсету: ") + songs.size, false) { music.unfold(id) } } }
+            if (note.isNotEmpty()) item(key = "$id-note") { Text(note, Modifier.padding(horizontal = 20.dp), color = LocalPalette.current.muted, fontSize = 13.sp, lineHeight = 18.sp) }
+        }
+    }
+    part("hearts", tr("Мне нравится", "Liked", "Ұнайтындар"), music.hearted, tr("Нажмите сердце в плеере, и песня появится здесь.", "Press the heart in the player and the song appears here.", "Плеердегі жүрекшені басыңыз, ән осында шығады."), "")
+    part("kept", tr("Без сети", "Offline", "Желісіз"), music.kept, tr("Загруженные в VVVion песни, которые вы слушали, сохраняются здесь сами и играют без сети.", "Songs uploaded to VVVion that you have played are kept here by themselves and play without a network.", "VVVion-ға жүктелген, сіз тыңдаған әндер осында өзі сақталып, желісіз ойнайды."),
+        tr("Сохраняются сами, когда вы их слушаете. Редкие уходят, если мало места.", "Kept by themselves as you listen. Rare ones leave when there is little room.", "Тыңдаған сайын өзі сақталады. Орын аз болса, сирек тыңдалатындары өшеді."))
 }
 
 /** What everybody listens to: the last seven days and all the time. */
@@ -268,7 +287,7 @@ private fun Chart(chart: MusicChart) {
     val rows = if (week) chart.week else chart.all
     val songs = remember(rows) { rows.map { it.song } }
     Column(Modifier.fillMaxWidth()) {
-        Head(tr("Чарт VVVion", "VVVion chart", "VVVion чарты")) { Chip(tr("Неделя", "Week", "Апта"), week) { week = true }; Chip(tr("Всё время", "All time", "Барлық уақыт"), !week) { week = false } }
+        Head(tr("Чарт", "Chart", "Чарт")) { Chip(tr("Неделя", "Week", "Апта"), week) { week = true }; Chip(tr("Всё время", "All time", "Барлық уақыт"), !week) { week = false } }
         if (rows.isEmpty()) Hint(null, tr("На этой неделе ещё никто не слушал", "Nobody has listened this week yet", "Бұл аптада әлі ешкім тыңдаған жоқ"))
         rows.take(if (whole) 50 else 5).forEachIndexed { at, one -> Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.padding(start = 14.dp).width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -293,7 +312,7 @@ private fun ShelfTools(store: LeisureStore, own: Boolean) {
     if (all) AllSongs(store, own) { all = false }
 }
 @Composable
-private fun AllSongs(store: LeisureStore, own: Boolean, onClose: () -> Unit) = WindowPage(if (own) tr("Моя музыка", "My music", "Менің музыкам") else tr("Музыка VVVion", "VVVion music", "VVVion музыкасы"), onClose) {
+private fun AllSongs(store: LeisureStore, own: Boolean, onClose: () -> Unit) = WindowPage(if (own) tr("Моя музыка", "My music", "Менің музыкам") else tr("Загруженная музыка", "Uploaded music", "Жүктелген музыка"), onClose) {
     var rows by remember { mutableStateOf<List<Song>?>(null) }
     var trouble by remember { mutableStateOf<String?>(null) }
     var words by remember { mutableStateOf("") }

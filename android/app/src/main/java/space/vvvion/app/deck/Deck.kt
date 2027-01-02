@@ -340,7 +340,7 @@ internal object Deck {
         setTextViewText(R.id.w_state, when { on -> tr("Подключено", "Connected", "Қосылды"); state == VpnSession.State.RECONNECTING -> tr("Возвращаю связь", "Reconnecting", "Байланысты қайтарудамын"); busy -> tr("Подключаюсь…", "Connecting…", "Қосылудамын…"); state == VpnSession.State.ERROR -> tr("Не вышло подключиться", "Could not connect", "Қосылу шықпады"); else -> tr("Выключено", "Off", "Өшірулі") })
         val since = prefs(app).getLong("vpnSince", 0)
         val clock = on && since > 0
-        show(R.id.w_clock, clock); show(R.id.w_hint, !clock || room.tall >= 100)
+        show(R.id.w_clock, clock); show(R.id.w_hint, (!clock || room.tall >= 100) && room.tall >= 58)
         if (clock) setChronometer(R.id.w_clock, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - since), null, true) else setChronometer(R.id.w_clock, 0, null, false)
         setTextViewText(R.id.w_hint, if (VpnSession.active(state) && VvVpnService.where().isNotEmpty()) VvVpnService.where() else if (ready) "VVVion Connect" else tr("Нажмите, чтобы настроить", "Tap to set up", "Баптау үшін басыңыз"))
         setOnClickPendingIntent(R.id.w_root, vpnDoor(app))

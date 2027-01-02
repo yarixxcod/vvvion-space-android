@@ -48,9 +48,9 @@ internal fun readChart(row: JSONObject): MusicChart {
     return MusicChart(part("week"), part("all"))
 }
 internal data class OnlineAlbum(val id: String, val name: String, val artist: String, val image: String)
-internal data class OnlineShelf(val chart: List<Song>, val fresh: List<OnlineAlbum>, val liked: Int)
+internal data class OnlineShelf(val chart: List<Song>, val fresh: List<OnlineAlbum>)
 internal data class OnlineFound(val songs: List<Song>, /** A name and a picture. */ val artists: List<Pair<String, String>>)
-internal fun readOnline(row: JSONObject): OnlineShelf? = if (!row.optBoolean("on")) null else OnlineShelf(readSongs(row.optJSONArray("chart")), row.optJSONArray("fresh").each { one -> one.text("id")?.let { OnlineAlbum(it, one.optString("name"), one.optString("artist"), one.text("image").orEmpty()) } }, row.optInt("liked"))
+internal fun readOnline(row: JSONObject): OnlineShelf? = if (!row.optBoolean("on")) null else OnlineShelf(readSongs(row.optJSONArray("chart")), row.optJSONArray("fresh").each { one -> one.text("id")?.let { OnlineAlbum(it, one.optString("name"), one.optString("artist"), one.text("image").orEmpty()) } })
 internal fun readOnlineFound(row: JSONObject) = OnlineFound(readSongs(row.optJSONArray("songs")), row.optJSONArray("artists").each { one -> one.text("name")?.let { it to one.text("image").orEmpty() } })
 /** 42, 1,2 тыс., 3,4 млн. */
 internal fun countText(n: Int): String {
@@ -198,6 +198,8 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
 
     // ---------- sound ----------
 
+    /** The part of the sound on the screen; it stays while the app lives. */
+    var sound by mutableStateOf("all")
     var shows by mutableStateOf<List<PodcastShow>>(emptyList()); private set
     var episodes by mutableStateOf<List<Episode>?>(null); private set
     var soundTrouble by mutableStateOf<String?>(null); private set
@@ -208,7 +210,8 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
     var left by mutableStateOf(0); private set
     /** The big catalogue of the person who has connected it; for everybody else it is null. */
     var online by mutableStateOf<OnlineShelf?>(null); private set
-    suspend fun findOnline(text: String): OnlineFound = readOnlineFound(wire.get("/music?what=online-find&q=" + escape(text)))
+    /** One search for uploaded songs and the connected catalogue. A site of an earlier version knows only the two apart. */
+    suspend fun findMusic(text: String): OnlineFound = try { readOnlineFound(wire.get("/music?what=find&q=" + escape(text))) } catch (error: WireError) { if (online == null || error.offline) throw error; readOnlineFound(wire.get("/music?what=online-find&q=" + escape(text))) }
     suspend fun onlineSongs(pick: String): List<Song> = readSongs(wire.get("/music?what=online-songs&pick=" + escape(pick)).optJSONArray("songs"))
     private var scanning: Job? = null
     private fun takeShows(row: JSONObject) {
@@ -245,7 +248,7 @@ internal class LeisureStore(val scope: CoroutineScope, val wire: ChatWire, val c
     suspend fun digest(episode: Episode): String { val text = tell("digest", "id" to episode.id, "lang" to chatLang()).optString("text"); episodes = episodes?.map { if (it.id == episode.id) it.copy(digest = text) else it }; return text }
 
     /** Another account: nothing of the previous one stays. */
-    fun forget() { scanning?.cancel(); books = null; videos = null; episodes = null; shows = emptyList(); mine = null; catalog = null; reading = null; games.forget(); missing = false; home().deleteRecursively(); prefs.edit().clear().apply() }
+    fun forget() { scanning?.cancel(); books = null; videos = null; episodes = null; shows = emptyList(); mine = null; catalog = null; online = null; chart = null; reading = null; games.forget(); missing = false; home().deleteRecursively(); prefs.edit().clear().apply() }
 }
 internal fun shrink(bytes: ByteArray, wide: Int): Bitmap? {
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }

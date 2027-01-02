@@ -88,7 +88,7 @@ final class VpnProfile {
     static VpnProfile fetch(String url, okhttp3.Call[] active) throws IOException, JSONException {
         if (!validUrl(url)) throw new IOException("Invalid subscription URL");
         Request request = new Request.Builder().url(url)
-                .header("User-Agent", "VVVionAndroid/4.30.0").build();
+                .header("User-Agent", "VVVionAndroid/4.31.0").build();
         var call = HTTP.newCall(request);
         if (active != null) synchronized (active) {
             if (active[0] != null) throw new IOException("Subscription refresh already running");

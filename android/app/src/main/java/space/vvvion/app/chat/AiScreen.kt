@@ -78,6 +78,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
     var spending by remember { mutableStateOf(false) }
     var rules by remember { mutableStateOf(false) }
     var face by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<AiChatRow?>(null) }
     LaunchedEffect(Unit) { store.setup.wake() }
     LaunchedEffect(store.wanted) { if (store.wanted == "call") { store.wanted = ""; if (store.guest) menus.account() else host.askMicrophone { if (it) calling = true } } }
     val context = LocalContext.current
@@ -110,7 +111,11 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(if (narrow) 6.dp else 8.dp), Alignment.CenterVertically) {
                 if (!store.guest) IsleButton(Lucide.Side, tr("Диалоги", "Chats", "Чаттар"), ::list) { if (!side && store.chats.orEmpty().any { it.unread && it.id != store.chatId }) Dot() }
-                Box(Modifier.weight(1f)) { Column(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(!store.guest, role = Role.Button) { list() }.padding(horizontal = 16.dp), Arrangement.Center) {
+                Box(Modifier.weight(1f)) { Column(Modifier.height(48.dp).isle(p, RoundedCornerShape(24.dp)).clickable(!store.guest, role = Role.Button) {
+                    val id = store.chatId
+                    // A talk that has a name is renamed here; an empty one has only the list to show.
+                    if (id == null || store.title.isEmpty()) list() else renaming = store.chats.orEmpty().firstOrNull { it.id == id } ?: AiChatRow(id, store.title, "", 0L, unread = false, live = false)
+                }.padding(horizontal = 16.dp), Arrangement.Center) {
                     Text("VVVion", fontSize = if (store.title.isEmpty()) 17.sp else 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     if (store.title.isNotEmpty()) Text(store.title, color = p.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } }
@@ -137,6 +142,7 @@ internal fun AiScreen(store: AiStore, doors: AiDoors, menus: Menus, dock: @Compo
         if (settings == "model") ModelSheet(store, { settings = ""; menus.go("shop") }) { settings = "" }
         else AddSheet(store, { host.pickFiles(::add) }, { host.pickPhotos(::add) }, { settings = ""; host.askMicrophone { if (it) calling = true } }) { settings = "" }
     }
+    renaming?.let { row -> RenameSheet(store, row) { renaming = null } }
     if (spending) LimitsSheet(store, { spending = false; menus.go("shop") }) { spending = false }
     if (jobs) JobsSheet(store) { jobs = false }
     if (rules) AiSettingsScreen(store, { rules = false; menus.go("pet") }) { rules = false }
@@ -544,13 +550,19 @@ private fun ChatList(store: AiStore, onSearch: () -> Unit, doors: List<ServiceDo
     }
     giving?.let { row -> ShareSheet(remember(row.id) { store.sharing(row) }) { giving = null } }
     acts?.let { row -> HoldSheet(chatMenu(store, row, context, { giving = row }) { menu = row }) { acts = null } }
-    menu?.let { row ->
-        var name by remember(row.id) { mutableStateOf(row.title) }
-        Sheet(tr("Переименовать диалог", "Rename the chat", "Чаттың атын өзгерту"), { menu = null }) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Field(name, { name = it.take(80) }, tr("Название", "Name", "Атауы"), Modifier.weight(1f))
-                RoundButton(Icons.Check, tr("Сохранить название", "Save the name", "Атауын сақтау"), { store.rename(row, name.trim()); menu = null }, enabled = name.isNotBlank() && name.trim() != row.title, tint = if (name.isNotBlank() && name.trim() != row.title) p.accentText else p.faint)
-            }
+    menu?.let { row -> RenameSheet(store, row) { menu = null } }
+}
+
+/** One form for the name: from the list of the dialogs and from the plate at the top of the talk. */
+@Composable
+internal fun RenameSheet(store: AiStore, row: AiChatRow, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    var name by remember(row.id) { mutableStateOf(row.title) }
+    val ready = name.isNotBlank() && name.trim() != row.title
+    Sheet(tr("Переименовать диалог", "Rename the chat", "Чаттың атын өзгерту"), onClose) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp)).background(p.soft).border(1.dp, p.hair, RoundedCornerShape(15.dp)).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(name, { name = it.take(80) }, tr("Название", "Name", "Атауы"), Modifier.weight(1f))
+            RoundButton(Icons.Check, tr("Сохранить название", "Save the name", "Атауын сақтау"), { store.rename(row, name.trim()); onClose() }, enabled = ready, tint = if (ready) p.accentText else p.faint)
         }
     }
 }

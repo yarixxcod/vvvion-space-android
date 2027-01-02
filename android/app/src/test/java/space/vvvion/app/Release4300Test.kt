@@ -10,7 +10,7 @@ import org.junit.Test
 class Release4300Test {
     @Test fun songsOfASubscriptionAreNotKeptOnThePhone() {
         assertTrue(PlayerCache.passing("/api/yandex/101")); assertFalse(PlayerCache.passing("/api/music/abcdefgh")); assertFalse(PlayerCache.passing(null))
-        for (path in listOf("/music?what=online", "/music?what=online-find&q=a", "/music?what=online-songs&pick=liked")) assertFalse(path, readsLater(path))
+        for (path in listOf("/music?what=online", "/music?what=online-find&q=a", "/music?what=find&q=a", "/music?what=online-songs&pick=liked")) assertFalse(path, readsLater(path))
     }
     @Test fun theSongTravelsBetweenThePlayers() { assertTrue(travels("/api/yandex/101")); assertFalse(travels("/api/other/101")) }
     @Test fun nobodyElseSeesTheCatalogue() {

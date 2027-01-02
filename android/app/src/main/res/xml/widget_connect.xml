@@ -3,4 +3,4 @@
     android:minWidth="180dp" android:minHeight="50dp" android:targetCellWidth="3" android:targetCellHeight="1"
     android:minResizeWidth="110dp" android:minResizeHeight="50dp" android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_connect"
-    android:previewImage="@drawable/wp_connect" android:description="@string/wd_connect" android:widgetCategory="home_screen"/>
+    android:previewImage="@drawable/wp_connect" android:previewLayout="@layout/widget_look_connect" android:description="@string/wd_connect" android:widgetCategory="home_screen"/>

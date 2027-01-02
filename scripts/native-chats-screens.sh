@@ -152,6 +152,8 @@ look widgets widgets false "Felmochka"
 look widgets-light widgets true "Felmochka"
 look widgets-more widgets-more false "12"
 look widgets-more-light widgets-more true "12"
+look widgets-looks widgets-looks false "VVVion Connect"
+look widgets-looks-light widgets-looks true "VVVion Connect"
 look leisure-read leisure-read false "Маяк на краю карты"
 look leisure-read-light leisure-read true "Маяк на краю карты"
 look reader reader false "Лестница"
@@ -166,6 +168,10 @@ adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1 || true; adb exec-out c
 look leisure-online leisure-online false "Ночной поезд"
 adb shell input swipe 540 1500 540 800 300; sleep 1; adb exec-out screencap -p > shots/leisure-online-down.png
 look leisure-online-light leisure-online true "Ночной поезд"
+look leisure-music leisure-music false "Ночной поезд"
+for n in 1 2 3; do adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/leisure-music-$n.png; done
+look leisure-mine leisure-mine false "Offline\|Без сети"
+adb shell input swipe 540 1700 540 700 300; sleep 1; adb exec-out screencap -p > shots/leisure-mine-down.png
 adb shell input swipe 540 1700 540 500 300; sleep 1; adb exec-out screencap -p > shots/leisure-listen-down.png
 look leisure-play leisure-play false "Звёздный сад\|Star Garden"
 look leisure-play-light leisure-play true "Звёздный сад\|Star Garden"

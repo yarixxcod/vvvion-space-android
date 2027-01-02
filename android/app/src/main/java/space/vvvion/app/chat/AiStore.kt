@@ -115,9 +115,14 @@ internal fun applyEvent(turn: AiTurn, event: ServerEvent): AiTurn? {
     }
 }
 
+/** Songs that came with an answer, and whether they go on as the wave. Only addresses of the site itself. */
+internal fun readPlayed(data: String): Pair<List<Song>, Boolean>? = try { JSONObject(data).let { row -> readSongs(row.optJSONArray("songs")).filter { it.src.startsWith("/api/") }.takeIf { it.isNotEmpty() }?.let { it to row.optBoolean("wave") } } } catch (_: JSONException) { null }
+
 /** The conversation with a model and the list of earlier ones, all kept in the account. */
 internal class AiStore(private val scope: CoroutineScope, private val wire: ChatWire, private val context: Context) {
     private val prefs = context.getSharedPreferences("nativeChats", Context.MODE_PRIVATE)
+    /** The player of the app: the assistant puts music on by a request. */
+    var playing: ((List<Song>, Boolean) -> Unit)? = null
     /** No account: one conversation that lives in this phone, without files, pictures and agent jobs. */
     val guest = !wire.signedIn()
     /** The face, the name, the memory and the connections of the assistant. */
@@ -506,6 +511,7 @@ internal class AiStore(private val scope: CoroutineScope, private val wire: Chat
                     if (done) return@collect
                     val now = held ?: turns.firstOrNull { it.id == answerId } ?: return@collect
                     val next = applyEvent(now, event)
+                    if (event.name == "music") playing?.let { play -> readPlayed(event.data)?.let { (songs, wave) -> play(songs, wave) } }
                     if (next == null) done = true
                     else { held = next; if (event.name.isNotEmpty() && event.name != "message" && event.name != "reason" || android.os.SystemClock.uptimeMillis() - told > 45) tell() }
                 }

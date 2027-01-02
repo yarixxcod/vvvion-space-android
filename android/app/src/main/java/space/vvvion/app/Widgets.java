@@ -89,6 +89,25 @@ final class Widgets {
         if (android.os.Build.VERSION.SDK_INT >= 31) rv.setColor(id, method, color); else rv.setInt(id, method, c.getColor(color));
     }
 
+    /** Every widget of the app; the second name of the same description lets Android read it anew. */
+    private static final Class<?>[] ALL = { WeatherWidget.class, RatesWidget.class, BalanceWidget.class, PlayerWidget.class, AskWidget.class, TalksWidget.class, DayWidget.class, ConnectWidget.class, VionWidget.class };
+    private static final String AGAIN = "space.vvvion.app.widget";
+    /**
+     * After an update some launchers keep the description and the drawing of the last version, whose file is gone: the widget says it cannot be loaded and the list shows no
+     * picture. The description is given anew, and every widget is drawn from what is kept, before any network.
+     */
+    static void renew(Context c) {
+        final Context a = c.getApplicationContext();
+        if (android.os.Build.VERSION.SDK_INT >= 28) try {
+            AppWidgetManager m = AppWidgetManager.getInstance(a);
+            for (Class<?> one : ALL) { ComponentName name = new ComponentName(a, one); m.updateAppWidgetProviderInfo(name, AGAIN); m.updateAppWidgetProviderInfo(name, null); }
+        } catch (RuntimeException ignored) {}
+        redraw(a);
+    }
+    static void redraw(Context a) {
+        try { renderWeather(a); renderRates(a); renderBalance(a); renderPlayer(a); Deck.draw(a, Deck.ALL); } catch (RuntimeException ignored) {}
+    }
+
     // ---------------------------------------------------------------- refresh entry points
     /** Fetches and renders the three network widgets that are on a home screen. Blocking: call from a worker thread. */
     static void refreshNetwork(Context c) {
@@ -119,6 +138,11 @@ final class Widgets {
         final Context a = c.getApplicationContext();
         long now = System.currentTimeMillis();
         Deck.resumed(a);
+        // The word about an update may have come late or not at all.
+        try {
+            long installed = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).lastUpdateTime;
+            if (sp(a).getLong("drawn", 0) != installed) { sp(a).edit().putLong("drawn", installed).apply(); new Thread(() -> renew(a), "vv-widgets-renew").start(); }
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
         if (now - lastResume < RESUME_THROTTLE_MS) return;
         if (!any(a, WeatherWidget.class) && !any(a, RatesWidget.class) && !any(a, BalanceWidget.class)) return;
         lastResume = now;
@@ -289,6 +313,13 @@ final class Widgets {
             case "☀️" -> R.drawable.ic_wx_sun; case "⛅" -> R.drawable.ic_wx_partly; default -> R.drawable.ic_wx_cloud;
         };
     }
+    /** The sky behind the words: by the weather, and dark at night. */
+    static int sky(int code, int hour) {
+        return switch (kindIcon(code)) {
+            case "⛈" -> R.drawable.widget_sky_storm; case "❄️" -> R.drawable.widget_sky_snow; case "🌧" -> R.drawable.widget_sky_rain; case "☁️", "🌫" -> R.drawable.widget_sky_cloud;
+            default -> hour < 7 || hour >= 20 ? R.drawable.widget_sky_night : R.drawable.widget_sky_day;
+        };
+    }
     /** The hours still ahead and the days of the same answer, small enough to keep. */
     static String ahead(org.json.JSONArray days, int hourNow) {
         org.json.JSONArray hours = new org.json.JSONArray(), rest = new org.json.JSONArray();
@@ -355,7 +386,8 @@ final class Widgets {
         boolean old = have && stale(p, "weather", WidgetFormat.SLOW_FRESH_MS);
         rv.setTextViewText(R.id.w_upd, upd(c, p, "weather", WidgetFormat.SLOW_FRESH_MS));
         rv.setViewVisibility(R.id.w_upd, tall >= 105 || old ? android.view.View.VISIBLE : android.view.View.GONE);
-        ink(rv, c, R.id.w_temp, old);
+        rv.setTextColor(R.id.w_temp, old ? 0xB3FFFFFF : 0xFFFFFFFF);
+        rv.setInt(R.id.w_root, "setBackgroundResource", sky(have ? p.getInt("x_code", 122) : 113, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(c, 11, "/?place=services&svc=weather"));
     }
 

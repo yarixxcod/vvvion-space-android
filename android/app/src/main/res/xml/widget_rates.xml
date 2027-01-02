@@ -3,4 +3,4 @@
     android:minWidth="180dp" android:minHeight="110dp" android:targetCellWidth="3" android:targetCellHeight="2"
     android:minResizeWidth="150dp" android:minResizeHeight="100dp" android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_rates"
-    android:previewImage="@drawable/wp_rates" android:description="@string/wd_rates" android:widgetCategory="home_screen"/>
+    android:previewImage="@drawable/wp_rates" android:previewLayout="@layout/widget_look_rates" android:description="@string/wd_rates" android:widgetCategory="home_screen"/>

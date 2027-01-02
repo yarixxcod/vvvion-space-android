@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the list of widgets shows before one is placed (Android 12 and later). Made from widget_player.xml with sample words. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,HardcodedText,UselessParent,UseCompoundDrawables,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw,SmallSp" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:padding="12dp" android:gravity="center_vertical" android:background="@drawable/widget_bg">
+    <ImageView android:layout_width="84dp" android:layout_height="84dp" android:layout_marginEnd="14dp" android:scaleType="centerInside" android:src="@drawable/ic_w_note" android:background="@drawable/widget_soft" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_accent" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:visibility="gone" android:text="@string/widget_playing" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:text="@string/wl_song" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_secondary" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="3dp" android:text="@string/wl_band" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageButton android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_w_prev" android:background="@drawable/widget_btn" android:padding="12dp" android:tint="@color/widget_text" android:scaleType="fitCenter" android:contentDescription="@string/widget_prev" android:layout_marginEnd="8dp" />
+            <ImageButton android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_w_pause" android:background="@drawable/widget_btn_main" android:padding="10dp" android:scaleType="fitCenter" android:contentDescription="@string/widget_play" android:layout_marginEnd="8dp" />
+            <ImageButton android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_w_next" android:background="@drawable/widget_btn" android:padding="12dp" android:tint="@color/widget_text" android:scaleType="fitCenter" android:contentDescription="@string/widget_next" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

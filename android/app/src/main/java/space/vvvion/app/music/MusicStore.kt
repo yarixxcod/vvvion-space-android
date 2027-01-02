@@ -231,7 +231,7 @@ internal class MusicStore(private val context: Context, private val scope: Corou
         shownBy.clear()
         act { NativePlayer.playQueue(it, items, at - cut, from, true, null, if (wave) false else null); MusicSync.ride(wave) }
     }
-    fun forget() { reader.forget(); tags.clear(); asked.clear(); shownBy.clear(); hearts.clear(); later.edit().clear().apply(); filled = 0; lists = emptyList(); liked = emptySet(); recent = emptyList(); ready = false; MusicSync.forget() }
+    fun forget() { reader.forget(); tags.clear(); asked.clear(); shownBy.clear(); hearts.clear(); later.edit().clear().apply(); filled = 0; lists = emptyList(); liked = emptySet(); recent = emptyList(); hearted = null; kept = null; unfolded = emptySet(); ready = false; MusicSync.forget() }
 
     // ---------- the wave and what was heard ----------
 
@@ -250,6 +250,19 @@ internal class MusicStore(private val context: Context, private val scope: Corou
         }
     }
     var recent by mutableStateOf<List<Song>>(emptyList()); private set
+    /** Songs with a heart; null while they are asked for. */
+    var hearted by mutableStateOf<List<Song>?>(null); private set
+    /** Whole songs on this phone. */
+    var kept by mutableStateOf<List<Song>?>(null); private set
+    /** Shelves of "My music" shown whole. */
+    var unfolded by mutableStateOf<Set<String>>(emptySet()); private set
+    fun unfold(id: String) { unfolded = if (id in unfolded) unfolded - id else unfolded + id }
+    suspend fun loadOwn() {
+        if (!wire.signedIn()) { hearted = emptyList(); kept = emptyList(); return }
+        val list = lists.firstOrNull { it.liked }
+        try { hearted = if (list == null) emptyList() else songsOf(list).filter { ready.not() || it.src in liked } } catch (_: WireError) { if (hearted == null) hearted = emptyList() }
+        kept = onPhone()
+    }
     /** Songs of the shelves and the playlists that lie on the phone whole. */
     private suspend fun onPhone(): List<Song> {
         suspend fun ask(path: String) = try { readSongs(wire.get(path).optJSONArray("songs")) } catch (_: WireError) { emptyList() }

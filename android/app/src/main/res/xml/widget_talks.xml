@@ -3,4 +3,4 @@
     android:minWidth="250dp" android:minHeight="180dp" android:targetCellWidth="4" android:targetCellHeight="3"
     android:minResizeWidth="180dp" android:minResizeHeight="110dp" android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_list"
-    android:previewImage="@drawable/wp_talks" android:description="@string/wd_talks" android:widgetCategory="home_screen"/>
+    android:previewImage="@drawable/wp_talks" android:previewLayout="@layout/widget_look_talks" android:description="@string/wd_talks" android:widgetCategory="home_screen"/>

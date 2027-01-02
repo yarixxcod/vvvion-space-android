@@ -3,4 +3,4 @@
     android:minWidth="180dp" android:minHeight="110dp" android:targetCellWidth="3" android:targetCellHeight="2"
     android:minResizeWidth="120dp" android:minResizeHeight="50dp" android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_balance"
-    android:previewImage="@drawable/wp_balance" android:description="@string/wd_balance" android:widgetCategory="home_screen"/>
+    android:previewImage="@drawable/wp_balance" android:previewLayout="@layout/widget_look_balance" android:description="@string/wd_balance" android:widgetCategory="home_screen"/>

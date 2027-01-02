@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the list of widgets shows before one is placed (Android 12 and later). Made from widget_talks.xml with sample words. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,HardcodedText,UselessParent,UseCompoundDrawables,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw,SmallSp" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:tint="@color/widget_accent" android:layout_marginStart="2dp" android:layout_marginEnd="8dp" android:src="@drawable/ic_d_chat" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:text="@string/wl_messages" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:minWidth="22dp" android:minHeight="22dp" android:gravity="center" android:paddingStart="6dp" android:paddingEnd="6dp" android:layout_marginStart="8dp" android:background="@drawable/widget_badge" android:text="3" />
+        </LinearLayout>
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:src="@drawable/ic_d_fresh" android:background="@drawable/widget_btn" android:padding="10dp" android:tint="@color/widget_text" android:scaleType="fitCenter" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:textSize="14sp" android:textColor="@color/widget_secondary" android:visibility="gone" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout tools:ignore="UseAppTint,HardcodedText,UselessParent,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw" android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/widget_face_a" android:gravity="center" android:text="@string/wl_l1" android:textColor="#FFFFFF" android:textSize="16sp" android:fontFamily="sans-serif-medium" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:layout_weight="1" android:text="@string/wl_n1" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginStart="8dp" android:text="18:42" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_secondary" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1" android:text="@string/wl_t1" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:minWidth="20dp" android:minHeight="18dp" android:gravity="center" android:paddingStart="5dp" android:paddingEnd="5dp" android:layout_marginStart="8dp" android:background="@drawable/widget_badge" android:text="2" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout tools:ignore="UseAppTint,HardcodedText,UselessParent,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw" android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/widget_face_b" android:gravity="center" android:text="@string/wl_l2" android:textColor="#FFFFFF" android:textSize="16sp" android:fontFamily="sans-serif-medium" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:layout_weight="1" android:text="@string/wl_n2" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginStart="8dp" android:text="17:05" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_secondary" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1" android:text="@string/wl_t2" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:minWidth="20dp" android:minHeight="18dp" android:gravity="center" android:paddingStart="5dp" android:paddingEnd="5dp" android:layout_marginStart="8dp" android:background="@drawable/widget_badge" android:text="1" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout tools:ignore="UseAppTint,HardcodedText,UselessParent,ContentDescription,DisableBaselineAlignment,NestedWeights,Overdraw" android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/widget_face_c" android:gravity="center" android:text="@string/wl_l3" android:textColor="#FFFFFF" android:textSize="16sp" android:fontFamily="sans-serif-medium" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:layout_weight="1" android:text="@string/wl_n3" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginStart="8dp" android:text="15:20" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_secondary" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1" android:text="@string/wl_t3" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:minWidth="20dp" android:minHeight="18dp" android:gravity="center" android:paddingStart="5dp" android:paddingEnd="5dp" android:layout_marginStart="8dp" android:background="@drawable/widget_badge" android:text="" android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

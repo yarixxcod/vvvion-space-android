@@ -199,6 +199,7 @@ internal fun stepName(tool: String): String = when (tool) {
     "calendar_update" -> tr("Изменение события", "Changing an event", "Оқиғаны өзгерту")
     "calendar_delete" -> tr("Удаление события", "Deleting an event", "Оқиғаны жою")
     "message_friend" -> tr("Сообщение другу", "Message to a friend", "Досқа хабарлама")
+    "play_music" -> tr("Музыка", "Music", "Музыка")
     "weather" -> tr("Погода", "Weather", "Ауа райы")
     "exchange_rates" -> tr("Курс валют", "Exchange rate", "Валюта бағамы")
     "search_vvvion" -> tr("Поиск в VVVion", "Search in VVVion", "VVVion ішінен іздеу")

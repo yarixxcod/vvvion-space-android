@@ -405,7 +405,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
         val next = ChatDesk(activity, backend, loader)
         // Who has just signed in stays in the section they signed in from.
         if (now.isNotEmpty()) next.place = before.place
-        next.palette = before.palette; next.keyboard = before.keyboard; next.rail = before.rail; next.shown = before.shown; next.visible = before.visible; next.music = before.music
+        next.palette = before.palette; next.keyboard = before.keyboard; next.rail = before.rail; next.shown = before.shown; next.visible = before.visible; next.music = before.music; next.ai.playing = before.ai.playing
         desk = next
         dress()
         before.search.wipe()
@@ -490,7 +490,7 @@ internal class NativeChats(private val activity: MainActivity, private val root:
     /** The player of the app: it plays and shows without the page. */
     val music = MusicLayer(activity, root, { desk }, ::free)
     private val finder = SearchLayer(activity, root, { desk }, doors, { music.store }, ::visit) { free() }
-    init { desk.music = music.store; music.start(); Banners.attach(activity) { desk } }
+    init { desk.music = music.store; desk.ai.playing = { songs, wave -> music.store.play(songs, 0, 0, wave) }; music.start(); Banners.attach(activity) { desk } }
     private fun settleMusic() {
         val now = bars?.now
         val quiet = closed || desk.keyboard || activity.loaderVisible || activity.offlineVisible || activity.splashHeld || activity.customView != null

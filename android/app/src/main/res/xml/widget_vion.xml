@@ -3,4 +3,4 @@
     android:minWidth="110dp" android:minHeight="110dp" android:targetCellWidth="2" android:targetCellHeight="2"
     android:minResizeWidth="110dp" android:minResizeHeight="110dp" android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_vion"
-    android:previewImage="@drawable/wp_vion" android:description="@string/wd_vion" android:widgetCategory="home_screen"/>
+    android:previewImage="@drawable/wp_vion" android:previewLayout="@layout/widget_look_vion" android:description="@string/wd_vion" android:widgetCategory="home_screen"/>
